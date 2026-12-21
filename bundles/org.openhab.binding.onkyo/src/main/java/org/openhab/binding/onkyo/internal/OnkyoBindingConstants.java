@@ -54,16 +54,19 @@ public class OnkyoBindingConstants {
     public static final String CHANNEL_INPUT = "zone1#input";
     public static final String CHANNEL_MUTE = "zone1#mute";
     public static final String CHANNEL_VOLUME = "zone1#volume";
+    public static final String CHANNEL_VOLUME_DB = "zone1#volume-db";
 
     public static final String CHANNEL_POWERZONE2 = "zone2#power";
     public static final String CHANNEL_INPUTZONE2 = "zone2#input";
     public static final String CHANNEL_MUTEZONE2 = "zone2#mute";
     public static final String CHANNEL_VOLUMEZONE2 = "zone2#volume";
+    public static final String CHANNEL_VOLUME_DBZONE2 = "zone2#volume-db";
 
     public static final String CHANNEL_POWERZONE3 = "zone3#power";
     public static final String CHANNEL_INPUTZONE3 = "zone3#input";
     public static final String CHANNEL_MUTEZONE3 = "zone3#mute";
     public static final String CHANNEL_VOLUMEZONE3 = "zone3#volume";
+    public static final String CHANNEL_VOLUME_DBZONE3 = "zone3#volume-db";
 
     public static final String CHANNEL_CONTROL = "player#control";
     public static final String CHANNEL_CURRENTPLAYINGTIME = "player#currentPlayingTime";

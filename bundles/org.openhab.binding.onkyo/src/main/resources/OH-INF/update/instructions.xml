@@ -17,6 +17,11 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:ht-RC560">
 		<instruction-set targetVersion="1">
@@ -31,11 +36,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR575">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -45,11 +60,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR828">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -59,11 +84,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR646">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -73,11 +108,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR509">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -87,11 +132,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR609">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -108,11 +163,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR717">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -136,11 +201,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR474">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -150,11 +225,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR747">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -164,11 +249,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:HT-RC440">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -178,11 +273,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR818">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -192,11 +297,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR535">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -206,11 +321,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR708">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -220,11 +345,21 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR3007">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>
@@ -234,6 +369,11 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR686">
 		<instruction-set targetVersion="1">
@@ -241,11 +381,49 @@
 				<type>onkyo:audysseyeq</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 	<thing-type uid="onkyo:TX-NR676">
 		<instruction-set targetVersion="1">
 			<add-channel id="audysseyeq">
 				<type>onkyo:audysseyeq</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+	<thing-type uid="onkyo:HT-RC560">
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+	<thing-type uid="onkyo:onkyoUnsupported">
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+	<thing-type uid="onkyo:TX-NR575E">
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2">
+				<type>onkyo:volume-db</type>
+			</add-channel>
+		</instruction-set>
+	</thing-type>
+	<thing-type uid="onkyo:TX-RZ900">
+		<instruction-set targetVersion="2">
+			<add-channel id="volume-db" groupIds="zone1,zone2,zone3">
+				<type>onkyo:volume-db</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>

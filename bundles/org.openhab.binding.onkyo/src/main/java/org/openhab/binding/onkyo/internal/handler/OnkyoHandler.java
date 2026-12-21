@@ -16,9 +16,13 @@ import static org.openhab.binding.onkyo.internal.OnkyoBindingConstants.*;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -26,6 +30,8 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import javax.xml.parsers.ParserConfigurationException;
 
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.onkyo.internal.OnkyoAlbumArt;
 import org.openhab.binding.onkyo.internal.OnkyoConnection;
 import org.openhab.binding.onkyo.internal.OnkyoEventListener;
@@ -44,9 +50,11 @@ import org.openhab.core.library.types.NextPreviousType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.PlayPauseType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.RawType;
 import org.openhab.core.library.types.RewindFastforwardType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -74,6 +82,7 @@ import org.xml.sax.SAXException;
  * @author Marcel Verpaalen - parsing additional commands
  * @author Pauli Anttila - lot of refactoring
  * @author Stewart Cossey - add dynamic state description provider
+ * @author Cody Cutrer - Decibel volume control
  */
 public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener {
 
@@ -88,6 +97,59 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
     private State volumeLevelZone1 = UnDefType.UNDEF;
     private State volumeLevelZone2 = UnDefType.UNDEF;
     private State volumeLevelZone3 = UnDefType.UNDEF;
+
+    private static final BigDecimal VOLUME_REFERENCE = BigDecimal.valueOf(82);
+    private static final BigDecimal HALF_STEP = new BigDecimal("0.5");
+
+    @NonNullByDefault
+    record VolumeRange(BigDecimal maximum, BigDecimal step) {
+        static @Nullable VolumeRange parse(String maximumValue, String stepValue) {
+            try {
+                BigDecimal maximum = new BigDecimal(maximumValue);
+                // Some receivers (e.g. Pioneer VSX-1131) report the 0 dB reference as volmax,
+                // although their absolute volume range extends to 100 (+18 dB).
+                if (maximum.compareTo(VOLUME_REFERENCE) == 0) {
+                    maximum = BigDecimal.valueOf(100);
+                }
+                // Onkyo NRI uses 0 for half steps and 1 for whole steps (e.g. TX-8250 and TX-NR696).
+                BigDecimal step = switch (stepValue) {
+                    case "0" -> HALF_STEP;
+                    case "1" -> BigDecimal.ONE;
+                    default -> new BigDecimal(stepValue);
+                };
+                if (maximum.signum() > 0 && (step.compareTo(BigDecimal.ONE) == 0 || step.compareTo(HALF_STEP) == 0)
+                        && maximum.compareTo(step.multiply(BigDecimal.valueOf(200))) <= 0) {
+                    return new VolumeRange(maximum, step);
+                }
+            } catch (NumberFormatException e) {
+                // Older receivers may omit these attributes.
+            }
+            return null;
+        }
+
+        BigDecimal limitedMaximum(int limit) {
+            return maximum.multiply(BigDecimal.valueOf(limit, 2)).divide(step, 0, RoundingMode.DOWN).multiply(step)
+                    .subtract(VOLUME_REFERENCE);
+        }
+
+        @Nullable
+        DecimalType encode(DecimalType value, int limit) {
+            BigDecimal absolute = value.toBigDecimal().add(VOLUME_REFERENCE);
+            BigDecimal raw = absolute.divide(step, 0, RoundingMode.HALF_UP);
+            if (absolute.signum() < 0 || absolute.compareTo(maximum) > 0
+                    || raw.multiply(step).subtract(VOLUME_REFERENCE).compareTo(limitedMaximum(limit)) > 0) {
+                return null;
+            }
+            return new DecimalType(raw);
+        }
+
+        QuantityType<?> decode(DecimalType raw) {
+            return new QuantityType<>(raw.toBigDecimal().multiply(step).subtract(VOLUME_REFERENCE), Units.DECIBEL);
+        }
+    }
+
+    private final Map<String, VolumeRange> volumeRanges = new ConcurrentHashMap<>();
+    private final Map<String, State> rawVolumes = new ConcurrentHashMap<>();
     private State lastPowerState = OnOffType.OFF;
 
     private final OnkyoStateDescriptionProvider stateDescriptionProvider;
@@ -150,6 +212,9 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
             connection.removeEventListener(this);
             connection.closeConnection();
         }
+        volumeRanges.clear();
+        rawVolumes.clear();
+        stateDescriptionProvider.removeVolumeRanges(getThing().getUID());
     }
 
     @Override
@@ -173,6 +238,9 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
                 } else if (command.equals(RefreshType.REFRESH)) {
                     sendCommand(EiscpCommand.MUTE_QUERY);
                 }
+                break;
+            case CHANNEL_VOLUME_DB:
+                handleVolumeDbSet(EiscpCommand.Zone.ZONE1, channelUID.getId(), command);
                 break;
             case CHANNEL_VOLUME:
                 handleVolumeSet(EiscpCommand.Zone.ZONE1, volumeLevelZone1, command);
@@ -217,6 +285,9 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
                     sendCommand(EiscpCommand.ZONE2_MUTE_QUERY);
                 }
                 break;
+            case CHANNEL_VOLUME_DBZONE2:
+                handleVolumeDbSet(EiscpCommand.Zone.ZONE2, channelUID.getId(), command);
+                break;
             case CHANNEL_VOLUMEZONE2:
                 handleVolumeSet(EiscpCommand.Zone.ZONE2, volumeLevelZone2, command);
                 break;
@@ -245,6 +316,9 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
                 } else if (command.equals(RefreshType.REFRESH)) {
                     sendCommand(EiscpCommand.ZONE3_MUTE_QUERY);
                 }
+                break;
+            case CHANNEL_VOLUME_DBZONE3:
+                handleVolumeDbSet(EiscpCommand.Zone.ZONE3, channelUID.getId(), command);
                 break;
             case CHANNEL_VOLUMEZONE3:
                 handleVolumeSet(EiscpCommand.Zone.ZONE3, volumeLevelZone3, command);
@@ -415,7 +489,7 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
                     updateState(CHANNEL_MUTE, convertDeviceValueToOpenHabState(data.getValue(), OnOffType.class));
                     break;
                 case VOLUME:
-                    volumeLevelZone1 = handleReceivedVolume(
+                    volumeLevelZone1 = handleReceivedVolume(CHANNEL_VOLUME_DB,
                             convertDeviceValueToOpenHabState(data.getValue(), DecimalType.class));
                     updateState(CHANNEL_VOLUME, volumeLevelZone1);
                     break;
@@ -443,7 +517,7 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
                     updateState(CHANNEL_MUTEZONE2, convertDeviceValueToOpenHabState(data.getValue(), OnOffType.class));
                     break;
                 case ZONE2_VOLUME:
-                    volumeLevelZone2 = handleReceivedVolume(
+                    volumeLevelZone2 = handleReceivedVolume(CHANNEL_VOLUME_DBZONE2,
                             convertDeviceValueToOpenHabState(data.getValue(), DecimalType.class));
                     updateState(CHANNEL_VOLUMEZONE2, volumeLevelZone2);
                     break;
@@ -464,7 +538,7 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
                     updateState(CHANNEL_MUTEZONE3, convertDeviceValueToOpenHabState(data.getValue(), OnOffType.class));
                     break;
                 case ZONE3_VOLUME:
-                    volumeLevelZone3 = handleReceivedVolume(
+                    volumeLevelZone3 = handleReceivedVolume(CHANNEL_VOLUME_DBZONE3,
                             convertDeviceValueToOpenHabState(data.getValue(), DecimalType.class));
                     updateState(CHANNEL_VOLUMEZONE3, volumeLevelZone3);
                     break;
@@ -548,6 +622,7 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
                 Document doc = builder.parse(is);
 
                 NodeList selectableInputs = doc.getDocumentElement().getElementsByTagName("selector");
+                populateVolumeRanges(doc.getDocumentElement().getElementsByTagName("zone"));
                 populateInputs(selectableInputs);
             }
         } catch (ParserConfigurationException | SAXException | IOException e) {
@@ -890,7 +965,77 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
         }
     }
 
-    private State handleReceivedVolume(State volume) {
+    private void populateVolumeRanges(NodeList zones) {
+        for (int i = 0; i < zones.getLength(); i++) {
+            Element zone = (Element) zones.item(i);
+            String channel = switch (zone.getAttribute("id")) {
+                case "1" -> CHANNEL_VOLUME_DB;
+                case "2" -> CHANNEL_VOLUME_DBZONE2;
+                case "3" -> CHANNEL_VOLUME_DBZONE3;
+                default -> "";
+            };
+            if (channel.isEmpty() || getThing().getChannel(channel) == null) {
+                continue;
+            }
+            VolumeRange range = VolumeRange.parse(zone.getAttribute("volmax"), zone.getAttribute("volstep"));
+            if (range == null || range.equals(volumeRanges.put(channel, range))) {
+                continue;
+            }
+            stateDescriptionProvider.setVolumeRange(new ChannelUID(getThing().getUID(), channel),
+                    VOLUME_REFERENCE.negate(), range.limitedMaximum(configuration.volumeLimit), range.step());
+            State raw = rawVolumes.get(channel);
+            if (raw != null) {
+                updateVolumeDb(channel, raw);
+            }
+        }
+    }
+
+    private void handleVolumeDbSet(EiscpCommand.Zone zone, String channel, Command command) {
+        if (command == RefreshType.REFRESH) {
+            sendCommand(EiscpCommand.getCommandForZone(zone, EiscpCommand.VOLUME_QUERY));
+        } else {
+            VolumeRange range = volumeRanges.get(channel);
+            if (range == null) {
+                logger.debug("Cannot set volume in dB for {} until the receiver volume range is known", channel);
+                return;
+            }
+            DecimalType decimal;
+            if (command instanceof QuantityType<?> quantity) {
+                QuantityType<?> decibels = quantity.toUnit(Units.DECIBEL);
+                if (decibels == null) {
+                    return;
+                }
+                decimal = new DecimalType(decibels.toBigDecimal());
+            } else if (command instanceof DecimalType number && !(command instanceof PercentType)) {
+                decimal = number;
+            } else {
+                return;
+            }
+            DecimalType raw = range.encode(decimal, configuration.volumeLimit);
+            if (raw != null) {
+                sendCommand(EiscpCommand.getCommandForZone(zone, EiscpCommand.VOLUME_SET), raw);
+            }
+        }
+    }
+
+    private void updateVolumeDb(String channel, State raw) {
+        VolumeRange range = volumeRanges.get(channel);
+        if (raw instanceof DecimalType decimal && range != null) {
+            updateState(channel, range.decode(decimal));
+        } else {
+            updateState(channel, UnDefType.UNDEF);
+        }
+    }
+
+    private State handleReceivedVolume(String channel, State volume) {
+        if (getThing().getChannel(channel) != null) {
+            State raw = volume;
+            if (raw instanceof DecimalType decimal && (decimal.intValue() < 0 || decimal.intValue() > 200)) {
+                raw = UnDefType.UNDEF;
+            }
+            rawVolumes.put(channel, raw);
+            updateVolumeDb(channel, raw);
+        }
         if (volume instanceof DecimalType decimalCommand) {
             return upScaleVolume(decimalCommand);
         }

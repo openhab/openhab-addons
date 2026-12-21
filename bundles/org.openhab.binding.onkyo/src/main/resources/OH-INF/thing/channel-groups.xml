@@ -12,6 +12,7 @@
 			<channel id="power" typeId="power"/>
 			<channel id="input" typeId="input"/>
 			<channel id="volume" typeId="volume"/>
+			<channel id="volume-db" typeId="volume-db"/>
 			<channel id="mute" typeId="mute"/>
 		</channels>
 	</channel-group-type>
@@ -22,6 +23,7 @@
 			<channel id="power" typeId="power"/>
 			<channel id="input" typeId="input"/>
 			<channel id="volume" typeId="volume"/>
+			<channel id="volume-db" typeId="volume-db"/>
 			<channel id="mute" typeId="mute"/>
 		</channels>
 	</channel-group-type>
@@ -32,6 +34,7 @@
 			<channel id="power" typeId="power"/>
 			<channel id="input" typeId="input"/>
 			<channel id="volume" typeId="volume"/>
+			<channel id="volume-db" typeId="volume-db"/>
 			<channel id="mute" typeId="mute"/>
 		</channels>
 	</channel-group-type>
