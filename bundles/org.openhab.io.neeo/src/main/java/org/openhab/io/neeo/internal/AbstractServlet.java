@@ -47,6 +47,9 @@ public abstract class AbstractServlet extends HttpServlet implements AutoCloseab
     /** The logger */
     private final Logger logger = LoggerFactory.getLogger(AbstractServlet.class);
 
+    /** The maximum number of bytes of a post body that are logged */
+    static final int MAX_LOGGED_BODY_BYTES = 16 * 1024;
+
     /** The services for this servlet */
     private final ServletService[] services;
 
@@ -133,20 +136,22 @@ public abstract class AbstractServlet extends HttpServlet implements AutoCloseab
         Objects.requireNonNull(req, "req cannot be null");
         Objects.requireNonNull(resp, "resp cannot be null");
 
-        // read the body once, so it can be logged and still be read by the service (via reader or input stream)
-        final CachedBodyRequest cachedReq = new CachedBodyRequest(req);
-        if (logger.isDebugEnabled()) {
-            logger.debug("doPost: {} with {}", getFullURL(req), cachedReq.getBody());
-        }
-
         final String pathInfo = NeeoUtil.decodeURIComponent(req.getPathInfo());
         final String[] paths = StringUtils.split(pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo, "/");
         final ServletService service = getService(paths);
 
         if (service == null) {
             logger.debug("Unknown/unhandled route: {}", pathInfo);
+            return;
+        }
+
+        if (logger.isDebugEnabled()) {
+            // capture the start of the body for logging, the service can still read the full body
+            final BodyCaptureRequest captureReq = new BodyCaptureRequest(req, MAX_LOGGED_BODY_BYTES);
+            logger.debug("doPost: {} with {}", getFullURL(req), captureReq.getCapturedBody());
+            service.handlePost(captureReq, paths, resp);
         } else {
-            service.handlePost(cachedReq, paths, resp);
+            service.handlePost(req, paths, resp);
         }
     }
 

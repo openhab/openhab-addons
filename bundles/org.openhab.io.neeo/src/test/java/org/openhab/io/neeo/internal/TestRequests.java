@@ -14,8 +14,13 @@ package org.openhab.io.neeo.internal;
 
 import static org.mockito.Mockito.*;
 
+import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -25,8 +30,9 @@ import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
- * Creates mocked requests that, like Jetty, allow the body to be read only once and refuse
- * {@link HttpServletRequest#getReader()} after {@link HttpServletRequest#getInputStream()} (and vice versa)
+ * Creates mocked requests that follow the servlet API like Jetty does: the body can be read through either
+ * {@link HttpServletRequest#getInputStream()} or {@link HttpServletRequest#getReader()}, but switching from one to the
+ * other throws an {@link IllegalStateException}.
  *
  * @author Mark Herwege - Initial contribution
  */
@@ -64,8 +70,24 @@ final class TestRequests {
             public void setReadListener(@Nullable ReadListener readListener) {
             }
         };
-        when(req.getInputStream()).thenReturn(stream);
-        when(req.getReader()).thenThrow(new IllegalStateException("STREAM"));
+        final Charset charset = encoding == null ? StandardCharsets.ISO_8859_1 : Charset.forName(encoding);
+        final BufferedReader reader = new BufferedReader(new InputStreamReader(in, charset));
+
+        final AtomicReference<String> accessor = new AtomicReference<>("");
+        when(req.getInputStream()).thenAnswer(invocation -> {
+            if ("READER".equals(accessor.get())) {
+                throw new IllegalStateException("READER");
+            }
+            accessor.set("STREAM");
+            return stream;
+        });
+        when(req.getReader()).thenAnswer(invocation -> {
+            if ("STREAM".equals(accessor.get())) {
+                throw new IllegalStateException("STREAM");
+            }
+            accessor.set("READER");
+            return reader;
+        });
         return req;
     }
 }

@@ -13,7 +13,6 @@
 package org.openhab.io.neeo.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
@@ -22,17 +21,20 @@ import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.events.Event;
 import org.openhab.core.events.EventFilter;
 import org.openhab.io.neeo.internal.servletservices.ServletService;
+import org.slf4j.LoggerFactory;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Tests that {@link AbstractServlet#doPost} leaves the body readable for the service
+ * Tests that {@link AbstractServlet#doPost} logs the post body at DEBUG and still hands the full body to the service.
+ * DEBUG is enabled for {@link AbstractServlet} in simplelogger.properties.
  *
  * @author Mark Herwege - Initial contribution
  */
@@ -41,10 +43,11 @@ public class AbstractServletTest {
 
     private static final String BODY = "{\"uid\":\"lghorizon:box:settopbox\"}";
 
-    /** Handles the "neeostatus" route, reading post bodies via the reader like ThingDashboardService */
+    /** Handles the "neeostatus" route, reading post bodies via the reader or the input stream */
     private static class TestService implements ServletService {
         @Nullable
         String body;
+        boolean useStream;
 
         @Override
         public boolean canHandleRoute(String[] paths) {
@@ -57,7 +60,11 @@ public class AbstractServletTest {
 
         @Override
         public void handlePost(HttpServletRequest req, String[] paths, HttpServletResponse resp) throws IOException {
-            body = req.getReader().lines().collect(Collectors.joining("\n"));
+            if (useStream) {
+                body = new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            } else {
+                body = req.getReader().lines().collect(Collectors.joining("\n"));
+            }
         }
 
         @Override
@@ -80,21 +87,48 @@ public class AbstractServletTest {
         private static final long serialVersionUID = 1L;
     };
 
-    private static HttpServletRequest request(@Nullable String pathInfo) throws IOException {
-        return TestRequests.request(pathInfo, BODY.getBytes(StandardCharsets.UTF_8), null);
+    private static HttpServletRequest request(String pathInfo, String body) throws IOException {
+        return TestRequests.request(pathInfo, body.getBytes(StandardCharsets.UTF_8), null);
     }
 
-    /**
-     * The request refuses getReader() once the input stream was read (like Jetty), so the service only gets the body
-     * if doPost hands it the cached request, whatever the log level.
-     */
-    @Test
-    public void postBodyIsReadableByServiceAfterBeingReadForLogging() throws IOException, ServletException {
-        final HttpServletResponse resp = mock(HttpServletResponse.class);
+    @BeforeEach
+    public void debugIsEnabled() {
+        // the regression only shows with DEBUG logging, see src/test/resources/simplelogger.properties
+        assertTrue(LoggerFactory.getLogger(AbstractServlet.class).isDebugEnabled());
+    }
 
-        servlet.doPost(request("/neeostatus/updatedevice"), resp);
+    @Test
+    public void bodyIsReadableViaReaderAfterLogging() throws IOException, ServletException {
+        servlet.doPost(request("/neeostatus/updatedevice", BODY), mock(HttpServletResponse.class));
 
         assertEquals(BODY, service.body);
-        verify(resp, never()).sendError(anyInt());
+    }
+
+    @Test
+    public void bodyIsReadableViaStreamAfterLogging() throws IOException, ServletException {
+        service.useStream = true;
+
+        servlet.doPost(request("/neeostatus/updatedevice", BODY), mock(HttpServletResponse.class));
+
+        assertEquals(BODY, service.body);
+    }
+
+    @Test
+    public void bodyLargerThanLogLimitIsReadableInFull() throws IOException, ServletException {
+        final String body = "x".repeat(AbstractServlet.MAX_LOGGED_BODY_BYTES + 100);
+
+        servlet.doPost(request("/neeostatus/updatedevice", body), mock(HttpServletResponse.class));
+
+        assertEquals(body, service.body);
+    }
+
+    @Test
+    public void unknownRouteDoesNotReadBody() throws IOException, ServletException {
+        final HttpServletRequest req = request("/unknown/route", BODY);
+
+        servlet.doPost(req, mock(HttpServletResponse.class));
+
+        verify(req, never()).getInputStream();
+        verify(req, never()).getReader();
     }
 }
