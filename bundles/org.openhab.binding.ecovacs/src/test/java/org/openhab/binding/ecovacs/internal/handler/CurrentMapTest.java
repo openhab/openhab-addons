@@ -244,6 +244,34 @@ class CurrentMapTest {
         assertTrue(Objects.requireNonNull(publishedRooms.get(1)).contains("Bedroom"));
     }
 
+    @Test
+    void publishesImageWithRoomsBeforeFetchingPositions() throws Exception {
+        EcovacsDevice device = deviceWithMap();
+        when(device.sendCommand(any(GetSavedMapsCommand.class)))
+                .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0))));
+        List<String> events = new CopyOnWriteArrayList<>();
+        when(device.sendCommand(any(GetMapPositionsCommand.class))).thenAnswer(invocation -> {
+            events.add("positions");
+            return new MapPositions(null, null);
+        });
+        when(device.sendCommand(any(GetMapTraceCommand.class))).thenReturn(new MapTrace("trace", 0, 0, List.of()));
+        CurrentMap map = new CurrentMap();
+
+        map.refresh(device, true, new CurrentMap.Publisher() {
+            @Override
+            public void publishRooms(@Nullable String rooms) {
+                events.add("rooms");
+            }
+
+            @Override
+            public void publishImage() {
+                events.add("image");
+            }
+        });
+
+        assertEquals(List.of("rooms", "image", "positions", "image"), events);
+    }
+
     private static EcovacsDevice deviceWithMap() throws Exception {
         List<MapPoint> outline = List.of(new MapPoint(0, 0), new MapPoint(2000, 0), new MapPoint(2000, 1000),
                 new MapPoint(0, 1000));

@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -150,8 +151,12 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     // increased on each teardown, so that a running settings check can tell that its result is obsolete
     private volatile int connectionGeneration;
     private volatile @Nullable SettingsCheck pendingSettingsCheck;
-    private long scheduledPollTimestamp;
-    private final Object pollLock = new Object();
+    // the times polls were requested for, e.g. after switching the map; a poll satisfies those due when it starts
+    private final TreeSet<Long> requestedPollTimestamps = new TreeSet<>();
+    // the running poll, to start the next one when it's done and to interrupt it on teardown
+    private @Nullable Thread pollThread;
+    private boolean pollInterrupted;
+    private int scheduledPollGeneration;
     private final Object mapImageLock = new Object();
 
     private @Nullable Boolean lastWasCharging;
@@ -672,18 +677,23 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         } else {
             delayUntilNextPoll = initialDelaySeconds;
         }
-        long now = System.currentTimeMillis();
-        long pollTimestamp = now + delayUntilNextPoll * 1000;
-        if (scheduledPollTimestamp > now && scheduledPollTimestamp <= pollTimestamp) {
-            // keep an earlier poll, e.g. the one scheduled after switching the map while a poll was running
-            logger.debug("{}: Keeping next poll in {}s", serialNumber, (scheduledPollTimestamp - now) / 1000);
+        logger.debug("{}: Requesting poll in {}s, refresh interval {}min", serialNumber, delayUntilNextPoll,
+                config.refresh);
+        requestedPollTimestamps.add(System.currentTimeMillis() + delayUntilNextPoll * 1000);
+        // a running poll schedules the next one when it's done, so that polls never overlap
+        if (pollThread == null) {
+            schedulePollTask();
+        }
+    }
+
+    private synchronized void schedulePollTask() {
+        pollTask.cancel();
+        if (requestedPollTimestamps.isEmpty()) {
             return;
         }
-        logger.debug("{}: Scheduling next poll in {}s, refresh interval {}min", serialNumber, delayUntilNextPoll,
-                config.refresh);
-        scheduledPollTimestamp = pollTimestamp;
-        pollTask.cancel();
-        pollTask.schedule(delayUntilNextPoll);
+        long delayMillis = Math.max(0, requestedPollTimestamps.first() - System.currentTimeMillis());
+        scheduledPollGeneration = connectionGeneration;
+        pollTask.schedule((delayMillis + 999) / 1000);
     }
 
     private void initDevice() {
@@ -745,7 +755,13 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         connectionGeneration++;
         settingsCheckTask.cancel();
         pollTask.cancel();
-        scheduledPollTimestamp = 0;
+        requestedPollTimestamps.clear();
+        Thread pollThread = this.pollThread;
+        if (pollThread != null && pollThread != Thread.currentThread()) {
+            // let a running poll stop at its next request instead of publishing the state of a torn down connection
+            pollInterrupted = true;
+            pollThread.interrupt();
+        }
 
         reconnectTask.cancel();
         initTask.cancel();
@@ -774,13 +790,18 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     private void pollData() {
-        // a poll scheduled while another one is running, e.g. after a command, waits for it to finish, so that the
-        // values it publishes can't be overwritten by the older ones
-        synchronized (pollLock) {
-            logger.debug("{}: Polling data", serialNumber);
-            synchronized (this) {
-                scheduledPollTimestamp = 0;
+        final int generation;
+        synchronized (this) {
+            if (pollThread != null || scheduledPollGeneration != connectionGeneration) {
+                // polls don't overlap, and a poll of a torn down connection must not run
+                return;
             }
+            generation = connectionGeneration;
+            pollThread = Thread.currentThread();
+            requestedPollTimestamps.headSet(System.currentTimeMillis(), true).clear();
+        }
+        try {
+            logger.debug("{}: Polling data", serialNumber);
             doWithDevice(device -> {
                 TotalStats totalStats = device.sendCommand(new GetTotalStatsCommand());
                 updateState(CHANNEL_ID_TOTAL_CLEANED_AREA,
@@ -909,9 +930,24 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 }
 
                 lastSuccessfulPollTimestamp = System.currentTimeMillis();
-                scheduleNextPoll(-1);
-            });
+                synchronized (this) {
+                    if (generation == connectionGeneration) {
+                        scheduleNextPoll(-1);
+                    }
+                }
+            }, generation);
             logger.debug("{}: Data polling completed", serialNumber);
+        } finally {
+            synchronized (this) {
+                pollThread = null;
+                if (pollInterrupted) {
+                    // the interruption of teardown() must not affect the next task of the shared thread
+                    pollInterrupted = false;
+                    Thread.interrupted();
+                }
+                // polls requested meanwhile, e.g. after a command or by a new connection
+                schedulePollTask();
+            }
         }
     }
 
@@ -1107,6 +1143,13 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     private void doWithDevice(WithDeviceAction action) {
+        doWithDevice(action, connectionGeneration);
+    }
+
+    /**
+     * @param generation the connection the action belongs to; failures of a torn down connection are ignored
+     */
+    private void doWithDevice(WithDeviceAction action, int generation) {
         EcovacsDevice device = this.device;
         if (device == null) {
             return;
@@ -1116,6 +1159,10 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (EcovacsApiException e) {
+            if (generation != connectionGeneration) {
+                logger.debug("{}: Ignoring failure of a torn down connection: {}", serialNumber, e.getMessage());
+                return;
+            }
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
             if (e.isAuthFailure) {
                 EcovacsApiHandler apiHandler = getApiHandler();
