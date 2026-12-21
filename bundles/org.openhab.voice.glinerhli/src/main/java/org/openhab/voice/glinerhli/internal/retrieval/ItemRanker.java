@@ -69,15 +69,17 @@ final class ItemRanker {
     private final Logger logger = LoggerFactory.getLogger(ItemRanker.class);
     private final ItemRegistry itemRegistry;
     private final SemanticHierarchy hierarchy;
+    private final ItemNames names;
     private final Predicate<Item> accessible;
 
     /**
      * @param accessible whether the item may be accessed, checked for each candidate as access may change before the
      *            index is updated
      */
-    ItemRanker(ItemRegistry itemRegistry, SemanticHierarchy hierarchy, Predicate<Item> accessible) {
+    ItemRanker(ItemRegistry itemRegistry, SemanticHierarchy hierarchy, ItemNames names, Predicate<Item> accessible) {
         this.itemRegistry = itemRegistry;
         this.hierarchy = hierarchy;
+        this.names = names;
         this.accessible = accessible;
     }
 
@@ -104,7 +106,10 @@ final class ItemRanker {
         Intent intent = query.intent();
         String requiredLocation = query.requiredLocation();
         String preferredLocation = query.preferredLocation();
-        Set<String> outerLocationTokens = preferredLocation != null ? outerLocationTokens(preferredLocation) : Set.of();
+        Set<String> outerLocationTokens = preferredLocation != null
+                ? outerLocationTokens(preferredLocation, query.language().locale())
+                : Set.of();
+        Set<String> requestWords = QueryTerm.words(query.queryTerms());
         List<Candidate> candidates = new ArrayList<>();
         for (IndexedItem indexed : indexedItems) {
             Item item = itemRegistry.get(indexed.itemName());
@@ -112,11 +117,13 @@ final class ItemRanker {
                 // Removed, and the removal is still queued
                 continue;
             }
-            float targetEvidence = targetEvidence(query.queryTerms(), indexed.tokens().grounding());
+            ItemDocument.Tokens tokens = indexed.tokens();
+            float targetEvidence = targetEvidence(query.queryTerms(), tokens.grounding().heardIn(requestWords));
+            ItemWords.Heard locationWords = tokens.location().heardIn(requestWords);
+            ItemWords.Heard itemWords = tokens.target().heardIn(requestWords).plus(locationWords);
             // A named location must be matched, by the item's location or its own name (e.g. "front door"), otherwise
             // an item elsewhere (or a group spanning all locations) would be controlled
-            if (!query.locationTerms().isEmpty() && locationEvidence(query.locationTerms(),
-                    TextTokens.union(indexed.tokens().location(), indexed.tokens().target())) == 0.0f) {
+            if (!query.locationTerms().isEmpty() && !namesLocation(query.locationTerms(), itemWords)) {
                 continue;
             }
             // Reading the options is slow. Only do it for the items the request names.
@@ -131,30 +138,31 @@ final class ItemRanker {
                     || (requiredLocation != null && !hierarchy.isBelow(item, requiredLocation, Integer.MAX_VALUE))) {
                 continue;
             }
-            Set<String> itemTokens = TextTokens.union(indexed.tokens().target(), indexed.tokens().location());
             boolean fitsSpeakerLocation = preferredLocation != null
                     && hierarchy.isBelow(item, preferredLocation, Integer.MAX_VALUE)
-                    && unexplainedTerms(query.deviceTerms(), TextTokens.union(indexed.tokens().target(),
-                            TextTokens.without(indexed.tokens().location(), outerLocationTokens))).isEmpty();
+                    && unexplainedTerms(query.deviceTerms(),
+                            tokens.target().plus(tokens.location().minus(outerLocationTokens)).heardIn(requestWords))
+                            .isEmpty();
             float score = dotProduct(queryVector, indexed.embedding());
+            // Only the item's own words raise the score. Tag names are shared by too many items.
+            Set<String> ownLocationTokens = tokens.location().own();
+            Set<String> ownTargetTokens = tokens.target().own();
             if (!query.locationTokens().isEmpty()) {
-                float locRatio = TextTokens.overlapRatio(query.locationTokens(), indexed.tokens().location());
+                float locRatio = TextTokens.overlapRatio(query.locationTokens(), ownLocationTokens);
                 if (locRatio > 0.0f) {
                     score += LOCATION_BOOST * locRatio;
-                } else if (indexed.tokens().location().isEmpty()) {
-                    score += LOCATION_IN_NAME_BOOST
-                            * TextTokens.overlapRatio(query.locationTokens(), indexed.tokens().target());
+                } else if (ownLocationTokens.isEmpty()) {
+                    score += LOCATION_IN_NAME_BOOST * TextTokens.overlapRatio(query.locationTokens(), ownTargetTokens);
                 }
             } else if (fitsSpeakerLocation) {
                 // Scored like a spoken location to meet the same threshold as when the room is named
                 score += LOCATION_BOOST;
             }
             if (!query.targetTokens().isEmpty()) {
-                score += TARGET_BOOST * TextTokens.overlapRatio(query.targetTokens(), indexed.tokens().target());
+                score += TARGET_BOOST * TextTokens.overlapRatio(query.targetTokens(), ownTargetTokens);
             }
             if (!query.utteranceTieTokens().isEmpty()) {
-                score += UTTERANCE_TIE_BOOST
-                        * TextTokens.overlapRatio(query.utteranceTieTokens(), indexed.tokens().target());
+                score += UTTERANCE_TIE_BOOST * TextTokens.overlapRatio(query.utteranceTieTokens(), ownTargetTokens);
             }
             if (query.colorValue() && CoreItemFactory.COLOR.equals(ItemUtil.getMainItemType(item.getType()))) {
                 score += COLOR_BOOST;
@@ -164,10 +172,9 @@ final class ItemRanker {
             }
             int pointPreference = pointPreference(intent, item);
             score += POINT_PREFERENCE_BOOST * pointPreference;
-            candidates.add(new Candidate(new ScoredItem(item, score, indexed.documentText()), itemTokens,
-                    targetEvidence, locationEvidence(query.queryTerms(), indexed.tokens().location()),
-                    coverage(query.queryTerms(), indexed.tokens().label()), fitsSpeakerLocation, pointPreference,
-                    throughOption));
+            candidates.add(new Candidate(new ScoredItem(item, score, indexed.documentText()), itemWords, targetEvidence,
+                    locationEvidence(query.queryTerms(), locationWords), coverage(query.queryTerms(), tokens.names()),
+                    fitsSpeakerLocation, pointPreference, throughOption));
         }
         // Skip options of equipment that has its own on/off switch, e.g. a speaker's repeat mode or a light's effect.
         // Keep the option if the request names it, i.e. has a word the switch does not explain, e.g. "repeat". A label
@@ -252,11 +259,11 @@ final class ItemRanker {
     }
 
     /**
-     * @param itemTokens target and location tokens of the item
+     * @param itemTokens target and location words of the item that the request can match
      * @param fitsSpeakerLocation whether the item is in the speaker's location and explains every device word
      * @param throughOption whether the item is switched on or off through one of its options
      */
-    record Candidate(ScoredItem scored, Set<String> itemTokens, float targetEvidence, float locationEvidence,
+    record Candidate(ScoredItem scored, ItemWords.Heard itemTokens, float targetEvidence, float locationEvidence,
             float labelCoverage, boolean fitsSpeakerLocation, int pointPreference, boolean throughOption) {
 
         /**
@@ -305,7 +312,7 @@ final class ItemRanker {
      * Returns the utterance words, other than action words, that the item does not explain. The plural and singular
      * forms the tokenizer emits for a word count as one: "temperatures" is explained by a "Temperature" item.
      */
-    static List<String> unexplainedTerms(List<QueryTerm> queryTerms, Set<String> itemTokens) {
+    static List<String> unexplainedTerms(List<QueryTerm> queryTerms, ItemWords.Heard itemTokens) {
         Set<String> explained = new HashSet<>();
         for (QueryTerm term : queryTerms) {
             if (term.actionWord() || term.hitsAny(itemTokens)) {
@@ -320,7 +327,7 @@ final class ItemRanker {
     /**
      * Sums how well the utterance words that may name a device or property match the given item tokens.
      */
-    static float targetEvidence(List<QueryTerm> queryTerms, Set<String> itemTokens) {
+    static float targetEvidence(List<QueryTerm> queryTerms, ItemWords.Heard itemTokens) {
         float evidence = 0.0f;
         for (QueryTerm term : queryTerms) {
             if (term.names()) {
@@ -330,7 +337,7 @@ final class ItemRanker {
         return evidence;
     }
 
-    private static float locationEvidence(List<QueryTerm> queryTerms, Set<String> itemTokens) {
+    private static float locationEvidence(List<QueryTerm> queryTerms, ItemWords.Heard itemTokens) {
         float evidence = 0.0f;
         for (QueryTerm term : queryTerms) {
             evidence += term.match(itemTokens, true);
@@ -339,15 +346,32 @@ final class ItemRanker {
     }
 
     /**
-     * Returns the fraction of the item's (non-location) label words mentioned in the utterance.
+     * Returns true if the item's location or its own name matches the location in the request. A match on tag names
+     * alone needs every word of the requested location to match. Many locations share a tag such as "Room". "Guest
+     * room" must not match every room.
      */
-    static float coverage(List<QueryTerm> queryTerms, Set<String> labelTokens) {
-        if (labelTokens.isEmpty()) {
-            return 0.0f;
+    private static boolean namesLocation(List<QueryTerm> locationTerms, ItemWords.Heard itemTokens) {
+        if (locationTerms.stream().anyMatch(term -> term.hitsAny(itemTokens.own()))) {
+            return true;
         }
-        long covered = labelTokens.stream()
-                .filter(token -> queryTerms.stream().anyMatch(term -> term.hitsAny(Set.of(token)))).count();
-        return (float) covered / labelTokens.size();
+        return locationEvidence(locationTerms, itemTokens) > 0.0f
+                && unexplainedTerms(locationTerms, itemTokens).isEmpty();
+    }
+
+    /**
+     * Returns the share of the words of the item's label or synonym that are in the request. The best label or
+     * synonym is used. Words of the location are left out.
+     */
+    static float coverage(List<QueryTerm> queryTerms, List<Set<String>> names) {
+        float best = 0.0f;
+        for (Set<String> tokens : names) {
+            if (!tokens.isEmpty()) {
+                long covered = tokens.stream()
+                        .filter(token -> queryTerms.stream().anyMatch(term -> term.hitsAny(Set.of(token)))).count();
+                best = Math.max(best, (float) covered / tokens.size());
+            }
+        }
+        return best;
     }
 
     /**
@@ -406,17 +430,18 @@ final class ItemRanker {
 
     /**
      * Returns the words of the locations the given location is in, e.g. "ground floor" for a living room. Such words
-     * name other rooms too. Words of the location's own label are left out.
+     * name other rooms too. Words of the location's own names are left out.
      */
-    Set<String> outerLocationTokens(String location) {
+    Set<String> outerLocationTokens(String location, Locale locale) {
         Item group = itemRegistry.get(location);
         if (group == null) {
             return Set.of();
         }
         Set<String> tokens = new HashSet<>();
-        hierarchy.outerLocations(group).forEach(label -> TextTokens.tokenizeInto(null, label, tokens));
+        names.allNamesOf(hierarchy.outerLocations(group), locale)
+                .forEach(name -> TextTokens.tokenizeInto(null, name, tokens));
         Set<String> ownTokens = new HashSet<>();
-        TextTokens.tokenizeInto(null, ItemSupport.displayName(group), ownTokens);
+        names.allNamesOf(List.of(group), locale).forEach(name -> TextTokens.tokenizeInto(null, name, ownTokens));
         tokens.removeAll(ownTokens);
         return tokens;
     }

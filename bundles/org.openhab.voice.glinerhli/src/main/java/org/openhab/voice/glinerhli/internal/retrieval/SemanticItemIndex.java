@@ -29,14 +29,19 @@ import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.common.registry.RegistryChangeListener;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.ItemRegistryChangeListener;
 import org.openhab.core.items.ItemUtil;
+import org.openhab.core.items.Metadata;
+import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.library.CoreItemFactory;
+import org.openhab.core.semantics.SemanticTag;
 import org.openhab.core.semantics.SemanticTagRegistry;
+import org.openhab.core.semantics.SemanticsService;
 import org.openhab.core.types.UnDefType;
 import org.openhab.core.voice.security.ItemPermission;
 import org.openhab.core.voice.security.ItemPermissionResolver;
@@ -55,15 +60,22 @@ import org.slf4j.LoggerFactory;
  * Tracks item additions, updates, and removals via {@link ItemRegistryChangeListener}, as well as item access and
  * system locale changes, and keeps the embedding of each item's {@link ItemDocument} up to date. Searches embed the
  * {@link SearchQuery} and leave the selection to the {@link ItemRanker}.
+ * <p>
+ * Items are also found by their synonyms metadata, the same one openHAB's standard interpreter uses. The label and
+ * synonyms of each semantic tag work too, e.g. "AC" for an air conditioner.
  *
  * @author Florian Hotze - Initial contribution
+ * @author Dan Cunningham - Synonyms support
  */
 @NonNullByDefault
 public class SemanticItemIndex implements ItemRegistryChangeListener {
 
     private final Logger logger = LoggerFactory.getLogger(SemanticItemIndex.class);
     private final ItemRegistry itemRegistry;
+    private final SemanticTagRegistry semanticTagRegistry;
+    private final MetadataRegistry metadataRegistry;
     private final SemanticHierarchy hierarchy;
+    private final ItemNames names;
     private final ItemRanker ranker;
     private final ItemPermissionResolver itemPermissionResolver;
     private final TextEmbedder embedder;
@@ -85,14 +97,54 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
     private final Runnable accessChangeListener = this::onItemAccessChanged;
     private final AtomicBoolean accessReconciliationPending = new AtomicBoolean();
     private final AtomicBoolean localeRebuildPending = new AtomicBoolean();
+    private final AtomicBoolean tagRebuildPending = new AtomicBoolean();
+    private final RegistryChangeListener<Metadata> synonymsChangeListener = new RegistryChangeListener<>() {
+        @Override
+        public void added(Metadata element) {
+            onMetadataChanged(element);
+        }
+
+        @Override
+        public void removed(Metadata element) {
+            onMetadataChanged(element);
+        }
+
+        @Override
+        public void updated(Metadata oldElement, Metadata element) {
+            if (!oldElement.getValue().equals(element.getValue())) {
+                onMetadataChanged(element);
+            }
+        }
+    };
+    private final Set<String> pendingSynonymChanges = ConcurrentHashMap.newKeySet();
+    private final RegistryChangeListener<SemanticTag> tagChangeListener = new RegistryChangeListener<>() {
+        @Override
+        public void added(SemanticTag element) {
+            onTagsChanged();
+        }
+
+        @Override
+        public void removed(SemanticTag element) {
+            onTagsChanged();
+        }
+
+        @Override
+        public void updated(SemanticTag oldElement, SemanticTag element) {
+            onTagsChanged();
+        }
+    };
 
     public SemanticItemIndex(ItemRegistry itemRegistry, SemanticTagRegistry semanticTagRegistry,
+            MetadataRegistry metadataRegistry, SemanticsService semanticsService,
             ItemPermissionResolver itemPermissionResolver, TextEmbedder embedder,
             @Nullable ExecutorService indexExecutor, LocaleProvider localeProvider) {
         this.itemRegistry = itemRegistry;
+        this.semanticTagRegistry = semanticTagRegistry;
+        this.metadataRegistry = metadataRegistry;
         this.hierarchy = new SemanticHierarchy(itemRegistry, semanticTagRegistry);
+        this.names = new ItemNames(metadataRegistry, semanticTagRegistry, semanticsService);
         this.itemPermissionResolver = itemPermissionResolver;
-        this.ranker = new ItemRanker(itemRegistry, hierarchy, this::isAccessible);
+        this.ranker = new ItemRanker(itemRegistry, hierarchy, names, this::isAccessible);
         this.embedder = embedder;
         this.indexExecutor = indexExecutor;
         this.localeProvider = localeProvider;
@@ -100,7 +152,7 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
     }
 
     /**
-     * Starts tracking item registry and item access changes and builds the index, waiting until it is built.
+     * Follows changes to items, item access, synonyms and semantic tags. Builds the index and returns when it is done.
      * <p>
      * The listeners are registered first and the build is queued behind the changes they notify, so that no change
      * between reading the registry and registering the listeners gets lost.
@@ -108,6 +160,8 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
     public void activate() {
         itemRegistry.addRegistryChangeListener(this);
         itemPermissionResolver.addItemAccessChangeListener(accessChangeListener);
+        metadataRegistry.addRegistryChangeListener(synonymsChangeListener);
+        semanticTagRegistry.addRegistryChangeListener(tagChangeListener);
         ExecutorService executor = this.indexExecutor;
         if (executor == null) {
             rebuildIndex();
@@ -151,6 +205,8 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
         active = false;
         itemRegistry.removeRegistryChangeListener(this);
         itemPermissionResolver.removeItemAccessChangeListener(accessChangeListener);
+        metadataRegistry.removeRegistryChangeListener(synonymsChangeListener);
+        semanticTagRegistry.removeRegistryChangeListener(tagChangeListener);
         embedderLock.writeLock().lock();
         embedderLock.writeLock().unlock();
         index.clear();
@@ -173,12 +229,15 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
      * @param item item to serialize
      * @param itemRegistry registry for resolving parent groups
      * @param semanticTagRegistry semantic tag registry for resolving custom/default semantic tags
-     * @param locale locale of the state and command option labels
+     * @param metadataRegistry registry for reading synonyms
+     * @param semanticsService service for reading the labels and synonyms of semantic tags
+     * @param locale locale of the state and command option labels and of the semantic tags
      * @return serialized semantic description
      */
     static String serializeItem(Item item, ItemRegistry itemRegistry, SemanticTagRegistry semanticTagRegistry,
-            @Nullable Locale locale) {
-        return ItemDocument.describe(item, new SemanticHierarchy(itemRegistry, semanticTagRegistry), locale).text();
+            MetadataRegistry metadataRegistry, SemanticsService semanticsService, Locale locale) {
+        return ItemDocument.describe(item, new SemanticHierarchy(itemRegistry, semanticTagRegistry),
+                new ItemNames(metadataRegistry, semanticTagRegistry, semanticsService), locale).text();
     }
 
     /**
@@ -215,10 +274,10 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
     }
 
     /**
-     * Returns all items in the location that accept the intent and whose own label or tags name the device. Their
-     * equipment, name and type do not count. Other device words must name its location. Words of the floor around the
-     * location name other rooms too and do not count. Measurements, status and color temperature points are left out.
-     * So are items that voice control may not change.
+     * Returns all items in the location that accept the intent and whose own label, synonyms or tags name the device.
+     * Their equipment, name and type do not count. Other device words must name its location. Words of the floor around
+     * the location name other rooms too and do not count. Measurements, status and color temperature points are left
+     * out. So are items that voice control may not change.
      * <p>
      * A relative change or a new value applies to the setpoints among the matches if there are any. Of the points of
      * one equipment, it applies to the ones whose labels the device word covers best, e.g. "Volume" rather than "Slave
@@ -237,9 +296,10 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
         LanguageSupport language = LanguageRegistry.forLocale(locale);
         List<QueryTerm> deviceTerms = device != null ? QueryTerm.extract(language, intent, device, null, null)
                 : List.of();
+        Set<String> requestWords = QueryTerm.words(deviceTerms);
         boolean temperature = device != null && language.namesTemperature(device);
         boolean relative = intent == Intent.INCREASE || intent == Intent.DECREASE;
-        Set<String> outerLocationTokens = ranker.outerLocationTokens(location);
+        Set<String> outerLocationTokens = ranker.outerLocationTokens(location, locale);
         Map<Item, Float> coverageByItem = new LinkedHashMap<>();
         for (IndexedItem indexed : index.values()) {
             Item item = itemRegistry.get(indexed.itemName());
@@ -250,16 +310,11 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
                     || ItemRanker.isColorTemperature(item, language)
                     || (!temperature && isLabeledTemperature(item, language))
                     || (relative && item.getState() instanceof UnDefType)
-                    || (intent == Intent.SET_VALUE && !ItemCapabilities.acceptsNumber(item))
-                    || (device != null
-                            && (ItemRanker.targetEvidence(deviceTerms, indexed.tokens().naming()) == 0.0f || !ItemRanker
-                                    .unexplainedTerms(deviceTerms,
-                                            TextTokens.union(indexed.tokens().naming(), TextTokens
-                                                    .without(indexed.tokens().location(), outerLocationTokens)))
-                                    .isEmpty()))) {
+                    || (intent == Intent.SET_VALUE && !ItemCapabilities.acceptsNumber(item)) || (device != null
+                            && !namesDevice(deviceTerms, requestWords, indexed.tokens(), outerLocationTokens))) {
                 continue;
             }
-            coverageByItem.put(item, ItemRanker.coverage(deviceTerms, indexed.tokens().label()));
+            coverageByItem.put(item, ItemRanker.coverage(deviceTerms, indexed.tokens().names()));
         }
         if (relative || intent == Intent.SET_VALUE) {
             // E.g. "Heat Setpoint" rather than "Temperature Calibration"
@@ -286,6 +341,18 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
                 .filter(item -> !(item instanceof GroupItem group) || matches.stream().noneMatch(
                         member -> hierarchy.isBelow(member, group.getName(), SemanticHierarchy.MAX_GROUP_DEPTH)))
                 .toList();
+    }
+
+    /**
+     * Returns true if the item's own label, synonyms or tags name the device, and its location explains the other
+     * device words.
+     */
+    private static boolean namesDevice(List<QueryTerm> deviceTerms, Set<String> requestWords,
+            ItemDocument.Tokens tokens, Set<String> outerLocationTokens) {
+        return ItemRanker.targetEvidence(deviceTerms, tokens.naming().heardIn(requestWords)) > 0.0f && ItemRanker
+                .unexplainedTerms(deviceTerms,
+                        tokens.naming().plus(tokens.location().minus(outerLocationTokens)).heardIn(requestWords))
+                .isEmpty();
     }
 
     private static boolean isSetpoint(Item item) {
@@ -355,9 +422,12 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
             if (!active) {
                 return;
             }
-            ItemDocument document = ItemDocument.describe(item, hierarchy, locale);
+            ItemDocument document = ItemDocument.describe(item, hierarchy, names, locale);
             String docText = document.text();
-            float[] embedding = embedder.embedDocument(document.point(), docText);
+            // Keep the embedding if the text did not change, e.g. after a new synonym of the item's location
+            IndexedItem previous = index.get(itemName);
+            float[] embedding = previous != null && previous.documentText().equals(docText) ? previous.embedding()
+                    : embedder.embedDocument(document.point(), docText);
             target.put(itemName, new IndexedItem(itemName, docText, embedding, document.tokens()));
         } catch (RuntimeException e) {
             // Do not keep a stale entry for an item that could not be reindexed
@@ -399,6 +469,38 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
             if (index.containsKey(item.getName()) != isIndexable(item)) {
                 indexSingleItem(item.getName());
             }
+        }
+    }
+
+    /**
+     * Reindexes an item when its synonyms change. For a Location or Equipment group, the items in it are reindexed
+     * too. The group's synonyms are part of their words.
+     */
+    private void onMetadataChanged(Metadata metadata) {
+        if (!ItemNames.SYNONYMS_NAMESPACE.equals(metadata.getUID().getNamespace())) {
+            return;
+        }
+        String itemName = metadata.getUID().getItemName();
+        // Reloading an items file removes and re-adds the synonyms of every item in it. Reindex each item only once.
+        if (pendingSynonymChanges.add(itemName)) {
+            dispatchAsync(() -> {
+                pendingSynonymChanges.remove(itemName);
+                indexSingleItem(itemName);
+                Item item = itemRegistry.get(itemName);
+                if (item != null && hierarchy.isSemanticGroup(item)) {
+                    reindexItemsBelow(itemName);
+                }
+            });
+        }
+    }
+
+    private void onTagsChanged() {
+        // Custom tags are often added many at once. Rebuild only once for all of them.
+        if (tagRebuildPending.compareAndSet(false, true)) {
+            dispatchAsync(() -> {
+                tagRebuildPending.set(false);
+                rebuildIndex();
+            });
         }
     }
 

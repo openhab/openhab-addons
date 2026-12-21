@@ -33,6 +33,9 @@ import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
 @NonNullByDefault
 record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWord) {
 
+    /** How much a match on a tag name counts, compared with one on the item's own words. Many items share a tag. */
+    static final float TAG_WEIGHT = 0.25f;
+
     boolean names() {
         return !actionWord || !alternatives.isEmpty();
     }
@@ -43,6 +46,18 @@ record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWor
 
     boolean hitsAny(Set<String> itemTokens) {
         return hitsExactly(itemTokens) || alternatives.stream().flatMap(List::stream).anyMatch(itemTokens::contains);
+    }
+
+    boolean hitsAny(ItemWords.Heard itemWords) {
+        return hitsAny(itemWords.own()) || hitsAny(itemWords.fromTags());
+    }
+
+    /**
+     * Scores a match on a tag name lower than one on the item's own words, see {@link #TAG_WEIGHT}.
+     */
+    float match(ItemWords.Heard itemWords, boolean combineAlternatives) {
+        return Math.max(match(itemWords.own(), combineAlternatives),
+                TAG_WEIGHT * match(itemWords.fromTags(), combineAlternatives));
     }
 
     /**
@@ -63,6 +78,19 @@ record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWor
             sum += fraction;
         }
         return 0.5f * (combineAlternatives ? sum : best);
+    }
+
+    /**
+     * Returns the words of the terms and words with the same meaning, e.g. "shutter" for "blinds". A tag name matches
+     * if all of its words are in it.
+     */
+    static Set<String> words(List<QueryTerm> terms) {
+        Set<String> words = new HashSet<>();
+        for (QueryTerm term : terms) {
+            words.add(term.token());
+            term.alternatives().forEach(words::addAll);
+        }
+        return words;
     }
 
     /**

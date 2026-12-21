@@ -35,6 +35,8 @@ The interpreter finds Items by their labels and their place in the semantic mode
   Items without a label are ignored.
 - **Use the semantic model**: put Items into locations (rooms, floors) and equipment.
   This allows requests such as "Turn on the light in the office" even if the label does not mention the office.
+- **Add synonyms** for Items you call by other names, using the `synonyms` metadata.
+  For example, adding `synonyms="Reading Light"` on an Item labeled "Floor Lamp" will also allow "Turn on the reading light" to turn it on.
 - **Give similar Items distinguishable labels.**
   If two Items match a request equally well, e.g. two lights in the kitchen for "Turn on the kitchen light", the request is not executed.
 - Labels can be in English or in the system language.
@@ -121,14 +123,14 @@ In the room you are in, a few short commands apply to all matching Items of that
 | Set the volume                        | "Volume 50%", "Set the volume to 50%"                                                                          | "Lautstärke (auf) 50 Prozent", "Stell die Lautstärke auf 50 Prozent" |
 | Change the temperature setpoint       | "(Make it) warmer", "(Make it) cooler"                                                                         | "(Mach es) wärmer", "(Mach es) kühler", "(Mach es) kälter"           |
 
-- Items are found by their own label and tags, not by their equipment or Item name.
+- Items are found by their own label, synonyms and tags, not by their equipment or Item name.
 - Measurements, status Items and Items you may not change by voice are left out.
 - Items tagged `ColorTemperature` or labeled as a color temperature, e.g. "Color Temperature", are left out.
   Items with "temp" in their label usually set the color temperature too.
   Only the temperature commands use them.
 - The brightness, volume and temperature commands change Items by one step.
   They prefer setpoints.
-  Of the Items of one device, they change the ones whose labels match best.
+  Of the Items of one device, they change the ones whose labels or synonyms match best.
   For example, "Louder" changes the "Volume" of a speaker rather than its "Slave Volume".
   Items whose state is unknown are left out.
 - Lights that are off are left out by these commands.

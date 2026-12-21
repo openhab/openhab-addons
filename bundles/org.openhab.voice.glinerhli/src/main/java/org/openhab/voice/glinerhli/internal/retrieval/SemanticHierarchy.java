@@ -14,7 +14,6 @@ package org.openhab.voice.glinerhli.internal.retrieval;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -26,7 +25,6 @@ import org.openhab.core.semantics.Equipment;
 import org.openhab.core.semantics.Location;
 import org.openhab.core.semantics.SemanticTagRegistry;
 import org.openhab.core.semantics.Tag;
-import org.openhab.voice.glinerhli.internal.item.ItemSupport;
 
 /**
  * Resolves the Location and Equipment groups of items in openHAB's Semantic Model.
@@ -43,12 +41,12 @@ final class SemanticHierarchy {
     private final SemanticTagRegistry semanticTagRegistry;
 
     /**
-     * The display names of the semantic groups an item is in.
+     * The semantic groups an item is in.
      *
      * @param locations Location groups, nearest first
      * @param equipment Equipment groups, nearest first
      */
-    record Placement(List<String> locations, List<String> equipment) {
+    record Placement(List<Item> locations, List<Item> equipment) {
     }
 
     SemanticHierarchy(ItemRegistry itemRegistry, SemanticTagRegistry semanticTagRegistry) {
@@ -60,8 +58,8 @@ final class SemanticHierarchy {
      * Returns the Location and Equipment groups of the item, up to {@link #MAX_GROUP_DEPTH} parent group levels.
      */
     Placement placementOf(Item item) {
-        LinkedHashSet<String> locations = new LinkedHashSet<>();
-        LinkedHashSet<String> equipment = new LinkedHashSet<>();
+        List<Item> locations = new ArrayList<>();
+        List<Item> equipment = new ArrayList<>();
         Set<String> visited = new HashSet<>();
         visited.add(item.getName());
         traverseParentGroups(item.getGroupNames(), 1, locations, equipment, visited);
@@ -69,12 +67,12 @@ final class SemanticHierarchy {
     }
 
     /**
-     * Returns the display names of the locations the given location is in, e.g. "Ground Floor" for a living room, up
-     * to {@link #MAX_GROUP_DEPTH} parent group levels.
+     * Returns the locations the given location is in, e.g. the ground floor for a living room, up to
+     * {@link #MAX_GROUP_DEPTH} parent group levels.
      */
-    Set<String> outerLocations(Item location) {
-        Set<String> outerLocations = new LinkedHashSet<>();
-        traverseParentGroups(location.getGroupNames(), 1, outerLocations, new HashSet<>(),
+    List<Item> outerLocations(Item location) {
+        List<Item> outerLocations = new ArrayList<>();
+        traverseParentGroups(location.getGroupNames(), 1, outerLocations, new ArrayList<>(),
                 new HashSet<>(Set.of(location.getName())));
         return outerLocations;
     }
@@ -118,7 +116,7 @@ final class SemanticHierarchy {
         return item.getName();
     }
 
-    private void traverseParentGroups(List<String> groupNames, int depth, Set<String> locations, Set<String> equipment,
+    private void traverseParentGroups(List<String> groupNames, int depth, List<Item> locations, List<Item> equipment,
             Set<String> visited) {
         if (depth > MAX_GROUP_DEPTH || groupNames.isEmpty()) {
             return;
@@ -131,11 +129,10 @@ final class SemanticHierarchy {
             if (group == null) {
                 continue;
             }
-            String displayName = ItemSupport.displayName(group);
             if (isLocation(group)) {
-                locations.add(displayName);
+                locations.add(group);
             } else if (isEquipment(group)) {
-                equipment.add(displayName);
+                equipment.add(group);
             }
             traverseParentGroups(group.getGroupNames(), depth + 1, locations, equipment, visited);
         }

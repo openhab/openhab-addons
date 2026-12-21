@@ -189,8 +189,8 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
     @Test
     public void throwsRecoverableInitializingExceptionBeforeModelsAreReady() {
         GlinerHumanLanguageInterpreter interpreter = new GlinerHumanLanguageInterpreter(itemRegistry, eventPublisher,
-                semanticTagRegistry, permissionResolver, localeProvider, timeZoneProvider, i18n,
-                new GlinerHliConfiguration(), null, null);
+                semanticTagRegistry, metadataRegistry, semanticsService, permissionResolver, localeProvider,
+                timeZoneProvider, i18n, new GlinerHliConfiguration(), null, null);
 
         InterpretationException e = assertThrows(InterpretationException.class,
                 () -> interpreter.interpret(Locale.ENGLISH, "Turn on the light"));
