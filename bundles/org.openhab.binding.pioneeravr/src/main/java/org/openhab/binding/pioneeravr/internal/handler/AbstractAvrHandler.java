@@ -30,10 +30,11 @@ import org.openhab.binding.pioneeravr.internal.protocol.states.MuteStateValues;
 import org.openhab.binding.pioneeravr.internal.protocol.states.PowerStateValues;
 import org.openhab.binding.pioneeravr.internal.protocol.utils.DisplayInformationConverter;
 import org.openhab.binding.pioneeravr.internal.protocol.utils.VolumeConverter;
-import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -328,8 +329,9 @@ public abstract class AbstractAvrHandler extends BaseThingHandler
      * @param response
      */
     private void manageVolumeLevelUpdate(AvrResponse response) {
-        updateState(getChannelUID(PioneerAvrBindingConstants.VOLUME_DB_CHANNEL, response.getZone()), new DecimalType(
-                VolumeConverter.convertFromIpControlVolumeToDb(response.getParameterValue(), response.getZone())));
+        updateState(getChannelUID(PioneerAvrBindingConstants.VOLUME_DB_CHANNEL, response.getZone()), new QuantityType<>(
+                VolumeConverter.convertFromIpControlVolumeToDb(response.getParameterValue(), response.getZone()),
+                Units.DECIBEL));
         updateState(getChannelUID(PioneerAvrBindingConstants.VOLUME_DIMMER_CHANNEL, response.getZone()),
                 new PercentType((int) VolumeConverter.convertFromIpControlVolumeToPercent(response.getParameterValue(),
                         response.getZone())));
