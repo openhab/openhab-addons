@@ -50,6 +50,7 @@ public class EntsoeDocumentParser implements ErrorHandler {
     private final Logger logger = LoggerFactory.getLogger(EntsoeDocumentParser.class);
     private final TreeMap<String, String> sequenceDurationMap = new TreeMap<>();
     private final TreeMap<String, TreeMap<Instant, SpotPrice>> sequencePriceMap = new TreeMap<>();
+    private final TreeMap<String, Instant> sequenceEndMap = new TreeMap<>();
     private @Nullable String failureReason;
     private @Nullable Document document;
 
@@ -133,6 +134,18 @@ public class EntsoeDocumentParser implements ErrorHandler {
         } else {
             return returnMap;
         }
+    }
+
+    /**
+     * Get the exclusive end of the time covered by the prices of a given sequence number.
+     * It cannot be derived from the price map: keys are interval starts, and trailing intervals with an unchanged price
+     * are omitted in curve type A03.
+     *
+     * @param sequenceNumber The sequence number to retrieve the end for
+     * @return The end of the latest period, or {@link Instant#MIN} if the sequence is unknown
+     */
+    public Instant getEndTime(String sequenceNumber) {
+        return sequenceEndMap.getOrDefault(sequenceNumber, Instant.MIN);
     }
 
     /**
@@ -244,9 +257,13 @@ public class EntsoeDocumentParser implements ErrorHandler {
                 String startTime = startTimeElement.getElementsByTagName("start").item(0).getTextContent();
                 Instant startTimeInstant = ZonedDateTime.parse(startTime, DateTimeFormatter.ISO_ZONED_DATE_TIME)
                         .toInstant();
+                String endTime = startTimeElement.getElementsByTagName("end").item(0).getTextContent();
+                Instant endTimeInstant = ZonedDateTime.parse(endTime, DateTimeFormatter.ISO_ZONED_DATE_TIME)
+                        .toInstant();
 
                 // now we have sequence number and resolution so we can store it
                 sequenceDurationMap.put(sequenceNumber, resolution);
+                sequenceEndMap.merge(sequenceNumber, endTimeInstant, (a, b) -> a.isAfter(b) ? a : b);
                 TreeMap<Instant, SpotPrice> responseMap = sequencePriceMap.get(sequenceNumber);
                 if (responseMap == null) {
                     responseMap = new TreeMap<>();
