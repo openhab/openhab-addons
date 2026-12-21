@@ -167,25 +167,26 @@ public class EcoflowDeviceDiscoveryService extends AbstractThingHandlerDiscovery
 
     /**
      * Determines the product name of a device. Newer devices (e.g. the STREAM series) don't report a product name
-     * in the device list, so fall back to the device name and then to the serial number prefix. The device name is
+     * in the device list, so fall back to the serial number prefix and then to the device name. The device name is
      * localized by the EcoFlow app (e.g. 'STREAM Mikro-Wechselrichter-2013' for German accounts) and can be changed
-     * by the user, so it is not sufficient on its own.
+     * by the user, so it is only used if the serial number prefix is unknown.
      */
     private Optional<String> resolveProductName(DeviceListResponseEntry device) {
         final String productName = device.productName;
         if (productName != null) {
             return Optional.of(productName);
         }
+        Optional<String> bySerial = SERIAL_PREFIX_TO_PRODUCT_NAME.entrySet().stream()
+                .filter(e -> device.serialNumber.startsWith(e.getKey())).map(Map.Entry::getValue).findFirst();
+        if (bySerial.isPresent()) {
+            return bySerial;
+        }
         final String deviceName = device.deviceName;
         if (deviceName != null) {
             // Use the longest matching prefix, so e.g. 'STREAM AC Pro' wins over 'STREAM AC'
-            Optional<String> byName = PRODUCT_NAME_TO_THING_TYPE.keySet().stream().filter(deviceName::startsWith)
+            return PRODUCT_NAME_TO_THING_TYPE.keySet().stream().filter(deviceName::startsWith)
                     .max(Comparator.comparingInt(String::length));
-            if (byName.isPresent()) {
-                return byName;
-            }
         }
-        return SERIAL_PREFIX_TO_PRODUCT_NAME.entrySet().stream().filter(e -> device.serialNumber.startsWith(e.getKey()))
-                .map(Map.Entry::getValue).findFirst();
+        return Optional.empty();
     }
 }

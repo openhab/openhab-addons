@@ -191,7 +191,7 @@ The list below lists all channels supported for the STREAM AC, Max, Pro, AC Pro,
 
 Remarks:
 
-- [1] Possible states: 'self-powered' and 'ai-schedule'.
+- [1] Possible states: 'self-powered' and 'ai-schedule'. The state is undefined while any other mode is active.
 - [2] Not available for STREAM AC.
 - [3] Only available for `stream-pro` devices.
 

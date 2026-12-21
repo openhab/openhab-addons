@@ -17,6 +17,7 @@ import static org.openhab.binding.ecoflow.internal.EcoflowBindingConstants.Strea
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -28,7 +29,10 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
@@ -42,13 +46,14 @@ public class StreamHandler extends AbstractEcoflowHandler {
 
     private static final ValueConverter FEED_GRID_MODE_CONVERTER = value -> value.getAsInt() == 2 ? OnOffType.ON
             : OnOffType.OFF;
-    private static final ValueConverter OPERATING_MODE_CONVERTER = value -> new StringType(
-            value.getAsBoolean() ? "ai-schedule" : "self-powered");
+
+    private static final String MODE_SELF_POWERED = "self-powered";
+    private static final String MODE_AI_SCHEDULE = "ai-schedule";
+    private static final String KEY_SELF_POWERED_OPEN = "energyStrategyOperateMode.operateSelfPoweredOpen";
+    private static final String KEY_AI_SCHEDULE_OPEN = "energyStrategyOperateMode.operateIntelligentScheduleModeOpen";
 
     private static final List<ChannelMapping> STANDARD_MAPPINGS = List.of(
             new ChannelMapping("", "powGetSysLoad", CHANNEL_ID_LOAD_POWER, 1, Units.WATT),
-            new ChannelMapping("", "energyStrategyOperateMode.operateIntelligentScheduleModeOpen",
-                    CHANNEL_ID_OPERATING_MODE, OPERATING_MODE_CONVERTER),
             new ChannelMapping("", "feedGridMode", CHANNEL_ID_GRID_FEED_ENABLED, FEED_GRID_MODE_CONVERTER),
             new ChannelMapping("", "gridConnectionPower", CHANNEL_ID_GRID_POWER, 1, Units.WATT),
             new ChannelMapping("", "powGetPvSum", CHANNEL_ID_PV_IN_POWER, 1, Units.WATT),
@@ -63,6 +68,9 @@ public class StreamHandler extends AbstractEcoflowHandler {
     private static final ChannelMapping AC_OUTPUT2_MAPPING = new ChannelMapping("", "relay3Onoff",
             CHANNEL_ID_AC_OUTPUT2, SWITCH_CONVERTER);
 
+    private boolean selfPoweredActive = false;
+    private boolean aiScheduleActive = false;
+
     public StreamHandler(Thing thing, int acOutputCount) {
         super(thing, buildMappings(acOutputCount));
     }
@@ -75,6 +83,39 @@ public class StreamHandler extends AbstractEcoflowHandler {
     @Override
     protected @Nullable JsonObject extractParamsFromQuotaMessage(JsonObject payload) {
         return payload;
+    }
+
+    @Override
+    protected void updateStatesFromJson(JsonObject json, Map<String, ChannelMapping> mappings) {
+        super.updateStatesFromJson(json, mappings);
+        updateOperatingMode(json);
+    }
+
+    /**
+     * The operating mode is reported as one flag per mode. Incremental updates may only contain the changed flags, so
+     * the last known values need to be remembered.
+     */
+    private synchronized void updateOperatingMode(JsonObject json) {
+        final JsonElement selfPowered = json.get(KEY_SELF_POWERED_OPEN);
+        final JsonElement aiSchedule = json.get(KEY_AI_SCHEDULE_OPEN);
+        if (selfPowered == null && aiSchedule == null) {
+            return;
+        }
+        if (selfPowered != null && selfPowered.isJsonPrimitive()) {
+            selfPoweredActive = selfPowered.getAsBoolean();
+        }
+        if (aiSchedule != null && aiSchedule.isJsonPrimitive()) {
+            aiScheduleActive = aiSchedule.getAsBoolean();
+        }
+
+        final State state;
+        if (selfPoweredActive == aiScheduleActive) {
+            // Either another mode (e.g. scheduled or time-of-use) is active, or the mode change is not complete yet
+            state = UnDefType.UNDEF;
+        } else {
+            state = new StringType(selfPoweredActive ? MODE_SELF_POWERED : MODE_AI_SCHEDULE);
+        }
+        updateState(CHANNEL_ID_OPERATING_MODE, state);
     }
 
     @Override
@@ -96,8 +137,14 @@ public class StreamHandler extends AbstractEcoflowHandler {
             params.addProperty("cfgFeedGridMode", value == OnOffType.ON ? 2 : 1);
             return Optional.of(createControlRequest(params));
         } else if (CHANNEL_ID_OPERATING_MODE.equals(channelId) && command instanceof StringType value) {
-            String modeKey = "ai-schedule".equals(value.toString()) ? "operateIntelligentScheduleModeOpen"
-                    : "operateSelfPoweredOpen";
+            final String modeKey;
+            switch (value.toFullString()) {
+                case MODE_AI_SCHEDULE -> modeKey = "operateIntelligentScheduleModeOpen";
+                case MODE_SELF_POWERED -> modeKey = "operateSelfPoweredOpen";
+                default -> {
+                    return Optional.empty();
+                }
+            }
             JsonObject strategyNode = new JsonObject();
             strategyNode.addProperty(modeKey, true);
             JsonObject params = new JsonObject();

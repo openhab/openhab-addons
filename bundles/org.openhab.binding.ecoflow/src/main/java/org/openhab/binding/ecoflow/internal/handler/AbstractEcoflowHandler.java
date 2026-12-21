@@ -62,6 +62,7 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
     private final Map<String, ChannelMapping> mappingsByListId = new HashMap<>();
     private final Map<String, Map<String, ChannelMapping>> mappingsByMqttId = new HashMap<>();
     private final Map<String, Instant> mqttMessageTimestampsByGroup = new HashMap<>();
+    private boolean disposed = false;
 
     private static final int DEFAULT_MQTT_MESSAGE_TIMEOUT_SECONDS = 5 * 60;
 
@@ -121,6 +122,9 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
             logger.debug("Bridge unavailable while initializing Thing: {}", thing.getUID());
             return;
         }
+        synchronized (mqttMessageTimestampsByGroup) {
+            disposed = false;
+        }
         serialNumber = getConfigAs(EcoflowDeltaConfiguration.class).serialNumber;
         if (serialNumber.isBlank()) {
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.config-error-no-serial");
@@ -141,8 +145,11 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
     public void dispose() {
         super.dispose();
         initTask.cancel();
-        mqttMessageWatchdogTask.cancel();
-        mqttMessageTimestampsByGroup.clear();
+        synchronized (mqttMessageTimestampsByGroup) {
+            disposed = true;
+            mqttMessageWatchdogTask.cancel();
+            mqttMessageTimestampsByGroup.clear();
+        }
     }
 
     public String getSerialNumber() {
@@ -241,9 +248,7 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
             // Some devices (e.g. STREAM micro inverter) return no data here and only report via MQTT.
             // The cloud reports the device as online though, so reflect that and rely on the stale
             // message watchdog regardless of the 'get all quota' result.
-            updateStatus(ThingStatus.ONLINE);
-            initMqttMessageTimestamps();
-            mqttMessageWatchdogTask.scheduleRecurring(2, TimeUnit.MINUTES, false);
+            setOnlineAndStartWatchdog();
         } else {
             for (Channel channel : getThing().getChannels()) {
                 updateState(channel.getUID(), UnDefType.NULL);
@@ -253,7 +258,21 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
         }
     }
 
-    private void updateStatesFromJson(JsonObject json, Map<String, ChannelMapping> mappings) {
+    /**
+     * Sets the thing online and starts monitoring the MQTT messages, unless the handler was disposed in the meantime.
+     */
+    protected void setOnlineAndStartWatchdog() {
+        synchronized (mqttMessageTimestampsByGroup) {
+            if (disposed) {
+                return;
+            }
+            initMqttMessageTimestamps();
+            mqttMessageWatchdogTask.scheduleRecurring(2, TimeUnit.MINUTES, false);
+        }
+        updateStatus(ThingStatus.ONLINE);
+    }
+
+    protected void updateStatesFromJson(JsonObject json, Map<String, ChannelMapping> mappings) {
         for (Map.Entry<String, JsonElement> entry : json.entrySet()) {
             ChannelMapping mapping = mappings.get(entry.getKey());
             if (mapping != null && entry.getValue().isJsonPrimitive()) {

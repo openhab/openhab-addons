@@ -72,7 +72,7 @@ public class StreamMicroInverterHandler extends AbstractEcoflowHandler {
     protected @Nullable JsonObject extractParamsFromQuotaMessage(JsonObject payload) {
         // 'Get all quota' returns no data for this device, so a quota message also proves it is online
         if (getThing().getStatus() != ThingStatus.ONLINE) {
-            updateStatus(ThingStatus.ONLINE);
+            setOnlineAndStartWatchdog();
         }
         return payload;
     }

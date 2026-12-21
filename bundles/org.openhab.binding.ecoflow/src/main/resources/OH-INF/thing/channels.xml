@@ -241,8 +241,8 @@
 		<label>Battery</label>
 		<channels>
 			<channel id="battery-level" typeId="system.battery-level"/>
-			<channel id="charge-limit" typeId="battery-charge-limit"/>
-			<channel id="discharge-limit" typeId="battery-discharge-limit"/>
+			<channel id="charge-limit" typeId="stream-battery-charge-limit"/>
+			<channel id="discharge-limit" typeId="stream-battery-discharge-limit"/>
 			<channel id="backup-reserve" typeId="battery-backup-reserve"/>
 			<channel id="charge-power" typeId="extra-battery-power">
 				<label>Battery Charge Power</label>
@@ -397,6 +397,18 @@
 		<item-type>Dimmer</item-type>
 		<label>Battery Discharge Limit</label>
 		<state pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="stream-battery-charge-limit">
+		<item-type>Dimmer</item-type>
+		<label>Battery Charge Limit</label>
+		<state pattern="%d %%" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="stream-battery-discharge-limit">
+		<item-type>Dimmer</item-type>
+		<label>Battery Discharge Limit</label>
+		<state pattern="%d %%" readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="battery-backup-reserve">
