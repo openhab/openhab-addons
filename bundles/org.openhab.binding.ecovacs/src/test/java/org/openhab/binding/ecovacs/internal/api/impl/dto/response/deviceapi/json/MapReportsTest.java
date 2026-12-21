@@ -70,6 +70,18 @@ class MapReportsTest {
     }
 
     @Test
+    void keepsMapInUseWithoutBuiltFlag() {
+        String json = """
+                {"info":[{"index":0,"mid":"303436921","name":"Ground floor","using":1},
+                {"index":1,"mid":"713895165","name":"First floor","using":0}]}
+                """;
+
+        CachedMapInfoReport report = gson.fromJson(json, CachedMapInfoReport.class);
+
+        assertEquals(List.of(new SavedMap("303436921", "Ground floor", true, 0)), report.toSavedMaps());
+    }
+
+    @Test
     void parsesRooms() throws DataParsingException {
         MapSetV2Report report = new MapSetV2Report();
         report.subsets = "KLUv/SCSPQIAlAJbWyIwIiwiS2l0Y2hlbiIsMjE1MDEwLTAtMiIsIiAwXSxbQmF0aDQwXQsAKMEgUDjgLJLzzkq5ojK8"

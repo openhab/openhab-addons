@@ -37,7 +37,8 @@ public class CachedMapInfoReport {
             return List.of();
         }
         return mapInfos.stream().filter(Objects::nonNull)
-                .filter(info -> info.built != 0 && info.mapId != null && !"0".equals(info.mapId))
+                // the map in use is kept, as the "built" flag may be missing on other models
+                .filter(info -> (info.built != 0 || info.used != 0) && info.mapId != null && !"0".equals(info.mapId))
                 .map(info -> new SavedMap(info.mapId, info.name != null ? info.name : info.mapId, info.used != 0,
                         info.angle))
                 .toList();
