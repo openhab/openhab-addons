@@ -70,14 +70,6 @@
 			<channel id="jammed" typeId="jammed"/>
 			<channel id="connected" typeId="connected"/>
 			<channel id="action" typeId="action"/>
-			<channel id="pin-command" typeId="pin-command"/>
-			<channel id="pin" typeId="pin-input"/>
-			<channel id="pin-alias" typeId="pin-input"/>
-			<channel id="pin-start-date" typeId="pin-input"/>
-			<channel id="pin-end-date" typeId="pin-input"/>
-			<channel id="pin-day-start-time" typeId="pin-input"/>
-			<channel id="pin-day-end-time" typeId="pin-input"/>
-			<channel id="pin-weekdays" typeId="pin-weekdays"/>
 			<channel id="pin-result" typeId="pin-result"/>
 
 			<channel id="auto-lock-enabled" typeId="setting-switch"/>
@@ -245,46 +237,10 @@
 		</command>
 	</channel-type>
 
-	<channel-type id="pin-command">
-		<item-type>String</item-type>
-		<label>PIN Command</label>
-		<description>Send CREATE or a JSON PIN creation request.</description>
-		<tags>
-			<point>Control</point>
-		</tags>
-		<command>
-			<options>
-				<option value="CREATE">Create PIN from the PIN input channels</option>
-			</options>
-		</command>
-		<autoUpdatePolicy>veto</autoUpdatePolicy>
-	</channel-type>
-
-	<channel-type id="pin-input">
-		<item-type>String</item-type>
-		<label>PIN Input</label>
-		<description>Transient input used by the PIN command.</description>
-		<tags>
-			<point>Control</point>
-		</tags>
-		<state readOnly="false"/>
-		<autoUpdatePolicy>veto</autoUpdatePolicy>
-	</channel-type>
-
-	<channel-type id="pin-weekdays">
-		<item-type>String</item-type>
-		<label>PIN Weekdays</label>
-		<description>Comma-separated day numbers on which a new PIN is valid, from 1 (Monday) to 7 (Sunday), e.g. "1,2,5".</description>
-		<tags>
-			<point>Control</point>
-		</tags>
-		<state readOnly="false"/>
-	</channel-type>
-
 	<channel-type id="pin-result">
 		<item-type>String</item-type>
 		<label>PIN Result</label>
-		<description>Result of the last PIN command.</description>
+		<description>Result of the last PIN creation through the createPin action.</description>
 		<tags>
 			<point>Status</point>
 		</tags>

@@ -105,59 +105,61 @@ The keypad is paired with a lock in Tedee app or webportal; it can not be config
 
 ### PIN Creation
 
-PINs can be created on a Lock Thing through either the Cloud API or the Local Bridge API. The `pin-command` channel accepts either `CREATE` (using the separate input channels) or a JSON object. The same format is used for both APIs; the binding converts the values for the API of the Lock's bridge:
+PINs are created on a Lock Thing with the `createPin` Thing action, through either the Cloud API or the Local Bridge API.
+The PIN is passed directly to the binding, so it is not sent as an Item command and does not appear on the event bus or in the event log (`events.log`).
 
-```json
-{"pin":"827364","alias":"Cleaner","startDate":"2026-01-01T00:00","endDate":"2026-06-30T23:59","dayStartTime":"08:00","dayEndTime":"18:00","weekDays":"1,2,3,4,5"}
-```
+The action is available in two forms:
 
-The separate input channels are `pin`, `pin-alias`, `pin-start-date`, `pin-end-date`, `pin-day-start-time`, `pin-day-end-time`, and `pin-weekdays`.
-Send `CREATE` to `pin-command` after setting those fields. Any other command that is not a JSON object is ignored and does not use the staged fields.`pin-result` reports `CREATED`, or an error with the reason, for example `ERROR: invalid PIN request: an alias is required by the Tedee Cloud API`.
+| Action                                                                                      | Description                                            |
+|---------------------------------------------------------------------------------------------|--------------------------------------------------------|
+| `createPin(pin, alias)`                                                                     | Creates a PIN that is valid at any time                |
+| `createPin(pin, alias, startDate, endDate, dayStartTime, dayEndTime, weekdays)`             | Creates a PIN that is only valid in an access window   |
 
-The access window fields are optional; leave a field out or empty for no limit:
+All parameters are strings.
+The access window parameters are optional; pass `null` or an empty string for no limit:
 
-| Field                          | Format                                                                                                    |
+| Parameter                      | Format                                                                                                    |
 |--------------------------------|-----------------------------------------------------------------------------------------------------------|
 | `startDate`, `endDate`         | ISO-8601 date-time, for example `2026-01-01T08:00` or `2026-01-01T08:00:00+01:00`                         |
 | `dayStartTime`, `dayEndTime`   | time of day, for example `08:00` or `18:30:00`                                                            |
+| `weekdays`                     | comma-separated day numbers from `1` (Monday) to `7` (Sunday), for example `1,2,5`                        |
 
-A date without offset, such as `2026-01-01T08:00`, is interpreted in the time zone configured in openHAB's regional settings. The daily times are applied by the Lock in its own time zone and are sent unchanged. `endDate` must be after `startDate`.
+A date without offset, such as `2026-01-01T08:00`, is interpreted in the time zone configured in openHAB's regional settings.
+The daily times are applied by the Lock in its own time zone and are sent unchanged.
+`endDate` must be after `startDate`.
+The same format is used for both APIs; the binding converts the values for the API of the Lock's bridge.
 
 The request is checked against the rules of the API used by the Lock's bridge before it is sent:
 
-| Field                          | Local Bridge API                                          | Cloud API                                                                   |
+| Parameter                      | Local Bridge API                                          | Cloud API                                                                   |
 |--------------------------------|-----------------------------------------------------------|-----------------------------------------------------------------------------|
 | `pin`                          | 5 to 8 digits                                             | 5 to 8 digits, at least 3 different digits, no ascending or descending run  |
 | `alias`                        | optional, at most 32 bytes                                | required                                                                    |
 | `startDate`, `endDate`         | between 1970 and 2038                                     | any date                                                                    |
 | `dayStartTime`, `dayEndTime`   | `dayEndTime` must not be before `dayStartTime`            | no further restriction                                                      |
 
-PIN values are accepted as commands only and are not published as Item state.
-The value sent to the `pin` channel is used for a single `pin-command` and is then discarded, so every `CREATE` requires the PIN to be sent again.
+The action waits for the Tedee API and returns `CREATED`, or an error with the reason, for example `ERROR: invalid PIN request: an alias is required by the Tedee Cloud API`.
+The same result is published on the read-only `pin-result` channel; neither contains the PIN.
 
-A JSON request may only contain the fields shown above, optionally together with `"action":"CREATE"`. Field values must be plain JSON values (strings, numbers or `null`), and dates and times must be strings; requests with other fields are rejected.
-
-`pin-weekdays` takes the days on which the PIN is valid as a comma-separated list of day numbers from `1` (Monday) to `7` (Sunday), for example `1,2,5` for Monday, Tuesday and Friday. In a JSON request, `weekDays` takes the same list as a string, for example `"weekDays":"1,2,5"`.
-
-openHAB's event log (`events.log`) records every Item command, including the PIN values sent to `pin` and `pin-command`. Restrict access to the log files, or filter the `openhab.event.ItemCommandEvent` logger for these Items in `log4j2.xml`.
-
-The separate input commands do not create a PIN independently. They populate transient fields in the Lock handler; all desired fields must be sent before the final `CREATE` command.
-The values are lost if the Thing handler restarts.
-For example, the following commands create a PIN and can be used through individual gui fields.
+Example in a Rules DSL rule:
 
 ```java
-sendCommand(TedeeFrontDoorPin, "827364")
-sendCommand(TedeeFrontDoorPinAlias, "Cleaner")
-sendCommand(TedeeFrontDoorPinWeekdays, "1,2,5")
-sendCommand(TedeeFrontDoorPinCommand, "CREATE")
+val tedee = getActions("tedee", "tedee:lock:home:frontdoor")
+val result = tedee.createPin("827364", "Cleaner", "2026-01-01T00:00", "2026-06-30T23:59", "08:00", "18:00", "1,2,3,4,5")
+logInfo("tedee", "PIN creation: " + result)
 ```
 
-Alternatively, send the complete JSON object directly to
-`TedeeFrontDoorPinCommand`:
+Example in a JavaScript rule:
 
-```java
-sendCommand(TedeeFrontDoorPinCommand, '{"pin":"827364","alias":"Cleaner","weekDays":"1,2,5"}')
+```javascript
+const tedee = actions.thingActions("tedee", "tedee:lock:home:frontdoor");
+const result = tedee.createPin("827364", "Cleaner");
 ```
+
+In the rule editor of the UI, the actions are available as Thing actions of the Lock.
+
+A PIN written into a rule, a script or the action input of a UI rule is stored in plaintext in that rule.
+Restrict access to the rule files and the openHAB configuration accordingly, or pass the PIN in from another source instead of writing it into the rule.
 
 ### Lock State
 
@@ -614,14 +616,6 @@ Switch TedeeFrontDoorConnected "Front Door Connected" (gTedee) {channel="tedee:l
 String TedeeFrontDoorAction "Front Door Action [%s]" (gTedee) {channel="tedee:lock:home:frontdoor:action"}
 Switch TedeeFrontDoorAutoLockEnabled "Front Door Auto-Lock" (gTedee) {channel="tedee:lock:home:frontdoor:auto-lock-enabled"}
 Number TedeeFrontDoorAutoLockDelay "Front Door Auto-Lock Delay [%d s]" (gTedee) {channel="tedee:lock:home:frontdoor:auto-lock-delay"}
-String TedeeFrontDoorPin "Front Door PIN" (gTedee) {channel="tedee:lock:home:frontdoor:pin"}
-String TedeeFrontDoorPinAlias "Front Door PIN Alias" (gTedee) {channel="tedee:lock:home:frontdoor:pin-alias"}
-String TedeeFrontDoorPinStartDate "Front Door PIN Start Date" (gTedee) {channel="tedee:lock:home:frontdoor:pin-start-date"}
-String TedeeFrontDoorPinEndDate "Front Door PIN End Date" (gTedee) {channel="tedee:lock:home:frontdoor:pin-end-date"}
-String TedeeFrontDoorPinDayStart "Front Door PIN Daily Start" (gTedee) {channel="tedee:lock:home:frontdoor:pin-day-start-time"}
-String TedeeFrontDoorPinDayEnd "Front Door PIN Daily End" (gTedee) {channel="tedee:lock:home:frontdoor:pin-day-end-time"}
-String TedeeFrontDoorPinWeekdays "Front Door PIN Weekdays" (gTedee) {channel="tedee:lock:home:frontdoor:pin-weekdays"}
-String TedeeFrontDoorPinCommand "Front Door PIN Command" (gTedee) {channel="tedee:lock:home:frontdoor:pin-command"}
 String TedeeFrontDoorPinResult "Front Door PIN Result [%s]" (gTedee) {channel="tedee:lock:home:frontdoor:pin-result"}
 Switch TedeeCloudFrontDoorLock "Front Door Lock (Cloud)" {channel="tedee:lock:account:frontdoor-cloud:lock"}
 String TedeeCloudFrontDoorState "Front Door State (Cloud) [%s]" {channel="tedee:lock:account:frontdoor-cloud:state"}

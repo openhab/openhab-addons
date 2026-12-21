@@ -5,38 +5,6 @@
 
 	<thing-type uid="tedee:lock">
 		<instruction-set targetVersion="1">
-			<add-channel id="pin-command">
-				<type>tedee:pin-command</type>
-				<label>PIN Command</label>
-			</add-channel>
-			<add-channel id="pin">
-				<type>tedee:pin-input</type>
-				<label>PIN Input</label>
-			</add-channel>
-			<add-channel id="pin-alias">
-				<type>tedee:pin-input</type>
-				<label>PIN Alias</label>
-			</add-channel>
-			<add-channel id="pin-start-date">
-				<type>tedee:pin-input</type>
-				<label>PIN Start Date</label>
-			</add-channel>
-			<add-channel id="pin-end-date">
-				<type>tedee:pin-input</type>
-				<label>PIN End Date</label>
-			</add-channel>
-			<add-channel id="pin-day-start-time">
-				<type>tedee:pin-input</type>
-				<label>PIN Day Start Time</label>
-			</add-channel>
-			<add-channel id="pin-day-end-time">
-				<type>tedee:pin-input</type>
-				<label>PIN Day End Time</label>
-			</add-channel>
-			<add-channel id="pin-weekdays">
-				<type>tedee:pin-weekdays</type>
-				<label>PIN Weekdays</label>
-			</add-channel>
 			<add-channel id="pin-result">
 				<type>tedee:pin-result</type>
 				<label>PIN Result</label>

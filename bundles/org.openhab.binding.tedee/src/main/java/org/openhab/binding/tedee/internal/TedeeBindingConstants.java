@@ -49,14 +49,6 @@ public final class TedeeBindingConstants {
     public static final String C_KEYPAD_CONNECTED = "keypad-connected";
     public static final String C_CONNECTED_LOCK = "connected-lock";
 
-    public static final String C_PIN_COMMAND = "pin-command";
-    public static final String C_PIN = "pin";
-    public static final String C_PIN_ALIAS = "pin-alias";
-    public static final String C_PIN_START_DATE = "pin-start-date";
-    public static final String C_PIN_END_DATE = "pin-end-date";
-    public static final String C_PIN_DAY_START_TIME = "pin-day-start-time";
-    public static final String C_PIN_DAY_END_TIME = "pin-day-end-time";
-    public static final String C_PIN_WEEKDAYS = "pin-weekdays";
     public static final String C_PIN_RESULT = "pin-result";
 
     public static final String C_AUTO_LOCK_ENABLED = "auto-lock-enabled";

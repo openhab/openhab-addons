@@ -14,20 +14,20 @@
 package org.openhab.binding.tedee.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -63,7 +63,7 @@ import org.openhab.core.types.State;
 import com.google.gson.JsonObject;
 
 /**
- * Tests the action dispatching performed by {@link TedeeLockHandler}.
+ * Tests the action dispatching and PIN creation performed by {@link TedeeLockHandler} and {@link TedeeLockActions}.
  *
  * @author Alexander Goll - Initial contribution
  */
@@ -214,53 +214,6 @@ class TedeeLockHandlerTest {
     }
 
     @Test
-    void shouldNotExecuteQueuedPinCreationAfterDispose() throws Exception {
-        TedeeBridgeHandler commandProvider = mock(TedeeBridgeHandler.class);
-        Bridge bridge = mock(Bridge.class);
-        ChannelUID channel = mock(ChannelUID.class);
-        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
-        ThingUID bridgeUid = mock(ThingUID.class);
-        TedeeLockConfiguration configuration = configuration(123);
-        TestableTedeeLockHandler testHandler = new TestableTedeeLockHandler(thing, configuration);
-        CountDownLatch readinessStarted = new CountDownLatch(1);
-        CountDownLatch releaseReadiness = new CountDownLatch(1);
-        CountDownLatch readinessReturned = new CountDownLatch(1);
-        CountDownLatch initialPollFinished = new CountDownLatch(1);
-
-        when(thing.getBridgeUID()).thenReturn(bridgeUid);
-        when(callback.getBridge(bridgeUid)).thenReturn(bridge);
-        when(bridge.getHandler()).thenReturn(commandProvider);
-        when(channel.getId()).thenReturn(TedeeBindingConstants.C_PIN_COMMAND);
-        testHandler.setCallback(callback);
-        when(commandProvider.ready()).thenAnswer(invocation -> {
-            initialPollFinished.countDown();
-            return false;
-        });
-        testHandler.initialize();
-        // The first poll runs asynchronously; it must not see the readiness answer configured below.
-        assertTrue(initialPollFinished.await(5, TimeUnit.SECONDS));
-
-        reset(commandProvider);
-        when(commandProvider.ready()).thenAnswer(invocation -> {
-            readinessStarted.countDown();
-            try {
-                releaseReadiness.await(5, TimeUnit.SECONDS);
-            } finally {
-                readinessReturned.countDown();
-            }
-            return true;
-        });
-        testHandler.handleCommand(channel, new StringType("{\"pin\":\"12345\"}"));
-
-        assertTrue(readinessStarted.await(5, TimeUnit.SECONDS));
-        testHandler.dispose();
-        releaseReadiness.countDown();
-        assertTrue(readinessReturned.await(5, TimeUnit.SECONDS));
-
-        verify(commandProvider, never()).createPin(anyInt(), any());
-    }
-
-    @Test
     void shouldExecuteQueuedActionForDeviceCapturedWhenCommandWasAccepted() throws Exception {
         TedeeBridgeHandler commandProvider = mock(TedeeBridgeHandler.class);
         CountDownLatch readinessStarted = new CountDownLatch(1);
@@ -397,87 +350,135 @@ class TedeeLockHandlerTest {
     }
 
     @Test
-    void shouldRejectPinRequestWithUnsupportedField() throws Exception {
-        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
-        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
-                new StringType("{\"pin\":\"12345\",\"accessLevel\":2}"));
-
-        assertEquals(new StringType("ERROR: invalid PIN request: unsupported field accessLevel"),
-                testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
-        verify(pinProvider, never()).createPin(anyInt(), any());
-        testHandler.dispose();
-    }
-
-    @Test
-    void shouldRejectPinRequestWithNumericWeekdays() throws Exception {
-        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
-        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
-                new StringType("{\"pin\":\"12345\",\"weekDays\":127}"));
-
-        assertEquals(new StringType("ERROR: invalid PIN request: weekDays must be a list of day numbers from 1 to 7"),
-                testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
-        verify(pinProvider, never()).createPin(anyInt(), any());
-        testHandler.dispose();
-    }
-
-    @Test
-    void shouldForwardOnlyAllowedPinRequestFields() throws Exception {
+    void shouldCreatePinAndPublishResult() throws Exception {
         TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
         TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
         ArgumentCaptor<JsonObject> request = ArgumentCaptor.forClass(JsonObject.class);
 
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND), new StringType(
-                "{\"action\":\"create\",\"pin\":\"827364\",\"alias\":\"Cleaner\",\"startDate\":null,\"weekDays\":\"1,2,3,4,5,6,7\"}"));
+        String result = testHandler.createPin("827364", "Cleaner", null, null, null, null, null);
 
-        verify(pinProvider, timeout(5000)).createPin(anyInt(), request.capture());
+        assertEquals(TedeeLockHandler.PIN_CREATED, result);
+        assertEquals(new StringType(TedeeLockHandler.PIN_CREATED),
+                testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+        verify(pinProvider).createPin(anyInt(), request.capture());
         JsonObject expected = new JsonObject();
         expected.addProperty("pin", "827364");
         expected.addProperty("alias", "Cleaner");
-        expected.addProperty("weekDays", 127);
         assertEquals(expected, request.getValue());
         testHandler.dispose();
     }
 
     @Test
-    void shouldNotReusePinInputForSecondCreateCommand() throws Exception {
+    void shouldConvertAccessWindowForLocalBridge() throws Exception {
         TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
         TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-        ChannelUID pinCommand = channel(TedeeBindingConstants.C_PIN_COMMAND);
+        ArgumentCaptor<JsonObject> request = ArgumentCaptor.forClass(JsonObject.class);
 
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN), new StringType("12345"));
-        testHandler.handleCommand(pinCommand, new StringType("CREATE"));
-        verify(pinProvider, timeout(5000)).createPin(anyInt(), any());
+        testHandler.createPin("12345", "", "2025-05-28T02:00", "", "08:00", "16:00", "1,2,5");
 
-        testHandler.handleCommand(pinCommand, new StringType("CREATE"));
-
-        assertEquals(new StringType("ERROR: invalid PIN request: the PIN must contain 5 to 8 digits"),
-                testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
-        verify(pinProvider).createPin(anyInt(), any());
+        verify(pinProvider).createPin(anyInt(), request.capture());
+        JsonObject sent = request.getValue();
+        assertEquals(1748390400L, sent.get("startDate").getAsLong());
+        assertFalse(sent.has("endDate"));
+        assertEquals(28800, sent.get("dayStartTime").getAsInt());
+        assertEquals(57600, sent.get("dayEndTime").getAsInt());
+        assertEquals(0b0010011, sent.get("weekDays").getAsInt());
         testHandler.dispose();
     }
 
     @Test
-    void shouldIgnoreUnsupportedPinCommand() throws Exception {
+    void shouldApplyCloudRulesWhenLockUsesCloudBridge() throws Exception {
+        TedeeCloudBridgeHandler pinProvider = mock(TedeeCloudBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+
+        String result = testHandler.createPin("918273", null, null, null, null, null, null);
+
+        assertEquals("ERROR: invalid PIN request: an alias is required by the Tedee Cloud API", result);
+        assertEquals(new StringType(result), testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+        verify(pinProvider, never()).createPin(anyInt(), any());
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldApplyLocalRulesWhenLockUsesLocalBridge() throws Exception {
         TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
         TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-        ChannelUID pinCommand = channel(TedeeBindingConstants.C_PIN_COMMAND);
 
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN), new StringType("12345"));
-        testHandler.handleCommand(pinCommand, new StringType("CRAETE"));
-        testHandler.handleCommand(pinCommand, new StringType("DELETE"));
-        testHandler.handleCommand(pinCommand, new StringType(""));
+        String result = testHandler.createPin("918273", null, "2040-01-01T00:00:00Z", null, null, null, null);
 
-        verify(pinProvider, after(1000).never()).createPin(anyInt(), any());
-        assertNull(testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
-
-        // A dropped command does not consume the staged PIN.
-        testHandler.handleCommand(pinCommand, new StringType(" create "));
-        verify(pinProvider, timeout(5000)).createPin(anyInt(), any());
+        assertEquals("ERROR: invalid PIN request: startDate must be between 1970 and 2038 for the Tedee Bridge API",
+                result);
+        verify(pinProvider, never()).createPin(anyInt(), any());
         testHandler.dispose();
+    }
+
+    @Test
+    void shouldRejectInvalidPinRequestWithoutQuotingThePin() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+
+        String missingPin = testHandler.createPin(null, "Cleaner", null, null, null, null, null);
+        String invalidWeekdays = testHandler.createPin("918273", "Cleaner", null, null, null, null, "mon");
+
+        assertEquals("ERROR: invalid PIN request: the PIN must contain 5 to 8 digits", missingPin);
+        assertEquals("ERROR: invalid PIN request: weekdays must be day numbers from 1 to 7", invalidWeekdays);
+        assertFalse(invalidWeekdays.contains("918273"));
+        verify(pinProvider, never()).createPin(anyInt(), any());
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldReportApiErrorOfPinCreation() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+        doThrow(new TedeeApiException("PIN already exists", 409)).when(pinProvider).createPin(anyInt(), any());
+
+        String result = testHandler.createPin("918273", "Cleaner", null, null, null, null, null);
+
+        assertEquals("ERROR: PIN already exists", result);
+        assertEquals(new StringType(result), testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldNotCreatePinWhileBridgeIsOffline() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+        when(pinProvider.ready()).thenReturn(false);
+
+        String result = testHandler.createPin("918273", "Cleaner", null, null, null, null, null);
+
+        assertEquals("ERROR: the Tedee bridge is offline", result);
+        verify(pinProvider, never()).createPin(anyInt(), any());
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldNotCreatePinAfterDispose() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = new TestableTedeeLockHandler(thing, configuration(DEVICE_ID));
+        testHandler.dispose();
+
+        String result = testHandler.createPin("918273", "Cleaner", null, null, null, null, null);
+
+        assertEquals("ERROR: the lock handler is not initialized", result);
+        verify(pinProvider, never()).createPin(anyInt(), any());
+        assertNull(testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+    }
+
+    @Test
+    void shouldDelegatePinCreationFromThingAction() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+        TedeeLockActions actions = new TedeeLockActions();
+        actions.setThingHandler(testHandler);
+
+        assertEquals(TedeeLockHandler.PIN_CREATED, actions.createPin("918273", "Cleaner"));
+        verify(pinProvider).createPin(anyInt(), any());
+        testHandler.dispose();
+
+        actions.setThingHandler(null);
+        assertEquals("ERROR: the lock handler is not available", actions.createPin("918273", "Cleaner"));
     }
 
     @Test
@@ -490,84 +491,6 @@ class TedeeLockHandlerTest {
         assertThrows(IllegalArgumentException.class, () -> TedeeLockHandler.weekdaysMask("mon,tue"));
         assertThrows(IllegalArgumentException.class, () -> TedeeLockHandler.weekdaysMask("1,,2"));
         assertThrows(IllegalArgumentException.class, () -> TedeeLockHandler.weekdaysMask("127"));
-    }
-
-    @Test
-    void shouldSendWeekdayChannelListAsBitmask() throws Exception {
-        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
-        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-        ArgumentCaptor<JsonObject> request = ArgumentCaptor.forClass(JsonObject.class);
-
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN), new StringType("12345"));
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_WEEKDAYS), new StringType("1,2,5"));
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND), new StringType("CREATE"));
-
-        verify(pinProvider, timeout(5000)).createPin(anyInt(), request.capture());
-        assertEquals(0b0010011, request.getValue().get("weekDays").getAsInt());
-        testHandler.dispose();
-    }
-
-    @Test
-    void shouldConvertStagedAccessWindowForLocalBridge() throws Exception {
-        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
-        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-        ArgumentCaptor<JsonObject> request = ArgumentCaptor.forClass(JsonObject.class);
-
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN), new StringType("12345"));
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_START_DATE), new StringType("2025-05-28T02:00"));
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_DAY_START_TIME), new StringType("08:00"));
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_DAY_END_TIME), new StringType("16:00"));
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND), new StringType("CREATE"));
-
-        verify(pinProvider, timeout(5000)).createPin(anyInt(), request.capture());
-        assertEquals(1748390400L, request.getValue().get("startDate").getAsLong());
-        assertEquals(28800, request.getValue().get("dayStartTime").getAsInt());
-        assertEquals(57600, request.getValue().get("dayEndTime").getAsInt());
-        testHandler.dispose();
-    }
-
-    @Test
-    void shouldConvertWeekdayListInJsonRequest() throws Exception {
-        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
-        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-        ArgumentCaptor<JsonObject> request = ArgumentCaptor.forClass(JsonObject.class);
-
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
-                new StringType("{\"pin\":\"12345\",\"weekDays\":\"1,2,5\"}"));
-
-        verify(pinProvider, timeout(5000)).createPin(anyInt(), request.capture());
-        assertEquals(0b0010011, request.getValue().get("weekDays").getAsInt());
-        testHandler.dispose();
-    }
-
-    @Test
-    void shouldApplyCloudRulesWhenLockUsesCloudBridge() throws Exception {
-        TedeeCloudBridgeHandler pinProvider = mock(TedeeCloudBridgeHandler.class);
-        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
-                new StringType("{\"pin\":\"918273\",\"startDate\":1748390400}"));
-
-        assertEquals(new StringType("ERROR: invalid PIN request: an alias is required by the Tedee Cloud API"),
-                testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
-        verify(pinProvider, never()).createPin(anyInt(), any());
-        testHandler.dispose();
-    }
-
-    @Test
-    void shouldApplyLocalRulesWhenLockUsesLocalBridge() throws Exception {
-        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
-        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-
-        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN_COMMAND),
-                new StringType("{\"pin\":\"918273\",\"startDate\":\"2040-01-01T00:00:00Z\"}"));
-
-        assertEquals(
-                new StringType(
-                        "ERROR: invalid PIN request: startDate must be between 1970 and 2038 for the Tedee Bridge API"),
-                testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
-        verify(pinProvider, never()).createPin(anyInt(), any());
-        testHandler.dispose();
     }
 
     private <P extends BridgeHandler & TedeeTransportProvider> TestableTedeeLockHandler pinTestHandler(P pinProvider) {
@@ -583,10 +506,6 @@ class TedeeLockHandlerTest {
         lenient().when(thing.getUID()).thenReturn(new ThingUID(TedeeBindingConstants.LOCK, "bridge", "lock"));
         testHandler.setCallback(callback);
         return testHandler;
-    }
-
-    private static ChannelUID channel(String channelId) {
-        return new ChannelUID(new ThingUID(TedeeBindingConstants.LOCK, "bridge", "lock"), channelId);
     }
 
     private static TedeeLockConfiguration configuration(int deviceId) {
