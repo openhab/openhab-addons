@@ -519,9 +519,6 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
-        if (!CHANNEL_GROUP_AUTOMATION.equals(channelUID.getGroupId())) {
-            return;
-        }
         if (updateInProgress) {
             logger.debug("handleCommand({}, {}) ignored: update in progress", channelUID, command);
             return;
@@ -536,22 +533,24 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     }
 
     private void handleCommandGated(ChannelUID channelUID, Command command) {
-        try {
-            if (RefreshType.REFRESH.equals(command)) {
-                updateAutomationChannelsNow();
-                return;
-            } else {
-                Resources resources = getClip2Bridge().putResource(new Resource(ResourceType.BEHAVIOR_INSTANCE)
-                        .setId(channelUID.getIdWithoutGroup()).setEnabled(command));
-                if (resources.hasErrors()) {
-                    logger.warn("handleCommand({}, {}) succeeded with errors: {}", channelUID, command,
-                            String.join("; ", resources.getErrors()));
+        if (CHANNEL_GROUP_AUTOMATION.equals(channelUID.getGroupId())) {
+            try {
+                if (RefreshType.REFRESH.equals(command)) {
+                    updateAutomationChannelsNow();
+                    return;
+                } else {
+                    Resources resources = getClip2Bridge().putResource(new Resource(ResourceType.BEHAVIOR_INSTANCE)
+                            .setId(channelUID.getIdWithoutGroup()).setEnabled(command));
+                    if (resources.hasErrors()) {
+                        logger.warn("handleCommand({}, {}) succeeded with errors: {}", channelUID, command,
+                                String.join("; ", resources.getErrors()));
+                    }
                 }
+            } catch (ApiException | AssetNotLoadedException e) {
+                logger.warn("handleCommand({}, {}) error {}", channelUID, command, e.getMessage(),
+                        logger.isDebugEnabled() ? e : null);
+            } catch (InterruptedException e) {
             }
-        } catch (ApiException | AssetNotLoadedException e) {
-            logger.warn("handleCommand({}, {}) error {}", channelUID, command, e.getMessage(),
-                    logger.isDebugEnabled() ? e : null);
-        } catch (InterruptedException e) {
         }
     }
 
