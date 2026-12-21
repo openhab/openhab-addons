@@ -161,6 +161,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private final Map<Integer, Integer> zoneToDevice = new HashMap<>();
     private final Map<Integer, Integer> deviceToZone = new HashMap<>();
     private final Object zoneMapsLock = new Object();
+    // Output commands that arrived before the device list of the current connection, guarded by zoneMapsLock
+    private final List<OutputCommand> pendingOutputCommands = new ArrayList<>();
 
     private final Object zoneIdToNameLock = new Object();
     private final Map<Integer, String> zoneIdToName = new HashMap<>();
@@ -467,9 +469,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
         closeSocket(socket);
         connectionInitialized = false;
-        deviceDataLoaded = false;
-        // The next connection may reach another processor, so a zone status must wait for its device list
+        // The next connection may reach another processor, so zone statuses and commands wait for its device list
         synchronized (zoneMapsLock) {
+            deviceDataLoaded = false;
             zoneToDevice.clear();
             deviceToZone.clear();
         }
@@ -772,8 +774,13 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                     setBridgeProperties(device);
                 }
             }
+            deviceDataLoaded = true;
+            // Queued under the lock, so a command arriving now cannot overtake the ones that waited
+            for (OutputCommand command : pendingOutputCommands) {
+                sendCommand(command.leapCommand(this, deviceToZone.get(command.getIntegrationId())));
+            }
+            pendingOutputCommands.clear();
         }
-        deviceDataLoaded = true;
         checkInitialized();
 
         LeapDeviceDiscoveryService discoveryService = this.discoveryService;
@@ -1021,7 +1028,17 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     @Override
     public void sendCommand(LutronCommandNew command) {
         logger.trace("Received request to send Lutron command: {}", command);
-        sendCommand(command.leapCommand(this, deviceToZone(command.getIntegrationId())));
+        if (command instanceof OutputCommand outputCommand) {
+            synchronized (zoneMapsLock) {
+                if (!deviceDataLoaded) {
+                    pendingOutputCommands.add(outputCommand);
+                    return;
+                }
+                sendCommand(command.leapCommand(this, deviceToZone.get(command.getIntegrationId())));
+            }
+        } else {
+            sendCommand(command.leapCommand(this, deviceToZone(command.getIntegrationId())));
+        }
     }
 
     /**
@@ -1175,5 +1192,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         connectedOnce = false;
         disconnect();
         sendQueue.clear();
+        synchronized (zoneMapsLock) {
+            pendingOutputCommands.clear();
+        }
     }
 }
