@@ -25,12 +25,14 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -67,7 +69,11 @@ public class ModelManager {
     private static final String USERDATA_PLACEHOLDER = "${openhab.userdata}";
     private static final String HF_BASE_URL = "https://huggingface.co/";
     private static final Pattern SAFE_REPO_ID = Pattern.compile("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$");
+    private static final Pattern SAFE_REVISION = Pattern.compile("^[A-Za-z0-9._/-]+$");
     private static final Pattern SAFE_VARIANT = Pattern.compile("^[A-Za-z0-9._-]+$");
+    private static final String DEFAULT_REVISION = "main";
+    /** File in each repository folder that records the revision the other files were downloaded from. */
+    static final String REVISION_FILE = ".revision";
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration HEAD_TIMEOUT = Duration.ofSeconds(20);
     /** Aborts a download once no data arrives for this long, without limiting the total download time. */
@@ -131,14 +137,20 @@ public class ModelManager {
 
     /**
      * Ensures all required GLiNER and ONNX embedding model files exist locally, downloading missing artifacts from
-     * Hugging Face if {@code autoDownloadModels} is enabled.
+     * Hugging Face if {@code autoDownloadModels} is enabled. In that case, files of another revision are removed first.
+     * <p>
+     * Synchronized, as a superseded initialization may still be writing files when the next one starts.
      *
      * @param config active add-on configuration
      * @return resolved local model paths
      * @throws IOException if downloads fail or required files are missing when auto-download is disabled
      * @throws InterruptedException if interrupted while downloading
      */
-    public ModelPaths ensureModelsAvailable(GlinerHliConfiguration config) throws IOException, InterruptedException {
+    public synchronized ModelPaths ensureModelsAvailable(GlinerHliConfiguration config)
+            throws IOException, InterruptedException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException("Model initialization was superseded");
+        }
         validateConfiguration(config);
 
         Path baseDir = resolveModelBasePath(config.modelBasePath);
@@ -146,11 +158,53 @@ public class ModelManager {
         Path embeddingDir = resolveRepositoryDir(baseDir, GlinerHliConstants.EMBEDDING_SUBDIR, config.embeddingRepoId);
         Files.createDirectories(glinerDir);
         Files.createDirectories(embeddingDir);
+        // Files provided manually cannot be downloaded again, so they are kept whatever the revision
+        if (config.autoDownloadModels) {
+            removeFilesOfOtherRevision(glinerDir, config.glinerRepoRevision);
+            removeFilesOfOtherRevision(embeddingDir, config.embeddingRepoRevision);
+        }
 
         ensureGlinerModels(config, glinerDir);
         Path embeddingModelPath = ensureEmbeddingModels(config, embeddingDir);
 
         return new ModelPaths(baseDir, glinerDir, embeddingDir, embeddingModelPath);
+    }
+
+    /**
+     * Removes the files in a repository folder if they were downloaded from another revision, and records the
+     * configured one. Files without a recorded revision are assumed to be of the configured revision.
+     *
+     * @param repositoryDir existing local repository folder
+     * @param configuredRevision configured VCS reference, blank for the main branch
+     * @throws IOException if the revision cannot be read or recorded, or if a file cannot be removed
+     */
+    private void removeFilesOfOtherRevision(Path repositoryDir, String configuredRevision) throws IOException {
+        String revision = normalizeRevision(configuredRevision);
+        // Files.walk does not descend into a start folder that is a symbolic link
+        Path root = repositoryDir.toRealPath();
+        Path revisionFile = root.resolve(REVISION_FILE);
+        if (Files.isRegularFile(revisionFile)) {
+            String presentRevision = Files.readString(revisionFile).trim();
+            if (presentRevision.equals(revision)) {
+                return;
+            }
+            logger.info("Removing model files of revision {} from {}, as revision {} is configured", presentRevision,
+                    root, revision);
+            List<Path> outdated;
+            try (Stream<Path> paths = Files.walk(root)) {
+                outdated = paths.filter(path -> !path.equals(root) && !path.equals(revisionFile))
+                        .sorted(Comparator.reverseOrder()).toList();
+            }
+            for (Path path : outdated) {
+                Files.delete(path);
+            }
+        }
+        // Recorded only after the removal, so that an incomplete removal is repeated
+        Files.writeString(revisionFile, revision);
+    }
+
+    private static String normalizeRevision(String revision) {
+        return revision.isBlank() ? DEFAULT_REVISION : revision.trim();
     }
 
     /**
@@ -383,7 +437,7 @@ public class ModelManager {
     }
 
     /**
-     * Builds the Hugging Face {@code resolve/main} download {@link URI} for a repository artifact.
+     * Builds the Hugging Face {@code resolve} download {@link URI} for a repository artifact.
      *
      * @param repoId Hugging Face repository identifier ({@code owner/name})
      * @param revision VCS reference (commit hash or branch name)
@@ -391,16 +445,15 @@ public class ModelManager {
      * @return resolved artifact {@link URI}
      */
     private URI buildResolveUri(String repoId, String revision, String repoRelPath) {
-        return URI.create(baseUrl + repoId.trim() + "/resolve/"
-                + (revision != null && !revision.isBlank() ? revision.trim() : "main") + "/" + repoRelPath);
+        return URI.create(baseUrl + repoId.trim() + "/resolve/" + normalizeRevision(revision) + "/" + repoRelPath);
     }
 
     /**
-     * Validates repository IDs, variant names, and relative model paths in {@code config} to prevent malformed URLs or
-     * path traversal.
+     * Validates repository IDs, revisions, variant names, and relative model paths in {@code config} to prevent
+     * malformed URLs or path traversal.
      *
      * @param config add-on configuration to validate
-     * @throws IOException if any configured repository ID, variant, or relative model path is invalid
+     * @throws IOException if any configured repository ID, revision, variant, or relative model path is invalid
      */
     private static void validateConfiguration(GlinerHliConfiguration config) throws IOException {
         if (!SAFE_REPO_ID.matcher(config.glinerRepoId.trim()).matches()) {
@@ -408,6 +461,12 @@ public class ModelManager {
         }
         if (!SAFE_REPO_ID.matcher(config.embeddingRepoId.trim()).matches()) {
             throw new IOException("Invalid embeddingRepoId: " + config.embeddingRepoId);
+        }
+        if (!SAFE_REVISION.matcher(normalizeRevision(config.glinerRepoRevision)).matches()) {
+            throw new IOException("Invalid glinerRepoRevision: " + config.glinerRepoRevision);
+        }
+        if (!SAFE_REVISION.matcher(normalizeRevision(config.embeddingRepoRevision)).matches()) {
+            throw new IOException("Invalid embeddingRepoRevision: " + config.embeddingRepoRevision);
         }
         if (!SAFE_VARIANT.matcher(config.glinerVariant.trim()).matches()) {
             throw new IOException("Invalid glinerVariant: " + config.glinerVariant);

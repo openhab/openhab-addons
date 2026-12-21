@@ -237,6 +237,70 @@ class ModelManagerTest {
     }
 
     @Test
+    void replacesFilesWhenRevisionChanges() throws Exception {
+        ModelManager.ModelPaths first = modelManager.ensureModelsAvailable(config(true));
+        Path unusedFile = Files.writeString(first.glinerDir().resolve("onnx/unused.onnx"), "old variant");
+        for (Map.Entry<String, String> file : Map.copyOf(files).entrySet()) {
+            files.put(file.getKey().replace("/gliner-revision/", "/new-revision/"),
+                    file.getValue().replace("gliner ", "new "));
+        }
+        GlinerHliConfiguration config = config(true);
+        config.glinerRepoRevision = "new-revision";
+        requests.clear();
+
+        assertEquals(first, modelManager.ensureModelsAvailable(config));
+
+        assertEquals("new tokenizer.json", Files.readString(first.glinerDir().resolve("tokenizer.json")));
+        assertEquals("new onnx/encoder.onnx", Files.readString(first.glinerDir().resolve("onnx/encoder.onnx")));
+        assertFalse(Files.exists(unusedFile));
+        // The other repository keeps its files
+        assertFalse(requests.stream().anyMatch(request -> request.startsWith("GET /test/embedding/")),
+                requests.toString());
+
+        // The new files are kept from then on, also by a new instance after a restart
+        requests.clear();
+        new ModelManager(httpClient, "http://127.0.0.1:" + server.getAddress().getPort() + "/", IDLE_TIMEOUT)
+                .ensureModelsAvailable(config);
+        assertFalse(requests.stream().anyMatch(request -> request.startsWith("GET")), requests.toString());
+    }
+
+    @Test
+    void keepsFilesOfOtherRevisionWithoutAutoDownload() throws Exception {
+        ModelManager.ModelPaths first = modelManager.ensureModelsAvailable(config(true));
+        GlinerHliConfiguration config = config(false);
+        config.glinerRepoRevision = "new-revision";
+        config.embeddingRepoRevision = "new-revision";
+        requests.clear();
+
+        assertEquals(first, modelManager.ensureModelsAvailable(config));
+
+        assertEquals("gliner tokenizer.json", Files.readString(first.glinerDir().resolve("tokenizer.json")));
+        assertEquals(List.of(), requests);
+    }
+
+    @Test
+    void keepsFilesWithoutRecordedRevision() throws Exception {
+        ModelManager.ModelPaths paths = modelManager.ensureModelsAvailable(config(true));
+        Files.delete(paths.glinerDir().resolve(ModelManager.REVISION_FILE));
+        requests.clear();
+
+        modelManager.ensureModelsAvailable(config(true));
+
+        assertFalse(requests.stream().anyMatch(request -> request.startsWith("GET")), requests.toString());
+        assertEquals("gliner-revision", Files.readString(paths.glinerDir().resolve(ModelManager.REVISION_FILE)));
+    }
+
+    @Test
+    void keepsFilesForInvalidRevision() throws Exception {
+        ModelManager.ModelPaths paths = modelManager.ensureModelsAvailable(config(true));
+        GlinerHliConfiguration config = config(true);
+        config.glinerRepoRevision = "not valid";
+
+        assertThrows(IOException.class, () -> modelManager.ensureModelsAvailable(config));
+        assertTrue(Files.exists(paths.glinerDir().resolve("tokenizer.json")));
+    }
+
+    @Test
     void failsOnHttpError() {
         files.remove("/test/gliner/resolve/gliner-revision/tokenizer.json");
 

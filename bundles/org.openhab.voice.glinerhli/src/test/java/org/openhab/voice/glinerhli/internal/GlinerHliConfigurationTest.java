@@ -56,8 +56,9 @@ class GlinerHliConfigurationTest {
 
     static Stream<Arguments> modelSettings() {
         return Stream.of(Arguments.of("autoDownloadModels", false), Arguments.of("modelBasePath", "/models"),
-                Arguments.of("glinerRepoId", "test/gliner"), Arguments.of("glinerVariant", "fp32"),
-                Arguments.of("glinerMode", "GLINER_NER_ONLY"), Arguments.of("embeddingRepoId", "test/embedding"),
+                Arguments.of("glinerRepoId", "test/gliner"), Arguments.of("glinerRepoRevision", "main"),
+                Arguments.of("glinerVariant", "fp32"), Arguments.of("glinerMode", "GLINER_NER_ONLY"),
+                Arguments.of("embeddingRepoId", "test/embedding"), Arguments.of("embeddingRepoRevision", "main"),
                 Arguments.of("embeddingModelRelPath", "onnx/model.onnx"), Arguments.of("embeddingPooling", "MEAN"),
                 Arguments.of("embeddingDimension", 768), Arguments.of("embeddingDocPrefix", "passage: "),
                 Arguments.of("embeddingQueryPrefix", "query: "));

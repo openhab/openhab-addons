@@ -197,7 +197,9 @@ If you change the advanced model settings, the models are reloaded and your Item
 
 The default models are pinned to a specific commit of their repository, so later changes to the repository do not affect your installation.
 If you use another repository, also set the matching revision, as the default commit does not exist there.
-Files that are already present are not downloaded again: to switch to another revision of the same repository, delete its folder in `modelBasePath` and restart the add-on.
+If you change the revision, the files in the folder of that repository are deleted and downloaded again.
+If `autoDownloadModels` is disabled, the existing files are kept and you need to replace them yourself.
+A branch such as `main` is only downloaded once: to get later changes, delete the folder of the repository in `modelBasePath` and restart the add-on.
 
 In a file-based setup, create `services/glinerhli.cfg`:
 
