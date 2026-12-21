@@ -14,10 +14,12 @@
 package org.openhab.binding.tedee.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.doAnswer;
@@ -453,6 +455,26 @@ class TedeeLockHandlerTest {
         assertEquals(new StringType("ERROR: invalid PIN request: the PIN must contain 5 to 8 digits"),
                 testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
         verify(pinProvider).createPin(anyInt(), any());
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldIgnoreUnsupportedPinCommand() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+        ChannelUID pinCommand = channel(TedeeBindingConstants.C_PIN_COMMAND);
+
+        testHandler.handleCommand(channel(TedeeBindingConstants.C_PIN), new StringType("12345"));
+        testHandler.handleCommand(pinCommand, new StringType("CRAETE"));
+        testHandler.handleCommand(pinCommand, new StringType("DELETE"));
+        testHandler.handleCommand(pinCommand, new StringType(""));
+
+        verify(pinProvider, after(1000).never()).createPin(anyInt(), any());
+        assertNull(testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+
+        // A dropped command does not consume the staged PIN.
+        testHandler.handleCommand(pinCommand, new StringType(" create "));
+        verify(pinProvider, timeout(5000)).createPin(anyInt(), any());
         testHandler.dispose();
     }
 

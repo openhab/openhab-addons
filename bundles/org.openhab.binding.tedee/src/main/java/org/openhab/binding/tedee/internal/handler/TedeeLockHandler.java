@@ -57,6 +57,7 @@ import com.google.gson.JsonParser;
 @NonNullByDefault
 public class TedeeLockHandler extends BaseThingHandler {
     private static final String PIN_ACTION_FIELD = "action";
+    private static final String PIN_CREATE_ACTION = "CREATE";
     private static final String PIN_WEEKDAYS_FIELD = "weekDays";
     private static final Set<String> PIN_REQUEST_FIELDS = Set.of("pin", "alias", "startDate", "endDate", "dayStartTime",
             "dayEndTime", PIN_WEEKDAYS_FIELD);
@@ -190,10 +191,17 @@ public class TedeeLockHandler extends BaseThingHandler {
     }
 
     private void queuePinCreate(TedeeTransportProvider provider, int deviceId, String command) {
+        String trimmedCommand = command.trim();
+        boolean jsonRequest = trimmedCommand.startsWith("{");
+        if (!jsonRequest && !PIN_CREATE_ACTION.equalsIgnoreCase(trimmedCommand)) {
+            // The command is not logged because it may contain the PIN.
+            logger.debug("Ignoring unsupported PIN command for Tedee lock {}", deviceId);
+            return;
+        }
+
         JsonObject request;
         try {
-            request = command.trim().startsWith("{")
-                    ? allowedPinRequest(JsonParser.parseString(command).getAsJsonObject())
+            request = jsonRequest ? allowedPinRequest(JsonParser.parseString(command).getAsJsonObject())
                     : createPinRequest();
             if (provider instanceof TedeeCloudBridgeHandler) {
                 TedeePinRequestValidator.checkCloudRequest(request);
@@ -292,7 +300,7 @@ public class TedeeLockHandler extends BaseThingHandler {
             String name = entry.getKey();
             JsonElement value = entry.getValue();
             if (PIN_ACTION_FIELD.equals(name)) {
-                if (!value.isJsonPrimitive() || !"CREATE".equalsIgnoreCase(value.getAsString())) {
+                if (!value.isJsonPrimitive() || !PIN_CREATE_ACTION.equalsIgnoreCase(value.getAsString())) {
                     throw new InvalidPinRequestException("only the CREATE action is supported");
                 }
             } else if (PIN_WEEKDAYS_FIELD.equals(name) && !value.isJsonNull()) {

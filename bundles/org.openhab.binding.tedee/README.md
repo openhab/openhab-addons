@@ -121,7 +121,8 @@ For a Lock using the Cloud API:
 
 The separate input channels are `pin`, `pin-alias`, `pin-start-date`,
 `pin-end-date`, `pin-day-start-time`, `pin-day-end-time`, and `pin-weekdays`.
-Send `CREATE` to `pin-command` after setting those fields. `pin-result`
+Send `CREATE` to `pin-command` after setting those fields. Any other command
+that is not a JSON object is ignored and does not use the staged fields. `pin-result`
 reports `CREATED`, or an error with the reason, for example
 `ERROR: invalid PIN request: an alias is required by the Tedee Cloud API`.
 
