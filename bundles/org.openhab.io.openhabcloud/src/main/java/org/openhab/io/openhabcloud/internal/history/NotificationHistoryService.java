@@ -13,9 +13,7 @@
 package org.openhab.io.openhabcloud.internal.history;
 
 import java.io.IOException;
-import java.net.InetAddress;
 import java.net.URI;
-import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -35,6 +33,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -156,15 +155,14 @@ public class NotificationHistoryService implements NotificationHistory {
         boolean wasEnabled = enabled;
         applyConfig(config);
         if (wasEnabled && !enabled) {
-            // work queued while it was on must not land after it was switched off
-            generation.incrementAndGet();
+            invalidate();
         }
         submit(writer, this::prune);
     }
 
     @Deactivate
     protected void deactivate() {
-        generation.incrementAndGet();
+        invalidate();
         store.close();
         ScheduledFuture<?> job = pruneJob;
         if (job != null) {
@@ -174,6 +172,13 @@ public class NotificationHistoryService implements NotificationHistory {
             if (e instanceof ExecutorService service) {
                 service.shutdownNow();
             }
+        }
+    }
+
+    /** Work queued before this never reaches the store: the store checks the generation under its own lock. */
+    private void invalidate() {
+        synchronized (store) {
+            generation.incrementAndGet();
         }
     }
 
@@ -242,23 +247,27 @@ public class NotificationHistoryService implements NotificationHistory {
     }
 
     public void recordHiddenByReferenceId(String referenceId) {
+        int gen = generation.get();
         if (enabled) {
             long now = System.currentTimeMillis();
-            persist(() -> store.markHidden(r -> referenceId.equals(r.referenceId), now));
+            persist(gen, valid -> store.markHidden(r -> referenceId.equals(r.referenceId), now, valid));
         }
     }
 
     public void recordHiddenByTag(String tag) {
+        int gen = generation.get();
         if (enabled) {
             long now = System.currentTimeMillis();
             long since = now - HIDE_TAG_WINDOW.toMillis();
-            persist(() -> store.markHidden(r -> tag.equals(r.tag) && r.timestamp >= since, now));
+            persist(gen, valid -> store.markHidden(r -> tag.equals(r.tag) && r.timestamp >= since, now, valid));
         }
     }
 
     private void record(String kind, @Nullable String userId, String message, @Nullable String icon,
             @Nullable String tag, @Nullable String title, @Nullable String referenceId, @Nullable String onClickAction,
             @Nullable String mediaAttachmentUrl, List<String> buttons, boolean sent, @Nullable String reason) {
+        // taken before the enabled check: a switch-off in between then invalidates this record
+        int gen = generation.get();
         if (!enabled) {
             return;
         }
@@ -300,7 +309,12 @@ public class NotificationHistoryService implements NotificationHistory {
                 }
                 if (bytes == null && error == null) {
                     if (source.regionMatches(true, 0, "data:", 0, 5)) {
-                        bytes = RawType.valueOf(source).getBytes();
+                        try {
+                            bytes = RawType.valueOf(source).getBytes();
+                        } catch (RuntimeException e) {
+                            // the message can repeat the whole input
+                            error = "invalid inline picture";
+                        }
                     } else if (source.regionMatches(true, 0, "http://", 0, 7)
                             || source.regionMatches(true, 0, "https://", 0, 8)) {
                         url = source;
@@ -317,7 +331,6 @@ public class NotificationHistoryService implements NotificationHistory {
                     : error != null ? NotificationRecord.MEDIA_FAILED : NotificationRecord.MEDIA_PENDING;
             r.mediaError = error;
 
-            int gen = generation.get();
             byte[] image = bytes;
             String fetchUrl = url;
             if (!submit(writer, () -> store(r, gen, image, fetchUrl)) && image != null) {
@@ -348,11 +361,10 @@ public class NotificationHistoryService implements NotificationHistory {
 
     private void store(NotificationRecord r, int gen, byte @Nullable [] image, @Nullable String url) {
         try {
-            if (!current(gen)) {
-                return;
-            }
             try {
-                store.add(r, maxEntries);
+                if (!store.add(r, maxEntries, () -> current(gen))) {
+                    return;
+                }
             } catch (IOException e) {
                 logger.warn("Could not write the notification history: {}", e.getMessage());
                 return;
@@ -361,7 +373,7 @@ public class NotificationHistoryService implements NotificationHistory {
                 saveMedia(r.id, gen, image);
             } else if (url != null) {
                 if (!submit(fetcher, () -> fetch(r.id, gen, url))) {
-                    failMedia(r.id, "too many pictures waiting to be downloaded");
+                    failMedia(r.id, gen, "too many pictures waiting to be downloaded");
                 }
             }
         } finally {
@@ -376,7 +388,7 @@ public class NotificationHistoryService implements NotificationHistory {
             return;
         }
         if (!reserve(MEDIA_MAX_BYTES)) {
-            failMedia(id, "too many pictures waiting to be saved");
+            failMedia(id, gen, "too many pictures waiting to be saved");
             return;
         }
         boolean handedOver = false;
@@ -390,10 +402,10 @@ public class NotificationHistoryService implements NotificationHistory {
                 }
             });
             if (!handedOver) {
-                failMedia(id, "too many pictures waiting to be saved");
+                failMedia(id, gen, "too many pictures waiting to be saved");
             }
         } catch (MediaException e) {
-            failMedia(id, e.getMessage());
+            failMedia(id, gen, e.getMessage());
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } finally {
@@ -449,9 +461,8 @@ public class NotificationHistoryService implements NotificationHistory {
     }
 
     /**
-     * A host listed by name or address is allowed wherever it is. With {@code *}, or a listed {@code *.domain},
-     * other hosts are allowed only when every address they resolve to is on the internet, never this machine or the
-     * local network.
+     * Only hosts the administrator listed by name or address: the address Jetty connects to is resolved by Jetty
+     * itself, so a check on resolved addresses here would not cover it.
      */
     void checkAllowed(URI uri) throws MediaException {
         String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
@@ -463,53 +474,18 @@ public class NotificationHistoryService implements NotificationHistory {
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
         }
-        boolean pattern = false;
-        for (String allowed : mediaHosts) {
-            if (allowed.equals(host)) {
-                return;
-            }
-            if ("*".equals(allowed) || (allowed.startsWith("*.") && host.endsWith(allowed.substring(1)))) {
-                pattern = true;
-            }
+        if (!mediaHosts.contains(host)) {
+            throw new MediaException("host " + host + " is not in the allowed attachment hosts");
         }
-        if (!pattern) {
-            throw new MediaException("host " + host + " is not in the allowed picture hosts");
-        }
-        try {
-            for (InetAddress address : InetAddress.getAllByName(host)) {
-                if (!isPublic(address)) {
-                    throw new MediaException("host " + host + " is on the local network and not listed by name");
-                }
-            }
-        } catch (UnknownHostException e) {
-            throw new MediaException("unknown host " + host);
-        }
-    }
-
-    static boolean isPublic(InetAddress a) {
-        if (a.isAnyLocalAddress() || a.isLoopbackAddress() || a.isLinkLocalAddress() || a.isSiteLocalAddress()
-                || a.isMulticastAddress()) {
-            return false;
-        }
-        byte[] b = a.getAddress();
-        if (b.length == 4) {
-            int first = b[0] & 0xff;
-            int second = b[1] & 0xff;
-            // carrier-grade NAT 100.64/10, benchmarking 198.18/15, reserved 240/4
-            return !(first == 100 && second >= 64 && second < 128) && !(first == 198 && (second & 0xfe) == 18)
-                    && first < 240 && first != 0;
-        }
-        // unique local fc00::/7
-        return (b[0] & 0xfe) != 0xfc;
     }
 
     private void saveMedia(String id, int gen, byte[] bytes) {
         if (bytes.length == 0) {
-            failMedia(id, "empty attachment");
+            failMedia(id, gen, "empty attachment");
             return;
         }
         if (bytes.length > MEDIA_MAX_BYTES) {
-            failMedia(id, "attachment larger than 10 MB");
+            failMedia(id, gen, "attachment larger than 10 MB");
             return;
         }
         String type = sniffType(bytes);
@@ -526,14 +502,19 @@ public class NotificationHistoryService implements NotificationHistory {
             } catch (IOException ignored) {
                 // pruning removes it later
             }
-            failMedia(id, "could not save: " + e.getMessage());
+            failMedia(id, gen, "could not save: " + e.getMessage());
         }
     }
 
-    private void failMedia(String id, @Nullable String error) {
+    /** Runs on the history's own threads, never queued, so a full queue cannot leave a picture pending. */
+    private void failMedia(String id, int gen, @Nullable String error) {
         String reason = error == null ? "unknown error" : error;
         logger.debug("No picture kept for notification {}: {}", id, reason);
-        persist(() -> store.failMedia(id, reason));
+        try {
+            store.failMedia(id, reason, () -> current(gen));
+        } catch (IOException e) {
+            logger.warn("Could not write the notification history: {}", e.getMessage());
+        }
     }
 
     /** The type is taken from the bytes, never from what the source claims. */
@@ -576,15 +557,12 @@ public class NotificationHistoryService implements NotificationHistory {
         }
     }
 
-    private void persist(IoTask task) {
-        int gen = generation.get();
+    private void persist(int gen, IoTask task) {
         submit(writer, () -> {
-            if (current(gen)) {
-                try {
-                    task.run();
-                } catch (IOException e) {
-                    logger.warn("Could not write the notification history: {}", e.getMessage());
-                }
+            try {
+                task.run(() -> current(gen));
+            } catch (IOException e) {
+                logger.warn("Could not write the notification history: {}", e.getMessage());
             }
         });
     }
@@ -601,7 +579,7 @@ public class NotificationHistoryService implements NotificationHistory {
 
     @FunctionalInterface
     private interface IoTask {
-        void run() throws IOException;
+        void run(BooleanSupplier valid) throws IOException;
     }
 
     static class MediaException extends Exception {

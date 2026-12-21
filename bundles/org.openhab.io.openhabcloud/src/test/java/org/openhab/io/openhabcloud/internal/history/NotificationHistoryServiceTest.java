@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import java.net.InetAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -124,7 +123,8 @@ public class NotificationHistoryServiceTest {
         StringItem url = new StringItem("Url");
         url.setState(new StringType("http://192.168.1.1/admin.jpg?token=secret"));
         when(itemRegistry.get("Url")).thenReturn(url);
-        NotificationHistoryService service = service(Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "*"));
+        NotificationHistoryService service = service(
+                Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "cdn.example.org"));
 
         service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Hi", null, null, null, null, null, "item:Url",
                 null, null, null, true);
@@ -136,26 +136,34 @@ public class NotificationHistoryServiceTest {
     }
 
     @Test
-    public void onlyListedOrPublicHostsAreAllowed() throws Exception {
+    public void onlyListedHostsAreAllowed() throws Exception {
         NotificationHistoryService none = service(Map.of());
         assertThrows(NotificationHistoryService.MediaException.class,
                 () -> none.checkAllowed(new URI("https://cdn.example.org/a.jpg")));
 
         NotificationHistoryService listed = service(
-                Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "192.168.1.20, *"));
+                Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "192.168.1.20, CDN.example.org, *"));
         listed.checkAllowed(new URI("http://192.168.1.20/snapshot.jpg"));
+        listed.checkAllowed(new URI("https://cdn.example.org/a.jpg"));
         assertThrows(NotificationHistoryService.MediaException.class,
-                () -> listed.checkAllowed(new URI("http://192.168.1.21/snapshot.jpg")));
+                () -> listed.checkAllowed(new URI("https://other.example.org/a.jpg")));
         assertThrows(NotificationHistoryService.MediaException.class,
                 () -> listed.checkAllowed(new URI("http://localhost:8080/rest/items")));
         assertThrows(NotificationHistoryService.MediaException.class,
                 () -> listed.checkAllowed(new URI("file:///etc/passwd")));
+    }
 
-        assertFalse(NotificationHistoryService.isPublic(InetAddress.getByName("10.0.0.1")));
-        assertFalse(NotificationHistoryService.isPublic(InetAddress.getByName("100.64.0.1")));
-        assertFalse(NotificationHistoryService.isPublic(InetAddress.getByName("169.254.169.254")));
-        assertFalse(NotificationHistoryService.isPublic(InetAddress.getByName("fd00::1")));
-        assertTrue(NotificationHistoryService.isPublic(InetAddress.getByName("93.184.216.34")));
+    @Test
+    public void anInvalidInlinePictureKeepsTheNotification() {
+        NotificationHistoryService service = service(Map.of());
+
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Hi", null, null, null, null, null,
+                "data:image/png;base64,@@not-base64@@", null, null, null, true);
+        runQueued();
+
+        NotificationRecord r = only(service);
+        assertEquals(NotificationRecord.MEDIA_FAILED, r.mediaStatus);
+        assertEquals("invalid inline picture", r.mediaError);
     }
 
     @Test

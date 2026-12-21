@@ -65,6 +65,7 @@ public class NotificationStore {
     private final Path file;
     private final Path mediaDir;
     private final LinkedHashMap<String, NotificationRecord> records = new LinkedHashMap<>();
+    private final Object idLock = new Object();
     private long lastTimestamp;
     private int sequence;
     private boolean closed;
@@ -101,6 +102,13 @@ public class NotificationStore {
         if (bad > 0) {
             logger.warn("Skipped {} unreadable lines in {}", bad, file);
         }
+        // a picture still being saved when openHAB stopped is never finished
+        for (NotificationRecord r : records.values()) {
+            if (NotificationRecord.MEDIA_PENDING.equals(r.mediaStatus)) {
+                r.mediaStatus = NotificationRecord.MEDIA_FAILED;
+                r.mediaError = "not finished before openHAB stopped";
+            }
+        }
     }
 
     /** After this the store changes nothing on disk any more: work still queued from before is dropped. */
@@ -112,21 +120,30 @@ public class NotificationStore {
         return mediaDir;
     }
 
-    /** Ids sort by time, are unique within this store and are safe as file names. */
-    public synchronized String nextId(long timestamp) {
-        if (timestamp <= lastTimestamp) {
-            sequence++;
-        } else {
-            lastTimestamp = timestamp;
-            sequence = 0;
+    /**
+     * Ids sort by time as text, are unique within this store and are safe as file names. Uses its own lock, so a
+     * sender never waits for a write or a prune.
+     */
+    public String nextId(long timestamp) {
+        synchronized (idLock) {
+            if (timestamp <= lastTimestamp) {
+                sequence++;
+            } else {
+                lastTimestamp = timestamp;
+                sequence = 0;
+            }
+            return String.format(Locale.ROOT, "%013d-%06d", lastTimestamp, sequence);
         }
-        return String.format(Locale.ROOT, "%013d-%d", lastTimestamp, sequence);
     }
 
-    /** Adds a record and drops the oldest ones beyond {@code maxEntries}. */
-    public synchronized void add(NotificationRecord r, int maxEntries) throws IOException {
-        if (closed) {
-            return;
+    /**
+     * Adds a record, if {@code valid} still holds, and drops the oldest ones beyond {@code maxEntries}.
+     *
+     * @return false when it was not added
+     */
+    public synchronized boolean add(NotificationRecord r, int maxEntries, BooleanSupplier valid) throws IOException {
+        if (closed || !valid.getAsBoolean()) {
+            return false;
         }
         appendLine(r.toJson());
         records.put(r.id, r);
@@ -138,6 +155,7 @@ public class NotificationStore {
                 deleteMedia(old);
             }
         }
+        return true;
     }
 
     public synchronized @Nullable NotificationRecord get(String id) {
@@ -169,8 +187,9 @@ public class NotificationStore {
     }
 
     /** Marks every visible record matching the filter as hidden on the phones. */
-    public synchronized void markHidden(Predicate<NotificationRecord> filter, long when) throws IOException {
-        if (closed) {
+    public synchronized void markHidden(Predicate<NotificationRecord> filter, long when, BooleanSupplier valid)
+            throws IOException {
+        if (closed || !valid.getAsBoolean()) {
             return;
         }
         for (NotificationRecord r : records.values()) {
@@ -197,17 +216,31 @@ public class NotificationStore {
             Files.deleteIfExists(part);
             return false;
         }
+        // make room oldest first, the incoming picture in its place by age: a late download never pushes out a
+        // newer picture
         long total = mediaBytes() + size;
+        List<NotificationRecord> toExpire = new ArrayList<>();
         List<NotificationRecord> oldestFirst = sortedNewestFirst();
         Collections.reverse(oldestFirst);
         for (NotificationRecord old : oldestFirst) {
             if (total <= maxBytes) {
                 break;
             }
+            if (old.id.equals(id)) {
+                Files.deleteIfExists(part);
+                NotificationRecord changed = r.copy();
+                changed.mediaStatus = NotificationRecord.MEDIA_EXPIRED;
+                appendLine(changed.toJson());
+                records.put(id, changed);
+                return false;
+            }
             if (NotificationRecord.MEDIA_STORED.equals(old.mediaStatus)) {
                 total -= old.mediaSize;
-                expire(old);
+                toExpire.add(old);
             }
+        }
+        for (NotificationRecord old : toExpire) {
+            expire(old);
         }
         NotificationRecord changed = r.copy();
         changed.mediaStatus = NotificationRecord.MEDIA_STORED;
@@ -228,9 +261,9 @@ public class NotificationStore {
     }
 
     /** Records why no picture was kept for record {@code id}. */
-    public synchronized void failMedia(String id, String error) throws IOException {
+    public synchronized void failMedia(String id, String error, BooleanSupplier valid) throws IOException {
         NotificationRecord r = lookup(id);
-        if (closed || r == null) {
+        if (closed || r == null || !valid.getAsBoolean()) {
             return;
         }
         NotificationRecord changed = r.copy();

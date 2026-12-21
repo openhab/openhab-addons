@@ -853,8 +853,8 @@ public class CloudClient {
      * @param userId openHAB Cloud user id
      * @param referenceId the reference id
      */
-    public void hideNotificationByReferenceId(String userId, String referenceId) {
-        hideNotificationInternal(userId, referenceId, null);
+    public boolean hideNotificationByReferenceId(String userId, String referenceId) {
+        return hideNotificationInternal(userId, referenceId, null);
     }
 
     /**
@@ -862,8 +862,8 @@ public class CloudClient {
      *
      * @param referenceId the reference id
      */
-    public void hideBroadcastNotificationByReferenceId(String referenceId) {
-        hideNotificationInternal(null, referenceId, null);
+    public boolean hideBroadcastNotificationByReferenceId(String referenceId) {
+        return hideNotificationInternal(null, referenceId, null);
     }
 
     /**
@@ -872,8 +872,8 @@ public class CloudClient {
      * @param userId openHAB Cloud user id
      * @param tag severity name for this notification
      */
-    public void hideNotificationByTag(String userId, String tag) {
-        hideNotificationInternal(userId, null, tag);
+    public boolean hideNotificationByTag(String userId, String tag) {
+        return hideNotificationInternal(userId, null, tag);
     }
 
     /**
@@ -881,11 +881,12 @@ public class CloudClient {
      *
      * @param tag name for this notification
      */
-    public void hideBroadcastNotificationByTag(String tag) {
-        hideNotificationInternal(null, null, tag);
+    public boolean hideBroadcastNotificationByTag(String tag) {
+        return hideNotificationInternal(null, null, tag);
     }
 
-    private void hideNotificationInternal(@Nullable String userId, @Nullable String referenceId, @Nullable String tag) {
+    private boolean hideNotificationInternal(@Nullable String userId, @Nullable String referenceId,
+            @Nullable String tag) {
         if (isConnected()) {
             JSONObject notificationMessage = new JSONObject();
             try {
@@ -901,12 +902,14 @@ public class CloudClient {
                     notificationMessage.put("tag", tag);
                 }
                 socket.emit(userId == null ? "broadcastnotification" : "notification", notificationMessage);
+                return true;
             } catch (JSONException e) {
                 logger.debug("{}", e.getMessage());
             }
         } else {
             logger.debug("No connection, notification is not sent");
         }
+        return false;
     }
 
     /**

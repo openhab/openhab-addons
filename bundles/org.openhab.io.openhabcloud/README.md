@@ -94,8 +94,7 @@ Alternatively, you can configure the settings in the file `conf/services/openhab
 # Maximum disk space for notification attachments in MB. Optional, default is 1024.
 #notificationHistoryMediaMaxSize=
 
-# Hosts an attachment given as a web address may be downloaded from, comma separated.
-# "*" allows any host on the internet; a host on the local network has to be listed by name or address.
+# Hosts an attachment given as a web address may be downloaded from, by name or address, comma separated.
 # Optional, default is empty: only attachments from Image items and inline pictures are kept.
 #notificationHistoryMediaHosts=
 ```

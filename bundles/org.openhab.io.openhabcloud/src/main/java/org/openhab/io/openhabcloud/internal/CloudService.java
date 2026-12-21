@@ -219,11 +219,12 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
      */
     public void hideBroadcastNotificationByTag(String tag) {
         logger.debug("hiding broadcast with tag '{}'", tag);
-        NotificationHistoryService h = history;
-        if (h != null) {
-            h.recordHiddenByTag(tag);
+        if (cloudClient.hideBroadcastNotificationByTag(tag)) {
+            NotificationHistoryService h = history;
+            if (h != null) {
+                h.recordHiddenByTag(tag);
+            }
         }
-        cloudClient.hideBroadcastNotificationByTag(tag);
     }
 
     /**
@@ -247,11 +248,12 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
      */
     public void hideBroadcastNotificationByReferenceId(String referenceId) {
         logger.debug("hiding broadcast with referenceId '{}'", referenceId);
-        NotificationHistoryService h = history;
-        if (h != null) {
-            h.recordHiddenByReferenceId(referenceId);
+        if (cloudClient.hideBroadcastNotificationByReferenceId(referenceId)) {
+            NotificationHistoryService h = history;
+            if (h != null) {
+                h.recordHiddenByReferenceId(referenceId);
+            }
         }
-        cloudClient.hideBroadcastNotificationByReferenceId(referenceId);
     }
 
     private String substringBefore(String str, String separator) {

@@ -59,7 +59,7 @@ public class NotificationStoreTest {
         r.timestamp = ts;
         r.message = message;
         r.tag = tag;
-        store.add(r, 5000);
+        store.add(r, 5000, () -> true);
         return r;
     }
 
@@ -81,7 +81,7 @@ public class NotificationStoreTest {
         NotificationStore store = open();
         NotificationRecord a = add(store, 1000, "first", "Alarm");
         add(store, 1000, "second", "EV");
-        store.failMedia(a.id, "no picture");
+        store.failMedia(a.id, "no picture", () -> true);
 
         List<NotificationRecord> all = open().find(r -> true);
         assertEquals(2, all.size());
@@ -125,7 +125,7 @@ public class NotificationStoreTest {
             r.id = store.nextId(1000 + i);
             r.timestamp = 1000 + i;
             r.message = "n" + i;
-            store.add(r, 3);
+            store.add(r, 3, () -> true);
         }
         assertEquals(List.of("n3", "n2", "n1"), store.find(r -> true).stream().map(r -> r.message).toList());
         assertEquals(3, open().size());
@@ -205,14 +205,58 @@ public class NotificationStoreTest {
         a.timestamp = 1000;
         a.tag = "Alarm";
         a.referenceId = "gate";
-        store.add(a, 5000);
+        store.add(a, 5000, () -> true);
         NotificationRecord b = add(store, 2000, "b", "Alarm");
 
-        store.markHidden(r -> "gate".equals(r.referenceId), 5000);
+        store.markHidden(r -> "gate".equals(r.referenceId), 5000, () -> true);
 
         assertEquals(5000, get(open(), a.id).hiddenAt);
         assertEquals(0, get(store, b.id).hiddenAt);
         assertEquals(Map.of("Alarm", 2), store.tagCounts());
+    }
+
+    @Test
+    public void idsKeepTheirOrderWithinOneMillisecond() throws IOException {
+        NotificationStore store = open();
+        for (int i = 0; i < 12; i++) {
+            add(store, 1000, "n" + i, "Burst");
+        }
+        assertEquals("n11", store.find(r -> true).get(0).message);
+        assertTrue(store.find(r -> true).get(0).id.matches("[0-9]{13}-[0-9]{6}"));
+    }
+
+    @Test
+    public void aLateDownloadDoesNotPushOutANewerPicture() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord older = add(store, 1000, "older", "Cam");
+        NotificationRecord newer = add(store, 2000, "newer", "Cam");
+        assertTrue(withMedia(store, newer, 100, 150));
+
+        assertFalse(withMedia(store, older, 100, 150));
+
+        assertEquals(NotificationRecord.MEDIA_STORED, get(store, newer.id).mediaStatus);
+        assertEquals(NotificationRecord.MEDIA_EXPIRED, get(store, older.id).mediaStatus);
+    }
+
+    @Test
+    public void noRecordStaysPendingAfterARestart() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord r = new NotificationRecord();
+        r.id = store.nextId(1000);
+        r.timestamp = 1000;
+        r.mediaStatus = NotificationRecord.MEDIA_PENDING;
+        store.add(r, 5000, () -> true);
+
+        assertEquals(NotificationRecord.MEDIA_FAILED, get(open(), r.id).mediaStatus);
+    }
+
+    @Test
+    public void nothingIsWrittenOnceNoLongerValid() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord r = new NotificationRecord();
+        r.id = store.nextId(1000);
+        assertFalse(store.add(r, 5000, () -> false));
+        assertEquals(0, open().size());
     }
 
     @Test
