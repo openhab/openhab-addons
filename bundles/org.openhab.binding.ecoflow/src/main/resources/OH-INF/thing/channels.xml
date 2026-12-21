@@ -713,9 +713,9 @@
 	</channel-type>
 
 	<channel-type id="wifi-rssi" advanced="true">
-		<item-type>Number</item-type>
+		<item-type unitHint="dBm">Number:Power</item-type>
 		<label>Wi-Fi Signal Strength</label>
-		<description>Received signal strength of the device's Wi-Fi connection in dBm</description>
+		<description>Received signal strength of the device's Wi-Fi connection</description>
 		<category>QualityOfService</category>
 		<state pattern="%d dBm" readOnly="true"/>
 	</channel-type>

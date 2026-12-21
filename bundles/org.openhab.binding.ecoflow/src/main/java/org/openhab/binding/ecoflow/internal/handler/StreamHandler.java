@@ -37,6 +37,7 @@ import com.google.gson.JsonObject;
 
 /**
  * @author Danny Baumann - Initial contribution
+ * @author Thomas Foks - Operating mode tracking
  */
 @NonNullByDefault
 public class StreamHandler extends AbstractEcoflowHandler {

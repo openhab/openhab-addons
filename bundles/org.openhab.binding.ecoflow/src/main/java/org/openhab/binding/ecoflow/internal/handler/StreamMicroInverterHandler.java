@@ -20,7 +20,6 @@ import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
@@ -31,10 +30,10 @@ import com.google.gson.JsonObject;
 
 /**
  * @author Danny Baumann - Initial contribution
+ * @author Thomas Foks - Online detection, additional channels
  */
 @NonNullByDefault
 public class StreamMicroInverterHandler extends AbstractEcoflowHandler {
-    private static final ValueConverter DECIMAL_CONVERTER = value -> new DecimalType(value.getAsNumber());
     private static final ValueConverter STRING_CONVERTER = value -> new StringType(value.getAsString());
 
     private static final List<ChannelMapping> MAPPINGS = List.of(
@@ -52,7 +51,7 @@ public class StreamMicroInverterHandler extends AbstractEcoflowHandler {
             new ChannelMapping("", "powGetPv2", CHANNEL_ID_PV_IN2_POWER, 1, Units.WATT),
 
             new ChannelMapping("", "invNtcTemp3", CHANNEL_ID_TEMPERATURE, 1, SIUnits.CELSIUS),
-            new ChannelMapping("", "moduleWifiRssi", CHANNEL_ID_WIFI_RSSI, DECIMAL_CONVERTER),
+            new ChannelMapping("", "moduleWifiRssi", CHANNEL_ID_WIFI_RSSI, 1, Units.DECIBEL_MILLIWATTS),
             new ChannelMapping("", "gridConnectionSta", CHANNEL_ID_GRID_CONNECTION_STATE, STRING_CONVERTER),
             new ChannelMapping("", "feedGridModePowLimit", CHANNEL_ID_GRID_FEED_LIMIT, 1, Units.WATT),
             new ChannelMapping("", "feedGridModePowMax", CHANNEL_ID_GRID_FEED_MAX, 1, Units.WATT));

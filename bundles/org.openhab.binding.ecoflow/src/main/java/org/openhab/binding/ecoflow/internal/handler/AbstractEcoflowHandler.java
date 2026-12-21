@@ -52,6 +52,7 @@ import com.google.gson.JsonObject;
 
 /**
  * @author Danny Baumann - Initial contribution
+ * @author Thomas Foks - Serialize lifecycle transitions
  */
 @NonNullByDefault
 abstract class AbstractEcoflowHandler extends BaseThingHandler {
@@ -65,6 +66,8 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
 
     // Guards all status, channel state and watchdog transitions. The generation is incremented whenever work that was
     // started earlier (e.g. a pending API request) must no longer be applied. Must not be held during API requests.
+    // Status and state updates are intentionally done while holding the lock, as otherwise an outdated update could
+    // overtake a newer one. This is safe because the framework doesn't call back into the handler from these updates.
     private final Object lifecycleLock = new Object();
     private boolean disposed = false;
     private int lifecycleGeneration = 0;

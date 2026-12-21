@@ -149,7 +149,7 @@ The list below lists all channels supported for the STREAM micro inverter.
 | Channel               | Type                     | Description                                      | Read Only | Remarks |
 |-----------------------|--------------------------|--------------------------------------------------|-----------|---------|
 | status#temperature    | Number:Temperature       | Inverter temperature                             | Yes       |         |
-| status#wifi-rssi      | Number                   | Wi-Fi signal strength in dBm                     | Yes       |         |
+| status#wifi-rssi      | Number:Power             | Wi-Fi signal strength in dBm                     | Yes       |         |
 | grid#voltage          | Number:ElectricPotential | AC voltage                                       | Yes       |         |
 | grid#frequency        | Number:Frequency         | AC frequency                                     | Yes       |         |
 | grid#current          | Number:ElectricCurrent   | AC output current                                | Yes       |         |

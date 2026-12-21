@@ -51,6 +51,7 @@ import org.slf4j.LoggerFactory;
  * The {@link EcoflowDeviceDiscoveryService} is used for discovering devices registered in the cloud account.
  *
  * @author Danny Baumann - Initial contribution
+ * @author Thomas Foks - Discovery of devices without product name
  */
 @NonNullByDefault
 @Component(scope = ServiceScope.PROTOTYPE, service = DiscoveryService.class, configurationPid = "discovery.ecoflow")
