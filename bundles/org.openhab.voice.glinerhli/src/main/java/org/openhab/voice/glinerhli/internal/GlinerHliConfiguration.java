@@ -61,8 +61,10 @@ public class GlinerHliConfiguration {
     public boolean requiresModelReload(GlinerHliConfiguration other) {
         return autoDownloadModels != other.autoDownloadModels || !Objects.equals(modelBasePath, other.modelBasePath)
                 || !Objects.equals(glinerRepoId, other.glinerRepoId)
+                || !Objects.equals(glinerRepoRevision, other.glinerRepoRevision)
                 || !Objects.equals(glinerVariant, other.glinerVariant) || glinerMode != other.glinerMode
                 || !Objects.equals(embeddingRepoId, other.embeddingRepoId)
+                || !Objects.equals(embeddingRepoRevision, other.embeddingRepoRevision)
                 || !Objects.equals(embeddingModelRelPath, other.embeddingModelRelPath)
                 || embeddingPooling != other.embeddingPooling || embeddingDimension != other.embeddingDimension
                 || !Objects.equals(embeddingDocPrefix, other.embeddingDocPrefix)
