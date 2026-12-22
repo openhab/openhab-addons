@@ -256,7 +256,7 @@ public class TedeeLockHandler extends BaseThingHandler {
      */
     static int weekdaysMask(String days) {
         int mask = 0;
-        for (String entry : days.split(",")) {
+        for (String entry : days.split(",", -1)) {
             String day = entry.trim();
             if (!day.matches("[1-7]")) {
                 throw new InvalidPinRequestException("weekdays must be day numbers from 1 to 7");
