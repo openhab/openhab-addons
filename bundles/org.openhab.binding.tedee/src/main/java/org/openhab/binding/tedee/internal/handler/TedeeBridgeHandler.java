@@ -20,6 +20,7 @@ import java.security.SecureRandom;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -29,6 +30,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.tedee.internal.api.TedeeApi;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
+import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.configuration.TedeeBridgeConfiguration;
 import org.openhab.binding.tedee.internal.discovery.TedeeDiscoveryService;
@@ -155,6 +157,17 @@ public class TedeeBridgeHandler extends BaseBridgeHandler implements TedeeTransp
     public boolean ready() {
         TedeeApi currentApi = api;
         return !disposed && currentApi != null && getThing().getStatus() == ThingStatus.ONLINE;
+    }
+
+    @Override
+    public @Nullable TedeeClient session() {
+        TedeeApi currentApi = api;
+        return !disposed && currentApi != null && getThing().getStatus() == ThingStatus.ONLINE ? currentApi : null;
+    }
+
+    @Override
+    public boolean isCurrentSession(TedeeClient session) {
+        return !disposed && Objects.equals(api, session);
     }
 
     private TedeeApi apiOrThrow() {

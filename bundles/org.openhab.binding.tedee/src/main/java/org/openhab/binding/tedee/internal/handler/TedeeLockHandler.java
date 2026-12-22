@@ -27,6 +27,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
+import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.configuration.TedeeLockConfiguration;
 import org.openhab.binding.tedee.internal.handler.TedeePinRequestValidator.InvalidPinRequestException;
@@ -59,6 +60,8 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class TedeeLockHandler extends BaseThingHandler {
     static final String PIN_CREATED = "CREATED";
+    static final String PIN_LOCK_RECONFIGURED = "ERROR: the lock was reconfigured, the PIN was not created";
+    static final String PIN_BRIDGE_RECONFIGURED = "ERROR: the Tedee bridge was reconfigured, the PIN was not created";
 
     private volatile TedeeLockConfiguration cfg = new TedeeLockConfiguration();
     private @Nullable ScheduledFuture<?> job;
@@ -136,15 +139,16 @@ public class TedeeLockHandler extends BaseThingHandler {
         logger.debug("Command '{}' received on channel '{}' for Tedee lock {}", x, c.getId(), deviceId);
 
         TedeeTransportProvider provider = transportProvider();
-        if (provider == null || !provider.ready()) {
+        TedeeClient session = provider == null ? null : provider.session();
+        if (provider == null || session == null) {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "@text/status.lock.transport-offline");
             return;
         }
 
         if (TedeeBindingConstants.C_LOCK.equals(c.getId()) && x instanceof OnOffType) {
-            queueAction(provider, deviceId, x == OnOffType.ON ? "LOCK" : "UNLOCK");
+            queueAction(provider, session, deviceId, x == OnOffType.ON ? "LOCK" : "UNLOCK");
         } else if (TedeeBindingConstants.C_ACTION.equals(c.getId()) && x instanceof StringType) {
-            queueAction(provider, deviceId, x.toString().toUpperCase(Locale.ROOT));
+            queueAction(provider, session, deviceId, x.toString().toUpperCase(Locale.ROOT));
         }
     }
 
@@ -188,7 +192,8 @@ public class TedeeLockHandler extends BaseThingHandler {
         }
 
         TedeeTransportProvider provider = transportProvider();
-        if (provider == null || !provider.ready()) {
+        TedeeClient session = provider == null ? null : provider.session();
+        if (provider == null || session == null) {
             return updatePinResult(generation, "ERROR: the Tedee bridge is offline");
         }
 
@@ -202,16 +207,24 @@ public class TedeeLockHandler extends BaseThingHandler {
             return updatePinResult(generation, "ERROR: invalid PIN request: " + e.getMessage());
         }
 
+        // The device ID and the request belong to the lock configuration and the bridge session captured above.
+        // Sending them after either changed could create the PIN on another lock or through other credentials.
+        synchronized (pendingCommands) {
+            if (disposed || generation != commandGeneration) {
+                return PIN_LOCK_RECONFIGURED;
+            }
+        }
+        if (!provider.isCurrentSession(session)) {
+            return updatePinResult(generation, PIN_BRIDGE_RECONFIGURED);
+        }
+
         logger.debug("Creating a PIN on Tedee lock {}", deviceId);
         try {
-            provider.createPin(deviceId, request);
+            session.createPin(deviceId, request);
             return updatePinResult(generation, PIN_CREATED);
         } catch (TedeeApiException e) {
             logger.debug("PIN creation failed for Tedee lock {}: {}", deviceId, e.getMessage());
             return updatePinResult(generation, "ERROR: " + e.getMessage());
-        } catch (IllegalStateException e) {
-            // The bridge went offline after the readiness check.
-            return updatePinResult(generation, "ERROR: the Tedee bridge is offline");
         }
     }
 
@@ -267,20 +280,20 @@ public class TedeeLockHandler extends BaseThingHandler {
     }
 
     /**
-     * Executes a lock action through the associated bridge's transport provider.
+     * Executes a lock action through the API client of a bridge session.
      *
-     * @param provider the provider used to communicate with the lock
+     * @param client the API client used to communicate with the lock
      * @param deviceId the identifier of the Tedee lock
      * @param action the action to execute
      * @throws TedeeApiException if the API request fails
      */
-    void executeAction(TedeeTransportProvider provider, int deviceId, String action) throws TedeeApiException {
+    void executeAction(TedeeClient client, int deviceId, String action) throws TedeeApiException {
         switch (action) {
-            case "LOCK" -> provider.lock(deviceId);
-            case "UNLOCK" -> provider.unlock(deviceId);
-            case "UNLOCK_NO_PULL" -> provider.unlockWithoutPull(deviceId);
-            case "UNLOCK_OR_PULL" -> provider.unlockOrPull(deviceId);
-            case "PULL" -> provider.pull(deviceId);
+            case "LOCK" -> client.lock(deviceId);
+            case "UNLOCK" -> client.unlock(deviceId);
+            case "UNLOCK_NO_PULL" -> client.unlockWithoutPull(deviceId);
+            case "UNLOCK_OR_PULL" -> client.unlockOrPull(deviceId);
+            case "PULL" -> client.pull(deviceId);
             default -> logger.warn("Unsupported Tedee action '{}'", action);
         }
     }
@@ -528,13 +541,14 @@ public class TedeeLockHandler extends BaseThingHandler {
     }
 
     /**
-     * Queues a lock action while binding the action to the current device configuration.
+     * Queues a lock action while binding the action to the current device configuration and bridge session.
      *
-     * @param provider transport provider to use for the action
+     * @param provider transport provider that returned the session
+     * @param session bridge session captured when the command was accepted
      * @param deviceId device ID captured when the command was accepted
      * @param action Tedee action to execute
      */
-    private void queueAction(TedeeTransportProvider provider, int deviceId, String action) {
+    private void queueAction(TedeeTransportProvider provider, TedeeClient session, int deviceId, String action) {
         synchronized (pendingCommands) {
             if (disposed) {
                 logger.debug("Ignoring Tedee action '{}' because the lock handler is disposed", action);
@@ -542,7 +556,7 @@ public class TedeeLockHandler extends BaseThingHandler {
             }
 
             final long generation = commandGeneration;
-            schedulePending(() -> runQueuedAction(provider, deviceId, action, generation), 0);
+            schedulePending(() -> runQueuedAction(provider, session, deviceId, action, generation), 0);
         }
     }
 
@@ -580,7 +594,8 @@ public class TedeeLockHandler extends BaseThingHandler {
         pendingCommands.add(scheduler.schedule(task, delaySeconds, TimeUnit.SECONDS));
     }
 
-    private void runQueuedAction(TedeeTransportProvider provider, int deviceId, String action, long generation) {
+    private void runQueuedAction(TedeeTransportProvider provider, TedeeClient session, int deviceId, String action,
+            long generation) {
         try {
             synchronized (pendingCommands) {
                 if (disposed || generation != commandGeneration) {
@@ -594,6 +609,13 @@ public class TedeeLockHandler extends BaseThingHandler {
                 return;
             }
 
+            // Sending the captured device ID through a bridge session with other settings or credentials could
+            // operate another lock.
+            if (!provider.isCurrentSession(session)) {
+                logger.debug("Ignoring Tedee action '{}' because the Tedee bridge was reconfigured", action);
+                return;
+            }
+
             synchronized (pendingCommands) {
                 if (disposed || generation != commandGeneration) {
                     logger.debug("Ignoring stale Tedee action '{}' for lock {}", action, deviceId);
@@ -603,7 +625,7 @@ public class TedeeLockHandler extends BaseThingHandler {
 
             logger.debug("Sending Tedee action '{}' to lock {}", action, deviceId);
 
-            executeAction(provider, deviceId, action);
+            executeAction(session, deviceId, action);
 
             logger.debug("Tedee action '{}' accepted for lock {}", action, deviceId);
 
@@ -622,10 +644,6 @@ public class TedeeLockHandler extends BaseThingHandler {
                             ? ThingStatusDetail.CONFIGURATION_ERROR
                             : ThingStatusDetail.COMMUNICATION_ERROR,
                     localizedStatusDescription("status.lock.action-error", e.getMessage()));
-        } catch (IllegalStateException e) {
-            logger.warn("Tedee transport unavailable for lock {}: {}", deviceId, e.getMessage());
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE,
-                    localizedStatusDescription("status.lock.transport-unavailable", e.getMessage()));
         } finally {
             synchronized (pendingCommands) {
                 pendingCommands.removeIf(ScheduledFuture::isDone);

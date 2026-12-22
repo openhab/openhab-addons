@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyInt;
 import static org.mockito.Mockito.doAnswer;
@@ -46,6 +47,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
+import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.configuration.TedeeLockConfiguration;
 import org.openhab.core.i18n.TimeZoneProvider;
@@ -75,6 +77,7 @@ class TedeeLockHandlerTest {
 
     private final TedeeTransportProvider provider = mock(TedeeTransportProvider.class);
     private final Thing thing = mock(Thing.class);
+    private final TedeeClient pinSession = mock(TedeeClient.class);
     private static final TimeZoneProvider TIME_ZONE_PROVIDER = () -> ZoneId.of("Europe/Berlin");
 
     private final TedeeLockHandler handler = new TedeeLockHandler(thing, TIME_ZONE_PROVIDER);
@@ -186,7 +189,10 @@ class TedeeLockHandlerTest {
         assertTrue(initialPollFinished.await(5, TimeUnit.SECONDS));
 
         reset(oldProvider);
-        when(oldProvider.ready()).thenReturn(true).thenAnswer(invocation -> {
+        TedeeClient oldSession = mock(TedeeClient.class);
+        when(oldProvider.session()).thenReturn(oldSession);
+        lenient().when(oldProvider.isCurrentSession(oldSession)).thenReturn(true);
+        when(oldProvider.ready()).thenAnswer(invocation -> {
             readinessStarted.countDown();
             try {
                 releaseReadiness.await(5, TimeUnit.SECONDS);
@@ -206,10 +212,9 @@ class TedeeLockHandlerTest {
         releaseReadiness.countDown();
         assertTrue(readinessReturned.await(5, TimeUnit.SECONDS));
 
-        verify(oldProvider, never()).unlock(123);
-        verify(oldProvider, never()).unlock(456);
-        verify(newProvider, never()).unlock(123);
-        verify(newProvider, never()).unlock(456);
+        verify(oldSession, never()).unlock(anyInt());
+        verify(oldProvider, never()).unlock(anyInt());
+        verify(newProvider, never()).unlock(anyInt());
         testHandler.dispose();
     }
 
@@ -246,7 +251,10 @@ class TedeeLockHandlerTest {
         assertTrue(initialPollFinished.await(5, TimeUnit.SECONDS));
 
         reset(commandProvider);
-        when(commandProvider.ready()).thenReturn(true).thenAnswer(invocation -> {
+        TedeeClient commandSession = mock(TedeeClient.class);
+        when(commandProvider.session()).thenReturn(commandSession);
+        when(commandProvider.isCurrentSession(commandSession)).thenReturn(true);
+        when(commandProvider.ready()).thenAnswer(invocation -> {
             readinessStarted.countDown();
             releaseReadiness.await(5, TimeUnit.SECONDS);
             return true;
@@ -254,7 +262,7 @@ class TedeeLockHandlerTest {
         doAnswer(invocation -> {
             actionExecuted.countDown();
             return null;
-        }).when(commandProvider).unlock(123);
+        }).when(commandSession).unlock(123);
         // The action schedules follow-up refreshes; a real transport returns the lock or throws, never null.
         TedeeLock refreshedLock = new TedeeLock();
         refreshedLock.id = 123;
@@ -267,8 +275,41 @@ class TedeeLockHandlerTest {
         releaseReadiness.countDown();
 
         assertTrue(actionExecuted.await(5, TimeUnit.SECONDS));
-        verify(commandProvider).unlock(123);
-        verify(commandProvider, never()).unlock(456);
+        verify(commandSession).unlock(123);
+        verify(commandSession, never()).unlock(456);
+        verify(commandProvider, never()).unlock(anyInt());
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldNotExecuteQueuedActionThroughReplacedBridgeSession() throws Exception {
+        TedeeBridgeHandler commandProvider = mock(TedeeBridgeHandler.class);
+        TedeeClient oldSession = mock(TedeeClient.class);
+        Bridge bridge = mock(Bridge.class);
+        ChannelUID channel = mock(ChannelUID.class);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        ThingUID bridgeUid = mock(ThingUID.class);
+        TestableTedeeLockHandler testHandler = new TestableTedeeLockHandler(thing, configuration(123));
+        CountDownLatch sessionChecked = new CountDownLatch(1);
+
+        when(thing.getBridgeUID()).thenReturn(bridgeUid);
+        when(callback.getBridge(bridgeUid)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(commandProvider);
+        when(channel.getId()).thenReturn(TedeeBindingConstants.C_ACTION);
+        testHandler.setCallback(callback);
+        when(commandProvider.session()).thenReturn(oldSession);
+        when(commandProvider.ready()).thenReturn(true);
+        // The bridge was initialized again after the command was accepted.
+        when(commandProvider.isCurrentSession(oldSession)).thenAnswer(invocation -> {
+            sessionChecked.countDown();
+            return false;
+        });
+
+        testHandler.handleCommand(channel, new StringType("UNLOCK"));
+
+        assertTrue(sessionChecked.await(5, TimeUnit.SECONDS));
+        verify(oldSession, after(1000).never()).unlock(anyInt());
+        verify(commandProvider, never()).unlock(anyInt());
         testHandler.dispose();
     }
 
@@ -360,7 +401,7 @@ class TedeeLockHandlerTest {
         assertEquals(TedeeLockHandler.PIN_CREATED, result);
         assertEquals(new StringType(TedeeLockHandler.PIN_CREATED),
                 testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
-        verify(pinProvider).createPin(anyInt(), request.capture());
+        verify(pinSession).createPin(anyInt(), request.capture());
         JsonObject expected = new JsonObject();
         expected.addProperty("pin", "827364");
         expected.addProperty("alias", "Cleaner");
@@ -376,7 +417,7 @@ class TedeeLockHandlerTest {
 
         testHandler.createPin("12345", "", "2025-05-28T02:00", "", "08:00", "16:00", "1,2,5");
 
-        verify(pinProvider).createPin(anyInt(), request.capture());
+        verify(pinSession).createPin(anyInt(), request.capture());
         JsonObject sent = request.getValue();
         assertEquals(1748390400L, sent.get("startDate").getAsLong());
         assertFalse(sent.has("endDate"));
@@ -395,7 +436,7 @@ class TedeeLockHandlerTest {
 
         assertEquals("ERROR: invalid PIN request: an alias is required by the Tedee Cloud API", result);
         assertEquals(new StringType(result), testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
-        verify(pinProvider, never()).createPin(anyInt(), any());
+        verify(pinSession, never()).createPin(anyInt(), any());
         testHandler.dispose();
     }
 
@@ -408,7 +449,7 @@ class TedeeLockHandlerTest {
 
         assertEquals("ERROR: invalid PIN request: startDate must be between 1970 and 2038 for the Tedee Bridge API",
                 result);
-        verify(pinProvider, never()).createPin(anyInt(), any());
+        verify(pinSession, never()).createPin(anyInt(), any());
         testHandler.dispose();
     }
 
@@ -423,7 +464,7 @@ class TedeeLockHandlerTest {
         assertEquals("ERROR: invalid PIN request: the PIN must contain 5 to 8 digits", missingPin);
         assertEquals("ERROR: invalid PIN request: weekdays must be day numbers from 1 to 7", invalidWeekdays);
         assertFalse(invalidWeekdays.contains("918273"));
-        verify(pinProvider, never()).createPin(anyInt(), any());
+        verify(pinSession, never()).createPin(anyInt(), any());
         testHandler.dispose();
     }
 
@@ -431,7 +472,7 @@ class TedeeLockHandlerTest {
     void shouldReportApiErrorOfPinCreation() throws Exception {
         TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
         TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-        doThrow(new TedeeApiException("PIN already exists", 409)).when(pinProvider).createPin(anyInt(), any());
+        doThrow(new TedeeApiException("PIN already exists", 409)).when(pinSession).createPin(anyInt(), any());
 
         String result = testHandler.createPin("918273", "Cleaner", null, null, null, null, null);
 
@@ -444,25 +485,55 @@ class TedeeLockHandlerTest {
     void shouldNotCreatePinWhileBridgeIsOffline() throws Exception {
         TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
         TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
-        when(pinProvider.ready()).thenReturn(false);
+        when(pinProvider.session()).thenReturn(null);
 
         String result = testHandler.createPin("918273", "Cleaner", null, null, null, null, null);
 
         assertEquals("ERROR: the Tedee bridge is offline", result);
+        verify(pinSession, never()).createPin(anyInt(), any());
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldNotCreatePinWhenLockIsReconfiguredBeforeDispatch() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+        when(pinProvider.session()).thenAnswer(invocation -> {
+            testHandler.dispose();
+            return pinSession;
+        });
+
+        String result = testHandler.createPin("918273", "Cleaner", null, null, null, null, null);
+
+        assertEquals(TedeeLockHandler.PIN_LOCK_RECONFIGURED, result);
+        verify(pinSession, never()).createPin(anyInt(), any());
+        assertNull(testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+    }
+
+    @Test
+    void shouldNotCreatePinWhenBridgeIsReconfiguredBeforeDispatch() throws Exception {
+        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
+        TestableTedeeLockHandler testHandler = pinTestHandler(pinProvider);
+        when(pinProvider.isCurrentSession(pinSession)).thenReturn(false);
+
+        String result = testHandler.createPin("918273", "Cleaner", null, null, null, null, null);
+
+        assertEquals(TedeeLockHandler.PIN_BRIDGE_RECONFIGURED, result);
+        assertEquals(new StringType(result), testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
+        verify(pinSession, never()).createPin(anyInt(), any());
         verify(pinProvider, never()).createPin(anyInt(), any());
         testHandler.dispose();
     }
 
     @Test
     void shouldNotCreatePinAfterDispose() throws Exception {
-        TedeeBridgeHandler pinProvider = mock(TedeeBridgeHandler.class);
         TestableTedeeLockHandler testHandler = new TestableTedeeLockHandler(thing, configuration(DEVICE_ID));
         testHandler.dispose();
 
         String result = testHandler.createPin("918273", "Cleaner", null, null, null, null, null);
 
         assertEquals("ERROR: the lock handler is not initialized", result);
-        verify(pinProvider, never()).createPin(anyInt(), any());
+        verify(pinSession, never()).createPin(anyInt(), any());
         assertNull(testHandler.states.get(TedeeBindingConstants.C_PIN_RESULT));
     }
 
@@ -474,7 +545,7 @@ class TedeeLockHandlerTest {
         actions.setThingHandler(testHandler);
 
         assertEquals(TedeeLockHandler.PIN_CREATED, actions.createPin("918273", "Cleaner"));
-        verify(pinProvider).createPin(anyInt(), any());
+        verify(pinSession).createPin(anyInt(), any());
         testHandler.dispose();
 
         actions.setThingHandler(null);
@@ -502,7 +573,8 @@ class TedeeLockHandlerTest {
         when(thing.getBridgeUID()).thenReturn(bridgeUid);
         when(callback.getBridge(bridgeUid)).thenReturn(bridge);
         when(bridge.getHandler()).thenReturn(pinProvider);
-        when(pinProvider.ready()).thenReturn(true);
+        when(pinProvider.session()).thenReturn(pinSession);
+        lenient().when(pinProvider.isCurrentSession(pinSession)).thenReturn(true);
         lenient().when(thing.getUID()).thenReturn(new ThingUID(TedeeBindingConstants.LOCK, "bridge", "lock"));
         testHandler.setCallback(callback);
         return testHandler;

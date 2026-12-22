@@ -28,6 +28,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
+import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeCloudApi;
 import org.openhab.binding.tedee.internal.api.TedeeKeypad;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
@@ -226,6 +227,17 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     @Override
     public boolean ready() {
         return api != null && getThing().getStatus() == ThingStatus.ONLINE;
+    }
+
+    @Override
+    public @Nullable TedeeClient session() {
+        TedeeCloudApi currentApi = api;
+        return !disposed && currentApi != null && getThing().getStatus() == ThingStatus.ONLINE ? currentApi : null;
+    }
+
+    @Override
+    public boolean isCurrentSession(TedeeClient session) {
+        return !disposed && Objects.equals(api, session);
     }
 
     /**
