@@ -480,7 +480,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     public Resources getResources(ResourceReference reference)
             throws ApiException, AssetNotLoadedException, InterruptedException {
-        return supplyGated(() -> getResourcesGated(reference), false);
+        return supplyGated(() -> getResourcesGated(reference));
     }
 
     private Resources getResourcesGated(ResourceReference reference)
@@ -507,7 +507,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         try {
-            runGated(() -> handleCommandGated(channelUID, command), false);
+            runGated(() -> handleCommandGated(channelUID, command));
         } catch (ApiException | AssetNotLoadedException e) {
             logger.warn("handleCommand({}, {}) error {}", channelUID, command, e.getMessage(),
                     logger.isDebugEnabled() ? e : null);
@@ -673,7 +673,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * @throws InterruptedException
      */
     public Resources putResource(Resource resource) throws ApiException, AssetNotLoadedException, InterruptedException {
-        return supplyGated(() -> putResourceGated(resource), false);
+        return supplyGated(() -> putResourceGated(resource));
     }
 
     private Resources putResourceGated(Resource resource)
@@ -724,9 +724,9 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private void updateOnlineState() {
         if (assetsLoaded && (thing.getStatus() != ThingStatus.ONLINE)) {
             logger.debug("updateOnlineState()");
-            boolean wasOffline = thing.getStatus() == ThingStatus.OFFLINE; // bridge self-update went offline
-            if (wasOffline) {
+            if (thing.getStatus() == ThingStatus.OFFLINE) {
                 setUpdateInProgress(false);
+                cancelTask(afterUpdateTask, false);
             }
             connectRetriesRemaining = RECONNECT_MAX_TRIES;
             updateStatus(ThingStatus.ONLINE);
@@ -755,7 +755,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * @throws InterruptedException
      */
     private void updateProperties() throws ApiException, AssetNotLoadedException, InterruptedException {
-        runGated(() -> updatePropertiesGated(), false);
+        runGated(() -> updatePropertiesGated());
     }
 
     private void updatePropertiesGated() throws ApiException, AssetNotLoadedException, InterruptedException {
@@ -818,6 +818,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         try {
             checkAssetsLoaded();
             getClip2Bridge().open();
+            updateProperties();
         } catch (ApiException e) {
             logger.trace("updateSelf() {}", e.getMessage(), e);
             if (!updateInProgress) {
@@ -954,7 +955,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     private @Nullable UpdateStatusV2 getCombinedSoftwareStatus() {
         try {
-            return supplyGated(() -> getCombinedSoftwareStatusGated(), false);
+            return supplyGated(() -> getCombinedSoftwareStatusGated());
         } catch (ApiException | AssetNotLoadedException e) {
             logger.debug("getCombinedSoftwareStatus() error: {}", e.getMessage());
         } catch (InterruptedException e) {
@@ -1032,7 +1033,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     private void loadAutomationScriptIds() {
         try {
-            runGated(() -> loadAutomationScriptIdsGated(), false);
+            runGated(() -> loadAutomationScriptIdsGated());
         } catch (ApiException | AssetNotLoadedException e) {
             logger.warn("loadAutomationScriptIds() unexpected exception {}", e.getMessage(),
                     logger.isDebugEnabled() ? e : null);
@@ -1055,7 +1056,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     private void updateAutomationChannels() {
         try {
-            runGated(() -> updateAutomationChannelsGated(), false);
+            runGated(() -> updateAutomationChannelsGated());
         } catch (ApiException | AssetNotLoadedException e) {
             logger.warn("Unexpected exception '{}' while updating channels.", e.getMessage(),
                     logger.isDebugEnabled() ? e : null);
@@ -1245,8 +1246,19 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         try {
             getClip2Bridge().installUpdate(doBridge);
         } catch (IOException | AssetNotLoadedException e) {
-            setUpdateInProgress(false);
-            logger.warn("installUpdate() transport error: {}", e.getMessage());
+            logger.warn("installUpdate() transport error: {}", e.getMessage(), logger.isDebugEnabled() ? e : null);
+            if (doBridge) {
+                putSoftwareStatus(BridgeConfig.V1_BRIDGE, UpdateStatusV2.READY_TO_INSTALL);
+                setUpdateInProgress(false);
+            }
+            if (doDevices) {
+                putSoftwareStatus(BridgeConfig.V1_ANY_DEVICE, UpdateStatusV2.READY_TO_INSTALL);
+            }
+            refreshSoftwareStatusUI();
+            if (doBridge) {
+                setStatusOfflineWithCommunicationError(e);
+                onConnectionOffline();
+            }
             return getText("install.update.error.install-failed");
         }
 
