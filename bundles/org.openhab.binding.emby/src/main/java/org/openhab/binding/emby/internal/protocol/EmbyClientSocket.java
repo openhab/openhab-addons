@@ -14,11 +14,12 @@ package org.openhab.binding.emby.internal.protocol;
 
 import static java.util.Objects.requireNonNull;
 
-import java.lang.reflect.Type;
 import java.net.URI;
+import java.nio.channels.ClosedChannelException;
 import java.util.List;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -37,14 +38,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.google.gson.reflect.TypeToken;
 
 /**
  * EmbyClientSocket implements the low level communication to Emby through
- * websocket. Usually this communication is done through port 9090
+ * websocket (typically port 8096).
  *
  * @author Zachary Christiansen - Initial contribution
  *
@@ -63,8 +61,10 @@ public class EmbyClientSocket {
 
     private @Nullable URI uri;
     private @Nullable Session session;
+    private @Nullable ScheduledFuture<?> reconnectJob;
 
     private volatile boolean shouldReconnect = true;
+    private volatile boolean closing;
     private int reconnectAttempts = 0;
 
     public EmbyClientSocket(EmbyClientSocketEventListener handler, @Nullable URI setUri,
@@ -85,17 +85,16 @@ public class EmbyClientSocket {
                 "WebSocketClient.connect returned null Future<Session>");
         Session wsSession = requireNonNull(future.get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS),
                 "Future<Session>.get returned null Session");
-        requireNonNull(wsSession, "WebSocketClient.connect returned null Session");
         this.session = wsSession;
         logger.debug("Connected to Emby");
-        // Reset retry counters
         reconnectAttempts = 0;
-        // Fire the connection‐opened event
         scheduler.submit(() -> eventHandler.onConnectionOpened());
     }
 
-    public void close() {
+    public synchronized void close() {
         shouldReconnect = false;
+        closing = true;
+        cancelReconnect();
         reconnectAttempts = 0;
         Session s = session;
         if (s != null) {
@@ -114,13 +113,18 @@ public class EmbyClientSocket {
     }
 
     public synchronized void attemptReconnect() {
-        if (!shouldReconnect) {
+        if (!shouldReconnect || closing || isConnected()) {
+            return;
+        }
+        ScheduledFuture<?> existing = reconnectJob;
+        if (existing != null && !existing.isDone()) {
+            logger.trace("Reconnect already scheduled, skipping");
             return;
         }
         reconnectAttempts++;
-        long delay = Math.min(60_000, (1 << Math.min(reconnectAttempts, 6)) * 1000L);
+        long delay = reconnectAttempts <= 1 ? 0L : Math.min(60_000, (1L << Math.min(reconnectAttempts - 1, 6)) * 1000L);
         logger.debug("Scheduling reconnect #{} in {}ms", reconnectAttempts, delay);
-        scheduler.schedule(() -> {
+        reconnectJob = scheduler.schedule(() -> {
             try {
                 open();
             } catch (Exception e) {
@@ -128,6 +132,14 @@ public class EmbyClientSocket {
                 attemptReconnect();
             }
         }, delay, TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized void cancelReconnect() {
+        ScheduledFuture<?> job = reconnectJob;
+        if (job != null) {
+            job.cancel(false);
+            reconnectJob = null;
+        }
     }
 
     public void sendCommand(String methodName, String dataParams) {
@@ -142,10 +154,10 @@ public class EmbyClientSocket {
                     return;
                 }
                 s.sendText(mapper.toJson(payload), Callback.from(() -> {
-                }, e -> logger.error("Failed sending {}: {}", methodName, e.getMessage(), e)));
+                }, e -> logger.debug("Failed sending {}: {}", methodName, e.getMessage())));
                 logger.debug("Sent command: {}", payload);
             } catch (Exception e) {
-                logger.error("Failed sending {}: {}", methodName, e.getMessage(), e);
+                logger.debug("Failed sending {}: {}", methodName, e.getMessage());
             }
         });
     }
@@ -159,19 +171,17 @@ public class EmbyClientSocket {
         @OnWebSocketMessage
         public void onMessage(String message) {
             logger.trace("Message received from server: {}", message);
-            JsonObject json = JsonParser.parseString(message).getAsJsonObject();
-            if (json.has("Data")) {
-                JsonArray dataArr = json.get("Data").getAsJsonArray();
-                Type listType = new TypeToken<List<EmbyPlayStateModel>>() {
-                }.getType();
-                @SuppressWarnings("unchecked")
-                List<EmbyPlayStateModel> states = (List<EmbyPlayStateModel>) mapper.fromJson(dataArr, listType);
-
+            try {
+                JsonObject json = EmbyWebSocketPayload.parseObject(message);
+                String type = EmbyWebSocketPayload.messageType(json);
+                List<EmbyPlayStateModel> states = EmbyWebSocketPayload.parseSessions(json, mapper);
                 if (states != null) {
                     states.forEach(eventHandler::handleEvent);
-                } else {
-                    logger.trace("Parsed EmbyPlayStateModel list was null; skipping event handling");
+                    return;
                 }
+                logger.debug("Ignoring Emby websocket message type {}", type.isEmpty() ? "(none)" : type);
+            } catch (RuntimeException e) {
+                logger.debug("Ignoring unparseable Emby websocket message: {}", e.getMessage());
             }
         }
 
@@ -179,28 +189,29 @@ public class EmbyClientSocket {
         public void onClose(int statusCode, @Nullable String reason) {
             logger.debug("WebSocket closed ({}): {}", statusCode, reason);
             session = null;
-            eventHandler.onConnectionClosed();
-            if (shouldReconnect) {
-                attemptReconnect();
+            if (closing) {
+                return;
             }
+            eventHandler.onConnectionClosed();
+            attemptReconnect();
         }
 
         @OnWebSocketError
         public void onError(@Nullable Throwable error) {
-            logger.error("WebSocket error, scheduling reconnect", error);
+            if (closing || error instanceof ClosedChannelException) {
+                logger.debug("WebSocket closed: {}", error != null ? error.toString() : "unknown");
+                return;
+            }
+            logger.debug("WebSocket error", error);
             Session current = session;
             if (current != null) {
                 try {
                     current.disconnect();
                 } catch (Exception e) {
-                    logger.error("Failed to cleanly disconnect WebSocket session: {}", e.getMessage(), e);
+                    logger.debug("Failed to cleanly disconnect WebSocket session: {}", e.getMessage());
                 }
-                current = null;
             }
-            eventHandler.onConnectionClosed();
-            if (shouldReconnect) {
-                attemptReconnect();
-            }
+            // onClose performs reconnect; do not schedule a second timer here
         }
     }
 }

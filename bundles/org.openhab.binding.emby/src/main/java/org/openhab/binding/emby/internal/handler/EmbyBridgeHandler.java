@@ -136,7 +136,6 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
                 this.config = checkConfiguration();
                 this.connection = new EmbyConnection(this, this.webSocketClient);
                 establishConnection();
-                updateStatus(ThingStatus.ONLINE);
             } catch (ConfigValidationException cve) {
                 updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
                         "@text/thing.status.bridge.configurationFailed" + cve.getMessage());
@@ -179,19 +178,13 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
         } else {
             // We’ve gone offline: increment retry count and build new detail text
             reconnectionCount++;
-            logger.debug("@text/thing.status.bridge.connectionRetry{}", reconnectionCount);
+            logger.debug("Retrying Emby connection, attempt {}", reconnectionCount);
 
             // Only emit a new OFFLINE event if status changed, or the message changed
             boolean statusChanged = currentStatus != ThingStatus.OFFLINE;
 
             if (statusChanged) {
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionRetry");
-            }
-
-            ScheduledFuture<?> localConnectionCheckerFuture = this.connectionCheckerFuture;
-            if (localConnectionCheckerFuture != null) {
-                localConnectionCheckerFuture.cancel(false);
-                this.connectionCheckerFuture = null;
             }
         }
     }
@@ -253,15 +246,16 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
 
     @Override
     public void dispose() {
-        // cancel checker
         final ScheduledFuture<?> future = this.connectionCheckerFuture;
-        if (future != null && !future.isCancelled()) {
+        if (future != null) {
             future.cancel(true);
+            this.connectionCheckerFuture = null;
         }
-        // close connection
-        final EmbyConnection conn = requireNonNull(this.connection, "connection not initialized");
-        conn.dispose();
-        // detach discovery
+        final EmbyConnection conn = this.connection;
+        if (conn != null) {
+            conn.dispose();
+            this.connection = null;
+        }
         final EmbyClientDiscoveryService service = this.clientDiscoveryService;
         if (service != null) {
             service.clearBridge(this);
