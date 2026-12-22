@@ -197,6 +197,33 @@ public class NotificationHistoryServiceTest {
     }
 
     @Test
+    public void aClearDropsNotificationsStillQueued() throws Exception {
+        NotificationHistoryService service = service(Map.of());
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Before clear", null, null, null, null, null, null,
+                null, null, null, true);
+
+        service.clear();
+        runQueued();
+
+        assertEquals(0, service.getStore().size());
+    }
+
+    @Test
+    public void switchingOffEndsPicturesStillBeingSaved() {
+        NotificationHistoryService service = service(
+                Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "cdn.example.org"));
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Hi", null, null, null, null, null,
+                "https://cdn.example.org/a.jpg", null, null, null, true);
+        queued.remove(0).run();
+        assertEquals(NotificationRecord.MEDIA_PENDING, only(service).mediaStatus);
+
+        service.modified(Map.of(NotificationHistoryService.CFG_ENABLED, false));
+
+        assertEquals(NotificationRecord.MEDIA_FAILED, only(service).mediaStatus);
+        verifyNoInteractions(httpClient);
+    }
+
+    @Test
     public void suppressedNotificationsAreKeptAsNotSent() {
         NotificationHistoryService service = service(Map.of());
 

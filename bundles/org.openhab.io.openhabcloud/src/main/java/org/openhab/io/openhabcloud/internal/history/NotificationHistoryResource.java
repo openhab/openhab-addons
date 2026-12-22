@@ -140,9 +140,9 @@ public class NotificationHistoryResource implements RESTResource {
         if (!inline) {
             response.header("Content-Disposition", "attachment; filename=\"" + file + "\"");
         }
-        // a stored picture never changes, so the browser may keep it
+        // a deleted or expired picture must not stay in a browser cache
         return response.header("X-Content-Type-Options", "nosniff").header("Content-Security-Policy", "sandbox")
-                .header("Cache-Control", "private, max-age=2592000, immutable").build();
+                .header("Cache-Control", "no-store").build();
     }
 
     @DELETE
@@ -160,7 +160,7 @@ public class NotificationHistoryResource implements RESTResource {
     @Produces(MediaType.APPLICATION_JSON)
     public Response clear() {
         try {
-            int removed = history.getStore().clear();
+            int removed = history.clear();
             return Response.ok(new JSONObject().put("removed", removed).toString(), MediaType.APPLICATION_JSON).build();
         } catch (IOException e) {
             return Response.serverError().entity(e.getMessage()).build();

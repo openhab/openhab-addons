@@ -155,7 +155,14 @@ public class NotificationHistoryService implements NotificationHistory {
         boolean wasEnabled = enabled;
         applyConfig(config);
         if (wasEnabled && !enabled) {
-            invalidate();
+            synchronized (store) {
+                invalidate();
+                try {
+                    store.failPending("history switched off while saving");
+                } catch (IOException e) {
+                    logger.warn("Could not write the notification history: {}", e.getMessage());
+                }
+            }
         }
         submit(writer, this::prune);
     }
@@ -179,6 +186,14 @@ public class NotificationHistoryService implements NotificationHistory {
     private void invalidate() {
         synchronized (store) {
             generation.incrementAndGet();
+        }
+    }
+
+    /** Clears the history; notifications still queued from before are dropped too. */
+    public int clear() throws IOException {
+        synchronized (store) {
+            invalidate();
+            return store.clear();
         }
     }
 

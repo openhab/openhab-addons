@@ -140,7 +140,9 @@ public class NotificationStoreTest {
         assertTrue(withMedia(store, a, 100, 250));
         assertTrue(withMedia(store, b, 100, 250));
         assertTrue(withMedia(store, c, 100, 250));
-        assertFalse(withMedia(store, add(store, 4000, "d", "Cam"), 300, 250));
+        NotificationRecord d = add(store, 4000, "d", "Cam");
+        assertFalse(withMedia(store, d, 300, 250));
+        assertEquals(NotificationRecord.MEDIA_FAILED, get(open(), d.id).mediaStatus);
 
         assertEquals(NotificationRecord.MEDIA_EXPIRED, get(store, a.id).mediaStatus);
         assertEquals(200, store.mediaBytes());
@@ -257,6 +259,33 @@ public class NotificationStoreTest {
         r.id = store.nextId(1000);
         assertFalse(store.add(r, 5000, () -> false));
         assertEquals(0, open().size());
+    }
+
+    @Test
+    public void idsAreNotReusedAfterARestartWithTheClockSetBack() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord kept = add(store, 5000, "kept", "Clock");
+
+        NotificationStore reopened = open();
+        String next = reopened.nextId(1000);
+
+        assertTrue(next.compareTo(kept.id) > 0);
+        assertNotNull(reopened.get(kept.id));
+    }
+
+    @Test
+    public void pendingPicturesGetAnEndState() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord r = new NotificationRecord();
+        r.id = store.nextId(1000);
+        r.timestamp = 1000;
+        r.mediaStatus = NotificationRecord.MEDIA_PENDING;
+        store.add(r, 5000, () -> true);
+
+        store.failPending("switched off");
+
+        assertEquals(NotificationRecord.MEDIA_FAILED, get(store, r.id).mediaStatus);
+        assertEquals("switched off", get(store, r.id).mediaError);
     }
 
     @Test

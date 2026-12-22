@@ -109,6 +109,35 @@ public class NotificationStore {
                 r.mediaError = "not finished before openHAB stopped";
             }
         }
+        // new ids continue after the highest kept one, also when the clock was set back
+        String highest = records.keySet().stream().max(String::compareTo).orElse(null);
+        if (highest != null) {
+            int dash = highest.indexOf('-');
+            try {
+                synchronized (idLock) {
+                    lastTimestamp = Long.parseLong(highest.substring(0, dash));
+                    sequence = Integer.parseInt(highest.substring(dash + 1));
+                }
+            } catch (RuntimeException e) {
+                logger.debug("Unexpected notification id {}", highest);
+            }
+        }
+    }
+
+    /** Gives every picture still being saved an end state; the work behind it was dropped. */
+    public synchronized void failPending(String error) throws IOException {
+        if (closed) {
+            return;
+        }
+        for (NotificationRecord r : new ArrayList<>(records.values())) {
+            if (NotificationRecord.MEDIA_PENDING.equals(r.mediaStatus)) {
+                NotificationRecord changed = r.copy();
+                changed.mediaStatus = NotificationRecord.MEDIA_FAILED;
+                changed.mediaError = error;
+                appendLine(changed.toJson());
+                records.put(r.id, changed);
+            }
+        }
     }
 
     /** After this the store changes nothing on disk any more: work still queued from before is dropped. */
@@ -212,8 +241,17 @@ public class NotificationStore {
     public synchronized boolean commitMedia(String id, Path part, String fileName, String type, long size,
             long maxBytes, BooleanSupplier valid) throws IOException {
         NotificationRecord r = lookup(id);
-        if (closed || r == null || !valid.getAsBoolean() || size > maxBytes) {
+        if (closed || r == null || !valid.getAsBoolean()) {
             Files.deleteIfExists(part);
+            return false;
+        }
+        if (size > maxBytes) {
+            Files.deleteIfExists(part);
+            NotificationRecord changed = r.copy();
+            changed.mediaStatus = NotificationRecord.MEDIA_FAILED;
+            changed.mediaError = "attachment larger than the storage limit";
+            appendLine(changed.toJson());
+            records.put(id, changed);
             return false;
         }
         // make room oldest first, the incoming picture in its place by age: a late download never pushes out a
