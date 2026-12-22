@@ -27,6 +27,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpResponse;
@@ -34,6 +35,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
@@ -221,6 +223,43 @@ class HassBridgeBridgeHandlerTest {
     }
 
     @Test
+    void forgetsImageRequestsThatCompleteWithoutImage() throws ReflectiveOperationException {
+        HassBridgeBridgeHandler handler = spy(createHandler());
+        Field restBaseUri = HassBridgeBridgeHandler.class.getDeclaredField("restBaseUri");
+        restBaseUri.setAccessible(true);
+        restBaseUri.set(handler, "http://homeassistant.local:8123");
+        CompletableFuture<HttpResponse<byte[]>> olderResponse = new CompletableFuture<>();
+        CompletableFuture<HttpResponse<byte[]>> newerResponse = new CompletableFuture<>();
+        doReturn(CompletableFuture.completedFuture(imageResponse(500, new byte[] { 1 })),
+                CompletableFuture.completedFuture(imageResponse(200, new byte[0])),
+                CompletableFuture.failedFuture(new IOException("connection reset")), olderResponse, newerResponse)
+                .when(handler).sendImageRequest(any());
+
+        handler.fetchImage("/api/camera_proxy/camera.error", "2026-12-21T08:00:00", image -> {
+        });
+        handler.fetchImage("/api/camera_proxy/camera.empty", "2026-12-21T08:00:00", image -> {
+        });
+        handler.fetchImage("/api/camera_proxy/camera.failed", "2026-12-21T08:00:00", image -> {
+        });
+        assertTrue(latestImageRequests(handler).isEmpty());
+
+        // an older request that fails must not release the newer one for the same image
+        String source = "/api/camera_proxy/camera.door";
+        handler.fetchImage(source, "2026-12-21T08:00:00", image -> {
+        });
+        handler.fetchImage(source, "2026-12-21T08:00:00", image -> {
+        });
+        olderResponse.completeExceptionally(new IOException("timeout"));
+        assertEquals(Set.of(source), latestImageRequests(handler).keySet());
+        newerResponse.complete(imageResponse(new byte[] { 2 }));
+        assertTrue(latestImageRequests(handler).isEmpty());
+        List<RawType> served = new ArrayList<>();
+        handler.fetchImage(source, "2026-12-21T08:00:00", served::add);
+        assertEquals(1, served.size());
+        assertArrayEquals(new byte[] { 2 }, served.getFirst().getBytes());
+    }
+
+    @Test
     void initialSnapshotEvictsRequestedEntitiesItOmits() throws ReflectiveOperationException {
         HassBridgeBridgeHandler handler = createHandler();
         HassBridgeDeviceHandler deviceHandler = registerDeviceHandler(handler, Set.of("sensor.first", "sensor.second"));
@@ -258,9 +297,21 @@ class HassBridgeBridgeHandlerTest {
     }
 
     @SuppressWarnings("unchecked")
+    private static Map<String, Long> latestImageRequests(HassBridgeBridgeHandler handler)
+            throws ReflectiveOperationException {
+        Field field = HassBridgeBridgeHandler.class.getDeclaredField("latestImageRequests");
+        field.setAccessible(true);
+        return (Map<String, Long>) Objects.requireNonNull(field.get(handler));
+    }
+
     private static HttpResponse<byte[]> imageResponse(byte[] body) {
+        return imageResponse(200, body);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static HttpResponse<byte[]> imageResponse(int statusCode, byte[] body) {
         HttpResponse<byte[]> response = mock(HttpResponse.class);
-        when(response.statusCode()).thenReturn(200);
+        when(response.statusCode()).thenReturn(statusCode);
         when(response.body()).thenReturn(body);
         when(response.headers())
                 .thenReturn(HttpHeaders.of(Map.of("Content-Type", List.of("image/png")), (a, b) -> true));

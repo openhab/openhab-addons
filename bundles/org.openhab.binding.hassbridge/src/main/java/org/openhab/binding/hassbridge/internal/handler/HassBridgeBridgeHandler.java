@@ -512,6 +512,9 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
                 }
             }
         }).whenComplete((response, error) -> {
+            if (isCacheable) {
+                releaseImageRequest(pathOrUrl, imageRequestId);
+            }
             if (error != null) {
                 logger.debug("Failed to fetch Home Assistant image from {}: {}", pathOrUrl, error.getMessage());
             }
@@ -539,6 +542,16 @@ public class HassBridgeBridgeHandler extends BaseBridgeHandler implements HomeAs
             if (latestImageRequests.remove(pathOrUrl, requestId)) {
                 imageCache.put(pathOrUrl, () -> image);
             }
+        }
+    }
+
+    /**
+     * Forgets a request that completed without caching an image, unless a newer request for the same image replaced
+     * it.
+     */
+    private void releaseImageRequest(String pathOrUrl, long requestId) {
+        synchronized (imageCacheLock) {
+            latestImageRequests.remove(pathOrUrl, requestId);
         }
     }
 
