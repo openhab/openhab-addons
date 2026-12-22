@@ -39,10 +39,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.lutron.internal.LutronBindingConstants;
+import org.openhab.binding.lutron.internal.discovery.LeapDeviceDiscoveryService;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.config.discovery.DiscoveryListener;
+import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -257,6 +261,129 @@ public class LeapBridgeHandlerDispatchTest {
     }
 
     @Test
+    public void unreadableDeviceListStillCompletesInitialization() {
+        parser.handleMessage(NO_BUTTON_GROUPS);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition"},\
+                "Body":{"Devices":{}}}""");
+
+        verifyWentOnline();
+    }
+
+    @Test
+    public void unreadableDeviceListKeepsTheDevicesAlreadyKnown() {
+        RecordingChild dimmer = register(2);
+        parser.handleMessage(DEVICES);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition"},\
+                "Body":{}}""");
+        parser.handleMessage(zoneStatus(1, 42));
+
+        assertEquals(List.of(List.of("OUTPUT", "1", "42")), List.copyOf(dimmer.updates));
+    }
+
+    private static final String RA3_PROJECT = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},\
+            "Body":{"Project":{"ProductType":"Lutron RadioRA 3 Project"}}}""";
+
+    private static final String PROCESSOR_DEVICE = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition"},\
+            "Body":{"Devices":[{"href":"/device/1","Name":"Processor","SerialNumber":"98765","IsThisDevice":true}]}}""";
+
+    @Test
+    public void processorDeviceReplyKeepsTheZoneMap() {
+        RecordingChild dimmer = register(2);
+        parser.handleMessage(RA3_PROJECT);
+        parser.handleMessage(DEVICES);
+
+        parser.handleMessage(PROCESSOR_DEVICE);
+        parser.handleMessage(zoneStatus(1, 42));
+
+        assertEquals(List.of(List.of("OUTPUT", "1", "42")), List.copyOf(dimmer.updates));
+        verify(bridge).setProperty(Thing.PROPERTY_SERIAL_NUMBER, "98765");
+    }
+
+    @Test
+    public void processorWithoutOtherDevicesGoesOnline() {
+        parser.handleMessage(RA3_PROJECT);
+        parser.handleMessage(NO_BUTTON_GROUPS);
+
+        // The reply for the other devices may then hold no list at all
+        parser.handleMessage(PROCESSOR_DEVICE);
+
+        verifyWentOnline();
+    }
+
+    @Test
+    public void casetaListHoldingOnlyTheBridgeReplacesTheDevices() {
+        RecordingChild dimmer = register(2);
+        parser.handleMessage(DEVICES);
+
+        // Every other device was removed from the hub
+        parser.handleMessage(PROCESSOR_DEVICE);
+        parser.handleMessage(zoneStatus(1, 42));
+
+        assertTrue(dimmer.updates.isEmpty());
+    }
+
+    @Test
+    public void casetaBridgeWithoutOtherDevicesGoesOnline() {
+        parser.handleMessage(NO_BUTTON_GROUPS);
+
+        parser.handleMessage(PROCESSOR_DEVICE);
+
+        verifyWentOnline();
+    }
+
+    @Test
+    public void disposeForgetsTheHubData() {
+        RecordingChild dimmer = register(2);
+        parser.handleMessage(DEVICES);
+        parser.handleMessage(BUTTON_GROUPS);
+
+        handler.dispose();
+
+        assertEquals(0, handler.getButton(3, 1));
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+        parser.handleMessage(zoneStatus(1, 42));
+        assertTrue(dimmer.updates.isEmpty());
+    }
+
+    @Test
+    public void unreadableAreaListStillLetsOccupancyGroupsBeDiscovered() {
+        LeapDeviceDiscoveryService discovery = new LeapDeviceDiscoveryService();
+        DiscoveryListener listener = mock(DiscoveryListener.class);
+        discovery.setThingHandler(handler);
+        discovery.addDiscoveryListener(listener);
+        handler.setDiscoveryService(discovery);
+        String occupancyGroups = """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleOccupancyGroupDefinition"},\
+                "Body":{"OccupancyGroups":[\
+                {"href":"/occupancygroup/1","AssociatedSensors":[],"AssociatedAreas":[{"Area":{"href":"/area/5"}}]},\
+                {"href":"/occupancygroup/2","AssociatedSensors":[],"AssociatedAreas":[{"Area":{"href":"/area/6"}}]}]}}""";
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition"},\
+                "Body":{"Areas":[{"href":"/area/5","Name":"Kitchen"},{"href":"/area/6"}]}}""");
+        parser.handleMessage(occupancyGroups);
+        verify(listener, timeout(WAIT_MS).times(2)).thingDiscovered(any(), any());
+
+        // A later scan whose area list cannot be read
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition"},\
+                "Body":{"Areas":{}}}""");
+        parser.handleMessage(occupancyGroups);
+
+        ArgumentCaptor<DiscoveryResult> results = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(WAIT_MS).times(4)).thingDiscovered(any(), results.capture());
+        Map<String, String> labels = new HashMap<>();
+        results.getAllValues().subList(2, 4).forEach(r -> labels.put(r.getThingUID().getId(), r.getLabel()));
+        // The names from the last readable area list are kept; the unnamed area gets the default label
+        assertEquals(Map.of("1", "Kitchen", "2", "Occupancy Group"), labels);
+    }
+
+    @Test
     public void zoneUpdateBeforeDeviceDataIsDropped() {
         RecordingChild dimmer = register(2);
         parser.handleMessage(zoneStatus(1, 42));
@@ -418,6 +545,232 @@ public class LeapBridgeHandlerDispatchTest {
         assertEquals(101, handler.getButton(3, 3));
         parser.handleMessage(buttonEvent(101, "Press"));
         assertEquals(List.of(List.of("DEVICE", "3", "3")), List.copyOf(pico.updates));
+    }
+
+    private static String buttonGroups(String groups) {
+        return """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupDefinition"},\
+                "Body":{"ButtonGroups":[%s]}}""".formatted(groups);
+    }
+
+    private static final String KEYPAD_GROUP_1 = """
+            {"href":"/buttongroup/1","Parent":{"href":"/device/3"},"Buttons":[{"href":"/button/42"}]}""";
+    private static final String KEYPAD_GROUP_1_WITHOUT_LIST = """
+            {"href":"/buttongroup/1","Parent":{"href":"/device/3"}}""";
+    private static final String KEYPAD_GROUP_2 = """
+            {"href":"/buttongroup/2","Parent":{"href":"/device/3"},"Buttons":[{"href":"/button/101"}]}""";
+    private static final String OTHER_DEVICE_GROUP = """
+            {"href":"/buttongroup/3","Parent":{"href":"/device/5"},"Buttons":[{"href":"/button/201"}]}""";
+
+    @Test
+    public void aButtonGroupWithoutItsListKeepsTheDevicesPreviousMapping() {
+        RecordingChild keypad = register(3);
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2));
+
+        parser.handleMessage(
+                buttonGroups(KEYPAD_GROUP_1_WITHOUT_LIST + "," + KEYPAD_GROUP_2 + "," + OTHER_DEVICE_GROUP));
+
+        // Without the first group's list, button 101 would move from component 2 to component 1
+        assertEquals(42, handler.getButton(3, 1));
+        assertEquals(101, handler.getButton(3, 2));
+        assertEquals(201, handler.getButton(5, 1));
+        parser.handleMessage(buttonEvent(101, "Press"));
+        assertEquals(List.of(List.of("DEVICE", "2", "3")), List.copyOf(keypad.updates));
+    }
+
+    @Test
+    public void aButtonGroupWithoutItsListUsesTheReadableGroupsWhenNothingIsKnownYet() {
+        RecordingChild keypad = register(3);
+        parser.handleMessage(DEVICES);
+
+        // The hub may leave the list out of an empty group, so the device is not left without buttons
+        parser.handleMessage(
+                buttonGroups(KEYPAD_GROUP_1_WITHOUT_LIST + "," + KEYPAD_GROUP_2 + "," + OTHER_DEVICE_GROUP));
+
+        verifyWentOnline();
+        assertEquals(101, handler.getButton(3, 1));
+        assertEquals(201, handler.getButton(5, 1));
+        parser.handleMessage(buttonEvent(101, "Press"));
+        assertEquals(List.of(List.of("DEVICE", "1", "3")), List.copyOf(keypad.updates));
+    }
+
+    @Test
+    public void anUnreadableButtonGroupKeepsTheOthersWhenNothingIsKnownYet() {
+        parser.handleMessage(DEVICES);
+
+        parser.handleMessage(buttonGroups("null," + KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2 + "," + OTHER_DEVICE_GROUP));
+
+        verifyWentOnline();
+        assertEquals(42, handler.getButton(3, 1));
+        assertEquals(101, handler.getButton(3, 2));
+        assertEquals(201, handler.getButton(5, 1));
+    }
+
+    @Test
+    public void anUnreadableButtonGroupKeepsThePreviousMappingOfEveryDevice() {
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2));
+
+        // The unreadable group could belong to any device, including one listed after it
+        parser.handleMessage(buttonGroups("null," + KEYPAD_GROUP_2 + "," + OTHER_DEVICE_GROUP));
+
+        assertEquals(42, handler.getButton(3, 1));
+        assertEquals(101, handler.getButton(3, 2));
+        // A device with no earlier mapping uses the groups that could be read
+        assertEquals(201, handler.getButton(5, 1));
+    }
+
+    @Test
+    public void aButtonGroupWithoutItsDeviceKeepsThePreviousMappingOfEveryDevice() {
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2));
+
+        // Group 1 may belong to device 3, so its buttons must not be dropped from device 3's numbering
+        parser.handleMessage(buttonGroups("""
+                {"href":"/buttongroup/1","Buttons":[{"href":"/button/42"}]},""" + KEYPAD_GROUP_2));
+
+        assertEquals(42, handler.getButton(3, 1));
+        assertEquals(101, handler.getButton(3, 2));
+        assertEquals(0, handler.getButton(0, 1));
+    }
+
+    @Test
+    public void aReprogrammedDeviceDoesNotKeepItsPreviousMapping() {
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2));
+
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1_WITHOUT_LIST + "," + """
+                {"href":"/buttongroup/2","Parent":{"href":"/device/3"},"Buttons":[{"href":"/button/301"}]}"""));
+
+        // Button 301 is not in the previous mapping, so that mapping no longer describes the device
+        assertEquals(301, handler.getButton(3, 1));
+        assertEquals(0, handler.getButton(3, 2));
+    }
+
+    @Test
+    public void aReorderedDeviceDoesNotKeepItsPreviousMapping() {
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2));
+
+        parser.handleMessage(buttonGroups("null," + KEYPAD_GROUP_2 + "," + KEYPAD_GROUP_1));
+
+        assertEquals(101, handler.getButton(3, 1));
+        assertEquals(42, handler.getButton(3, 2));
+    }
+
+    @Test
+    public void aButtonReadNowBelongsToTheDeviceThatListsIt() {
+        RecordingChild newDevice = register(8);
+        parser.handleMessage(buttonGroups("""
+                {"href":"/buttongroup/7","Parent":{"href":"/device/7"},"Buttons":[{"href":"/button/55"}]}"""));
+
+        parser.handleMessage(buttonGroups("""
+                null,{"href":"/buttongroup/8","Parent":{"href":"/device/8"},"Buttons":[{"href":"/button/55"}]}"""));
+
+        parser.handleMessage(buttonEvent(55, "Press"));
+        assertEquals(List.of(List.of("DEVICE", "1", "3")), List.copyOf(newDevice.updates));
+    }
+
+    @Test
+    public void aButtonReadNowIsNotTakenByADeviceThatKeepsItsMapping() {
+        RecordingChild newDevice = register(8);
+        parser.handleMessage(buttonGroups(
+                """
+                        {"href":"/buttongroup/7","Parent":{"href":"/device/7"},"Buttons":[{"href":"/button/50"},{"href":"/button/55"}]}"""));
+
+        parser.handleMessage(buttonGroups("""
+                {"href":"/buttongroup/7","Parent":{"href":"/device/7"},"Buttons":[{"href":"/button/50"}]},\
+                {"href":"/buttongroup/9","Parent":{"href":"/device/7"}},\
+                {"href":"/buttongroup/8","Parent":{"href":"/device/8"},"Buttons":[{"href":"/button/55"}]}"""));
+
+        parser.handleMessage(buttonEvent(55, "Press"));
+        assertEquals(List.of(List.of("DEVICE", "1", "3")), List.copyOf(newDevice.updates));
+        // Device 7 keeps its numbering, but its second component no longer presses device 8's button
+        assertEquals(50, handler.getButton(7, 1));
+        assertEquals(0, handler.getButton(7, 2));
+    }
+
+    @Test
+    public void anUnreadableButtonGroupListKeepsThePreviousMapping() {
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2 + "," + OTHER_DEVICE_GROUP));
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupDefinition"},\
+                "Body":{"ButtonGroups":{}}}""");
+        parser.handleMessage(buttonGroups("null"));
+
+        assertEquals(42, handler.getButton(3, 1));
+        assertEquals(101, handler.getButton(3, 2));
+        assertEquals(201, handler.getButton(5, 1));
+    }
+
+    @Test
+    public void anUnreadableButtonGroupDoesNotBringBackARemovedDevice() {
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2 + "," + OTHER_DEVICE_GROUP));
+
+        parser.handleMessage(buttonGroups("null," + KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2));
+
+        assertEquals(0, handler.getButton(5, 1));
+        assertEquals(42, handler.getButton(3, 1));
+    }
+
+    @Test
+    public void aCompleteDefinitionReplacesAKeptMapping() {
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1 + "," + KEYPAD_GROUP_2));
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_1_WITHOUT_LIST + "," + KEYPAD_GROUP_2));
+
+        parser.handleMessage(buttonGroups(KEYPAD_GROUP_2));
+
+        assertEquals(101, handler.getButton(3, 1));
+        assertEquals(0, handler.getButton(3, 2));
+    }
+
+    @Test
+    public void zoneStatusWithoutAValidLevelIsIgnored() {
+        RecordingChild dimmer = register(2);
+        RecordingChild fan = register(4);
+        parser.handleMessage(DEVICES);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus"},\
+                "Body":{"ZoneStatus":{"StatusAccuracy":"Good","Zone":{"href":"/zone/1"}}}}""");
+        parser.handleMessage(zoneStatus(1, 101));
+        parser.handleMessage(zoneStatus(1, -1));
+        // Gson reads an unknown fan speed as null, which must not be taken as "off"
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus"},\
+                "Body":{"ZoneStatus":{"FanSpeed":"Turbo","Zone":{"href":"/zone/2"}}}}""");
+
+        assertTrue(dimmer.updates.isEmpty());
+        assertTrue(fan.updates.isEmpty());
+        parser.handleMessage(zoneStatus(1, 100));
+        assertEquals(List.of(List.of("OUTPUT", "1", "100")), List.copyOf(dimmer.updates));
+    }
+
+    @Test
+    public void unnamedAreasAndZonesDoNotStopDeviceDiscovery() {
+        LeapDeviceDiscoveryService discovery = new LeapDeviceDiscoveryService();
+        DiscoveryListener listener = mock(DiscoveryListener.class);
+        discovery.setThingHandler(handler);
+        discovery.addDiscoveryListener(listener);
+        handler.setDiscoveryService(discovery);
+
+        parser.handleMessage(
+                """
+                        {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition"},\
+                        "Body":{"Areas":[{"href":"/area/5"},{"href":"/area/6","Name":null},{"href":"/area/7","Name":"Hall"}]}}""");
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleZoneExpandedStatus"},\
+                "Body":{"ZoneExpandedStatuses":[{"Zone":{"href":"/zone/1","Name":"Lights"}},\
+                {"Zone":{"href":"/zone/2","Name":null}}]}}""");
+        parser.handleMessage(
+                """
+                        {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition"},\
+                        "Body":{"Devices":[\
+                        {"href":"/device/11","DeviceType":"WallDimmer","AssociatedArea":{"href":"/area/5"},"LocalZones":[{"href":"/zone/1"}]},\
+                        {"href":"/device/12","DeviceType":"WallDimmer","AssociatedArea":{"href":"/area/7"},"LocalZones":[{"href":"/zone/2"}]}]}}""");
+
+        ArgumentCaptor<DiscoveryResult> results = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(WAIT_MS).times(2)).thingDiscovered(any(), results.capture());
+        Map<String, String> labels = new HashMap<>();
+        results.getAllValues().forEach(r -> labels.put(r.getThingUID().getId(), r.getLabel()));
+        assertEquals(Map.of("11", "Lights", "12", "Hall"), labels);
     }
 
     @Test

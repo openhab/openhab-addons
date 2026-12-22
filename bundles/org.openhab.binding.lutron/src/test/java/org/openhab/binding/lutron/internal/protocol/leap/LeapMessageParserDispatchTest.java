@@ -225,6 +225,8 @@ public class LeapMessageParserDispatchTest {
                 {"OccupancyGroup":{"href":"/occupancygroup/2"},"OccupancyStatus":"Occupied"},\
                 {"OccupancyGroup":{"href":"/occupancygroup/x"},"OccupancyStatus":"Occupied"},\
                 {"OccupancyStatus":"Unoccupied"},\
+                {"OccupancyGroup":{"href":"/occupancygroup/4"}},\
+                {"OccupancyGroup":{"href":"/occupancygroup/5"},"OccupancyStatus":null},\
                 {"OccupancyGroup":{"href":"/occupancygroup/3"},"OccupancyStatus":"Unknown"}]}"""));
 
         verify(callbacks).handleGroupUpdate(2, "Occupied");
@@ -403,18 +405,81 @@ public class LeapMessageParserDispatchTest {
     }
 
     @Test
-    public void listMemberThatIsNotAnArrayGivesAnEmptyList() {
+    public void listMemberThatIsNotAnArrayIsIgnored() {
         parser.handleMessage(read("MultipleDeviceDefinition", """
                 {"Devices":{"href":"/device/1"}}"""));
 
-        verify(callbacks).handleMultipleDeviceDefinition(List.of());
+        // An unreadable list is not an empty one, so the devices already known are kept
+        verify(callbacks).handleUnreadableDeviceDefinition();
+        verify(callbacks, never()).handleMultipleDeviceDefinition(any());
     }
 
     @Test
-    public void missingListMemberGivesAnEmptyList() {
+    public void unreadableProjectIsReportedAsUnreadable() {
+        parser.handleMessage(read("OneProjectDefinition", """
+                {"Project":{"ProductType":{}}}"""));
+        parser.handleMessage(read("OneProjectDefinition", "{}"));
+
+        // Guessing the bridge type would configure a processor as a Caseta bridge
+        verify(callbacks, times(2)).handleUnreadableProjectDefinition();
+        verify(callbacks, never()).handleProjectDefinition(any());
+    }
+
+    @Test
+    public void missingListMemberIsIgnored() {
+        parser.handleMessage(read("MultipleZoneStatus", "{}"));
+        parser.handleMessage(read("MultipleOccupancyGroupStatus", "{}"));
+        parser.handleMessage(read("MultipleOccupancyGroupDefinition", "{}"));
+        parser.handleMessage(read("MultipleZoneExpandedStatus", "{}"));
+
+        verify(callbacks, times(4)).validMessageReceived(anyString());
+        verifyNoMoreInteractions(callbacks);
+    }
+
+    @Test
+    public void unreadableAreaListIsReportedAsUnreadable() {
         parser.handleMessage(read("MultipleAreaDefinition", "{}"));
 
-        verify(callbacks).handleMultipleAreaDefinition(List.of());
+        verify(callbacks).handleUnreadableAreaDefinition();
+        verify(callbacks, never()).handleMultipleAreaDefinition(any());
+    }
+
+    @Test
+    public void unreadableEntriesDoNotLoseTheEntriesAfterThem() {
+        parser.handleMessage(read("MultipleDeviceDefinition", """
+                {"Devices":[{"href":"/device/1"},null,7,{"href":{}},{"href":"/device/4"}]}"""));
+
+        ArgumentCaptor<List<Device>> captor = ArgumentCaptor.forClass(List.class);
+        verify(callbacks).handleMultipleDeviceDefinition(captor.capture());
+        assertEquals(List.of(1, 4), captor.getValue().stream().map(Device::getDevice).toList());
+    }
+
+    @Test
+    public void unreadableButtonGroupIsPassedOnAsAGroupWithoutParentOrButtons() {
+        parser.handleMessage(read("MultipleButtonGroupDefinition", """
+                {"ButtonGroups":[null,{"href":"/buttongroup/2","Parent":{"href":"/device/3"},\
+                "Buttons":[{"href":"/button/101"}]},{"href":"/buttongroup/3","Buttons":{}}]}"""));
+
+        ArgumentCaptor<List<ButtonGroup>> captor = ArgumentCaptor.forClass(List.class);
+        verify(callbacks).handleMultipleButtonGroupDefinition(captor.capture());
+        List<ButtonGroup> groups = captor.getValue();
+        assertEquals(3, groups.size());
+        assertEquals(List.of(0, 3, 0), groups.stream().map(ButtonGroup::getParentDevice).toList());
+        assertNull(groups.get(0).buttons);
+        assertEquals(List.of(101), groups.get(1).getButtonList());
+        assertNull(groups.get(2).buttons);
+    }
+
+    @Test
+    public void unreadableButtonGroupListIsPassedOnAsOneGroupWithoutParentOrButtons() {
+        parser.handleMessage(read("MultipleButtonGroupDefinition", """
+                {"ButtonGroups":{}}"""));
+
+        ArgumentCaptor<List<ButtonGroup>> captor = ArgumentCaptor.forClass(List.class);
+        verify(callbacks).handleMultipleButtonGroupDefinition(captor.capture());
+        assertEquals(1, captor.getValue().size());
+        assertEquals(0, captor.getValue().get(0).getParentDevice());
+        assertNull(captor.getValue().get(0).buttons);
     }
 
     @Test

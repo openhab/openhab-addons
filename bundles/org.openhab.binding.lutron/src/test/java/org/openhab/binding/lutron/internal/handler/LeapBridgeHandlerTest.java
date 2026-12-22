@@ -325,8 +325,93 @@ class LeapBridgeHandlerTest {
 
         hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", productType).getBytes(StandardCharsets.UTF_8));
 
+        awaitRequest(requests, Request.getDevices(true));
         awaitRequest(requests, Request.getZoneStatuses());
         awaitRequest(requests, Request.subscribeZoneStatus());
+    }
+
+    @Test
+    void unreadableProjectOnTheFirstConnectionIsReportedAndRetried() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(
+                """
+                        {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},"Body":{"Project":[]}}
+                        """
+                        .getBytes(StandardCharsets.UTF_8));
+
+        assertEquals("@text/offline.communication-error-project-unreadable",
+                assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR).getDescription());
+        nextTask(2, TimeUnit.MINUTES);
+    }
+
+    @Test
+    void projectWithoutAProductTypeIsNotAKnownBridgeType() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("\"ProductType\":\"Lutron Caseta Project\",", "")
+                .getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.subscribeOccupancyGroupStatus());
+
+        hub.write(
+                """
+                        {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},"Body":{"Project":[]}}
+                        """
+                        .getBytes(StandardCharsets.UTF_8));
+
+        assertEquals("@text/offline.communication-error-project-unreadable",
+                assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR).getDescription());
+    }
+
+    @Test
+    void unreadableProjectAfterAReadableOneKeepsTheBridgeType() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.subscribeOccupancyGroupStatus());
+
+        hub.write(
+                """
+                        {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},"Body":{"Project":[]}}
+                        """
+                        .getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getDevices(true));
+        awaitRequest(requests, Request.getDevices(false));
+        awaitRequest(requests, Request.subscribeZoneStatus());
+    }
+
+    @Test
+    void processorProjectWithoutMasterDeviceListStillReadsTheProcessor() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        // The processor's device list leaves out the processor, so without this request it is never discovered
+        hub.write("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},\
+                "Body":{"Project":{"ProductType":"Lutron RadioRA 3 Project"}}}
+                """.getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getDevices(true));
+        awaitRequest(requests, Request.getDevices(false));
     }
 
     @ParameterizedTest
@@ -352,6 +437,8 @@ class LeapBridgeHandlerTest {
             sent.add(request);
         } while (!Request.subscribeOccupancyGroupStatus().equals(sent.get(sent.size() - 1)));
         assertTrue(sent.contains(Request.getDevices()));
+        // The full device list already holds the bridge, and the master device list here is empty
+        assertFalse(sent.contains(Request.getDevices(true)));
         assertFalse(sent.contains(Request.subscribeZoneStatus()));
     }
 

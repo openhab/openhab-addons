@@ -17,12 +17,12 @@ import static org.openhab.binding.lutron.internal.LutronBindingConstants.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.LutronHandlerFactory;
 import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
-import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup.AreaHref;
@@ -80,11 +80,14 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
             // RA3 doesn't provide a name for the above instead you
             // need to get the Area and Zone name to have it make sense
             if (label.isEmpty()) {
-                String areaName = areaIdToName.getOrDefault(areaId, "");
+                String areaName = Objects.requireNonNullElse(areaIdToName.get(areaId), "");
+                String zoneName = Objects.requireNonNullElse(zoneIdToName.get(zoneId), "");
                 if (areaName.isEmpty()) {
-                    label = zoneIdToName.getOrDefault(zoneId, "");
+                    label = zoneName;
+                } else if (zoneName.isEmpty()) {
+                    label = areaName;
                 } else {
-                    label = String.format("%s - %s", areaName, zoneIdToName.getOrDefault(zoneId, ""));
+                    label = String.format("%s - %s", areaName, zoneName);
                 }
             }
             if (deviceId > 0) {
@@ -189,17 +192,11 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
                     // If multiple associated areas are listed, use only the first
                     @Nullable
                     AreaHref firstArea = areas != null && areas.length > 0 ? areas[0] : null;
-                    String areaName;
-                    if (firstArea != null) {
-                        areaName = areaMap.get(firstArea.getAreaNumber());
-                    } else {
-                        areaName = "Occupancy Group";
-                    }
-                    if (areaName != null) {
-                        logger.debug("Discovered occupancy group: {} areas: {} area name: {}", groupNum,
-                                areas == null ? 0 : areas.length, areaName);
-                        notifyDiscovery(THING_TYPE_OGROUP, groupNum, areaName);
-                    }
+                    String areaName = firstArea == null ? null : areaMap.get(firstArea.getAreaNumber());
+                    String label = areaName == null ? "Occupancy Group" : areaName;
+                    logger.debug("Discovered occupancy group: {} areas: {} area name: {}", groupNum,
+                            areas == null ? 0 : areas.length, areaName);
+                    notifyDiscovery(THING_TYPE_OGROUP, groupNum, label);
                 }
             }
             this.areaMap = null;
@@ -216,20 +213,12 @@ public class LeapDeviceDiscoveryService extends AbstractThingHandlerDiscoverySer
         }
     }
 
-    public void setAreas(List<Area> areaList) {
-        Map<Integer, String> areaMap = new HashMap<>();
-
+    /**
+     * Sets the known area names by area number. Areas without a name are left out.
+     */
+    public void setAreaNames(Map<Integer, String> areaNames) {
         logger.trace("Setting areas map");
-        for (Area area : areaList) {
-            int areaNum = area.getArea();
-            logger.trace("Inserting area into map - num: {} name: {}", areaNum, area.name);
-            if (areaNum > 0) {
-                areaMap.put(areaNum, area.name);
-            } else {
-                logger.debug("Ignoring area with unparsable href {}", area.href);
-            }
-        }
-        this.areaMap = areaMap;
+        this.areaMap = areaNames;
 
         if (oGroupList != null) {
             processOccupancyGroups();
