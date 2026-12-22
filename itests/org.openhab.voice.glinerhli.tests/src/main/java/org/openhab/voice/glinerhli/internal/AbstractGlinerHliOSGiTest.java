@@ -15,6 +15,7 @@ package org.openhab.voice.glinerhli.internal;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.util.Hashtable;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,6 +33,8 @@ import org.openhab.core.semantics.SemanticTagRegistry;
 import org.openhab.core.semantics.SemanticsService;
 import org.openhab.core.test.java.JavaOSGiTest;
 import org.openhab.core.voice.security.ItemPermissionResolver;
+import org.openhab.core.voice.text.interpreter.llm.LLMTool;
+import org.openhab.core.voice.text.interpreter.llm.LLMToolRegistry;
 import org.openhab.voice.glinerhli.internal.embedding.TextEmbedder;
 import org.openhab.voice.glinerhli.internal.extraction.IntentExtractor;
 import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
@@ -104,6 +107,16 @@ public abstract class AbstractGlinerHliOSGiTest extends JavaOSGiTest {
             public void close() {
             }
         };
+    }
+
+    /**
+     * Returns the item state and command tools of openHAB core, without which state queries and commands are refused in
+     * a conversation.
+     */
+    protected List<LLMTool> itemTools() {
+        LLMToolRegistry toolRegistry = requireService(LLMToolRegistry.class);
+        return List.of(Objects.requireNonNull(toolRegistry.get("item-get-state")),
+                Objects.requireNonNull(toolRegistry.get("item-send-command")));
     }
 
     private <T> T requireService(Class<T> clazz) {

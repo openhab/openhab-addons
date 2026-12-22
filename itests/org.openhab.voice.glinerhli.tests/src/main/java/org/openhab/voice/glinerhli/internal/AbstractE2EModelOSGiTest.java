@@ -304,7 +304,8 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
         } catch (ConversationException e) {
             throw new IllegalStateException(e);
         }
-        return interpreter.interpret(locale(), new InterpreterContext(conversation, List.of(), speakerLocation, null));
+        return interpreter.interpret(locale(),
+                new InterpreterContext(conversation, itemTools(), speakerLocation, null));
     }
 
     private static String describe(String utterance, @Nullable String speakerLocation) {

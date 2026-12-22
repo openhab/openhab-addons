@@ -13,7 +13,7 @@
 package org.openhab.voice.glinerhli.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.openhab.core.voice.VoiceManager.VOICE_SOURCE;
+import static org.openhab.voice.glinerhli.internal.GlinerHliConstants.EVENT_SOURCE;
 
 import java.util.List;
 import java.util.Locale;
@@ -58,6 +58,10 @@ import org.openhab.core.voice.text.UnrecoverableInterpretationException;
 import org.openhab.core.voice.text.conversation.Conversation;
 import org.openhab.core.voice.text.conversation.ConversationException;
 import org.openhab.core.voice.text.conversation.ConversationRole;
+import org.openhab.core.voice.text.interpreter.llm.LLMTool;
+import org.openhab.core.voice.text.interpreter.llm.LLMToolCall;
+import org.openhab.core.voice.text.interpreter.llm.LLMToolException;
+import org.openhab.core.voice.text.interpreter.llm.LLMToolRegistry;
 import org.openhab.voice.glinerhli.internal.embedding.TextEmbedder;
 import org.openhab.voice.glinerhli.internal.extraction.IntentExtractor;
 import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
@@ -209,7 +213,7 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         ItemCommandEvent event = singleCommandEvent();
         assertEquals(KITCHEN_CEILING_LIGHT, event.getItemName());
         assertEquals(OnOffType.ON, event.getItemCommand());
-        assertEquals(VOICE_SOURCE, event.getSource());
+        assertEquals(EVENT_SOURCE, event.getSource());
     }
 
     @Test
@@ -384,13 +388,109 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         Conversation conversation = new Conversation("test");
         conversation.addMessage(ConversationRole.USER, "Turn on the ceiling light");
         String response = interpreter.interpret(Locale.ENGLISH,
-                new InterpreterContext(conversation, List.of(), "IT_Bedroom", null));
+                new InterpreterContext(conversation, itemTools(), "IT_Bedroom", null));
 
         assertEquals("Turned on Bedroom Ceiling Light.", response);
         assertEquals("IT_Bedroom_Ceiling_Light", singleCommandEvent().getItemName());
         Conversation.Message answer = Objects.requireNonNull(conversation.getLastMessage());
         assertEquals(ConversationRole.OPENHAB, answer.role());
         assertEquals(response, answer.content());
+    }
+
+    @Test
+    public void addsStateToolCallToTheConversation()
+            throws InterpretationException, ConversationException, LLMToolException {
+        // The state pattern rounds this value, so the tool returns both the display state and the raw state
+        ((NumberItem) Objects.requireNonNull(itemRegistry.get("IT_LivingRoom_Temp")))
+                .setState(QuantityType.valueOf("21.48 °C"));
+        GlinerHumanLanguageInterpreter interpreter = createReadyInterpreter(stubExtractor(
+                new ParsedUtterance(Intent.QUERY_STATE, 0.93f, "temperature", "living room", null, false)));
+        Conversation conversation = new Conversation("test");
+        conversation.addMessage(ConversationRole.USER, "What is the living room temperature?");
+        String response = interpreter.interpret(Locale.ENGLISH,
+                new InterpreterContext(conversation, itemTools(), null, null));
+
+        assertRoles(conversation, ConversationRole.USER, ConversationRole.TOOL_CALL, ConversationRole.TOOL_RETURN,
+                ConversationRole.OPENHAB);
+        LLMToolCall call = LLMToolCall.fromJson(conversation.getMessages().get(1).content());
+        assertEquals(new LLMToolCall("item-get-state", Map.of("itemName", "IT_LivingRoom_Temp")), call);
+        String result = conversation.getMessages().get(2).content();
+        assertTrue(result.endsWith(" (21.48 °C)"), result);
+        // The result must match that of the actual tool of openHAB core
+        LLMToolRegistry toolRegistry = Objects.requireNonNull(getService(LLMToolRegistry.class));
+        LLMTool tool = Objects.requireNonNull(toolRegistry.get(call.tool));
+        assertEquals(tool.call(call.params, Locale.ENGLISH), result);
+        assertEquals(response, conversation.getMessages().get(3).content());
+    }
+
+    @Test
+    public void addsCommandToolCallForEachItemToTheConversation()
+            throws InterpretationException, ConversationException {
+        GlinerHumanLanguageInterpreter interpreter = createReadyInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.TURN_OFF, 0.95f, "lights", "kitchen", null, true)));
+        Conversation conversation = new Conversation("test");
+        conversation.addMessage(ConversationRole.USER, "Turn off all lights in the kitchen");
+        interpreter.interpret(Locale.ENGLISH, new InterpreterContext(conversation, itemTools(), null, null));
+
+        assertRoles(conversation, ConversationRole.USER, ConversationRole.TOOL_CALL, ConversationRole.TOOL_RETURN,
+                ConversationRole.TOOL_CALL, ConversationRole.TOOL_RETURN, ConversationRole.OPENHAB);
+        List<ItemCommandEvent> events = eventPublisher.getCommandEvents();
+        assertEquals(2, events.size());
+        for (int i = 0; i < events.size(); i++) {
+            String itemName = events.get(i).getItemName();
+            LLMToolCall call = LLMToolCall.fromJson(conversation.getMessages().get(1 + 2 * i).content());
+            assertEquals(new LLMToolCall("item-send-command", Map.of("itemName", itemName, "command", "OFF")), call);
+            assertEquals("Successfully sent command 'OFF' to item '" + itemName + "'.",
+                    conversation.getMessages().get(2 + 2 * i).content());
+        }
+    }
+
+    @Test
+    public void addsNoToolCallsForDeclinedRequests() throws ConversationException {
+        ((SwitchItem) Objects.requireNonNull(itemRegistry.get(KITCHEN_CEILING_LIGHT))).setState(OnOffType.ON);
+        ((SwitchItem) Objects.requireNonNull(itemRegistry.get("IT_Kitchen_Counter_Light"))).setState(OnOffType.OFF);
+        GlinerHumanLanguageInterpreter interpreter = createReadyInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.TOGGLE, 0.95f, "lights", "kitchen", null, true)));
+        Conversation conversation = new Conversation("test");
+        conversation.addMessage(ConversationRole.USER, "Toggle all lights in the kitchen");
+
+        assertThrows(InterpretationException.class, () -> interpreter.interpret(Locale.ENGLISH,
+                new InterpreterContext(conversation, itemTools(), null, null)));
+        assertRoles(conversation, ConversationRole.USER);
+    }
+
+    @Test
+    public void refusesCommandsWithoutTheCommandTool() throws ConversationException {
+        assertRefusedWithoutTool("item-send-command",
+                new ParsedUtterance(Intent.TURN_ON, 0.92f, "ceiling light", "kitchen", null, false),
+                "Turn on the ceiling light in the kitchen", "Sending commands is not allowed in this context.");
+    }
+
+    @Test
+    public void refusesStateQueriesWithoutTheStateTool() throws ConversationException {
+        assertRefusedWithoutTool("item-get-state",
+                new ParsedUtterance(Intent.QUERY_STATE, 0.93f, "temperature", "living room", null, false),
+                "What is the living room temperature?", "Reading states is not allowed in this context.");
+    }
+
+    private void assertRefusedWithoutTool(String toolId, ParsedUtterance parsed, String utterance, String message)
+            throws ConversationException {
+        GlinerHumanLanguageInterpreter interpreter = createReadyInterpreter(stubExtractor(parsed));
+        List<LLMTool> otherTools = itemTools().stream().filter(tool -> !toolId.equals(tool.getUID())).toList();
+        assertEquals(1, otherTools.size());
+        Conversation conversation = new Conversation("test");
+        conversation.addMessage(ConversationRole.USER, utterance);
+
+        UnrecoverableInterpretationException e = assertThrows(UnrecoverableInterpretationException.class,
+                () -> interpreter.interpret(Locale.ENGLISH,
+                        new InterpreterContext(conversation, otherTools, null, null)));
+        assertEquals(message, e.getMessage());
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+        assertRoles(conversation, ConversationRole.USER);
+    }
+
+    private static void assertRoles(Conversation conversation, ConversationRole... roles) {
+        assertEquals(List.of(roles), conversation.getMessages().stream().map(Conversation.Message::role).toList());
     }
 
     @Test
@@ -838,11 +938,11 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         assertTrue(eventPublisher.getCommandEvents().isEmpty());
     }
 
-    private static String interpretIn(GlinerHumanLanguageInterpreter interpreter, String utterance, String location)
+    private String interpretIn(GlinerHumanLanguageInterpreter interpreter, String utterance, String location)
             throws InterpretationException, ConversationException {
         Conversation conversation = new Conversation("test");
         conversation.addMessage(ConversationRole.USER, utterance);
-        return interpreter.interpret(Locale.ENGLISH, new InterpreterContext(conversation, List.of(), location, null));
+        return interpreter.interpret(Locale.ENGLISH, new InterpreterContext(conversation, itemTools(), location, null));
     }
 
     private void assertCommands(Map<String, ? extends Command> expected) {
