@@ -26,6 +26,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -145,18 +147,22 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
     private final SchedulerTask initTask;
     private final SchedulerTask reconnectTask;
-    private final SchedulerTask pollTask;
     private final SchedulerTask settingsCheckTask;
     private @Nullable EcovacsDevice device;
     // increased on each teardown, so that a running settings check can tell that its result is obsolete
     private volatile int connectionGeneration;
     private volatile @Nullable SettingsCheck pendingSettingsCheck;
-    // the times polls were requested for, e.g. after switching the map; a poll satisfies those due when it starts
+    // the time of the regular poll and the times polls were requested for to confirm a change, e.g. after switching
+    // the map; a poll satisfies those due when it starts
+    private long regularPollTimestamp;
     private final TreeSet<Long> requestedPollTimestamps = new TreeSet<>();
-    // the running poll, to start the next one when it's done and to interrupt it on teardown
+    private @Nullable ScheduledFuture<?> pollFuture;
+    // identifies the scheduled poll, so that a callback cancelled while it was starting doesn't run
+    private long pollToken;
+    // the running poll and its connection, to start the next poll when it's done and to stop it on teardown
     private @Nullable Thread pollThread;
+    private int pollGeneration;
     private boolean pollInterrupted;
-    private int scheduledPollGeneration;
     private final Object mapImageLock = new Object();
 
     private @Nullable Boolean lastWasCharging;
@@ -179,7 +185,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
         initTask = new SchedulerTask(scheduler, logger, "Init", this::initDevice);
         reconnectTask = new SchedulerTask(scheduler, logger, "Connection", this::connectToDevice);
-        pollTask = new SchedulerTask(scheduler, logger, "Poll", this::pollData);
         settingsCheckTask = new SchedulerTask(scheduler, logger, "Settings check", this::checkOptionalSettings);
     }
 
@@ -295,7 +300,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             }
             initTask.setNamePrefix(serialNumber);
             reconnectTask.setNamePrefix(serialNumber);
-            pollTask.setNamePrefix(serialNumber);
             settingsCheckTask.setNamePrefix(serialNumber);
 
             if (bridge.getStatus() == ThingStatus.ONLINE) {
@@ -679,7 +683,12 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         }
         logger.debug("{}: Requesting poll in {}s, refresh interval {}min", serialNumber, delayUntilNextPoll,
                 config.refresh);
-        requestedPollTimestamps.add(System.currentTimeMillis() + delayUntilNextPoll * 1000);
+        long pollTimestamp = System.currentTimeMillis() + delayUntilNextPoll * 1000;
+        if (initialDelaySeconds < 0) {
+            regularPollTimestamp = pollTimestamp;
+        } else {
+            requestedPollTimestamps.add(pollTimestamp);
+        }
         // a running poll schedules the next one when it's done, so that polls never overlap
         if (pollThread == null) {
             schedulePollTask();
@@ -687,13 +696,27 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     private synchronized void schedulePollTask() {
-        pollTask.cancel();
-        if (requestedPollTimestamps.isEmpty()) {
+        cancelPollTask();
+        long nextPollTimestamp = regularPollTimestamp > 0 ? regularPollTimestamp : Long.MAX_VALUE;
+        if (!requestedPollTimestamps.isEmpty()) {
+            nextPollTimestamp = Math.min(nextPollTimestamp, requestedPollTimestamps.first());
+        }
+        if (nextPollTimestamp == Long.MAX_VALUE) {
             return;
         }
-        long delayMillis = Math.max(0, requestedPollTimestamps.first() - System.currentTimeMillis());
-        scheduledPollGeneration = connectionGeneration;
-        pollTask.schedule((delayMillis + 999) / 1000);
+        long token = pollToken;
+        int generation = connectionGeneration;
+        long delayMillis = Math.max(0, nextPollTimestamp - System.currentTimeMillis());
+        pollFuture = scheduler.schedule(() -> pollData(token, generation), delayMillis, TimeUnit.MILLISECONDS);
+    }
+
+    private synchronized void cancelPollTask() {
+        ScheduledFuture<?> pollFuture = this.pollFuture;
+        if (pollFuture != null) {
+            pollFuture.cancel(false);
+            this.pollFuture = null;
+        }
+        pollToken++;
     }
 
     private void initDevice() {
@@ -754,10 +777,11 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
         connectionGeneration++;
         settingsCheckTask.cancel();
-        pollTask.cancel();
+        cancelPollTask();
+        regularPollTimestamp = 0;
         requestedPollTimestamps.clear();
         Thread pollThread = this.pollThread;
-        if (pollThread != null && pollThread != Thread.currentThread()) {
+        if (pollThread != null && pollThread.threadId() != Thread.currentThread().threadId()) {
             // let a running poll stop at its next request instead of publishing the state of a torn down connection
             pollInterrupted = true;
             pollThread.interrupt();
@@ -789,16 +813,20 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         });
     }
 
-    private void pollData() {
-        final int generation;
+    private void pollData(long token, int generation) {
         synchronized (this) {
-            if (pollThread != null || scheduledPollGeneration != connectionGeneration) {
-                // polls don't overlap, and a poll of a torn down connection must not run
+            if (token != pollToken || generation != connectionGeneration || pollThread != null) {
+                // the poll was cancelled or its connection torn down while it was starting
                 return;
             }
-            generation = connectionGeneration;
+            pollFuture = null;
             pollThread = Thread.currentThread();
-            requestedPollTimestamps.headSet(System.currentTimeMillis(), true).clear();
+            pollGeneration = generation;
+            long now = System.currentTimeMillis();
+            requestedPollTimestamps.headSet(now, true).clear();
+            if (regularPollTimestamp <= now) {
+                regularPollTimestamp = 0;
+            }
         }
         try {
             logger.debug("{}: Polling data", serialNumber);
@@ -1144,6 +1172,21 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
     private void doWithDevice(WithDeviceAction action) {
         doWithDevice(action, connectionGeneration);
+    }
+
+    @Override
+    protected void updateState(ChannelUID channelUID, State state) {
+        // a poll may wait for teardown() here, as the state update synchronizes on the handler as well; the values of
+        // a poll whose connection was torn down meanwhile are dropped
+        synchronized (this) {
+            Thread pollThread = this.pollThread;
+            if (pollThread != null && pollThread.threadId() == Thread.currentThread().threadId()
+                    && pollGeneration != connectionGeneration) {
+                logger.debug("{}: Dropping state of {} polled before teardown", serialNumber, channelUID.getId());
+                return;
+            }
+            super.updateState(channelUID, state);
+        }
     }
 
     /**
