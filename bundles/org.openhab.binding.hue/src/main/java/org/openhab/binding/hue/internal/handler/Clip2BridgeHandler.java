@@ -231,7 +231,9 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         try {
             checkAssetsLoaded();
             getClip2Bridge().testConnectionState();
-            updateSelf(); // go online
+            if (!updateInProgress) {
+                updateSelf(); // go online
+            }
         } catch (HttpUnauthorizedException unauthorizedException) {
             Clip2BridgeConfig config = getConfigAs(Clip2BridgeConfig.class);
             if (config.applicationKey.isBlank()) {
