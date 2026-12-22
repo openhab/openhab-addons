@@ -90,4 +90,37 @@ public class TedeeLockActions implements ThingActions {
         }
         return lockHandler.createPin(pin, alias, startDate, endDate, dayStartTime, dayEndTime, weekdays);
     }
+
+    /**
+     * Rules DSL entry point for {@link #createPin(String, String)}: {@code getActions} returns {@link ThingActions},
+     * so the DSL resolves only static methods taking it.
+     *
+     * @param actions the Thing actions of a Tedee lock
+     * @param pin the PIN, 5 to 8 digits
+     * @param alias the name of the PIN
+     * @return {@code CREATED}, or a message starting with {@code ERROR:} that gives the reason
+     */
+    public static String createPin(ThingActions actions, @Nullable String pin, @Nullable String alias) {
+        return ((TedeeLockActions) actions).createPin(pin, alias);
+    }
+
+    /**
+     * Rules DSL entry point for {@link #createPin(String, String, String, String, String, String, String)}.
+     *
+     * @param actions the Thing actions of a Tedee lock
+     * @param pin the PIN, 5 to 8 digits
+     * @param alias the name of the PIN
+     * @param startDate the ISO-8601 start of the validity
+     * @param endDate the ISO-8601 end of the validity
+     * @param dayStartTime the daily start time
+     * @param dayEndTime the daily end time
+     * @param weekdays the comma-separated day numbers from 1 (Monday) to 7 (Sunday)
+     * @return {@code CREATED}, or a message starting with {@code ERROR:} that gives the reason
+     */
+    public static String createPin(ThingActions actions, @Nullable String pin, @Nullable String alias,
+            @Nullable String startDate, @Nullable String endDate, @Nullable String dayStartTime,
+            @Nullable String dayEndTime, @Nullable String weekdays) {
+        return ((TedeeLockActions) actions).createPin(pin, alias, startDate, endDate, dayStartTime, dayEndTime,
+                weekdays);
+    }
 }

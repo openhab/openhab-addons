@@ -29,6 +29,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -545,7 +546,11 @@ class TedeeLockHandlerTest {
         actions.setThingHandler(testHandler);
 
         assertEquals(TedeeLockHandler.PIN_CREATED, actions.createPin("918273", "Cleaner"));
-        verify(pinSession).createPin(anyInt(), any());
+        // The static overloads are the entry points of Rules DSL, where getActions returns ThingActions.
+        assertEquals(TedeeLockHandler.PIN_CREATED, TedeeLockActions.createPin(actions, "918273", "Cleaner"));
+        assertEquals(TedeeLockHandler.PIN_CREATED,
+                TedeeLockActions.createPin(actions, "918273", "Cleaner", null, null, "08:00", "18:00", "1,2,3,4,5"));
+        verify(pinSession, times(3)).createPin(anyInt(), any());
         testHandler.dispose();
 
         actions.setThingHandler(null);
