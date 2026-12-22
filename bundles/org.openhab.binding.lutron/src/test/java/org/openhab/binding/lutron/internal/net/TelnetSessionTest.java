@@ -199,6 +199,23 @@ public class TelnetSessionTest {
     }
 
     @Test
+    public void bytesOutsideAsciiDoNotStallTheSession() throws Exception {
+        collectLines();
+        session.open("127.0.0.1", server.port());
+        FakeTelnetServer.Connection peer = server.accept();
+
+        // In UTF-8 the first byte starts a two-byte and the second a four-byte character
+        peer.sendBytes(new byte[] { (byte) 0xC3, '\r', '\n', (byte) 0xF0, '\r', '\n' });
+        peer.send("~OUTPUT,1,1,10.00\r\n");
+
+        String line;
+        do {
+            line = nextLine();
+        } while (!line.startsWith("~"));
+        assertEquals("~OUTPUT,1,1,10.00", line);
+    }
+
+    @Test
     public void waitForWithATimeoutGivesUp() throws Exception {
         session.open("127.0.0.1", server.port());
         server.accept().send("something else");
