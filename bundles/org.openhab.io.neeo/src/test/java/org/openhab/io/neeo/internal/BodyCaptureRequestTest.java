@@ -13,7 +13,6 @@
 package org.openhab.io.neeo.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -35,45 +34,92 @@ public class BodyCaptureRequestTest {
     private static final String BODY = "{\"name\":\"Décodeur\"}";
 
     private static HttpServletRequest request(String body) throws IOException {
-        return TestRequests.request("/neeostatus/updatedevice", body.getBytes(StandardCharsets.UTF_8), null);
+        return TestRequests.request("/neeostatus/updatedevice", body.getBytes(StandardCharsets.UTF_8),
+                StandardCharsets.UTF_8.name());
+    }
+
+    private static String readAll(HttpServletRequest req) throws IOException {
+        return req.getReader().lines().collect(Collectors.joining("\n"));
     }
 
     @Test
-    public void fullBodyIsCapturedAndReadableViaReader() throws IOException {
-        final HttpServletRequest req = request(BODY);
-        final BodyCaptureRequest capture = new BodyCaptureRequest(req, 100);
+    public void readerIsCaptured() throws IOException {
+        final BodyCaptureRequest capture = new BodyCaptureRequest(request(BODY), 100);
 
+        assertEquals(BODY, readAll(capture));
         assertEquals(BODY, capture.getCapturedBody());
-        assertEquals(BODY, capture.getReader().lines().collect(Collectors.joining("\n")));
-        verify(req, never()).getReader();
     }
 
     @Test
-    public void fullBodyIsReadableViaStream() throws IOException {
+    public void streamIsCaptured() throws IOException {
         final BodyCaptureRequest capture = new BodyCaptureRequest(request(BODY), 100);
 
         assertEquals(BODY, new String(capture.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
-        assertTrue(capture.getInputStream().isFinished());
+        assertEquals(BODY, capture.getCapturedBody());
     }
 
     @Test
-    public void captureIsBoundedButFullBodyStaysReadable() throws IOException {
-        final String body = "x".repeat(50) + BODY;
-        final BodyCaptureRequest capture = new BodyCaptureRequest(request(body), 10);
+    public void readerKeepsOriginalDecodingWithoutCharset() throws IOException {
+        // without character encoding, the original reader decodes as ISO-8859-1: the wrapper must not change that
+        final byte[] body = BODY.getBytes(StandardCharsets.UTF_8);
+        final String original = readAll(TestRequests.request("/x", body, null));
 
-        assertEquals("x".repeat(10) + "...", capture.getCapturedBody());
-        assertEquals(body, capture.getReader().lines().collect(Collectors.joining("\n")));
+        final BodyCaptureRequest capture = new BodyCaptureRequest(TestRequests.request("/x", body, null), 100);
+
+        assertEquals(new String(body, StandardCharsets.ISO_8859_1), original);
+        assertEquals(original, readAll(capture));
+        assertEquals(original, capture.getCapturedBody());
+    }
+
+    @Test
+    public void streamWithoutCharsetIsLoggedAsUtf8() throws IOException {
+        final BodyCaptureRequest capture = new BodyCaptureRequest(
+                TestRequests.request("/x", BODY.getBytes(StandardCharsets.UTF_8), null), 100);
+
+        capture.getInputStream().readAllBytes();
+
+        assertEquals(BODY, capture.getCapturedBody());
+    }
+
+    @Test
+    public void captureIsBoundedButFullBodyIsRead() throws IOException {
+        final String body = "x".repeat(50) + BODY;
+
+        final BodyCaptureRequest viaReader = new BodyCaptureRequest(request(body), 10);
+        assertEquals(body, readAll(viaReader));
+        assertEquals("x".repeat(10) + "...", viaReader.getCapturedBody());
+
+        final BodyCaptureRequest viaStream = new BodyCaptureRequest(request(body), 10);
+        assertEquals(body, new String(viaStream.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+        assertEquals("x".repeat(10) + "...", viaStream.getCapturedBody());
     }
 
     @Test
     public void bodyOfExactlyMaxIsNotTruncated() throws IOException {
-        final BodyCaptureRequest capture = new BodyCaptureRequest(request("0123456789"), 10);
+        final BodyCaptureRequest viaReader = new BodyCaptureRequest(request("0123456789"), 10);
+        readAll(viaReader);
+        assertEquals("0123456789", viaReader.getCapturedBody());
 
-        assertEquals("0123456789", capture.getCapturedBody());
+        final BodyCaptureRequest viaStream = new BodyCaptureRequest(request("0123456789"), 10);
+        viaStream.getInputStream().readAllBytes();
+        assertEquals("0123456789", viaStream.getCapturedBody());
     }
 
     @Test
-    public void switchingAccessorIsRejected() throws IOException {
+    public void unreadBodyIsReportedAsNotRead() throws IOException {
+        assertEquals("<not read>", new BodyCaptureRequest(request(BODY), 100).getCapturedBody());
+    }
+
+    @Test
+    public void emptyBody() throws IOException {
+        final BodyCaptureRequest capture = new BodyCaptureRequest(request(""), 100);
+
+        assertEquals(-1, capture.getInputStream().read());
+        assertEquals("", capture.getCapturedBody());
+    }
+
+    @Test
+    public void originalRequestStillRejectsSwitchingAccessor() throws IOException {
         final BodyCaptureRequest readerFirst = new BodyCaptureRequest(request(BODY), 100);
         assertSame(readerFirst.getReader(), readerFirst.getReader());
         assertThrows(IllegalStateException.class, readerFirst::getInputStream);
@@ -81,23 +127,5 @@ public class BodyCaptureRequestTest {
         final BodyCaptureRequest streamFirst = new BodyCaptureRequest(request(BODY), 100);
         assertSame(streamFirst.getInputStream(), streamFirst.getInputStream());
         assertThrows(IllegalStateException.class, streamFirst::getReader);
-    }
-
-    @Test
-    public void requestCharsetIsUsed() throws IOException {
-        final BodyCaptureRequest capture = new BodyCaptureRequest(TestRequests.request("/x",
-                BODY.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.ISO_8859_1.name()), 100);
-
-        assertEquals(BODY, capture.getCapturedBody());
-        assertEquals(BODY, capture.getReader().readLine());
-    }
-
-    @Test
-    public void emptyBody() throws IOException {
-        final BodyCaptureRequest capture = new BodyCaptureRequest(request(""), 100);
-
-        assertEquals("", capture.getCapturedBody());
-        assertEquals(-1, capture.getInputStream().read());
-        assertTrue(capture.getInputStream().isFinished());
     }
 }

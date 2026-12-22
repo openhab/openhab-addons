@@ -13,11 +13,9 @@
 package org.openhab.io.neeo.internal;
 
 import java.io.BufferedReader;
-import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.InputStreamReader;
-import java.io.SequenceInputStream;
+import java.io.Reader;
 import java.nio.charset.Charset;
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.StandardCharsets;
@@ -32,12 +30,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 
 /**
- * A {@link HttpServletRequestWrapper} that captures the start of the request body (up to a maximum number of bytes)
- * so it can be logged, while the full body stays available to whoever handles the request. Only the captured part is
- * kept in memory: the rest is read from the original request as it is consumed.
+ * A {@link HttpServletRequestWrapper} that captures the start of the request body (up to a maximum size) while the
+ * handler reads it, so it can be logged afterwards.
  * <p>
- * The body is read from the original request through its input stream only. Like the original request, either
- * {@link #getInputStream()} or {@link #getReader()} can be used, not both.
+ * The handler reads through the original request's {@link #getReader()} or {@link #getInputStream()}, so the body is
+ * decoded exactly as without this wrapper, and the original request still allows only one of both. Nothing beyond the
+ * captured part is buffered.
  *
  * @author Mark Herwege - Initial contribution
  */
@@ -46,102 +44,152 @@ public class BodyCaptureRequest extends HttpServletRequestWrapper {
 
     private final int maxCapture;
 
-    /** The start of the body: at most maxCapture + 1 bytes, the extra byte tells if the capture was truncated */
-    private final byte[] head;
+    /** Captured bytes, when the body is read through the input stream */
+    private final ByteArrayOutputStream capturedBytes = new ByteArrayOutputStream();
 
-    /** The full body: the head followed by the rest of the original input stream */
-    private final InputStream body;
+    /** Captured characters, when the body is read through the reader */
+    private final StringBuilder capturedChars = new StringBuilder();
+
+    private boolean truncated;
+    private boolean read;
 
     private @Nullable ServletInputStream inputStream;
     private @Nullable BufferedReader reader;
 
     /**
-     * Captures the start of the body of the given request
+     * Creates the wrapper, nothing is read from the request yet
      *
      * @param request the request
-     * @param maxCapture the maximum number of bytes to capture
-     * @throws IOException if the body cannot be read
+     * @param maxCapture the maximum number of bytes (input stream) or characters (reader) to capture
      */
-    public BodyCaptureRequest(HttpServletRequest request, int maxCapture) throws IOException {
+    public BodyCaptureRequest(HttpServletRequest request, int maxCapture) {
         super(request);
         this.maxCapture = maxCapture;
-        final ServletInputStream original = request.getInputStream();
-        head = original.readNBytes(maxCapture + 1);
-        body = new SequenceInputStream(new ByteArrayInputStream(head), original);
     }
 
     /**
-     * Returns the captured start of the body as a string, using the request character encoding (UTF-8 if none). A
-     * truncated capture ends with "...".
+     * Returns the captured start of the body, as far as it was read. Characters read through the reader are returned
+     * as decoded by the original request. Bytes read through the input stream are decoded with the request character
+     * encoding (UTF-8 if none), for logging only. A truncated capture ends with "...".
      *
-     * @return the possibly empty captured body
+     * @return the captured body, "<not read>" if the body wasn't read
      */
     public String getCapturedBody() {
-        if (head.length > maxCapture) {
-            return new String(head, 0, maxCapture, getCharset()) + "...";
+        if (!read) {
+            return "<not read>";
         }
-        return new String(head, getCharset());
+        final String body = capturedChars.length() > 0 ? capturedChars.toString()
+                : new String(capturedBytes.toByteArray(), getLogCharset());
+        return truncated ? body + "..." : body;
     }
 
     @Override
-    public ServletInputStream getInputStream() {
-        if (reader != null) {
-            throw new IllegalStateException("READER");
-        }
+    public ServletInputStream getInputStream() throws IOException {
         ServletInputStream in = inputStream;
         if (in == null) {
-            in = new ServletInputStream() {
-                private boolean finished;
-
-                @Override
-                public int read() throws IOException {
-                    final int b = body.read();
-                    finished = b == -1;
-                    return b;
-                }
-
-                @Override
-                public boolean isFinished() {
-                    return finished;
-                }
-
-                @Override
-                public boolean isReady() {
-                    return true;
-                }
-
-                @Override
-                public void setReadListener(@Nullable ReadListener readListener) {
-                    throw new UnsupportedOperationException("Asynchronous reading is not supported");
-                }
-            };
+            in = new CapturingInputStream(super.getInputStream());
             inputStream = in;
+            read = true;
         }
         return in;
     }
 
     @Override
-    public BufferedReader getReader() {
-        if (inputStream != null) {
-            throw new IllegalStateException("STREAM");
-        }
+    public BufferedReader getReader() throws IOException {
         BufferedReader r = reader;
         if (r == null) {
-            r = new BufferedReader(new InputStreamReader(body, getCharset()));
+            r = new BufferedReader(new CapturingReader(super.getReader()));
             reader = r;
+            read = true;
         }
         return r;
     }
 
-    private Charset getCharset() {
+    private void capture(int b) {
+        if (capturedBytes.size() < maxCapture) {
+            capturedBytes.write(b);
+        } else {
+            truncated = true;
+        }
+    }
+
+    private void capture(char[] chars, int off, int len) {
+        final int room = maxCapture - capturedChars.length();
+        if (len > room) {
+            truncated = true;
+        }
+        if (room > 0) {
+            capturedChars.append(chars, off, Math.min(len, room));
+        }
+    }
+
+    private Charset getLogCharset() {
         final String encoding = getCharacterEncoding();
         if (encoding != null && !encoding.isBlank()) {
             try {
                 return Charset.forName(encoding);
             } catch (IllegalCharsetNameException | UnsupportedCharsetException e) {
-                // fall through to the JSON default
+                // fall through
             }
         }
         return StandardCharsets.UTF_8;
+    }
+
+    /** Passes reads through to the original input stream, capturing what is read */
+    @NonNullByDefault({})
+    private class CapturingInputStream extends ServletInputStream {
+        private final ServletInputStream original;
+
+        CapturingInputStream(ServletInputStream original) {
+            this.original = original;
+        }
+
+        @Override
+        public int read() throws IOException {
+            final int b = original.read();
+            if (b != -1) {
+                capture(b);
+            }
+            return b;
+        }
+
+        @Override
+        public boolean isFinished() {
+            return original.isFinished();
+        }
+
+        @Override
+        public boolean isReady() {
+            return original.isReady();
+        }
+
+        @Override
+        public void setReadListener(ReadListener readListener) {
+            original.setReadListener(readListener);
+        }
+    }
+
+    /** Passes reads through to the original reader, capturing what is read */
+    @NonNullByDefault({})
+    private class CapturingReader extends Reader {
+        private final Reader original;
+
+        CapturingReader(Reader original) {
+            this.original = original;
+        }
+
+        @Override
+        public int read(char[] cbuf, int off, int len) throws IOException {
+            final int n = original.read(cbuf, off, len);
+            if (n > 0) {
+                capture(cbuf, off, n);
+            }
+            return n;
+        }
+
+        @Override
+        public void close() throws IOException {
+            original.close();
+        }
     }
 }

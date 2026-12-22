@@ -47,8 +47,8 @@ public abstract class AbstractServlet extends HttpServlet implements AutoCloseab
     /** The logger */
     private final Logger logger = LoggerFactory.getLogger(AbstractServlet.class);
 
-    /** The maximum number of bytes of a post body that are logged */
-    static final int MAX_LOGGED_BODY_BYTES = 16 * 1024;
+    /** The maximum number of bytes (or characters) of a post body that are logged */
+    static final int MAX_LOGGED_BODY_SIZE = 16 * 1024;
 
     /** The services for this servlet */
     private final ServletService[] services;
@@ -146,10 +146,13 @@ public abstract class AbstractServlet extends HttpServlet implements AutoCloseab
         }
 
         if (logger.isDebugEnabled()) {
-            // capture the start of the body for logging, the service can still read the full body
-            final BodyCaptureRequest captureReq = new BodyCaptureRequest(req, MAX_LOGGED_BODY_BYTES);
-            logger.debug("doPost: {} with {}", getFullURL(req), captureReq.getCapturedBody());
-            service.handlePost(captureReq, paths, resp);
+            // capture the start of the body while the service reads it, so its decoding is not changed by logging
+            final BodyCaptureRequest captureReq = new BodyCaptureRequest(req, MAX_LOGGED_BODY_SIZE);
+            try {
+                service.handlePost(captureReq, paths, resp);
+            } finally {
+                logger.debug("doPost: {} with {}", getFullURL(req), captureReq.getCapturedBody());
+            }
         } else {
             service.handlePost(req, paths, resp);
         }

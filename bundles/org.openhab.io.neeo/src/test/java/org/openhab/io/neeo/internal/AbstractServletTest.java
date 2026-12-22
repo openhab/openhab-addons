@@ -31,6 +31,8 @@ import org.slf4j.LoggerFactory;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -93,6 +95,7 @@ public class AbstractServletTest {
         private static final long serialVersionUID = 1L;
     };
     private final Logger servletLogger = (Logger) LoggerFactory.getLogger(AbstractServlet.class);
+    private final ListAppender<ILoggingEvent> logged = new ListAppender<>();
 
     private static HttpServletRequest request(String pathInfo, String body) throws IOException {
         return TestRequests.request(pathInfo, body.getBytes(StandardCharsets.UTF_8), null);
@@ -102,18 +105,39 @@ public class AbstractServletTest {
     public void enableDebug() {
         // the regression only shows with DEBUG logging
         servletLogger.setLevel(Level.DEBUG);
+        logged.start();
+        servletLogger.addAppender(logged);
     }
 
     @AfterEach
     public void resetLevel() {
+        servletLogger.detachAppender(logged);
         servletLogger.setLevel(null);
     }
 
     @Test
-    public void bodyIsReadableViaReaderAfterLogging() throws IOException, ServletException {
+    public void bodyIsReadableViaReaderAndLogged() throws IOException, ServletException {
         servlet.doPost(request("/neeostatus/updatedevice", BODY), mock(HttpServletResponse.class));
 
         assertEquals(BODY, service.body);
+        assertTrue(logged.list.stream().anyMatch(e -> e.getFormattedMessage().contains(BODY)), logged.list::toString);
+    }
+
+    @Test
+    public void nonAsciiBodyWithoutCharsetIsDecodedTheSameAtAllLevels() throws IOException, ServletException {
+        // no content type or character encoding: the original reader decodes as ISO-8859-1, whatever the log level
+        final byte[] body = "{\"name\":\"Décodeur\"}".getBytes(StandardCharsets.UTF_8);
+
+        servletLogger.setLevel(Level.INFO);
+        servlet.doPost(TestRequests.request("/neeostatus/updatedevice", body, null), mock(HttpServletResponse.class));
+        final String atInfo = service.body;
+
+        servletLogger.setLevel(Level.DEBUG);
+        servlet.doPost(TestRequests.request("/neeostatus/updatedevice", body, null), mock(HttpServletResponse.class));
+        final String atDebug = service.body;
+
+        assertEquals(new String(body, StandardCharsets.ISO_8859_1), atInfo);
+        assertEquals(atInfo, atDebug);
     }
 
     @Test
@@ -127,7 +151,7 @@ public class AbstractServletTest {
 
     @Test
     public void bodyLargerThanLogLimitIsReadableInFull() throws IOException, ServletException {
-        final String body = "x".repeat(AbstractServlet.MAX_LOGGED_BODY_BYTES + 100);
+        final String body = "x".repeat(AbstractServlet.MAX_LOGGED_BODY_SIZE + 100);
 
         servlet.doPost(request("/neeostatus/updatedevice", body), mock(HttpServletResponse.class));
 
