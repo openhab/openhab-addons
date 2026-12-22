@@ -28,11 +28,13 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.openhab.binding.entsoe.internal.client.EntsoeClient;
+import org.openhab.binding.entsoe.internal.exception.EntsoeConfigurationException;
 import org.openhab.binding.entsoe.internal.exception.EntsoeResponseException;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.core.Configuration;
@@ -42,6 +44,7 @@ import org.openhab.core.scheduler.ScheduledCompletableFuture;
 import org.openhab.core.scheduler.SchedulerRunnable;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.TimeSeries;
@@ -56,6 +59,7 @@ public class EntsoeHandlerTest {
     private static final String DAY1 = "2026-12-18T00:00Z";
     private static final String DAY2 = "2026-12-19T00:00Z";
     private static final String DAY3 = "2026-12-20T00:00Z";
+    private static final String DAY4 = "2026-12-21T00:00Z";
     private static final int LAST_POSITION = 96;
     private static final String REJECTION = """
             <Acknowledgement_MarketDocument><Reason><code>999</code><text>No matching data found</text></Reason>\
@@ -68,6 +72,7 @@ public class EntsoeHandlerTest {
     private final Clock clock = mock(Clock.class);
     private final List<Runnable> retries = new ArrayList<>();
     private final List<ScheduledFuture<?>> retryFutures = new ArrayList<>();
+    private final List<String> unlockedUpdates = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -118,6 +123,59 @@ public class EntsoeHandlerTest {
         runLastRetry();
         verify(client, times(2)).doGetRequest(any(), anyInt());
         verifyPublished(1);
+    }
+
+    @Test
+    void omittedTrailingIntervalsArePublishedWithTargetResolution() throws Exception {
+        setTime("2026-12-18T12:00:00Z");
+        respond(timeSeries(DAY1, DAY2, 41));
+        startHandler("PT15M");
+        TimeSeries published = lastPublished(1);
+        assertEquals(LAST_POSITION, published.size());
+        assertEquals(Instant.parse("2026-12-18T23:45:00Z"), published.getEnd());
+    }
+
+    @Test
+    void missingCurrentPeriodIsRetried() throws Exception {
+        // historic and day-ahead prices are received, but nothing for the current day
+        setTime("2026-12-19T14:00:00Z");
+        respond(timeSeries(DAY1, DAY2, LAST_POSITION) + timeSeries(DAY3, DAY4, LAST_POSITION));
+        startHandler("PT15M");
+        assertEquals(1, retries.size(), "Retry expected without current prices");
+        TimeSeries published = lastPublished(1);
+        assertEquals(2 * LAST_POSITION, published.size());
+        assertTrue(
+                published.getStates().map(TimeSeries.Entry::timestamp)
+                        .noneMatch(t -> !t.isBefore(Instant.parse("2026-12-19T00:00:00Z"))
+                                && t.isBefore(Instant.parse("2026-12-20T00:00:00Z"))),
+                "No prices expected within the gap");
+
+        // unchanged response is not published again
+        runLastRetry();
+        assertEquals(2, retries.size(), "Retry expected without current prices");
+        verifyPublished(1);
+
+        respond(timeSeries(DAY1, DAY2, LAST_POSITION) + timeSeries(DAY2, DAY3, LAST_POSITION)
+                + timeSeries(DAY3, DAY4, LAST_POSITION));
+        runLastRetry();
+        assertEquals(2, retries.size(), "No retry expected with complete prices");
+        assertEquals(3 * LAST_POSITION, lastPublished(2).size());
+    }
+
+    @Test
+    void updatesAreDoneUnderSessionLock() throws Exception {
+        setTime("2026-12-19T14:00:00Z");
+        when(client.doGetRequest(any(), anyInt())).thenThrow(new EntsoeResponseException("HTTP error 599"));
+        startHandler("");
+        reset(client);
+        when(client.doGetRequest(any(), anyInt())).thenThrow(new EntsoeConfigurationException("Unauthorized"));
+        runLastRetry();
+        reset(client);
+        respond(timeSeries(DAY2, DAY3, LAST_POSITION) + timeSeries(DAY3, DAY4, LAST_POSITION));
+        runLastRetry();
+        verifyPublished(1);
+        verify(callback).channelTriggered(any(), any(), any());
+        assertEquals(List.of(), unlockedUpdates, "dispose() must not be possible between session check and update");
     }
 
     @Test
@@ -219,7 +277,7 @@ public class EntsoeHandlerTest {
 
         try (MockedStatic<ThreadPoolManager> threadPoolManager = mockStatic(ThreadPoolManager.class)) {
             threadPoolManager.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler);
-            EntsoeHandler handler = new EntsoeHandler(thing, client, timeZoneProvider, cron, clock);
+            EntsoeHandler handler = new LockCheckingHandler(thing, timeZoneProvider);
             handler.setCallback(callback);
             handler.initialize();
             return handler;
@@ -249,6 +307,12 @@ public class EntsoeHandlerTest {
         verify(callback, times(times)).sendTimeSeries(any(), any());
     }
 
+    private TimeSeries lastPublished(int times) {
+        ArgumentCaptor<TimeSeries> captor = ArgumentCaptor.forClass(TimeSeries.class);
+        verify(callback, times(times)).sendTimeSeries(any(), captor.capture());
+        return captor.getValue();
+    }
+
     private static String document(String timeSeries) {
         return "<Publication_MarketDocument>" + timeSeries + "</Publication_MarketDocument>";
     }
@@ -263,5 +327,46 @@ public class EntsoeHandlerTest {
                 <price_Measure_Unit.name>MWH</price_Measure_Unit.name>\
                 <Period><timeInterval><start>%s</start><end>%s</end></timeInterval>\
                 <resolution>PT15M</resolution>%s</Period></TimeSeries>""".formatted(start, end, points);
+    }
+
+    /**
+     * Records updates of a refresh which are started without holding the lock used by dispose().
+     */
+    private class LockCheckingHandler extends EntsoeHandler {
+        LockCheckingHandler(Thing thing, TimeZoneProvider timeZoneProvider) {
+            super(thing, client, timeZoneProvider, cron, clock);
+        }
+
+        private void checkLock(String update) {
+            if (!Thread.holdsLock(this)) {
+                unlockedUpdates.add(update);
+            }
+        }
+
+        @Override
+        protected void updateStatus(ThingStatus status) {
+            if (status == ThingStatus.ONLINE) {
+                checkLock("status " + status);
+            }
+            super.updateStatus(status);
+        }
+
+        @Override
+        protected void updateStatus(ThingStatusDetail statusDetail, @Nullable String description) {
+            checkLock("status " + statusDetail);
+            super.updateStatus(statusDetail, description);
+        }
+
+        @Override
+        protected void sendTimeSeries(String channelID, TimeSeries timeSeries) {
+            checkLock("time series");
+            super.sendTimeSeries(channelID, timeSeries);
+        }
+
+        @Override
+        protected void triggerChannel(String channelID) {
+            checkLock("trigger");
+            super.triggerChannel(channelID);
+        }
     }
 }

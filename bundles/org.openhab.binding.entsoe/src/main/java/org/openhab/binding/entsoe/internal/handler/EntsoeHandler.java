@@ -166,25 +166,17 @@ public class EntsoeHandler extends BaseThingHandler {
             return;
         }
         EntsoeDocumentParser response = null;
-        boolean publish = false;
+        Runnable statusUpdate = () -> {
+        };
         try {
             response = fetchNewPrices();
-            if (isActive(refreshSession)) {
-                updateStatus(ThingStatus.ONLINE);
-            }
+            statusUpdate = () -> updateStatus(ThingStatus.ONLINE);
         } catch (EntsoeResponseException e) {
-            if (isActive(refreshSession)) {
-                handleResponseError(e.getMessage());
-            }
+            statusUpdate = () -> handleResponseError(e.getMessage());
         } catch (EntsoeConfigurationException e) {
-            if (isActive(refreshSession)) {
-                handleConfigError(e.getMessage());
-            }
+            statusUpdate = () -> handleConfigError(e.getMessage());
         } finally {
-            publish = finishRefresh(refreshSession, response);
-        }
-        if (publish) {
-            updateChannels();
+            finishRefresh(refreshSession, response, statusUpdate);
         }
     }
 
@@ -203,18 +195,22 @@ public class EntsoeHandler extends BaseThingHandler {
     }
 
     /**
-     * Store the received prices and schedule a retry as long as the day-ahead prices are missing.
+     * Store the received prices, schedule a retry as long as current or day-ahead prices are missing, and publish the
+     * result. This is done under the lock also used by {@link #dispose()}, so that a refresh from a previous session
+     * cannot publish anything.
      *
      * @param refreshSession session in which the refresh was started
      * @param response valid response, or null if the request failed
-     * @return true if the prices shall be published
+     * @param statusUpdate updates the Thing status according to the result of the request
      */
-    private synchronized boolean finishRefresh(Object refreshSession, @Nullable EntsoeDocumentParser response) {
-        if (!isActive(refreshSession)) {
-            return false;
+    private synchronized void finishRefresh(Object refreshSession, @Nullable EntsoeDocumentParser response,
+            Runnable statusUpdate) {
+        if (!refreshSession.equals(session)) {
+            return;
         }
         refreshRunning = false;
-        boolean wasCurrent = hasCurrentPrices();
+        boolean currentBefore = hasCurrentPrices();
+        boolean dayAheadBefore = dayAheadCheck();
         if (response != null) {
             String sequence = response.getSequences().firstKey();
             parser = response;
@@ -228,16 +224,17 @@ public class EntsoeHandler extends BaseThingHandler {
             pendingRetry.cancel(false);
             retryJob = null;
         }
-        boolean dayAheadAvailable = dayAheadCheck();
-        if (!dayAheadAvailable) {
+        boolean current = hasCurrentPrices();
+        boolean dayAhead = dayAheadCheck();
+        boolean complete = current && dayAhead;
+        if (!complete) {
             retryJob = scheduler.schedule(this::refreshPrices, 1, TimeUnit.MINUTES);
         }
-        // without day-ahead prices only publish if the response restores the prices for the current time
-        return response != null && (dayAheadAvailable || (!wasCurrent && hasCurrentPrices()));
-    }
-
-    private synchronized boolean isActive(Object refreshSession) {
-        return refreshSession.equals(session);
+        statusUpdate.run();
+        // while prices are incomplete only publish if the response adds current or day-ahead prices, not on every retry
+        if (response != null && (complete || (current && !currentBefore) || (dayAhead && !dayAheadBefore))) {
+            updateChannels();
+        }
     }
 
     private boolean shouldFetchNewPrices() {
@@ -249,24 +246,16 @@ public class EntsoeHandler extends BaseThingHandler {
     }
 
     private boolean hasCurrentPrices() {
-        Instant now = clock.instant();
-        return priceMap.floorEntry(now) != null && now.isBefore(pricesEnd);
+        // a lookup in the price map is not sufficient, it would find historic prices before a gap
+        return !priceMap.isEmpty() && parser.isCovered(parser.getSequences().firstKey(), clock.instant());
     }
 
-    private void updateChannels() {
-        EntsoeDocumentParser currentParser;
-        TreeMap<Instant, SpotPrice> currentPriceMap;
-        boolean dayAheadAvailable;
-        synchronized (this) {
-            currentParser = parser;
-            currentPriceMap = priceMap;
-            dayAheadAvailable = dayAheadCheck();
-        }
-        if (currentPriceMap.isEmpty()) {
+    private synchronized void updateChannels() {
+        if (priceMap.isEmpty()) {
             return;
         }
-        sendTimeSeries(EntsoeBindingConstants.CHANNEL_SPOT_PRICE, getTimeseries(currentParser, currentPriceMap));
-        if (dayAheadAvailable) {
+        sendTimeSeries(EntsoeBindingConstants.CHANNEL_SPOT_PRICE, getTimeseries());
+        if (dayAheadCheck()) {
             triggerChannel(EntsoeBindingConstants.CHANNEL_TRIGGER_PRICES_RECEIVED);
         }
     }
@@ -302,7 +291,7 @@ public class EntsoeHandler extends BaseThingHandler {
         return dayAheadAvailable;
     }
 
-    private TimeSeries getTimeseries(EntsoeDocumentParser parser, TreeMap<Instant, SpotPrice> priceMap) {
+    private TimeSeries getTimeseries() {
         logger.debug("Get TimeSeries for {} entries and target duration {}", priceMap.size(), targetDuration);
         TimeSeries timeSeries = new TimeSeries(EntsoeBindingConstants.TIMESERIES_POLICY);
         TreeMap<Instant, SpotPrice> deliveryMap = priceMap;
