@@ -18,6 +18,7 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -119,6 +120,24 @@ public class SocketSession {
             throw new IllegalArgumentException("callback cannot be null");
         }
         this.callback.set(callback);
+    }
+
+    /**
+     * Replaces the {@link SocketSessionCallback} only if the given one is still in use, so that a callback is never set
+     * for a session that has been disconnected in the meantime.
+     *
+     * @param expected the callback to replace
+     * @param callback a non-null {@link SocketSessionCallback} to use from now on
+     */
+    void replaceCallback(SocketSessionCallback expected, SocketSessionCallback callback) {
+        this.callback.compareAndSet(expected, callback);
+    }
+
+    /**
+     * Returns whether the given callback is in use. It no longer is once the session has been disconnected.
+     */
+    boolean isCurrentCallback(SocketSessionCallback callback) {
+        return Objects.equals(this.callback.get(), callback);
     }
 
     /**
