@@ -726,10 +726,6 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private void updateOnlineState() {
         if (assetsLoaded && (thing.getStatus() != ThingStatus.ONLINE)) {
             logger.debug("updateOnlineState()");
-            if (thing.getStatus() == ThingStatus.OFFLINE) {
-                setUpdateInProgress(false);
-                cancelTask(afterUpdateTask, false);
-            }
             connectRetriesRemaining = RECONNECT_MAX_TRIES;
             updateStatus(ThingStatus.ONLINE);
             loadAutomationScriptIds();
