@@ -95,24 +95,27 @@ public class TedeeLockHandler extends BaseThingHandler {
             job = null;
         }
 
+        TedeeLockConfiguration newCfg = getConfigAs(TedeeLockConfiguration.class);
         final long generation;
         synchronized (pendingCommands) {
+            // Configuration and generation change together, so that a command never pairs one with the other's
+            // previous value.
             disposed = false;
             commandGeneration++;
             generation = commandGeneration;
+            cfg = newCfg;
             pendingCommands.forEach(future -> future.cancel(false));
             pendingCommands.clear();
         }
 
-        cfg = getConfigAs(TedeeLockConfiguration.class);
-        if (cfg.deviceId <= 0) {
+        if (newCfg.deviceId <= 0) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/status.lock.device-id-required");
             return;
         }
 
-        int n = Math.max(2, cfg.pollInterval);
+        int n = Math.max(2, newCfg.pollInterval);
 
-        logger.info("Starting polling for Tedee lock {} every {} seconds", cfg.deviceId, n);
+        logger.info("Starting polling for Tedee lock {} every {} seconds", newCfg.deviceId, n);
 
         job = scheduler.scheduleWithFixedDelay(() -> refresh(generation), 0, n, TimeUnit.SECONDS);
     }
@@ -128,7 +131,14 @@ public class TedeeLockHandler extends BaseThingHandler {
      */
     @Override
     public void handleCommand(ChannelUID c, Command x) {
-        final int deviceId = cfg.deviceId;
+        // Captured together: a reconfiguration during the transport lookup below must not pair the previous device
+        // ID with the new generation, which would let the action pass its lifecycle checks.
+        final int deviceId;
+        final long generation;
+        synchronized (pendingCommands) {
+            deviceId = cfg.deviceId;
+            generation = commandGeneration;
+        }
 
         if (x instanceof RefreshType) {
             logger.debug("Refresh requested for Tedee lock {}", deviceId);
@@ -146,9 +156,9 @@ public class TedeeLockHandler extends BaseThingHandler {
         }
 
         if (TedeeBindingConstants.C_LOCK.equals(c.getId()) && x instanceof OnOffType) {
-            queueAction(provider, session, deviceId, x == OnOffType.ON ? "LOCK" : "UNLOCK");
+            queueAction(provider, session, deviceId, generation, x == OnOffType.ON ? "LOCK" : "UNLOCK");
         } else if (TedeeBindingConstants.C_ACTION.equals(c.getId()) && x instanceof StringType) {
-            queueAction(provider, session, deviceId, x.toString().toUpperCase(Locale.ROOT));
+            queueAction(provider, session, deviceId, generation, x.toString().toUpperCase(Locale.ROOT));
         }
     }
 
@@ -546,16 +556,17 @@ public class TedeeLockHandler extends BaseThingHandler {
      * @param provider transport provider that returned the session
      * @param session bridge session captured when the command was accepted
      * @param deviceId device ID captured when the command was accepted
+     * @param generation lock generation captured together with the device ID
      * @param action Tedee action to execute
      */
-    private void queueAction(TedeeTransportProvider provider, TedeeClient session, int deviceId, String action) {
+    private void queueAction(TedeeTransportProvider provider, TedeeClient session, int deviceId, long generation,
+            String action) {
         synchronized (pendingCommands) {
-            if (disposed) {
-                logger.debug("Ignoring Tedee action '{}' because the lock handler is disposed", action);
+            if (disposed || generation != commandGeneration) {
+                logger.debug("Ignoring stale Tedee action '{}' for lock {}", action, deviceId);
                 return;
             }
 
-            final long generation = commandGeneration;
             schedulePending(() -> runQueuedAction(provider, session, deviceId, action, generation), 0);
         }
     }

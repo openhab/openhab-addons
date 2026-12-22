@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -278,6 +279,53 @@ class TedeeLockHandlerTest {
         assertTrue(actionExecuted.await(5, TimeUnit.SECONDS));
         verify(commandSession).unlock(123);
         verify(commandSession, never()).unlock(456);
+        verify(commandProvider, never()).unlock(anyInt());
+        testHandler.dispose();
+    }
+
+    @Test
+    void shouldNotExecuteActionForPreviousDeviceWhenReconfiguredDuringTransportLookup() throws Exception {
+        TedeeBridgeHandler commandProvider = mock(TedeeBridgeHandler.class);
+        TedeeClient session = mock(TedeeClient.class);
+        Bridge bridge = mock(Bridge.class);
+        ChannelUID channel = mock(ChannelUID.class);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        ThingUID bridgeUid = mock(ThingUID.class);
+        TedeeLockConfiguration configuration = configuration(123);
+        TestableTedeeLockHandler testHandler = new TestableTedeeLockHandler(thing, configuration);
+        AtomicBoolean reconfigureOnLookup = new AtomicBoolean();
+        CountDownLatch initialPollFinished = new CountDownLatch(1);
+        TedeeLock refreshedLock = new TedeeLock();
+        refreshedLock.id = 456;
+
+        when(thing.getBridgeUID()).thenReturn(bridgeUid);
+        when(callback.getBridge(bridgeUid)).thenReturn(bridge);
+        when(bridge.getHandler()).thenAnswer(invocation -> {
+            if (reconfigureOnLookup.getAndSet(false)) {
+                testHandler.dispose();
+                configuration.deviceId = 456;
+                testHandler.initialize();
+            }
+            return commandProvider;
+        });
+        when(channel.getId()).thenReturn(TedeeBindingConstants.C_ACTION);
+        when(commandProvider.session()).thenReturn(session);
+        lenient().when(commandProvider.isCurrentSession(session)).thenReturn(true);
+        // The initial poll sees an offline bridge; afterwards the bridge is ready, so only the lifecycle checks can
+        // stop the action.
+        when(commandProvider.ready()).thenAnswer(invocation -> {
+            initialPollFinished.countDown();
+            return false;
+        }).thenReturn(true);
+        lenient().when(commandProvider.getLock(456)).thenReturn(refreshedLock);
+        testHandler.setCallback(callback);
+        testHandler.initialize();
+        assertTrue(initialPollFinished.await(5, TimeUnit.SECONDS));
+
+        reconfigureOnLookup.set(true);
+        testHandler.handleCommand(channel, new StringType("UNLOCK"));
+
+        verify(session, after(1000).never()).unlock(anyInt());
         verify(commandProvider, never()).unlock(anyInt());
         testHandler.dispose();
     }
