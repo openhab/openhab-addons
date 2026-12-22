@@ -65,6 +65,9 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class LGHorizonBoxHandler extends BaseThingHandler {
 
+    // Lookup token meaning "no lookup started"; real lookup tokens are always greater
+    private static final long NO_LOOKUP = 0;
+
     private final Logger logger = LoggerFactory.getLogger(LGHorizonBoxHandler.class);
     private final LGHorizonDynamicStateDescriptionProvider dynamicStateDescriptionProvider;
 
@@ -79,7 +82,10 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
 
     // Last content id (eventId / VOD titleId / recordingId / app logoPath) we already resolved metadata for
     private volatile @Nullable String lastResolvedContentId;
-    // Guards changes of lastResolvedContentId together with the media image channel updates
+    // Identifies the current metadata lookup, so a late result of an earlier lookup for the same content id is
+    // discarded. Changes on every content change, invalidation and dispose, never reset to an earlier value.
+    private long lookupToken = NO_LOOKUP;
+    // Guards changes of lastResolvedContentId and lookupToken together with the title and media image channel updates
     private final Object contentLock = new Object();
 
     public LGHorizonBoxHandler(Thing thing, LGHorizonDynamicStateDescriptionProvider dynamicStateDescriptionProvider) {
@@ -112,6 +118,11 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         LGHorizonAccountHandler account = getAccountHandler();
         if (account != null && !deviceId.isBlank()) {
             account.unregisterBox(deviceId);
+        }
+        // thingUpdated reuses this handler, discard lookups still running for the old configuration
+        synchronized (contentLock) {
+            lastResolvedContentId = null;
+            lookupToken++;
         }
         super.dispose();
     }
@@ -412,7 +423,6 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
                 : null;
         if (source == null || sourceType == null || sourceType.isBlank()) {
             invalidateContent();
-            clearTitleMetadata();
             clearChannelSelections();
             return;
         }
@@ -442,7 +452,6 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             default -> {
                 // localDVR and anything else: not implemented
                 invalidateContent();
-                clearTitleMetadata();
                 clearChannelSelections();
             }
         }
@@ -482,47 +491,52 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         updateState(CHANNEL_FAVORITE_CHANNEL_NUMBER, UnDefType.UNDEF);
     }
 
-    private boolean isStillCurrent(String contentId) {
-        return contentId.equals(lastResolvedContentId);
-    }
-
-    /**
-     * Makes the given content the current one, unless it already is.
-     *
-     * @param contentId id of the content now playing
-     * @return true if the content changed and its metadata should be resolved
-     */
-    private boolean claimContent(String contentId) {
+    private boolean isCurrentLookup(long lookup) {
         synchronized (contentLock) {
-            if (contentId.equals(lastResolvedContentId)) {
-                return false;
-            }
-            lastResolvedContentId = contentId;
-            return true;
+            return lookup == lookupToken;
         }
     }
 
     /**
-     * Forgets the current content and clears the media image channels, so pending lookups for it are discarded.
+     * Makes the given content the current one and starts a new lookup for it, unless it already is current.
+     *
+     * @param contentId id of the content now playing
+     * @return the token of the new lookup, or {@link #NO_LOOKUP} if the content did not change
+     */
+    private long claimContent(String contentId) {
+        synchronized (contentLock) {
+            if (contentId.equals(lastResolvedContentId)) {
+                return NO_LOOKUP;
+            }
+            lastResolvedContentId = contentId;
+            return ++lookupToken;
+        }
+    }
+
+    /**
+     * Forgets the current content and clears the title and media image channels, so pending lookups are discarded.
      */
     private void invalidateContent() {
         synchronized (contentLock) {
             lastResolvedContentId = null;
+            lookupToken++;
+            clearTitleMetadata();
             updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
             updateState(CHANNEL_MEDIA_IMAGE_URL, UnDefType.UNDEF);
         }
     }
 
-    private void invalidateContentIfCurrent(String contentId) {
+    private void invalidateLookup(long lookup) {
         synchronized (contentLock) {
-            if (isStillCurrent(contentId)) {
+            if (isCurrentLookup(lookup)) {
                 invalidateContent();
             }
         }
     }
 
     private void resolveEventMetadata(String eventId) {
-        if (!claimContent(eventId)) {
+        long lookup = claimContent(eventId);
+        if (lookup == NO_LOOKUP) {
             return;
         }
         LGHorizonAccountHandler account = getAccountHandler();
@@ -532,29 +546,29 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         String language = getLanguage(account);
         scheduler.execute(() -> {
             EventDetailDto detail = account.getEventDetail(eventId, language);
-            if (!isStillCurrent(eventId)) {
-                return;
-            }
             if (detail == null) {
-                clearTitleMetadata();
-                invalidateContentIfCurrent(eventId);
+                invalidateLookup(lookup);
                 return;
             }
             // For linear/reviewBuffer/replay, "title" is the show/program title and "episodeName" is the episode's own
             // title
-            applyTitleMetadata(detail.title, detail.episodeName, detail.seasonNumber, detail.episodeNumber);
+            if (!applyTitleMetadataIfCurrent(lookup, detail.title, detail.episodeName, detail.seasonNumber,
+                    detail.episodeNumber)) {
+                return;
+            }
 
             String imageUrl = null;
             if (detail.channelId != null) {
                 ChannelDto channel = account.getChannels(language).get(detail.channelId);
                 imageUrl = channel == null ? null : channel.getStreamImage();
             }
-            updateImageFromUrl(eventId, imageUrl);
+            updateImageFromUrl(lookup, imageUrl);
         });
     }
 
     private void resolveVodMetadata(String titleId) {
-        if (!claimContent(titleId)) {
+        long lookup = claimContent(titleId);
+        if (lookup == NO_LOOKUP) {
             return;
         }
         LGHorizonAccountHandler account = getAccountHandler();
@@ -565,28 +579,27 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         String effectiveProfileId = resolveProfileId(account);
         scheduler.execute(() -> {
             VodDetailDto detail = account.getVodDetail(titleId, effectiveProfileId, language);
-            if (!isStillCurrent(titleId)) {
-                return;
-            }
             if (detail == null) {
-                clearTitleMetadata();
-                invalidateContentIfCurrent(titleId);
+                invalidateLookup(lookup);
                 return;
             }
             // For an episode, the field "title" holds the EPISODE's own name - the show name is in the separate
             // "seriesTitle" field instead. For a movie, "title" is the movie's own title and there is no
             // series/episode concept
-            if (detail.isEpisode()) {
-                applyTitleMetadata(detail.seriesTitle, detail.title, detail.season, detail.episode);
-            } else {
-                applyTitleMetadata(detail.title, null, null, null);
+            boolean current = detail.isEpisode()
+                    ? applyTitleMetadataIfCurrent(lookup, detail.seriesTitle, detail.title, detail.season,
+                            detail.episode)
+                    : applyTitleMetadataIfCurrent(lookup, detail.title, null, null, null);
+            if (!current) {
+                return;
             }
-            updateImageFromUrl(titleId, null);
+            updateImageFromUrl(lookup, null);
         });
     }
 
     private void resolveRecordingMetadata(String recordingId) {
-        if (!claimContent(recordingId)) {
+        long lookup = claimContent(recordingId);
+        if (lookup == NO_LOOKUP) {
             return;
         }
         LGHorizonAccountHandler account = getAccountHandler();
@@ -597,24 +610,23 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         String effectiveProfileId = resolveProfileId(account);
         scheduler.execute(() -> {
             RecordingDetailDto detail = account.getRecordingDetail(recordingId, effectiveProfileId, language);
-            if (!isStillCurrent(recordingId)) {
-                return;
-            }
             if (detail == null) {
-                clearTitleMetadata();
-                invalidateContentIfCurrent(recordingId);
+                invalidateLookup(lookup);
                 return;
             }
             // nDVR is conditional on "source": for a "show"-sourced (standalone) recording, "title"
             // is the show name; for anything recorded as part of a series/season rule, the show name is in
             // the "showTitle" field instead
-            applyTitleMetadata(detail.getShowTitle(), detail.episodeTitle, detail.seasonNumber, detail.episodeNumber);
+            if (!applyTitleMetadataIfCurrent(lookup, detail.getShowTitle(), detail.episodeTitle, detail.seasonNumber,
+                    detail.episodeNumber)) {
+                return;
+            }
             String imageUrl = null;
             if (detail.channelId != null) {
                 ChannelDto channel = account.getChannels(language).get(detail.channelId);
                 imageUrl = channel == null ? null : channel.getStreamImage();
             }
-            updateImageFromUrl(recordingId, imageUrl);
+            updateImageFromUrl(lookup, imageUrl);
         });
     }
 
@@ -644,6 +656,22 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         applyTitleMetadata(null, null, null, null);
     }
 
+    /**
+     * Applies the title metadata of a lookup, if that lookup is still the current one.
+     *
+     * @return true if the lookup is still current and the metadata was applied
+     */
+    private boolean applyTitleMetadataIfCurrent(long lookup, @Nullable String programTitle,
+            @Nullable String episodeTitleText, @Nullable Integer season, @Nullable Integer episode) {
+        synchronized (contentLock) {
+            if (!isCurrentLookup(lookup)) {
+                return false;
+            }
+            applyTitleMetadata(programTitle, episodeTitleText, season, episode);
+            return true;
+        }
+    }
+
     private String resolveProfileId(LGHorizonAccountHandler account) {
         DeviceDto device = account.getAssignedDevice(deviceId);
         if (device == null) {
@@ -653,10 +681,10 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         return resolved != null ? resolved : "";
     }
 
-    private void updateImageFromUrl(String contentId, @Nullable String url) {
+    private void updateImageFromUrl(long lookup, @Nullable String url) {
         if (url == null) {
             synchronized (contentLock) {
-                if (!isStillCurrent(contentId)) {
+                if (!isCurrentLookup(lookup)) {
                     return;
                 }
                 updateState(CHANNEL_MEDIA_IMAGE, UnDefType.UNDEF);
@@ -668,17 +696,19 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         if (account == null) {
             return;
         }
-        if (!isStillCurrent(contentId)) {
-            return;
+        synchronized (contentLock) {
+            if (!isCurrentLookup(lookup)) {
+                return;
+            }
+            updateState(CHANNEL_MEDIA_IMAGE_URL, new StringType(url));
         }
         // Download outside the lock, it is a slow network call
         RawType image = account.fetchImage(url);
         synchronized (contentLock) {
-            if (!isStillCurrent(contentId)) {
+            if (!isCurrentLookup(lookup)) {
                 return;
             }
             updateState(CHANNEL_MEDIA_IMAGE, image != null ? image : UnDefType.UNDEF);
-            updateState(CHANNEL_MEDIA_IMAGE_URL, new StringType(url));
         }
     }
 
@@ -690,16 +720,21 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             return;
         }
         updateState(CHANNEL_SOURCE_TYPE, new StringType("app"));
-        clearTitleMetadata();
         clearChannelSelections();
+
+        // Switch the current lookup before writing the titles, so a late lookup result can't overwrite them
+        String logoPath = getString(appsState, "logoPath").orElse(null);
+        long lookup = logoPath != null ? claimContent(logoPath) : NO_LOOKUP;
+        if (logoPath == null) {
+            invalidateContent();
+        } else {
+            clearTitleMetadata();
+        }
         getString(appsState, "appName")
                 .ifPresent(appName -> updateState(CHANNEL_PROGRAM_TITLE, new StringType(appName)));
 
-        String logoPath = getString(appsState, "logoPath").orElse(null);
-        if (logoPath == null) {
-            invalidateContent();
-        } else if (claimContent(logoPath)) {
-            scheduler.execute(() -> updateImageFromUrl(logoPath, logoPath));
+        if (logoPath != null && lookup != NO_LOOKUP) {
+            scheduler.execute(() -> updateImageFromUrl(lookup, logoPath));
         }
     }
 
