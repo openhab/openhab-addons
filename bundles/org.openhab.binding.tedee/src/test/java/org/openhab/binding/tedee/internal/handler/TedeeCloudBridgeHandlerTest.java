@@ -15,6 +15,7 @@ package org.openhab.binding.tedee.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.after;
@@ -177,9 +178,56 @@ class TedeeCloudBridgeHandlerTest {
             handler.initialize();
 
             verify(presentKeypad, timeout(5000)).updateKeypadData(any(), any());
-            verify(missingKeypad, timeout(5000)).updateKeypadMissing();
-            verify(presentKeypad, never()).updateKeypadMissing();
+            verify(missingKeypad, timeout(5000)).updateKeypadMissing(789);
+            verify(presentKeypad, never()).updateKeypadMissing(anyInt());
         } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void shouldIgnoreKeypadResponseAfterKeypadWasReconfigured() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        Request request = mock(Request.class, RETURNS_SELF);
+        ContentResponse locksResponse = response(HttpStatus.OK_200, "{\"result\":[]}");
+        ContentResponse keypadsResponse = response(HttpStatus.OK_200,
+                "{\"result\":[{\"id\":456,\"isConnected\":true}]}");
+        CountDownLatch keypadRequestStarted = new CountDownLatch(1);
+        CountDownLatch releaseKeypadRequest = new CountDownLatch(1);
+        AtomicInteger requestCount = new AtomicInteger();
+
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenAnswer(invocation -> {
+            if (requestCount.incrementAndGet() % 2 == 1) {
+                return locksResponse;
+            }
+            keypadRequestStarted.countDown();
+            releaseKeypadRequest.await(5, TimeUnit.SECONDS);
+            return keypadsResponse;
+        });
+
+        TestableTedeeCloudBridgeHandler handler = handler(client);
+        TedeeKeypadHandler keypad = mock(TedeeKeypadHandler.class);
+        TedeeKeypadHandler missingKeypad = mock(TedeeKeypadHandler.class);
+        handler.registerKeypadHandler(456, keypad);
+        handler.registerKeypadHandler(789, missingKeypad);
+        try {
+            handler.initialize();
+            assertTrue(keypadRequestStarted.await(5, TimeUnit.SECONDS));
+
+            // Both Things are reconfigured to other keypads while the response for the old ones is pending.
+            handler.unregisterKeypadHandler(456, keypad);
+            handler.registerKeypadHandler(111, keypad);
+            handler.unregisterKeypadHandler(789, missingKeypad);
+            handler.registerKeypadHandler(222, missingKeypad);
+            releaseKeypadRequest.countDown();
+
+            verify(keypad, after(1000).never()).updateKeypadData(any(), any());
+            verify(keypad, never()).updateKeypadMissing(anyInt());
+            verify(missingKeypad, never()).updateKeypadMissing(anyInt());
+            verify(missingKeypad, never()).updateKeypadData(any(), any());
+        } finally {
+            releaseKeypadRequest.countDown();
             handler.dispose();
         }
     }

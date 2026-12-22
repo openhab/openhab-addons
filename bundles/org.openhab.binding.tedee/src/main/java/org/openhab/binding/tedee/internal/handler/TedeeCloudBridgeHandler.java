@@ -459,9 +459,14 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
             if (!isCurrentSession(session)) {
                 return;
             }
+            // A keypad Thing reconfigured during the request now represents another keypad and is registered under
+            // its new ID.
+            if (!entry.getValue().equals(registeredKeypads.get(entry.getKey()))) {
+                continue;
+            }
             TedeeKeypad keypad = keypadsById.get(entry.getKey());
             if (keypad == null) {
-                entry.getValue().updateKeypadMissing();
+                entry.getValue().updateKeypadMissing(entry.getKey());
             } else {
                 Integer lockId = keypad.connectedToLockId;
                 entry.getValue().updateKeypadData(keypad, lockId == null ? null : lockNames.get(lockId));

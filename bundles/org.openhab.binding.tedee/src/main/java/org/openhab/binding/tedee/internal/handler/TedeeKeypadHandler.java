@@ -83,7 +83,7 @@ public class TedeeKeypadHandler extends BaseThingHandler {
     }
 
     void updateKeypadData(TedeeKeypad keypad, @Nullable String connectedLockName) {
-        if (disposed) {
+        if (!isCurrent(keypad.id)) {
             return;
         }
         Boolean connected = keypad.isConnected;
@@ -106,12 +106,22 @@ public class TedeeKeypadHandler extends BaseThingHandler {
 
     /**
      * Marks the keypad as gone after a complete keypad list from the cloud did not contain it.
+     *
+     * @param id the keypad ID that was looked up
      */
-    void updateKeypadMissing() {
-        if (disposed) {
+    void updateKeypadMissing(int id) {
+        if (!isCurrent(id)) {
             return;
         }
         updateStatus(ThingStatusDetail.GONE, "@text/status.keypad.not-found");
+    }
+
+    /**
+     * A configuration change initializes this same handler again, possibly with another keypad ID, while a refresh
+     * started before may still deliver the state of the previous keypad.
+     */
+    private boolean isCurrent(int id) {
+        return !disposed && id == keypadId;
     }
 
     int getKeypadId() {

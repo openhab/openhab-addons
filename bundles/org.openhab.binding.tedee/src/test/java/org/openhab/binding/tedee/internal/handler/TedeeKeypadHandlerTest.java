@@ -14,6 +14,7 @@
 package org.openhab.binding.tedee.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.Mockito.mock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -21,6 +22,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 import org.openhab.binding.tedee.internal.api.TedeeKeypad;
+import org.openhab.binding.tedee.internal.configuration.TedeeKeypadConfiguration;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Thing;
@@ -37,10 +39,13 @@ import org.openhab.core.types.UnDefType;
 @NonNullByDefault
 class TedeeKeypadHandlerTest {
 
+    private static final int KEYPAD_ID = 456;
+
     @Test
     void shouldClearConnectedLockWhenKeypadIsUnlinked() {
         TestableTedeeKeypadHandler handler = new TestableTedeeKeypadHandler();
         TedeeKeypad keypad = new TedeeKeypad();
+        keypad.id = KEYPAD_ID;
         keypad.isConnected = true;
 
         handler.updateKeypadData(keypad, null);
@@ -53,6 +58,7 @@ class TedeeKeypadHandlerTest {
     void shouldPublishUndefWhenConnectionAndBatteryAreUnknown() {
         TestableTedeeKeypadHandler handler = new TestableTedeeKeypadHandler();
         TedeeKeypad keypad = new TedeeKeypad();
+        keypad.id = KEYPAD_ID;
 
         handler.updateKeypadData(keypad, "Front door");
 
@@ -65,6 +71,7 @@ class TedeeKeypadHandlerTest {
     void shouldGoOnlineAndPublishBatteryWhenConnected() {
         TestableTedeeKeypadHandler handler = new TestableTedeeKeypadHandler();
         TedeeKeypad keypad = new TedeeKeypad();
+        keypad.id = KEYPAD_ID;
         keypad.isConnected = true;
         keypad.batteryLevel = 80;
 
@@ -78,6 +85,7 @@ class TedeeKeypadHandlerTest {
     void shouldReportCommunicationErrorWhenDisconnected() {
         TestableTedeeKeypadHandler handler = new TestableTedeeKeypadHandler();
         TedeeKeypad keypad = new TedeeKeypad();
+        keypad.id = KEYPAD_ID;
         keypad.isConnected = false;
 
         handler.updateKeypadData(keypad, null);
@@ -90,9 +98,25 @@ class TedeeKeypadHandlerTest {
     void shouldMarkKeypadMissingFromAccountAsGone() {
         TestableTedeeKeypadHandler handler = new TestableTedeeKeypadHandler();
 
-        handler.updateKeypadMissing();
+        handler.updateKeypadMissing(KEYPAD_ID);
 
         assertEquals(ThingStatusDetail.GONE, handler.lastDetail);
+    }
+
+    @Test
+    void shouldIgnoreStateOfPreviouslyConfiguredKeypad() {
+        TestableTedeeKeypadHandler handler = new TestableTedeeKeypadHandler();
+        TedeeKeypad keypad = new TedeeKeypad();
+        keypad.id = KEYPAD_ID + 1;
+        keypad.isConnected = true;
+        keypad.batteryLevel = 80;
+
+        handler.updateKeypadData(keypad, "Front door");
+        handler.updateKeypadMissing(KEYPAD_ID + 1);
+
+        assertEquals(UnDefType.UNDEF, handler.connectedState);
+        assertEquals(OnOffType.OFF, handler.batteryState);
+        assertNotEquals(ThingStatusDetail.GONE, handler.lastDetail);
     }
 
     private static final class TestableTedeeKeypadHandler extends TedeeKeypadHandler {
@@ -104,6 +128,14 @@ class TedeeKeypadHandlerTest {
 
         TestableTedeeKeypadHandler() {
             super(mock(Thing.class));
+            initialize();
+        }
+
+        @Override
+        protected <T> T getConfigAs(Class<T> configurationClass) {
+            TedeeKeypadConfiguration configuration = new TedeeKeypadConfiguration();
+            configuration.keypadId = KEYPAD_ID;
+            return configurationClass.cast(configuration);
         }
 
         @Override
