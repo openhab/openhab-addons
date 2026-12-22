@@ -979,7 +979,12 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         }
     }
 
-    private void updateSavedMaps(List<SavedMap> maps) {
+    private synchronized void updateSavedMaps(List<SavedMap> maps) {
+        // the saved maps are used to validate map commands, so they are dropped like the state of a stale poll
+        if (isPollOfTornDownConnection()) {
+            logger.debug("{}: Dropping saved maps polled before teardown", serialNumber);
+            return;
+        }
         if (!maps.equals(savedMaps)) {
             savedMaps = maps;
             stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_ID_ACTIVE_MAP),
@@ -1179,14 +1184,22 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         // a poll may wait for teardown() here, as the state update synchronizes on the handler as well; the values of
         // a poll whose connection was torn down meanwhile are dropped
         synchronized (this) {
-            Thread pollThread = this.pollThread;
-            if (pollThread != null && pollThread.threadId() == Thread.currentThread().threadId()
-                    && pollGeneration != connectionGeneration) {
+            if (isPollOfTornDownConnection()) {
                 logger.debug("{}: Dropping state of {} polled before teardown", serialNumber, channelUID.getId());
                 return;
             }
             super.updateState(channelUID, state);
         }
+    }
+
+    /**
+     * Whether the current thread runs a poll whose connection was torn down meanwhile; to be called holding the
+     * handler monitor, which teardown() holds as well.
+     */
+    private boolean isPollOfTornDownConnection() {
+        Thread pollThread = this.pollThread;
+        return pollThread != null && pollThread.threadId() == Thread.currentThread().threadId()
+                && pollGeneration != connectionGeneration;
     }
 
     /**
@@ -1202,21 +1215,27 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (EcovacsApiException e) {
-            if (generation != connectionGeneration) {
-                logger.debug("{}: Ignoring failure of a torn down connection: {}", serialNumber, e.getMessage());
-                return;
+            // serialized with teardown(), so that the failure of a torn down connection isn't committed
+            synchronized (this) {
+                if (generation != connectionGeneration) {
+                    logger.debug("{}: Ignoring failure of a torn down connection: {}", serialNumber, e.getMessage());
+                    return;
+                }
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+                if (e.isAuthFailure) {
+                    // Drop our device instance to make sure we run a full init cycle on reconnection
+                    teardown(false);
+                } else {
+                    logger.debug("{}: Failed communicating to device, reconnecting", serialNumber, e);
+                    teardownAndScheduleReconnection();
+                }
             }
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
             if (e.isAuthFailure) {
+                // outside the lock, as the API handler notifies its things
                 EcovacsApiHandler apiHandler = getApiHandler();
                 if (apiHandler != null) {
                     apiHandler.onLoginExpired();
                 }
-                // Drop our device instance to make sure we run a full init cycle on reconnection
-                teardown(false);
-            } else {
-                logger.debug("{}: Failed communicating to device, reconnecting", serialNumber, e);
-                teardownAndScheduleReconnection();
             }
         }
     }
