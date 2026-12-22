@@ -730,13 +730,6 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             }
             connectRetriesRemaining = RECONNECT_MAX_TRIES;
             updateStatus(ThingStatus.ONLINE);
-            try {
-                updateProperties();
-            } catch (ApiException | AssetNotLoadedException e) {
-                logger.debug("updateOnlineState() {}", e.getMessage());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
             loadAutomationScriptIds();
             updateAutomationChannelsNow();
             updateThingsScheduled(500);
