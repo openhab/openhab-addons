@@ -280,13 +280,20 @@ class NodeJSRuntimeManager {
     }
 
     /**
-     * Returns the Node.js executable of an install, or null if it does not run here.
+     * Returns the Node.js executable of an install, or null if it does not run here or does not answer in time.
      * The cache may have been copied from another system or be on a disk that does not allow running programs.
      */
     @Nullable
     Path findInstalled(Path versionDir, String version) throws IOException {
         Path nodePath = findExecutable(versionDir, version, nodeExecutable);
-        return reportsVersion(nodePath, version) ? nodePath : null;
+        try {
+            return reportsVersion(nodePath, version) ? nodePath : null;
+        } catch (InterruptedIOException e) {
+            throw e;
+        } catch (IOException e) {
+            logger.debug("Skipping cached Node.js {}: {}", version, e.getMessage());
+            return null;
+        }
     }
 
     /**
