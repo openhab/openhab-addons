@@ -103,7 +103,7 @@ public class EcowattHandler extends BaseThingHandler {
             api = new EcowattRestApi(oAuthFactory, httpClient, thing.getUID().getAsString(), idClient, idSecret,
                     config.apiVersion);
             updateStatus(ThingStatus.UNKNOWN);
-            scheduleNextUpdate(0, true);
+            scheduleNextUpdate(0, true, false);
         }
     }
 
@@ -130,11 +130,17 @@ public class EcowattHandler extends BaseThingHandler {
      * the beginning of the following hour.
      *
      * @param delayInSeconds the delay in seconds before running the next update
-     * @param retryIfApiLimitReached true if a retry is expected when the update fails due to reached API limit
+     * @param retryIfApiLimitReached true if a retry is expected when the update fails due to reached API limit or
+     *            internal server error
+     * @param forceApiCall true if the API call is required and cache must be ignored
      */
-    private void scheduleNextUpdate(long delayInSeconds, boolean retryIfApiLimitReached) {
-        logger.debug("scheduleNextUpdate delay={}s retryIfLimitReached={}", delayInSeconds, retryIfApiLimitReached);
+    private void scheduleNextUpdate(long delayInSeconds, boolean retryIfApiLimitReached, boolean forceApiCall) {
+        logger.debug("scheduleNextUpdate delay={}s retryIfLimitReached={} forceApiCall={}", delayInSeconds,
+                retryIfApiLimitReached, forceApiCall);
         updateJob = scheduler.schedule(() -> {
+            if (forceApiCall) {
+                cachedApiResponse.invalidateValue();
+            }
             int retryDelay = updateChannels(retryIfApiLimitReached);
             long delayNextUpdate;
             if (retryDelay > 0) {
@@ -151,7 +157,7 @@ public class EcowattHandler extends BaseThingHandler {
                 // Add 1 minute of additional delay to not request the API just at the beginning of a new hour
                 delayNextUpdate += 60;
             }
-            scheduleNextUpdate(delayNextUpdate, retryDelay == 0);
+            scheduleNextUpdate(delayNextUpdate, retryDelay == 0, retryDelay > 0);
         }, delayInSeconds, TimeUnit.SECONDS);
     }
 
@@ -199,8 +205,10 @@ public class EcowattHandler extends BaseThingHandler {
         if (response == null || !response.succeeded()) {
             CommunicationException exception = response == null ? null : response.getException();
 
-            // Invalidate the cache to be sure the next request will trigger the API
-            cachedApiResponse.invalidateValue();
+            if (!(exception instanceof EcowattApiLimitException)) {
+                // Invalidate the cache to be sure the next request will trigger the API
+                cachedApiResponse.invalidateValue();
+            }
 
             if (retryIfApiLimitReached && exception instanceof EcowattApiLimitException limitException
                     && limitException.getRetryAfter() > 0) {
@@ -212,11 +220,14 @@ public class EcowattHandler extends BaseThingHandler {
                     updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, limitException.getRawMessage());
                 }
 
-                // Return without updating channels state, wait for retry
-                return retryDelay;
+                if (limitException.isCausedByInternalServerError()) {
+                    // Return without updating channels state, wait for retry
+                    return retryDelay;
+                }
+            } else {
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                        exception == null ? null : exception.getRawMessage());
             }
-
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, exception == null ? null : exception.getRawMessage());
         } else {
             updateStatus(ThingStatus.ONLINE);
         }
