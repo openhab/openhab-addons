@@ -77,6 +77,10 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
     // Used to detect which values of a requested snapshot were superseded by MQTT messages in the meantime
     private final Map<String, Integer> mqttUpdateCountsByListId = new HashMap<>();
     private int mqttUpdateCount = 0;
+    // REST requests are numbered in the order they were started. Results of requests up to the superseded number must
+    // not be applied anymore, because a result of a newer request or newer evidence of the device status was received.
+    private int restRequestCount = 0;
+    private int supersededRestRequestCount = 0;
 
     private static final int DEFAULT_MQTT_MESSAGE_TIMEOUT_SECONDS = 5 * 60;
 
@@ -188,7 +192,7 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
 
     private void initDevice() {
         // Needs to be determined before checking the bridge status, so that a later bridge status change is noticed
-        final int generation = getLifecycleGeneration();
+        final RestRequest request = startRestRequest(false);
         Bridge bridge = getBridge();
         if (bridge == null) {
             logger.debug("Bridge unavailable for Thing: {}", thing.getUID());
@@ -204,19 +208,19 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
             Optional<DeviceListResponseEntry> deviceStatusOpt = api.getDeviceList().stream()
                     .filter(d -> d.serialNumber.equals(serialNumber)).findFirst();
             if (!deviceStatusOpt.isPresent()) {
-                updateErrorStatus(generation, ThingStatusDetail.CONFIGURATION_ERROR,
+                updateErrorStatus(request, ThingStatusDetail.CONFIGURATION_ERROR,
                         "@text/offline.config-error-device-not-present");
                 return;
             }
 
             DeviceListResponseEntry deviceStatus = deviceStatusOpt.get();
-            initializeChannelStates(api, deviceStatus.isOnline(), generation);
+            initializeChannelStates(api, deviceStatus.isOnline(), request);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ConfigurationException e) {
-            updateErrorStatus(generation, ThingStatusDetail.CONFIGURATION_ERROR, e.getRawMessage());
+            updateErrorStatus(request, ThingStatusDetail.CONFIGURATION_ERROR, e.getRawMessage());
         } catch (EcoflowApiException e) {
-            updateErrorStatus(generation, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            updateErrorStatus(request, ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         }
     }
 
@@ -266,19 +270,19 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
     public void handleStatusMessage(JsonObject payload) {
         boolean online = payload.getAsJsonObject("params").get("status").getAsInt() != 0;
         // The status message is more recent than the result of any request that is still pending
-        final int generation = startNewLifecycleGeneration();
+        final RestRequest request = startRestRequest(true);
         @Nullable
         EcoflowApiHandler apiHandler = getApiHandler();
         if (apiHandler != null) {
             try {
-                initializeChannelStates(apiHandler.getApi(), online, generation);
+                initializeChannelStates(apiHandler.getApi(), online, request);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (EcoflowApiException e) {
                 logger.warn("{}: Could not update thing state after status message {}", serialNumber, payload, e);
                 // A pending initialization was invalidated above, so make sure it's done again
                 synchronized (lifecycleLock) {
-                    if (isCurrentGeneration(generation)) {
+                    if (isCurrent(request)) {
                         initTask.submit();
                     }
                 }
@@ -331,40 +335,52 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
         }
     }
 
-    private int getLifecycleGeneration() {
+    /**
+     * Starts a REST request for the device status.
+     *
+     * @param newGeneration whether the request supersedes all work that was started earlier
+     */
+    private RestRequest startRestRequest(boolean newGeneration) {
         synchronized (lifecycleLock) {
-            return lifecycleGeneration;
+            if (newGeneration) {
+                lifecycleGeneration++;
+            }
+            return new RestRequest(lifecycleGeneration, ++restRequestCount);
         }
     }
 
-    private int startNewLifecycleGeneration() {
-        synchronized (lifecycleLock) {
-            return ++lifecycleGeneration;
-        }
+    /** Must be called while holding the lifecycle lock. */
+    private boolean isCurrent(RestRequest request) {
+        return !disposed && request.generation() == lifecycleGeneration
+                && request.number() > supersededRestRequestCount;
     }
 
-    private boolean isCurrentGeneration(int generation) {
-        return !disposed && generation == lifecycleGeneration;
+    /** Must be called while holding the lifecycle lock. */
+    private void supersedeRestRequests(int upToNumber) {
+        supersededRestRequestCount = Math.max(supersededRestRequestCount, upToNumber);
     }
 
-    private void updateErrorStatus(int generation, ThingStatusDetail detail, @Nullable String message) {
+    private void updateErrorStatus(RestRequest request, ThingStatusDetail detail, @Nullable String message) {
         synchronized (lifecycleLock) {
-            if (isCurrentGeneration(generation)) {
+            if (isCurrent(request)) {
+                supersedeRestRequests(request.number());
                 updateStatus(detail, message);
             }
         }
     }
 
-    private void initializeChannelStates(EcoflowApi api, boolean online, int generation)
+    private void initializeChannelStates(EcoflowApi api, boolean online, RestRequest request)
             throws EcoflowApiException, InterruptedException {
         final int updateCountAtRequest = getMqttUpdateCount();
         final JsonObject data = online ? api.getDeviceData(serialNumber) : null;
 
         synchronized (lifecycleLock) {
-            if (!isCurrentGeneration(generation)) {
+            if (!isCurrent(request)) {
                 logger.debug("{}: Ignoring outdated device status (online: {})", serialNumber, online);
                 return;
             }
+            // Results of older requests that are still pending must not overwrite this one
+            supersedeRestRequests(request.number());
             if (online) {
                 logger.trace("{}: Update channel states from JSON data {}", serialNumber, data);
                 if (data != null) {
@@ -394,7 +410,12 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
      */
     protected void handleOnlineByQuotaMessage() {
         synchronized (lifecycleLock) {
-            if (!disposed && getThing().getStatus() != ThingStatus.ONLINE && getApiHandler() != null) {
+            if (disposed || getApiHandler() == null) {
+                return;
+            }
+            // Pending requests may still report the device as offline, but the quota message is more recent
+            supersedeRestRequests(restRequestCount);
+            if (getThing().getStatus() != ThingStatus.ONLINE) {
                 lifecycleGeneration++;
                 setOnlineAndStartWatchdog();
             }
@@ -500,6 +521,9 @@ abstract class AbstractEcoflowHandler extends BaseThingHandler {
             return handler;
         }
         throw new IllegalStateException("AbstractEcoflowHandler must be a child handler of EcoflowApiHandler");
+    }
+
+    private static record RestRequest(int generation, int number) {
     }
 
     protected static interface ValueConverter {

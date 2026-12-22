@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,6 +43,7 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 
 import com.google.gson.Gson;
@@ -60,7 +62,7 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
     final EcoflowApi api = mock(EcoflowApi.class);
     final EcoflowApiHandler apiHandler = mock(EcoflowApiHandler.class);
     final T handler;
-    private final List<Runnable> submittedTasks = new ArrayList<>();
+    private final List<Runnable> submittedTasks = Collections.synchronizedList(new ArrayList<>());
     private final Map<String, List<State>> states = new HashMap<>();
     private final List<Runnable> watchdogChecks = new ArrayList<>();
     private volatile ThingStatusInfo statusInfo = new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE,
@@ -134,8 +136,21 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
     void connect() {
         handler.handleMqttSubscribing();
         handler.handleMqttConnected();
-        List<Runnable> tasks = List.copyOf(submittedTasks);
-        submittedTasks.clear();
+        runSubmittedTasks();
+    }
+
+    /** Runs the initialization that is triggered by a REFRESH command. */
+    void refresh() {
+        handler.handleCommand(new ChannelUID(handler.getThing().getUID(), "status#refresh"), RefreshType.REFRESH);
+        runSubmittedTasks();
+    }
+
+    private void runSubmittedTasks() {
+        List<Runnable> tasks;
+        synchronized (submittedTasks) {
+            tasks = List.copyOf(submittedTasks);
+            submittedTasks.clear();
+        }
         tasks.forEach(Runnable::run);
     }
 
@@ -182,7 +197,7 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
         return states.getOrDefault(channelId, List.of());
     }
 
-    private static JsonObject json(String content) {
+    static JsonObject json(String content) {
         return JsonParser.parseString(content).getAsJsonObject();
     }
 }

@@ -100,6 +100,20 @@ class StreamMicroInverterHandlerTest {
     }
 
     @Test
+    void quotaMessageSupersedesPendingOfflineResult() throws Exception {
+        fixture.connect();
+        when(fixture.api.getDeviceList()).thenAnswer(i -> {
+            DeviceHandlerFixture.runInOtherThread(() -> fixture.sendQuota("powGetPv", 5));
+            return DeviceHandlerFixture.deviceList(false);
+        });
+
+        fixture.refresh();
+
+        assertState(ThingStatus.ONLINE, true);
+        assertEquals(List.of(new QuantityType<>(5.0, Units.WATT)), fixture.getStates("pv-input#power"));
+    }
+
+    @Test
     void failedRequestAfterOnlineMessageIsRetried() throws Exception {
         when(fixture.api.getDeviceData(any())).thenThrow(new EcoflowApiException(new Exception("test")))
                 .thenReturn(null);

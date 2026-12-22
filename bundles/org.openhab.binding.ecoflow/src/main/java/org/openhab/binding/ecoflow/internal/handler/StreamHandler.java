@@ -123,9 +123,16 @@ public class StreamHandler extends AbstractEcoflowHandler {
         }
         if (selfPowered != null && selfPowered.isJsonPrimitive()) {
             selfPoweredActive = selfPowered.getAsBoolean();
+            // Only one mode can be active, so an activated mode also deactivates the other one if it isn't reported
+            if (selfPoweredActive && aiSchedule == null) {
+                aiScheduleActive = false;
+            }
         }
         if (aiSchedule != null && aiSchedule.isJsonPrimitive()) {
             aiScheduleActive = aiSchedule.getAsBoolean();
+            if (aiScheduleActive && selfPowered == null) {
+                selfPoweredActive = false;
+            }
         }
 
         final State state;

@@ -13,6 +13,7 @@
 package org.openhab.binding.ecoflow.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -59,21 +60,30 @@ class StreamHandlerTest {
     }
 
     @Test
+    void activatedModeDeactivatesCachedMode() {
+        fixture.sendQuota(SELF_POWERED, true);
+        fixture.sendQuota(AI_SCHEDULE, true);
+        fixture.sendQuota(SELF_POWERED, true);
+
+        assertModes(new StringType("self-powered"), new StringType("ai-schedule"), new StringType("self-powered"));
+    }
+
+    @Test
     void operatingModeIsResetWhenGoingOffline() {
         fixture.sendQuota(SELF_POWERED, true);
         fixture.sendStatus(false);
-        fixture.sendQuota(AI_SCHEDULE, true);
+        fixture.sendQuota(AI_SCHEDULE, false);
 
-        assertModes(new StringType("self-powered"), new StringType("ai-schedule"));
+        assertModes(new StringType("self-powered"), UnDefType.UNDEF);
     }
 
     @Test
     void operatingModeIsResetOnNewSubscription() {
         fixture.sendQuota(SELF_POWERED, true);
         fixture.connect();
-        fixture.sendQuota(AI_SCHEDULE, true);
+        fixture.sendQuota(AI_SCHEDULE, false);
 
-        assertModes(new StringType("self-powered"), new StringType("ai-schedule"));
+        assertModes(new StringType("self-powered"), UnDefType.UNDEF);
     }
 
     @Test
@@ -101,12 +111,25 @@ class StreamHandlerTest {
 
     @Test
     void snapshotDoesNotOverwriteNewerOperatingMode() throws Exception {
+        fixture.sendQuota(SELF_POWERED, true);
         fixture.answerDeviceDataRequest("{\"" + SELF_POWERED + "\":true,\"" + AI_SCHEDULE + "\":false}",
                 () -> fixture.sendQuota(AI_SCHEDULE, true));
 
-        fixture.connect();
+        fixture.refresh();
 
-        assertModes(new StringType("ai-schedule"));
+        assertModes(new StringType("self-powered"), new StringType("ai-schedule"));
+    }
+
+    @Test
+    void olderRefreshDoesNotOverwriteNewerRefresh() throws Exception {
+        when(fixture.api.getDeviceData(any())).thenAnswer(i -> {
+            DeviceHandlerFixture.runInOtherThread(fixture::refresh);
+            return DeviceHandlerFixture.json("{\"powGetPvSum\":1}");
+        }).thenReturn(DeviceHandlerFixture.json("{\"powGetPvSum\":2}"));
+
+        fixture.refresh();
+
+        assertEquals(List.of(new QuantityType<>(2.0, Units.WATT)), fixture.getStates("pv-input#power"));
     }
 
     @Test
