@@ -175,15 +175,11 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private int bridgeGeneration;
 
     /**
-     * Gate to channel access to bridge I/O. It allows multiple threads through the gate concurrently if they
-     * each have acquired the read lock, but it allows only one thread to run a software update operation.
+     * Infrastructure for controlling behaviour if an update operation is in progress. This is used to prevent
+     * threads from trying to communicate with the bridge while an update is in progress.
      */
-    private final ReentrantReadWriteLock ioGate = new ReentrantReadWriteLock(true); // fair lock
-
-    /**
-     * Flag to indicate if an update operation is in progress. This is used to prevent other threads from
-     * trying to communicate with the bridge while an update is in progress.
-     */
+    private final ReentrantReadWriteLock ioGate = new ReentrantReadWriteLock(true); // fair
+    private final Object updateGateMonitor = new Object();
     private volatile boolean updateInProgress = false;
 
     public Clip2BridgeHandler(Bridge bridge, HttpClientFactory httpClientFactory, ThingRegistry thingRegistry,
@@ -331,7 +327,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
 
     @Override
     public void dispose() {
-        updateInProgress = false;
+        setUpdateInProgress(false);
         if (assetsLoaded) {
             disposeAssets();
         }
@@ -470,78 +466,6 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     public String getLocalizedText(String key, @Nullable Object @Nullable... arguments) {
         String result = i18nProvider.getText(bundle, key, key, localeProvider.getLocale(), arguments);
         return Objects.nonNull(result) ? result : key;
-    }
-
-    /**
-     * Get a gate for bridge I/O. Depending on the argument, this method either allows multiple
-     * threads through the gate concurrently, or blocks until it is possible for a single calling
-     * thread to run exclusively.
-     *
-     * @param requireExclusiveAccess true if the method must be called exclusively on its own thread.
-     * @return an Optional containing the lock if it was acquired, or empty if it timed out.
-     * @throws InterruptedException if the thread was interrupted while waiting for the lock.
-     */
-    private Optional<Lock> getIoGate(boolean requireExclusiveAccess) throws InterruptedException {
-        if (requireExclusiveAccess) {
-            Lock exclusive = ioGate.writeLock();
-            return exclusive.tryLock(Clip2Bridge.TIMEOUT_SECONDS, TimeUnit.SECONDS) ? Optional.of(exclusive)
-                    : Optional.empty();
-        } else {
-            Lock concurrent = ioGate.readLock();
-            concurrent.lock();
-            return Optional.of(concurrent);
-        }
-    }
-
-    private ApiException newTimeoutException() {
-        return new ApiException("Aborting bridge request: timed out waiting for access");
-    }
-
-    @FunctionalInterface
-    private interface ThrowingRunnable {
-        void run() throws ApiException, AssetNotLoadedException, InterruptedException;
-    }
-
-    /**
-     * Call a runnable method while holding a communication gate. Depending on the second argument, this method
-     * either allows multiple threads through the gate concurrently, or blocks until it is possible for a single
-     * calling thread to run exclusively.
-     *
-     * @param runnable method to be called.
-     * @param requireExclusiveAccess true if the method must be called exclusively on its own thread.
-     */
-    private void runGated(ThrowingRunnable runnable, boolean requireExclusiveAccess)
-            throws ApiException, AssetNotLoadedException, InterruptedException {
-        Lock openGate = getIoGate(requireExclusiveAccess).orElseThrow(() -> newTimeoutException());
-        try {
-            runnable.run();
-        } finally {
-            openGate.unlock();
-        }
-    }
-
-    @FunctionalInterface
-    private interface ThrowingSupplier<T> {
-        T getResult() throws ApiException, AssetNotLoadedException, InterruptedException;
-    }
-
-    /**
-     * Call a supplier function while holding a communication gate. Depending on the second argument, this method
-     * either allows multiple threads through the gate concurrently, or blocks until it is possible for a single
-     * calling thread to run exclusively.
-     *
-     * @param supplier function to be called.
-     * @param requireExclusiveAccess true if the function must be called exclusively on its own thread.
-     * @return return the result of the supplier function.
-     */
-    private <T> T supplyGated(ThrowingSupplier<T> supplier, boolean requireExclusiveAccess)
-            throws ApiException, AssetNotLoadedException, InterruptedException {
-        Lock openGate = getIoGate(requireExclusiveAccess).orElseThrow(() -> newTimeoutException());
-        try {
-            return supplier.getResult();
-        } finally {
-            openGate.unlock();
-        }
     }
 
     /**
@@ -800,9 +724,19 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     private void updateOnlineState() {
         if (assetsLoaded && (thing.getStatus() != ThingStatus.ONLINE)) {
             logger.debug("updateOnlineState()");
-            updateInProgress = false;
+            boolean wasOffline = thing.getStatus() == ThingStatus.OFFLINE; // bridge self-update went offline
+            if (wasOffline) {
+                setUpdateInProgress(false);
+            }
             connectRetriesRemaining = RECONNECT_MAX_TRIES;
             updateStatus(ThingStatus.ONLINE);
+            try {
+                updateProperties();
+            } catch (ApiException | AssetNotLoadedException e) {
+                logger.debug("updateOnlineState() {}", e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
             loadAutomationScriptIds();
             updateAutomationChannelsNow();
             updateThingsScheduled(500);
@@ -883,17 +817,19 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
         logger.debug("updateSelf()");
         try {
             checkAssetsLoaded();
-            updateProperties();
             getClip2Bridge().open();
         } catch (ApiException e) {
             logger.trace("updateSelf() {}", e.getMessage(), e);
-            setStatusOfflineWithCommunicationError(e);
+            if (!updateInProgress) {
+                setStatusOfflineWithCommunicationError(e);
+            }
             onConnectionOffline();
         } catch (AssetNotLoadedException e) {
             logger.trace("updateSelf() {}", e.getMessage(), e);
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
                     "@text/offline.api2.conf-error.assets-not-loaded");
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -1261,7 +1197,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             return getText("install.update.error.offline");
         }
         try {
-            return supplyGated(() -> installUpdateGated(), true);
+            return supplyExclusive(() -> installUpdateGated());
         } catch (ApiException | AssetNotLoadedException e) {
             logger.warn("installUpdate() aborted: timed out bridge busy");
             return getText("install.update.error.bridge-busy");
@@ -1288,36 +1224,45 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
             return getText("install.update.error.not-ready");
         }
 
-        updateInProgress = true;
-
+        boolean doBridge = softwareStatusMap.get(BridgeConfig.V1_BRIDGE) == UpdateStatusV2.READY_TO_INSTALL;
+        boolean doDevices = softwareStatusMap.get(BridgeConfig.V1_ANY_DEVICE) == UpdateStatusV2.READY_TO_INSTALL;
         UpdateStatusV2 installingStatus = UpdateStatusV2.INSTALLING;
         String installingKey = installingStatus.i18nKey();
 
-        if (softwareStatusMap.get(BridgeConfig.V1_BRIDGE) == UpdateStatusV2.READY_TO_INSTALL) {
+        if (doBridge) {
             putSoftwareStatus(BridgeConfig.V1_BRIDGE, installingStatus);
+            setUpdateInProgress(true);
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.FIRMWARE_UPDATING, installingKey);
         }
-        if (softwareStatusMap.get(BridgeConfig.V1_ANY_DEVICE) == UpdateStatusV2.READY_TO_INSTALL) {
+        if (doDevices) {
             putSoftwareStatus(BridgeConfig.V1_ANY_DEVICE, installingStatus);
+            if (!doBridge) {
+                updateStatus(ThingStatus.ONLINE, ThingStatusDetail.FIRMWARE_UPDATING, installingKey);
+            }
         }
-
-        updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.FIRMWARE_UPDATING, installingKey);
         refreshSoftwareStatusUI();
 
         try {
-            getClip2Bridge().installUpdate();
+            getClip2Bridge().installUpdate(doBridge);
         } catch (IOException | AssetNotLoadedException e) {
-            updateInProgress = false;
+            setUpdateInProgress(false);
             logger.warn("installUpdate() transport error: {}", e.getMessage());
             return getText("install.update.error.install-failed");
         }
 
         cancelTask(afterUpdateTask, false);
-
-        // don't interrupt the update; wait full UPDATE_DURATION_SECONDS whether updating bridge or a device only
-        afterUpdateTask = scheduler.schedule(() -> {
-            logger.debug("Firmware update timer elapsed. Re-initiating connection.");
-            checkConnection();
-        }, UPDATE_DURATION_SECONDS, TimeUnit.SECONDS);
+        if (doBridge) {
+            afterUpdateTask = scheduler.schedule(() -> {
+                setUpdateInProgress(false);
+                logger.debug("Firmware update timer elapsed. Re-initiating connection.");
+                checkConnection();
+            }, UPDATE_DURATION_SECONDS, TimeUnit.SECONDS);
+        } else if (doDevices) {
+            afterUpdateTask = scheduler.schedule(() -> {
+                putSoftwareStatus(BridgeConfig.V1_ANY_DEVICE, null);
+                refreshSoftwareStatusUI();
+            }, 5, TimeUnit.SECONDS);
+        }
 
         return getText("install.update.success");
     }
@@ -1338,5 +1283,92 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      */
     public boolean isUpdateInProgress() {
         return updateInProgress;
+    }
+
+    @FunctionalInterface
+    private interface ThrowingSupplier<T> {
+        T getResult() throws ApiException, AssetNotLoadedException, InterruptedException;
+    }
+
+    @FunctionalInterface
+    private interface ThrowingRunnable {
+        void run() throws ApiException, AssetNotLoadedException, InterruptedException;
+    }
+
+    /**
+     * Gate for shared access for normal bridge IO function calls; waits for any update window to end.
+     */
+    private <T> T supplyGated(ThrowingSupplier<T> supplier)
+            throws ApiException, AssetNotLoadedException, InterruptedException {
+        while (true) {
+            awaitIoGateOpen();
+            Lock readLock = ioGate.readLock();
+            if (!readLock.tryLock(Clip2Bridge.TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                throw new ApiException("Aborting bridge request: timed out waiting for access");
+            }
+            try {
+                // re-check under the read lock: the flag only turns on while the write lock is held
+                if (!updateInProgress) {
+                    return supplier.getResult();
+                }
+            } finally {
+                readLock.unlock();
+            }
+        }
+    }
+
+    /**
+     * Gate for shared access for normal bridge IO void method calls; waits for any update window to end.
+     */
+    private void runGated(ThrowingRunnable runnable)
+            throws ApiException, AssetNotLoadedException, InterruptedException {
+        supplyGated(() -> {
+            runnable.run();
+            return null;
+        });
+    }
+
+    /**
+     * Gate for exclusive access for the firmware install; drains in-flight operations.
+     */
+    private <T> T supplyExclusive(ThrowingSupplier<T> supplier)
+            throws ApiException, AssetNotLoadedException, InterruptedException {
+        Lock writeLock = ioGate.writeLock();
+        if (!writeLock.tryLock(Clip2Bridge.TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+            throw new ApiException("Aborting bridge request: timed out waiting for access");
+        }
+        try {
+            return supplier.getResult();
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    /**
+     * If an update is in progress, this method will block until the update is complete or until a timeout occurs.
+     */
+    private void awaitIoGateOpen() throws ApiException, InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(Clip2Bridge.TIMEOUT_SECONDS);
+        synchronized (updateGateMonitor) {
+            while (updateInProgress) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) {
+                    throw new ApiException("Aborting bridge request: update in progress");
+                }
+                TimeUnit.NANOSECONDS.timedWait(updateGateMonitor, remaining);
+            }
+        }
+    }
+
+    /**
+     * Sets the updateInProgress flag and notifies any waiting threads.
+     * 
+     * @param inProgress true if an update is in progress, false otherwise.
+     */
+    private void setUpdateInProgress(boolean inProgress) {
+        synchronized (updateGateMonitor) {
+            updateInProgress = inProgress;
+            updateGateMonitor.notifyAll();
+        }
     }
 }

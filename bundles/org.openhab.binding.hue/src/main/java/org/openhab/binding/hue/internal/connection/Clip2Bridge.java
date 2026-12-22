@@ -52,7 +52,6 @@ import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
-import javax.ws.rs.core.MediaType;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -1470,15 +1469,18 @@ public class Clip2Bridge implements Closeable {
      * Send a PUT request to trigger the bridge to update its software. Tears down the HTTP/2 session
      * and event stream using exclusive locks before execution.
      * 
+     * @param bridgeWillRestart indicates whether the bridge will restart after the update.
      * @throws IOException if there was a communications error.
      */
-    public void installUpdate() throws IOException {
+    public void installUpdate(boolean bridgeWillRestart) throws IOException {
         Lock writeLock = sessionUseCreateLock.writeLock();
         try {
             if (writeLock.tryLock(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 try {
                     LOGGER.debug("Executing firmware update.");
-                    close2();
+                    if (bridgeWillRestart) {
+                        close2();
+                    }
                     putBridgeConfig(hostName, applicationKey, new BridgeConfig().setInstallUpdate(), hueContext);
                 } finally {
                     writeLock.unlock();
