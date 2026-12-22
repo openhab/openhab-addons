@@ -40,7 +40,14 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public class RS232Connection implements RadioRAConnection, SerialPortEventListener {
 
+    /** Longest line kept while waiting for its end. RadioRA feedback lines are much shorter. */
+    private static final int MAX_LINE_LENGTH = 256;
+
     private final Logger logger = LoggerFactory.getLogger(RS232Connection.class);
+
+    // Only the serial driver's event thread reads input, so these need no locking
+    private final StringBuilder partialLine = new StringBuilder();
+    private boolean discardingLine;
 
     protected SerialPortManager serialPortManager;
     protected @Nullable SerialPort serialPort;
@@ -66,6 +73,9 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
             this.serialPort = serialPort;
             serialPort.notifyOnDataAvailable(true);
             serialPort.setSerialPortParams(baud, SerialPort.DATABITS_8, SerialPort.STOPBITS_1, SerialPort.PARITY_NONE);
+            // A reconnect reuses this connection, and the old port's partial line is not part of the new input
+            partialLine.setLength(0);
+            discardingLine = false;
             serialPort.addEventListener(this);
             inputReader = new BufferedReader(new InputStreamReader(serialPort.getInputStream()));
         } catch (PortInUseException e) {
@@ -130,6 +140,32 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
         }
     }
 
+    /**
+     * Collects received characters into lines and handles each line once its CR or LF arrives. A partial line waits
+     * for the rest, so a line cut short, for example at the end of the stream, is never handled.
+     */
+    private void receive(char[] buffer, int count) {
+        for (int i = 0; i < count; i++) {
+            char c = buffer[i];
+            if (c == '\r' || c == '\n') {
+                if (!discardingLine && !partialLine.isEmpty()) {
+                    handleMessage(partialLine.toString());
+                }
+                partialLine.setLength(0);
+                discardingLine = false;
+            } else if (!discardingLine) {
+                partialLine.append(c);
+                if (partialLine.length() > MAX_LINE_LENGTH) {
+                    // Noise without a line end; the rest of it up to the next line end is dropped too
+                    logger.debug("Discarding RS232 input longer than {} characters without a line end",
+                            MAX_LINE_LENGTH);
+                    partialLine.setLength(0);
+                    discardingLine = true;
+                }
+            }
+        }
+    }
+
     @Override
     public void serialEvent(SerialPortEvent ev) {
         switch (ev.getEventType()) {
@@ -141,13 +177,16 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
                         return;
                     }
 
-                    // readLine() buffers the whole burst, and no further event comes for lines already buffered
+                    // ready() only promises that the next read will not block, and readLine() would wait for the end
+                    // of a partial line, so read what has arrived and handle only lines that are complete. No further
+                    // event comes for data already buffered, so read all of it.
+                    char[] buffer = new char[MAX_LINE_LENGTH];
                     while (inputReader.ready()) {
-                        String line = inputReader.readLine();
-                        if (line == null) {
+                        int count = inputReader.read(buffer);
+                        if (count < 0) {
                             break;
                         }
-                        handleMessage(line);
+                        receive(buffer, count);
                     }
                 } catch (IOException e) {
                     logger.debug("IOException occurred", e);

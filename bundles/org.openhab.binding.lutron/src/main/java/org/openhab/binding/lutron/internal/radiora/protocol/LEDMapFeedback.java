@@ -46,6 +46,7 @@ public class LEDMapFeedback extends RadioRAFeedback {
     private String bitmap; // 15 bit String of (0,1). 1 is ON, 0 is OFF
 
     public LEDMapFeedback(String msg) {
+        // Unlike ZMP and LZC, LMP has no system suffix in the protocol: the phantom LEDs belong to the serial device
         String[] params = parse(msg, 1, 1);
 
         bitmap = params[1].trim();
