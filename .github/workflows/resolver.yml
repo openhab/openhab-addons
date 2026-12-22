@@ -34,6 +34,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-maven-
 
+      - name: Spotless
+        # call mvnw directly to avoid filtering of the log by the wrapper,
+        # use more cores, safe to do so as we skip tests (which might depend on load)
+        run: './mvnw spotless:apply -T 2.5C'
+
       - name: Build and resolve dependencies
         id: build
         # call mvnw directly instead of the repo's log-filtering wrapper script,
