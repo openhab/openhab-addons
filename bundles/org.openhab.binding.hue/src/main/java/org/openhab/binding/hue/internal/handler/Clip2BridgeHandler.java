@@ -748,10 +748,6 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
      * @throws InterruptedException
      */
     private void updateProperties() throws ApiException, AssetNotLoadedException, InterruptedException {
-        runGated(() -> updatePropertiesGated());
-    }
-
-    private void updatePropertiesGated() throws ApiException, AssetNotLoadedException, InterruptedException {
         logger.debug("updateProperties()");
         Map<String, String> properties = new HashMap<>(thing.getProperties());
 
