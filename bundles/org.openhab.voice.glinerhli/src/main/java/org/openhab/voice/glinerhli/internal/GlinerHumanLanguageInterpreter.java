@@ -12,7 +12,6 @@
  */
 package org.openhab.voice.glinerhli.internal;
 
-import static org.openhab.core.voice.VoiceManager.VOICE_SOURCE;
 import static org.openhab.voice.glinerhli.internal.GlinerHliConstants.*;
 
 import java.io.IOException;
@@ -51,7 +50,9 @@ import org.openhab.core.items.events.ItemEventFactory;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.semantics.SemanticTagRegistry;
 import org.openhab.core.semantics.SemanticsService;
+import org.openhab.core.transform.util.ItemDisplayStateUtil;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.State;
 import org.openhab.core.voice.security.ItemPermission;
 import org.openhab.core.voice.security.ItemPermissionResolver;
 import org.openhab.core.voice.text.HumanLanguageInterpreter;
@@ -61,6 +62,7 @@ import org.openhab.core.voice.text.UnrecoverableInterpretationException;
 import org.openhab.core.voice.text.conversation.Conversation;
 import org.openhab.core.voice.text.conversation.ConversationException;
 import org.openhab.core.voice.text.conversation.ConversationRole;
+import org.openhab.core.voice.text.interpreter.llm.LLMToolCall;
 import org.openhab.voice.glinerhli.internal.embedding.ConfigurableOnnxEmbedder;
 import org.openhab.voice.glinerhli.internal.embedding.TextEmbedder;
 import org.openhab.voice.glinerhli.internal.extraction.GlinerIntentExtractor;
@@ -281,7 +283,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
 
     @Override
     public String interpret(Locale locale, String text) throws InterpretationException {
-        return interpretWithLocation(locale, text, null);
+        return interpretWithLocation(locale, text, null, null);
     }
 
     /**
@@ -290,25 +292,36 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
      * Prefers items in the location of the dialog, if known. See {@link SemanticItemIndex#search}. Short commands
      * such as "lights off", opening or closing such as "close the blinds", and pausing or skipping media without
      * naming a device apply to all matching items in that location. See {@link SemanticItemIndex#findInLocation}.
+     * <p>
+     * State reads and commands are added to the conversation as if made through the LLM tools of openHAB core, so that
+     * an LLM continuing the conversation knows which items were involved. State queries and commands are refused if the
+     * context does not provide the respective tool.
      */
     @Override
     public String interpret(Locale locale, InterpreterContext interpreterContext) throws InterpretationException {
-        Conversation.Message message = interpreterContext.conversation().getLastMessage();
+        Conversation conversation = interpreterContext.conversation();
+        Conversation.Message message = conversation.getLastMessage();
         if (message == null || message.role() != ConversationRole.USER) {
             throw new InterpretationException("Last conversation message is not a user message");
         }
-        String response = interpretWithLocation(locale, message.content(), interpreterContext.locationItem());
+        String response = interpretWithLocation(locale, message.content(), interpreterContext.locationItem(),
+                interpreterContext);
+        addMessage(conversation, ConversationRole.OPENHAB, response);
+        return response;
+    }
+
+    private static void addMessage(Conversation conversation, ConversationRole role, String content)
+            throws UnrecoverableInterpretationException {
         try {
-            interpreterContext.conversation().addMessage(ConversationRole.OPENHAB, response);
+            conversation.addMessage(role, content);
         } catch (ConversationException e) {
             String errMsg = e.getMessage();
             throw new UnrecoverableInterpretationException(errMsg != null ? errMsg : "Unknown conversation error");
         }
-        return response;
     }
 
-    private String interpretWithLocation(Locale locale, String text, @Nullable String speakerLocation)
-            throws InterpretationException {
+    private String interpretWithLocation(Locale locale, String text, @Nullable String speakerLocation,
+            @Nullable InterpreterContext context) throws InterpretationException {
         if (text.isBlank()) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.empty_input", "Empty input."));
         }
@@ -318,7 +331,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                     i18n.getText(locale, "glinerhli.error.unsupported_language", "This language is not supported."));
         }
         try {
-            return interpretSupported(locale, text, speakerLocation);
+            return interpretSupported(locale, text, speakerLocation, context);
         } catch (RuntimeException e) {
             logger.warn("Unexpected error interpreting '{}': {}", text, e.getMessage(), e);
             throw new InterpretationException(
@@ -326,8 +339,9 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         }
     }
 
-    private String interpretSupported(Locale locale, String text, @Nullable String speakerLocation)
-            throws InterpretationException {
+    private String interpretSupported(Locale locale, String text, @Nullable String speakerLocation,
+            @Nullable InterpreterContext context) throws InterpretationException {
+        Conversation conversation = context != null ? context.conversation() : null;
         // Only inference and retrieval need the engines; mapping and posting run without holding the lock, so that
         // reconfiguration and deactivation do not wait for framework calls
         GlinerHliConfiguration currentConfig = this.config;
@@ -338,8 +352,16 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
 
         // Stage 3a: State Query
         if (parsed.intent() == Intent.QUERY_STATE) {
-            return targetItems.stream().map(item -> commandMapper.formatStateResponse(item, locale, zoneId))
+            if (!isToolAvailable(context, ITEM_STATE_TOOL_ID)) {
+                throw new UnrecoverableInterpretationException(i18n.getText(locale,
+                        "glinerhli.error.state_queries_not_allowed", "Reading states is not allowed in this context."));
+            }
+            String response = targetItems.stream().map(item -> commandMapper.formatStateResponse(item, locale, zoneId))
                     .collect(Collectors.joining(" "));
+            if (conversation != null) {
+                addStateToolCalls(conversation, targetItems, locale, zoneId);
+            }
+            return response;
         }
 
         // Stage 3b: Control Command Resolution & Dispatch
@@ -361,8 +383,13 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.toggle_mixed_states",
                     "Cannot toggle {0} together because they are in different states.", names));
         }
-        commands.forEach((item, command) -> eventPublisher
-                .post(ItemEventFactory.createCommandEvent(item.getName(), command, VOICE_SOURCE)));
+        if (!isToolAvailable(context, ITEM_COMMAND_TOOL_ID)) {
+            throw new UnrecoverableInterpretationException(i18n.getText(locale, "glinerhli.error.commands_not_allowed",
+                    "Sending commands is not allowed in this context."));
+        }
+        for (Map.Entry<Item, Command> entry : commands.entrySet()) {
+            sendCommand(entry.getKey(), entry.getValue(), conversation);
+        }
         String shortResponse = currentConfig.shortResponse.trim();
         if (!shortResponse.isEmpty() && itemsByCommand.keySet().stream().allMatch(CommandMapper::isNoticeable)) {
             return shortResponse;
@@ -370,6 +397,52 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         return itemsByCommand.entrySet().stream()
                 .map(entry -> commandMapper.formatCommandConfirmation(entry.getValue(), entry.getKey(), locale, zoneId))
                 .collect(Collectors.joining(" "));
+    }
+
+    /**
+     * Returns whether the context provides the tool. Without a context, there are no restrictions.
+     */
+    private static boolean isToolAvailable(@Nullable InterpreterContext context, String toolId) {
+        return context == null || context.tools().stream().anyMatch(tool -> toolId.equals(tool.getUID()));
+    }
+
+    /**
+     * Adds a call and result of the item state tool for each item, with the result formatted as by the actual tool.
+     */
+    private static void addStateToolCalls(Conversation conversation, List<Item> items, Locale locale, ZoneId zoneId)
+            throws InterpretationException {
+        // Format all states before adding any message, so a failure does not leave a call without a result
+        Map<Item, String> results = new LinkedHashMap<>();
+        for (Item item : items) {
+            State state = item.getState();
+            String rawState = state.toString();
+            String displayState = ItemDisplayStateUtil.getDisplayState(item, state, locale, zoneId);
+            results.put(item, displayState == null || displayState.equals(rawState) ? rawState
+                    : displayState + " (" + rawState + ")");
+        }
+        for (Map.Entry<Item, String> entry : results.entrySet()) {
+            addMessage(conversation, ConversationRole.TOOL_CALL,
+                    new LLMToolCall(ITEM_STATE_TOOL_ID, Map.of("itemName", entry.getKey().getName())).toJson());
+            addMessage(conversation, ConversationRole.TOOL_RETURN, entry.getValue());
+        }
+    }
+
+    /**
+     * Sends the command, and adds a call and result of the item command tool to the conversation, if there is one.
+     */
+    private void sendCommand(Item item, Command command, @Nullable Conversation conversation)
+            throws InterpretationException {
+        String itemName = item.getName();
+        if (conversation != null) {
+            addMessage(conversation, ConversationRole.TOOL_CALL,
+                    new LLMToolCall(ITEM_COMMAND_TOOL_ID, Map.of("itemName", itemName, "command", command.toString()))
+                            .toJson());
+        }
+        eventPublisher.post(ItemEventFactory.createCommandEvent(itemName, command, EVENT_SOURCE));
+        if (conversation != null) {
+            addMessage(conversation, ConversationRole.TOOL_RETURN,
+                    "Successfully sent command '" + command + "' to item '" + itemName + "'.");
+        }
     }
 
     private record Retrieval(ParsedUtterance parsed, List<Item> targetItems) {

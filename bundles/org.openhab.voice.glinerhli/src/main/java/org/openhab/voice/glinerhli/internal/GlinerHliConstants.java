@@ -31,6 +31,12 @@ public final class GlinerHliConstants {
     public static final String GLINER_SUBDIR = "gliner";
     public static final String EMBEDDING_SUBDIR = "embedding";
 
+    public static final String EVENT_SOURCE = "org.openhab.voice.glinerhli";
+
+    // UIDs of ItemStateLLMTool and ItemCommandLLMTool, which openHAB core does not export
+    public static final String ITEM_STATE_TOOL_ID = "item-get-state";
+    public static final String ITEM_COMMAND_TOOL_ID = "item-send-command";
+
     private GlinerHliConstants() {
     }
 }

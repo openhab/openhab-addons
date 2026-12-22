@@ -161,12 +161,16 @@ The recommended setup is:
 
 - `glinerhli`: this add-on handles all requests.
 - `glinerhli,<llm>`: requests this add-on declines are passed on to an LLM-based interpreter, e.g. the [ChatGPT binding](/addons/bindings/chatgpt/index.html), which only needs to handle the rare complex requests.
+  The LLM also sees which Items this add-on read or controlled earlier in the conversation, so it can handle follow-up requests about them.
 
 In a file-based setup, set it in `services/runtime.cfg`:
 
 ```ini
 org.openhab.voice:defaultHLI=glinerhli
 ```
+
+If the [LLM tools](/docs/configuration/multimedia.html#llm-tooling-framework) of a conversation or dialog are restricted, the restrictions also apply to this add-on.
+It only answers questions about Item states if the "Get Item State" tool is included, and only sends commands if the "Send Command to Item" tool is included.
 
 ## Configuration
 
