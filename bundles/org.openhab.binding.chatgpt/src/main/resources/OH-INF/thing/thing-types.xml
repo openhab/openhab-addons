@@ -46,7 +46,7 @@
 					<option value="https://api.mistral.ai/v1">Mistral</option>
 					<option value="https://api.openai.com/v1">OpenAI</option>
 					<option value="https://openrouter.ai/api/v1">OpenRouter</option>
-					<option value="https://api.x.ai">SpaceXAI</option>
+					<option value="https://api.grok.com/v1">SpaceXAI</option>
 				</options>
 				<limitToOptions>false</limitToOptions>
 			</parameter>
