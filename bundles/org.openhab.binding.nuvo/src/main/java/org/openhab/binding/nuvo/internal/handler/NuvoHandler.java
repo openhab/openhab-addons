@@ -845,14 +845,34 @@ public class NuvoHandler extends BaseThingHandler implements NuvoMessageEventLis
             case TYPE_NN_MENU_ITEM_SELECTED:
                 // ignore this update unless openHAB is handling this source
                 if (nuvoNetSrcMap.getOrDefault(source, 0).equals(2)) {
-                    String[] updateDataSplit = updateData.split(COMMA);
+                    String[] updateDataSplit = updateData.split(COMMA, -1);
                     String menuId = updateDataSplit[0];
-                    int menuItemIdx = Integer.parseInt(updateDataSplit[1]) - 1;
+                    boolean isTopMenu = "0xFFFFFFFF".equals(menuId);
+                    int menuItemIdx;
+                    int topMenuIdx;
+                    try {
+                        menuItemIdx = Integer.parseInt(updateDataSplit[1]) - 1;
+                        topMenuIdx = isTopMenu ? menuItemIdx : Integer.decode(menuId) - 11;
+                    } catch (NumberFormatException e) {
+                        logger.debug("Ignoring unparsable menu selection: Source: {} - Value: {}", source.getNum(),
+                                updateData);
+                        break;
+                    }
+
+                    List<NuvoMenu.Source> menuSources = nuvoMenus.getSource();
+                    List<TopMenu> topMenus = source.getNum() <= menuSources.size()
+                            ? menuSources.get(source.getNum() - 1).getTopMenu()
+                            : List.of();
+                    if (topMenuIdx < 0 || topMenuIdx >= topMenus.size() || menuItemIdx < 0
+                            || (!isTopMenu && menuItemIdx >= topMenus.get(topMenuIdx).getItems().size())) {
+                        logger.debug("Ignoring out of range menu selection: Source: {} - Value: {}", source.getNum(),
+                                updateData);
+                        break;
+                    }
+                    TopMenu topMenuItem = topMenus.get(topMenuIdx);
 
                     boolean exitMenu = false;
-                    if ("0xFFFFFFFF".equals(menuId)) {
-                        TopMenu topMenuItem = nuvoMenus.getSource().get(source.getNum() - 1).getTopMenu()
-                                .get(menuItemIdx);
+                    if (isTopMenu) {
                         logger.debug("Top Menu item selected: Source: {} - Menu Item: {}", source.getNum(),
                                 topMenuItem.getText());
                         updateChannelState(source, CHANNEL_BUTTON_PRESS, topMenuItem.getText());
@@ -881,8 +901,6 @@ public class NuvoHandler extends BaseThingHandler implements NuvoMessageEventLis
                         }
                     } else {
                         // a sub menu item was selected
-                        TopMenu topMenuItem = nuvoMenus.getSource().get(source.getNum() - 1).getTopMenu()
-                                .get(Integer.decode(menuId) - 11);
                         String subMenuItem = topMenuItem.getItems().get(menuItemIdx);
 
                         logger.debug("Sub Menu item selected: Source: {} - Menu Item: {}", source.getNum(),
