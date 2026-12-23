@@ -348,7 +348,7 @@ class EvohomeHeatingZoneHandlerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "1e9999", "-1e9999" })
+    @ValueSource(strings = { "1e400", "-1e400" })
     void nonfiniteConvertedTemperatureDoesNotSendACommand(String temperature) {
         CommandFixture fixture = new CommandFixture(0);
         fixture.command("SetPoint", new DecimalType(temperature));

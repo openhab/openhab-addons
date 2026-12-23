@@ -14,6 +14,7 @@ package org.openhab.binding.amazonechocontrol.internal.connection;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.openhab.binding.amazonechocontrol.internal.connection.Connection.cookieDomainOf;
 import static org.openhab.binding.amazonechocontrol.internal.connection.Connection.normalizeRetailDomain;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -49,5 +50,17 @@ public class ConnectionRetailDomainTest {
     public void nothingUsableFallsBackToTheDefault() {
         assertThat(normalizeRetailDomain(null), is("amazon.com"));
         assertThat(normalizeRetailDomain("  "), is("amazon.com"));
+    }
+
+    @Test
+    public void theCookieDomainIsTheAmazonDomainOfTheHost() {
+        assertThat(cookieDomainOf("https://eu-api-alexa.amazon.com"), is("amazon.com"));
+        assertThat(cookieDomainOf("https://alexa.amazon.de"), is("amazon.de"));
+        assertThat(cookieDomainOf("alexa.amazon.co.jp"), is("amazon.co.jp"));
+    }
+
+    @Test
+    public void aHostWithoutAnAmazonDomainFallsBackToTheDefault() {
+        assertThat(cookieDomainOf("https://example.com"), is("amazon.com"));
     }
 }

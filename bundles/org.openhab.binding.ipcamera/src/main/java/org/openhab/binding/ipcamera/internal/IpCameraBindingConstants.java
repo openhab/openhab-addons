@@ -48,6 +48,7 @@ public class IpCameraBindingConstants {
 
     public static final BigDecimal BIG_DECIMAL_SCALE_MOTION = new BigDecimal(5000);
     public static final long HLS_STARTUP_DELAY_MS = 4500;
+    public static final String FFMPEG_UPLOAD_HEADER = "X-openHAB-IpCamera-Upload";
     @SuppressWarnings("null")
     public static final int SERVLET_PORT = Integer.getInteger("org.osgi.service.http.port", 8080);
 

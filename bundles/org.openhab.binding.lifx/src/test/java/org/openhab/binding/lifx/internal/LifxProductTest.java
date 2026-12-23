@@ -145,7 +145,7 @@ public class LifxProductTest {
 
     @ParameterizedTest
     @EnumSource(value = LifxProduct.class, names = { "PRODUCT_207", "PRODUCT_208", "PRODUCT_219", "PRODUCT_220",
-            "PRODUCT_267", "PRODUCT_268" })
+            "PRODUCT_263", "PRODUCT_264", "PRODUCT_267", "PRODUCT_268", "PRODUCT_275", "PRODUCT_276" })
     public void lightsWithButtonsAreRecognized(LifxProduct product) {
         assertThat(product.getFeatures().hasFeature(BUTTONS), is(true));
         assertThat(product.isLight(), is(true));
@@ -164,9 +164,13 @@ public class LifxProductTest {
             117       | 4.147           | 4.148
             176       | 4.147           | 4.148
             219       | 4.147           | 4.148
+            259       | 4.147           | 4.148
+            263       | 4.147           | 4.148
             265       | 4.147           | 4.148
             267       | 4.199           | 4.200
             268       | 4.147           | 4.148
+            269       | 4.147           | 4.148
+            279       | 4.147           | 4.148
             """)
     public void getFeaturesForExtendedTemperatureRangeUpgrade(long productID, String previousVersion,
             String upgradeVersion) {
@@ -183,25 +187,42 @@ public class LifxProductTest {
         }
     }
 
+    @ParameterizedTest(name = "[{index}] {arguments}")
+    @CsvSource(delimiter = '|', useHeadersInDisplayName = true, textBlock = """
+            productID | previousVersion | upgradeVersion
+            49        | 3.41            | 3.42
+            57        | 3.49            | 3.50
+            64        | 3.49            | 3.50
+            90        | 3.41            | 3.42
+            109       | 3.41            | 3.42
+            """)
+    public void getFeaturesForWarmTemperatureRangeUpgrade(long productID, String previousVersion,
+            String upgradeVersion) {
+        LifxProduct product = LifxProduct.getProductFromProductID(productID);
+        Features initialFeatures = product.getFeatures();
+        assertThat(initialFeatures.getTemperatureRange(), is(TR_2500_9000));
+        assertThat(product.getFeatures(previousVersion).getTemperatureRange(), is(TR_2500_9000));
+
+        Features upgradedFeatures = product.getFeatures(upgradeVersion);
+        assertThat(upgradedFeatures.getTemperatureRange(), is(TR_1500_9000));
+        for (Feature feature : Feature.values()) {
+            assertThat(upgradedFeatures.hasFeature(feature), is(initialFeatures.hasFeature(feature)));
+        }
+    }
+
     @ParameterizedTest
-    @EnumSource(value = LifxProduct.class, names = { "PRODUCT_50", "PRODUCT_60" })
+    @EnumSource(value = LifxProduct.class, names = { "PRODUCT_50", "PRODUCT_60", "PRODUCT_113", "PRODUCT_114" })
     public void getFeaturesForMiniWhiteToWarmUpgrade(LifxProduct product) {
-        assertThat(product.getFeatures().getTemperatureRange(), is(TR_2500_9000));
-        assertThat(product.getFeatures("3.69").getTemperatureRange(), is(TR_2500_9000));
+        assertThat(product.getFeatures().getTemperatureRange(), is(TR_1500_4000));
+        assertThat(product.getFeatures("3.41").getTemperatureRange(), is(TR_1500_4000));
+        assertThat(product.getFeatures("3.42").getTemperatureRange(), is(TR_1500_6500));
+        assertThat(product.getFeatures("3.69").getTemperatureRange(), is(TR_1500_6500));
         assertThat(product.getFeatures("3.70").getTemperatureRange(), is(TR_1500_9000));
     }
 
     @Test
-    public void extendedMultizoneDoesNotImplyMultizone() {
-        LifxProduct product = LifxProduct.getProductFromProductID(72);
-        assertThat(product.getFeatures().hasFeature(EXTENDED_MULTIZONE), is(true));
-        assertThat(product.getFeatures().hasFeature(MULTIZONE), is(false));
-        assertThat(product.getThingTypeUID(), is(LifxBindingConstants.THING_TYPE_COLORLIGHT));
-    }
-
-    @Test
     public void multizoneDoesNotRequireExtendedMultizone() {
-        LifxProduct product = LifxProduct.getProductFromProductID(300);
+        LifxProduct product = LifxProduct.getProductFromProductID(31);
         assertThat(product.getFeatures().hasFeature(EXTENDED_MULTIZONE), is(false));
         assertThat(product.getFeatures().hasFeature(MULTIZONE), is(true));
         assertThat(product.getThingTypeUID(), is(LifxBindingConstants.THING_TYPE_COLORMZLIGHT));

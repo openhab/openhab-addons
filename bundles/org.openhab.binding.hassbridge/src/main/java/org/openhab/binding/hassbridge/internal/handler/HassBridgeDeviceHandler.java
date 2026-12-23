@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -89,12 +90,18 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     private final Map<String, Set<ChannelUID>> entityToChannelsMap = new ConcurrentHashMap<>();
 
     private final Object registeredBridgeHandlerLock = new Object();
+    // Serializes bridge registration and unregistration with dispose so a disposed handler cannot remain registered.
+    // Bridge calls must not hold registeredBridgeHandlerLock because reconciliation calls getRequiredEntityIds(),
+    // which acquires that lock.
+    private final Object deviceHandlerRegistrationLock = new Object();
     private @Nullable HassBridgeBridgeHandler registeredBridgeHandler;
     private final Set<String> requiredEntityIds = new HashSet<>();
 
     private Set<String> lastLoggedMissingEntities = Set.of();
 
     private final AtomicBoolean isBuildingChannels = new AtomicBoolean(false);
+    private final AtomicReference<ChannelBuildRequest> pendingChannelBuild = new AtomicReference<>(
+            ChannelBuildRequest.NONE);
     private volatile boolean channelsInitialized = false;
     private volatile boolean disposed = false;
 
@@ -120,18 +127,21 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     @Override
     public void dispose() {
         this.disposed = true;
+        this.channelsInitialized = false;
 
         HassBridgeBridgeHandler handlerToUnregister = null;
         try {
-            synchronized (this.registeredBridgeHandlerLock) {
-                handlerToUnregister = registeredBridgeHandler;
-                registeredBridgeHandler = null;
-                requiredEntityIds.clear();
-                entityToChannelsMap.clear();
-            }
+            synchronized (this.deviceHandlerRegistrationLock) {
+                synchronized (this.registeredBridgeHandlerLock) {
+                    handlerToUnregister = registeredBridgeHandler;
+                    registeredBridgeHandler = null;
+                    requiredEntityIds.clear();
+                    entityToChannelsMap.clear();
+                }
 
-            if (handlerToUnregister != null) {
-                handlerToUnregister.unregisterDeviceHandler(this);
+                if (handlerToUnregister != null) {
+                    handlerToUnregister.unregisterDeviceHandler(this);
+                }
             }
 
             stateDescriptionProvider.removeThing(getThing().getUID());
@@ -190,6 +200,15 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     /**
+     * Reconciles channels after the initial Home Assistant entity-state snapshot is complete.
+     */
+    public void onEntityStateSnapshotComplete() {
+        if (getCallback() != null) {
+            buildChannels(false);
+        }
+    }
+
+    /**
      * Applies a forecast update without modifying the cached entity state or dispatching current conditions.
      */
     public void onWeatherForecast(String entityId, String forecastType, List<Map<String, Object>> forecast) {
@@ -219,8 +238,8 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         if (getCallback() == null) {
             return;
         }
-        // Fallback: If init was deferred due to missing initial state, attempt build once
-        if (!channelsInitialized) {
+        // Rebuild if initialization was deferred or this required entity is not mapped yet.
+        if (!channelsInitialized || !entityToChannelsMap.containsKey(entityState.entityId())) {
             buildChannels(false);
         }
 
@@ -283,7 +302,11 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
      * @param forceRebuild whether to force a rebuild of channels
      */
     private void buildChannels(boolean forceRebuild) {
-        if (disposed || getCallback() == null || !isBuildingChannels.compareAndSet(false, true)) {
+        if (disposed || getCallback() == null) {
+            return;
+        }
+        if (!isBuildingChannels.compareAndSet(false, true)) {
+            requestChannelBuild(forceRebuild);
             return;
         }
 
@@ -296,10 +319,11 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
             HassBridgeDeviceConfiguration config = getConfigAs(HassBridgeDeviceConfiguration.class);
             boolean hasDeviceId = config.deviceId instanceof String deviceId && !deviceId.isBlank();
+            boolean hasEntityIds = config.entityIds.stream().anyMatch(entityId -> !entityId.isBlank());
 
-            if (hasDeviceId && !bridgeHandler.isRegistryLoaded()) {
+            if ((hasDeviceId || hasEntityIds) && !bridgeHandler.isRegistryLoaded()) {
                 updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
-                        "Waiting for Home Assistant device registry snapshot");
+                        "Waiting for Home Assistant registry snapshots");
                 return;
             }
 
@@ -348,13 +372,12 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
             // 5. Build candidate channels for active configured entities
             if (!filteredEntityIds.isEmpty()) {
-                List<EntityState> allCandidateEntityStates = allCandidateEntityIds.stream() //
-                        .map(bridgeHandler::getCachedEntityState) //
-                        .filter(Objects::nonNull) //
-                        .toList();
-
                 // Defer if HA hasn't delivered state snapshots yet
-                if (allCandidateEntityStates.isEmpty()) {
+                Set<String> missingEntityStates = filteredEntityIds.stream()
+                        .filter(entityId -> bridgeHandler.getCachedEntityState(entityId) == null)
+                        .filter(entityId -> bridgeHandler.getRegistry().getEntity(entityId).isPresent())
+                        .collect(Collectors.toSet());
+                if (!bridgeHandler.isEntityStateSnapshotComplete() && !missingEntityStates.isEmpty()) {
                     if (modified) {
                         updateThing(builder.build());
                     }
@@ -366,6 +389,11 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                             "Waiting for Home Assistant entity states");
                     return;
                 }
+
+                List<EntityState> allCandidateEntityStates = allCandidateEntityIds.stream() //
+                        .map(bridgeHandler::getCachedEntityState) //
+                        .filter(Objects::nonNull) //
+                        .toList();
 
                 // Pass all candidate states to factory so prefix calculation runs on the full set
                 // so label prefix inference is consistent and not affected by filtering.
@@ -438,7 +466,33 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             }
         } finally {
             isBuildingChannels.set(false);
+            runPendingChannelBuild();
         }
+    }
+
+    private void requestChannelBuild(boolean forceRebuild) {
+        ChannelBuildRequest requested = forceRebuild ? ChannelBuildRequest.FORCE : ChannelBuildRequest.NORMAL;
+        pendingChannelBuild.accumulateAndGet(requested,
+                (pending, next) -> pending == ChannelBuildRequest.FORCE || next == ChannelBuildRequest.FORCE
+                        ? ChannelBuildRequest.FORCE
+                        : ChannelBuildRequest.NORMAL);
+
+        if (!isBuildingChannels.get()) {
+            runPendingChannelBuild();
+        }
+    }
+
+    private void runPendingChannelBuild() {
+        ChannelBuildRequest requested = pendingChannelBuild.getAndSet(ChannelBuildRequest.NONE);
+        if (requested != ChannelBuildRequest.NONE && !disposed && getCallback() != null) {
+            buildChannels(requested == ChannelBuildRequest.FORCE);
+        }
+    }
+
+    private enum ChannelBuildRequest {
+        NONE,
+        NORMAL,
+        FORCE
     }
 
     /**
@@ -535,14 +589,18 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             }
         }
 
-        // Call bridge methods outside synchronized block to prevent lock inversion deadlock
-        if (bridgeChanged) {
-            if (oldBridgeHandler != null) {
+        synchronized (this.deviceHandlerRegistrationLock) {
+            if (bridgeChanged && oldBridgeHandler != null) {
                 oldBridgeHandler.unregisterDeviceHandler(this);
             }
-            bridgeHandler.registerDeviceHandler(this);
-        } else if (entitiesChanged) {
-            bridgeHandler.notifyEntityMappingsChanged();
+
+            synchronized (this.registeredBridgeHandlerLock) {
+                if (disposed || !Objects.equals(registeredBridgeHandler, bridgeHandler)) {
+                    return;
+                }
+            }
+
+            bridgeHandler.registerDeviceHandler(this, entitiesChanged);
         }
     }
 
@@ -553,7 +611,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
      * @return set of required entity IDs
      */
     public Set<String> getRequiredEntityIds() {
-        synchronized (registeredBridgeHandlerLock) {
+        synchronized (this.registeredBridgeHandlerLock) {
             return Set.copyOf(requiredEntityIds);
         }
     }

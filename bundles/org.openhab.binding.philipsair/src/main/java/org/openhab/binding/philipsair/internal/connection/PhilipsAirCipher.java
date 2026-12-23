@@ -39,6 +39,9 @@ import org.openhab.core.util.HexUtils;
 public class PhilipsAirCipher {
     private static final String AA = "AA";
 
+    // The Philips HTTP protocol uses an all-zero CBC IV for the wrapped key and every message.
+    private static final IvParameterSpec HTTP_IV = new IvParameterSpec(new byte[16]);
+
     private static final BigInteger G = new BigInteger(Base64.getDecoder().decode(
             "AKTRy9XD/TQSZ2WkQu+5mQX4EE3SWKxQf9ZAbP8UJm0xJm/qHlxBVkt3fmkPVQTyExYCF7SwG4hqXpFUf54nSfTX+9fTuaku4ZCdDSJj+Ap2pqJMCHoJH1MdvwoBabaiitZipNGOc6+jLXedWRjQi8iFj03O+XwqJIVebusis7Ll"));
     private static final BigInteger P = new BigInteger(Base64.getDecoder().decode(
@@ -66,9 +69,9 @@ public class PhilipsAirCipher {
         SecretKeySpec keySpec = new SecretKeySpec(HexUtils.hexToBytes(key), "AES");
 
         Cipher newDecipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-        newDecipher.init(Cipher.DECRYPT_MODE, keySpec, new IvParameterSpec(new byte[16]));
+        newDecipher.init(Cipher.DECRYPT_MODE, keySpec, HTTP_IV);
         Cipher newCipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-        newCipher.init(Cipher.ENCRYPT_MODE, keySpec, new IvParameterSpec(new byte[16]));
+        newCipher.init(Cipher.ENCRYPT_MODE, keySpec, HTTP_IV);
 
         this.decipher = newDecipher;
         this.cipher = newCipher;
@@ -93,7 +96,7 @@ public class PhilipsAirCipher {
         byte[] hexKey = HexUtils.hexToBytes(key);
 
         Cipher ciph = Cipher.getInstance("AES/CBC/PKCS5Padding");
-        ciph.init(Cipher.DECRYPT_MODE, new SecretKeySpec(sByteArrayTrunc, "AES"), new IvParameterSpec(new byte[16]));
+        ciph.init(Cipher.DECRYPT_MODE, new SecretKeySpec(sByteArrayTrunc, "AES"), HTTP_IV);
 
         byte[] keyDecoded = ciph.doFinal(hexKey);
         String aesKey = HexUtils.bytesToHex(keyDecoded).substring(0, 32);
