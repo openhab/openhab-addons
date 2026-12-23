@@ -165,7 +165,7 @@ public class OpenWeatherMapAPIHandler extends BaseBridgeHandler {
         updateStatus(status);
     }
 
-    private void updateThings() {
+    void updateThings() {
         ThingStatus status = ThingStatus.ONLINE;
         List<Thing> childs = getThing().getThings().stream().filter(Thing::isEnabled).collect(Collectors.toList());
         if (!childs.isEmpty()) {
@@ -181,7 +181,11 @@ public class OpenWeatherMapAPIHandler extends BaseBridgeHandler {
 
     private ThingStatus updateThing(@Nullable AbstractOpenWeatherMapHandler handler, Thing thing) {
         if (handler != null && ThingHandlerHelper.isHandlerInitialized(handler) && connection != null) {
-            handler.updateData(connection);
+            try {
+                handler.updateData(connection);
+            } catch (RuntimeException e) {
+                logger.warn("Unexpected error while updating weather data of thing '{}'.", thing.getUID(), e);
+            }
             return thing.getStatus();
         } else {
             logger.debug("Cannot update weather data of thing '{}' as location handler is null.", thing.getUID());
