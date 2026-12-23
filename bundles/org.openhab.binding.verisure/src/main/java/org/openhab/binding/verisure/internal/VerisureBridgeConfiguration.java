@@ -28,4 +28,5 @@ public class VerisureBridgeConfiguration {
     public int refresh = 600;
     public int climateRefresh = 0;
     public @Nullable String pin;
+    public @Nullable String mfaCode;
 }

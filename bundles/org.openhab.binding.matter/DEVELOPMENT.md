@@ -189,6 +189,7 @@ Server configuration options:
 
 - `--port`: WebSocket server port (default: 8888)
 - `--host`: Server host address
+- `--ignore-terminal-signals`: Ignore SIGINT, SIGQUIT and SIGHUP and stop only on SIGTERM. openHAB sets this because the node process shares its process group and would otherwise exit on a Ctrl+C in the openHAB console.
 
 #### Error Handling
 

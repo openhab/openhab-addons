@@ -14,15 +14,19 @@ package org.openhab.binding.ipcamera.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.openhab.binding.ipcamera.internal.IpCameraBindingConstants.CHANNEL_START_STREAM;
+import static org.openhab.binding.ipcamera.internal.IpCameraBindingConstants.FFMPEG_UPLOAD_HEADER;
 import static org.openhab.core.library.types.OnOffType.ON;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.List;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -36,6 +40,7 @@ import org.openhab.binding.ipcamera.internal.handler.IpCameraHandler;
  * Tests for FFmpeg process lifecycle management.
  *
  * @author Kai Kreuzer - Initial contribution
+ * @author Leo Siepel - Test authenticated JPEG command options
  */
 @NonNullByDefault
 class FfmpegTest {
@@ -71,7 +76,7 @@ class FfmpegTest {
         CountDownLatch allowCleanup = new CountDownLatch(1);
         AtomicInteger starts = new AtomicInteger();
         Ffmpeg ffmpeg = new Ffmpeg(handler, FFmpegFormat.HLS, "ffmpeg", "", "rtsp://camera/stream", "", "output.m3u8",
-                "user", "secret", command -> {
+                "user", "secret", null, command -> {
                     starts.incrementAndGet();
                     return new FakeProcess();
                 });
@@ -188,6 +193,45 @@ class FfmpegTest {
         assertFalse(ffmpeg.isAlive());
     }
 
+    @Test
+    void addsProtocolOptionsForDefaultJpegMuxer() throws Exception {
+        assertUploadCommand("-update 1",
+                List.of("-update", "1", "-protocol_opts", "headers='" + FFMPEG_UPLOAD_HEADER + ": upload-token\r\n'"));
+    }
+
+    @Test
+    void mergesHeaderIntoExistingProtocolOptions() throws Exception {
+        assertUploadCommand("-protocol_opts method=POST -f image2 -update 1",
+                List.of("-protocol_opts", "method=POST:headers='" + FFMPEG_UPLOAD_HEADER + ": upload-token\r\n'", "-f",
+                        "image2", "-update", "1"));
+    }
+
+    @Test
+    void usesHttpHeadersForOtherMuxers() throws Exception {
+        assertUploadCommand("-f image2pipe",
+                List.of("-f", "image2pipe", "-headers", FFMPEG_UPLOAD_HEADER + ": upload-token\r\n"));
+    }
+
+    private static void assertUploadCommand(String outArguments, List<String> expectedOptions) throws Exception {
+        String output = "http://127.0.0.1:8080/ipcamera/test/snapshot.jpg";
+        ArrayBlockingQueue<List<String>> commands = new ArrayBlockingQueue<>(1);
+        Ffmpeg ffmpeg = new Ffmpeg(mock(IpCameraHandler.class), FFmpegFormat.SNAPSHOT, "ffmpeg", "-f rtsp",
+                "rtsp://camera/stream", outArguments, output, "", "", "upload-token", command -> {
+                    commands.add(List.of(command));
+                    return new FakeProcess();
+                });
+        try {
+            ffmpeg.startConverting();
+            List<String> command = commands.poll(2, TimeUnit.SECONDS);
+            assertNotNull(command);
+            assertEquals(List.of("ffmpeg", "-f", "rtsp", "-i", "rtsp://camera/stream"), command.subList(0, 5));
+            assertEquals(expectedOptions, command.subList(5, command.size() - 1));
+            assertEquals(output, command.getLast());
+        } finally {
+            ffmpeg.dispose();
+        }
+    }
+
     private static boolean awaitBlocked(Thread thread, long timeout, TimeUnit unit) {
         long deadline = System.nanoTime() + unit.toNanos(timeout);
         while (thread.isAlive() && thread.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
@@ -198,7 +242,7 @@ class FfmpegTest {
 
     private static Ffmpeg newFfmpeg(Ffmpeg.ProcessStarter processStarter) {
         return new Ffmpeg(mock(IpCameraHandler.class), FFmpegFormat.MJPEG, "ffmpeg", "", "rtsp://camera/stream", "",
-                "output.jpg", "user", "secret", processStarter);
+                "output.jpg", "user", "secret", null, processStarter);
     }
 
     private static final class FakeProcess extends Process {

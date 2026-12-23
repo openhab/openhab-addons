@@ -46,13 +46,14 @@ public class ElroConnectsDeviceMotionSensor extends ElroConnectsDevice {
     private static final String STAT_FAULT = "11";
     private static final String STAT_NORMAL = "AA";
 
-    private static final Set<String> T_TRIGGERED = Set.of(STAT_TEARED, STAT_TRIGGERED);
+    private static final Set<String> T_TRIGGERED = Set.of(STAT_TRIGGERED);
+    private static final Set<String> T_TAMPERED = Set.of(STAT_TEARED);
     private static final Set<String> T_FAULT = Set.of(STAT_FAULT);
     private static final Set<String> T_NORMAL = Set.of(STAT_NORMAL);
 
     private static final Map<ElroDeviceStatus, Set<String>> DEVICE_STATUS_MAP = Map.ofEntries(
             Map.entry(ElroDeviceStatus.NORMAL, T_NORMAL), Map.entry(ElroDeviceStatus.TRIGGERED, T_TRIGGERED),
-            Map.entry(ElroDeviceStatus.FAULT, T_FAULT));
+            Map.entry(ElroDeviceStatus.TAMPERED, T_TAMPERED), Map.entry(ElroDeviceStatus.FAULT, T_FAULT));
 
     public ElroConnectsDeviceMotionSensor(int deviceId, ElroConnectsBridgeHandler bridge) {
         super(deviceId, bridge);
@@ -83,7 +84,6 @@ public class ElroConnectsDeviceMotionSensor extends ElroConnectsDevice {
 
         switch (elroStatus) {
             case UNDEF:
-                handler.updateState(MOTION, UnDefType.UNDEF);
                 handler.updateState(SIGNAL_STRENGTH, UnDefType.UNDEF);
                 handler.updateState(BATTERY_LEVEL, UnDefType.UNDEF);
                 handler.updateState(LOW_BATTERY, UnDefType.UNDEF);
@@ -91,7 +91,6 @@ public class ElroConnectsDeviceMotionSensor extends ElroConnectsDevice {
                 handler.updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, msg);
                 break;
             case FAULT:
-                handler.updateState(MOTION, UnDefType.UNDEF);
                 handler.updateState(SIGNAL_STRENGTH, UnDefType.UNDEF);
                 handler.updateState(BATTERY_LEVEL, UnDefType.UNDEF);
                 handler.updateState(LOW_BATTERY, UnDefType.UNDEF);
@@ -99,11 +98,40 @@ public class ElroConnectsDeviceMotionSensor extends ElroConnectsDevice {
                 handler.updateStatus(ThingStatus.ONLINE, msg);
                 break;
             default:
-                handler.updateState(MOTION, OnOffType.from(ElroDeviceStatus.TRIGGERED.equals(elroStatus)));
                 handler.updateState(SIGNAL_STRENGTH, new DecimalType(signalStrength));
                 handler.updateState(BATTERY_LEVEL, new DecimalType(batteryLevel));
                 handler.updateState(LOW_BATTERY, OnOffType.from(batteryLevel < 15));
                 handler.updateStatus(ThingStatus.ONLINE);
+        }
+
+        updateMotionState(handler, elroStatus);
+    }
+
+    /**
+     * Update the motion and tamper channels from the device status. A tampered sensor also reports motion, as it did
+     * before the tamper channel was introduced.
+     *
+     * @param handler device handler to update
+     * @param elroStatus current device status
+     */
+    private void updateMotionState(ElroConnectsDeviceHandler handler, ElroDeviceStatus elroStatus) {
+        switch (elroStatus) {
+            case UNDEF:
+            case FAULT:
+                handler.updateState(MOTION, UnDefType.UNDEF);
+                handler.updateState(TAMPER, UnDefType.UNDEF);
+                break;
+            case TRIGGERED:
+                handler.updateState(MOTION, OnOffType.ON);
+                handler.updateState(TAMPER, OnOffType.OFF);
+                break;
+            case TAMPERED:
+                handler.updateState(MOTION, OnOffType.ON);
+                handler.updateState(TAMPER, OnOffType.ON);
+                break;
+            default:
+                handler.updateState(MOTION, OnOffType.OFF);
+                handler.updateState(TAMPER, OnOffType.OFF);
         }
     }
 

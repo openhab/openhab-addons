@@ -29,12 +29,14 @@ import java.util.Hashtable;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.dahuadoor.internal.DahuaDoorBaseHandler;
 import org.openhab.binding.dahuadoor.internal.DahuaDoorHandlerFactory;
 import org.openhab.binding.dahuadoor.internal.sip.SipClient;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.servlet.whiteboard.HttpWhiteboardConstants;
@@ -75,6 +77,7 @@ import jakarta.servlet.http.HttpSession;
  *
  * @author Dan Cunningham - Initial contribution
  * @author Sven Schad - Adapted for DahuaDoor binding
+ * @author Leo Siepel - Apply openHAB API Security
  */
 @NonNullByDefault
 public class PlayStreamServlet extends HttpServlet {
@@ -96,6 +99,7 @@ public class PlayStreamServlet extends HttpServlet {
 
     private final BundleContext bundleContext;
     private final DahuaDoorHandlerFactory handlerFactory;
+    private final Supplier<@Nullable AuthFilter> authFilter;
     private @Nullable ServiceRegistration<Servlet> registration;
 
     /**
@@ -121,9 +125,11 @@ public class PlayStreamServlet extends HttpServlet {
     /** Number of currently registered streams; used to decide when to unregister the servlet. */
     private volatile int registrationCount = 0;
 
-    public PlayStreamServlet(BundleContext bundleContext, DahuaDoorHandlerFactory handlerFactory) {
+    public PlayStreamServlet(BundleContext bundleContext, DahuaDoorHandlerFactory handlerFactory,
+            Supplier<@Nullable AuthFilter> authFilter) {
         this.bundleContext = bundleContext;
         this.handlerFactory = handlerFactory;
+        this.authFilter = authFilter;
     }
 
     // -------------------------------------------------------------------------
@@ -193,8 +199,9 @@ public class PlayStreamServlet extends HttpServlet {
         if (req == null || resp == null) {
             return;
         }
-        addCorsHeaders(resp);
-
+        if (!MediaRequestAuthorization.authorize(authFilter.get(), req, resp)) {
+            return;
+        }
         // Path info is /{streamName}
         String pathInfo = req.getPathInfo();
         if (pathInfo == null || pathInfo.length() <= 1) {
@@ -392,17 +399,6 @@ public class PlayStreamServlet extends HttpServlet {
         }
     }
 
-    @Override
-    @NonNullByDefault({})
-    protected void doOptions(@Nullable HttpServletRequest req, @Nullable HttpServletResponse resp)
-            throws ServletException, IOException {
-        if (resp == null) {
-            return;
-        }
-        addCorsHeaders(resp);
-        resp.setStatus(HttpServletResponse.SC_OK);
-    }
-
     // -------------------------------------------------------------------------
     // Lifecycle
     // -------------------------------------------------------------------------
@@ -438,11 +434,6 @@ public class PlayStreamServlet extends HttpServlet {
     // -------------------------------------------------------------------------
     // Helper
     // -------------------------------------------------------------------------
-
-    private static void addCorsHeaders(HttpServletResponse resp) {
-        resp.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
-        resp.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    }
 
     private static void sendEncodedAnswer(HttpServletResponse resp, byte[] encodedAnswer) throws IOException {
         resp.setStatus(HttpServletResponse.SC_OK);

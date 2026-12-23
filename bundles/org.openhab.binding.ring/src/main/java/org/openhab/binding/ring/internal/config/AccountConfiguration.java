@@ -27,6 +27,7 @@ public class AccountConfiguration {
     public String twofactorCode = "";
     public int videoRetentionCount;
     public String videoStoragePath = "";
+    public boolean useHttpsForVideoUrls;
     public int refreshInterval;
     public boolean limitToOwner;
 }

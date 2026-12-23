@@ -74,12 +74,17 @@
 		<semantic-equipment-tag>SmokeDetector</semantic-equipment-tag>
 		<channels>
 			<channel id="smokeAlarm" typeId="smokealarm"/>
+			<channel id="alarmState" typeId="smokealarmstate"/>
+			<channel id="deviceState" typeId="devicestate"/>
 			<channel id="muteAlarm" typeId="mutealarm"/>
 			<channel id="testAlarm" typeId="testalarm"/>
 			<channel id="signal" typeId="system.signal-strength"/>
 			<channel id="battery" typeId="system.battery-level"/>
 			<channel id="lowBattery" typeId="system.low-battery"/>
 		</channels>
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 		<representation-property>deviceId</representation-property>
 		<config-description>
 			<parameter name="deviceId" type="integer" required="true">
@@ -97,12 +102,17 @@
 		<semantic-equipment-tag>COSensor</semantic-equipment-tag>
 		<channels>
 			<channel id="coAlarm" typeId="coalarm"/>
+			<channel id="alarmState" typeId="coalarmstate"/>
+			<channel id="deviceState" typeId="devicestate"/>
 			<channel id="muteAlarm" typeId="mutealarm"/>
 			<channel id="testAlarm" typeId="testalarm"/>
 			<channel id="signal" typeId="system.signal-strength"/>
 			<channel id="battery" typeId="system.battery-level"/>
 			<channel id="lowBattery" typeId="system.low-battery"/>
 		</channels>
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 		<representation-property>deviceId</representation-property>
 		<config-description>
 			<parameter name="deviceId" type="integer" required="true">
@@ -120,12 +130,17 @@
 		<semantic-equipment-tag>HeatDetector</semantic-equipment-tag>
 		<channels>
 			<channel id="heatAlarm" typeId="heatalarm"/>
+			<channel id="alarmState" typeId="heatalarmstate"/>
+			<channel id="deviceState" typeId="devicestate"/>
 			<channel id="muteAlarm" typeId="mutealarm"/>
 			<channel id="testAlarm" typeId="testalarm"/>
 			<channel id="signal" typeId="system.signal-strength"/>
 			<channel id="battery" typeId="system.battery-level"/>
 			<channel id="lowBattery" typeId="system.low-battery"/>
 		</channels>
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 		<representation-property>deviceId</representation-property>
 		<config-description>
 			<parameter name="deviceId" type="integer" required="true">
@@ -143,12 +158,17 @@
 		<semantic-equipment-tag>LeakSensor</semantic-equipment-tag>
 		<channels>
 			<channel id="waterAlarm" typeId="wateralarm"/>
+			<channel id="alarmState" typeId="wateralarmstate"/>
+			<channel id="deviceState" typeId="devicestate"/>
 			<channel id="muteAlarm" typeId="mutealarm"/>
 			<channel id="testAlarm" typeId="testalarm"/>
 			<channel id="signal" typeId="system.signal-strength"/>
 			<channel id="battery" typeId="system.battery-level"/>
 			<channel id="lowBattery" typeId="system.low-battery"/>
 		</channels>
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 		<representation-property>deviceId</representation-property>
 		<config-description>
 			<parameter name="deviceId" type="integer" required="true">
@@ -191,10 +211,14 @@
 		<channels>
 			<channel id="motionAlarm" typeId="motionalarm"/>
 			<channel id="motion" typeId="system.motion"/>
+			<channel id="tamper" typeId="tamper"/>
 			<channel id="signal" typeId="system.signal-strength"/>
 			<channel id="battery" typeId="system.battery-level"/>
 			<channel id="lowBattery" typeId="system.low-battery"/>
 		</channels>
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 		<representation-property>deviceId</representation-property>
 		<config-description>
 			<parameter name="deviceId" type="integer" required="true">
@@ -325,6 +349,16 @@
 			<property>Presence</property>
 		</tags>
 	</channel-type>
+	<channel-type id="tamper">
+		<item-type>Switch</item-type>
+		<label>Tamper</label>
+		<description>ON when the sensor reports it has been tampered with</description>
+		<tags>
+			<point>Alarm</point>
+			<property>Tampered</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
 	<channel-type id="entry">
 		<item-type>Contact</item-type>
 		<label>Entry Contact</label>
@@ -336,12 +370,71 @@
 		<state readOnly="true"></state>
 	</channel-type>
 
+	<channel-type id="smokealarmstate">
+		<item-type>Switch</item-type>
+		<label>Smoke Alarm State</label>
+		<description>ON while the device is in alarm or test alarm, OFF when back to normal or silenced</description>
+		<tags>
+			<point>Alarm</point>
+			<property>Smoke</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="coalarmstate">
+		<item-type>Switch</item-type>
+		<label>CO Alarm State</label>
+		<description>ON while the device is in alarm or test alarm, OFF when back to normal or silenced</description>
+		<tags>
+			<point>Alarm</point>
+			<property>CO</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="heatalarmstate">
+		<item-type>Switch</item-type>
+		<label>Heat Alarm State</label>
+		<description>ON while the device is in alarm or test alarm, OFF when back to normal or silenced</description>
+		<tags>
+			<point>Alarm</point>
+			<property>Temperature</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="wateralarmstate">
+		<item-type>Switch</item-type>
+		<label>Water Alarm State</label>
+		<description>ON while the device is in alarm or test alarm, OFF when back to normal or silenced</description>
+		<tags>
+			<point>Alarm</point>
+			<property>Water</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="devicestate" advanced="true">
+		<item-type>String</item-type>
+		<label>Device State</label>
+		<description>Device state as reported by the device</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true">
+			<options>
+				<option value="NORMAL">Normal</option>
+				<option value="TRIGGERED">Alarm</option>
+				<option value="TEST">Test Alarm</option>
+				<option value="SILENCE">Silenced</option>
+				<option value="FAULT">Fault</option>
+			</options>
+		</state>
+	</channel-type>
+
 	<channel-type id="mutealarm">
 		<item-type>Switch</item-type>
 		<label>Mute Alarm</label>
 		<description>Mute</description>
 		<tags>
-			<point>Alarm</point>
+			<point>Switch</point>
 			<property>SoundVolume</property>
 		</tags>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
@@ -351,7 +444,7 @@
 		<label>Test Alarm</label>
 		<description>Trigger alarm test sound</description>
 		<tags>
-			<point>Alarm</point>
+			<point>Switch</point>
 			<property>SoundVolume</property>
 		</tags>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>

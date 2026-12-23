@@ -75,8 +75,8 @@ public enum Pollutant {
         return unit != null;
     }
 
-    public Appreciation getAppreciation(double concentration) {
-        if (thresholds.length == 0) {
+    public Appreciation getAppreciation(@Nullable Double concentration) {
+        if (thresholds.length == 0 || concentration == null) {
             return Appreciation.UNKNOWN;
         }
 
