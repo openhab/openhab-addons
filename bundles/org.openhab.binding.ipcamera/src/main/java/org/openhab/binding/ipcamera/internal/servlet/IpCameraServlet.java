@@ -21,6 +21,7 @@ import java.util.Dictionary;
 import java.util.Properties;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.ops4j.pax.web.service.http.HttpService;
 import org.slf4j.Logger;
@@ -29,6 +30,7 @@ import org.slf4j.LoggerFactory;
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
@@ -36,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * server normally found on port 8080
  *
  * @author Matthew Skinner - Initial contribution
+ * @author Leo Siepel - Apply openHAB API Security to media
  */
 @NonNullByDefault
 @WebServlet(asyncSupported = true)
@@ -44,17 +47,24 @@ public abstract class IpCameraServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
     protected final ThingHandler handler;
     protected final HttpService httpService;
+    private final AuthFilter authFilter;
     protected final Dictionary<Object, Object> initParameters;
 
-    public IpCameraServlet(ThingHandler handler, HttpService httpService) {
-        this(handler, httpService, new Properties());
+    protected IpCameraServlet(ThingHandler handler, HttpService httpService, AuthFilter authFilter) {
+        this(handler, httpService, authFilter, new Properties());
     }
 
-    public IpCameraServlet(ThingHandler handler, HttpService httpService, Dictionary<Object, Object> initParameters) {
+    protected IpCameraServlet(ThingHandler handler, HttpService httpService, AuthFilter authFilter,
+            Dictionary<Object, Object> initParameters) {
         this.handler = handler;
         this.httpService = httpService;
+        this.authFilter = authFilter;
         this.initParameters = initParameters;
-        startListening();
+    }
+
+    protected boolean authorizeMediaRequest(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        return MediaRequestAuthorization.authorize(authFilter, request, response);
     }
 
     public void startListening() {

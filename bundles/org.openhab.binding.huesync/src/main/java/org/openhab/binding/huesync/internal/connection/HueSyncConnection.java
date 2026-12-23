@@ -22,7 +22,6 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.eclipse.jetty.client.AuthenticationStore;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
@@ -164,6 +163,7 @@ public class HueSyncConnection {
     }
 
     protected void dispose() {
+        this.removeAuthentication();
         this.tlsProviderService.unregister();
     }
     // #endregion
@@ -235,10 +235,11 @@ public class HueSyncConnection {
     }
 
     private void removeAuthentication() {
-        AuthenticationStore store = this.httpClient.getAuthenticationStore();
-        store.clearAuthenticationResults();
-
-        this.httpClient.setAuthenticationStore(store);
+        var localAuthentication = this.authentication;
+        if (localAuthentication != null) {
+            // The store belongs to the shared common HttpClient: remove only this device's result
+            this.httpClient.getAuthenticationStore().removeAuthenticationResult(localAuthentication);
+        }
 
         this.registrationId = "";
         this.authentication = null;

@@ -302,7 +302,8 @@ public class TibberWebsocket implements AutoCloseable {
         }
     }
 
-    private final class Attempt implements Session.Listener.AutoDemanding {
+    // Has to be public, Jetty looks up the listener methods with a public lookup
+    public final class Attempt implements Session.Listener.AutoDemanding {
         private @Nullable CompletableFuture<Session> upgrade;
         private @Nullable Session session;
         private @Nullable String pendingPing;

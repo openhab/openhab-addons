@@ -59,6 +59,8 @@ import com.daimler.mbcarkit.proto.VehicleEvents.WeeklySetting;
 import com.daimler.mbcarkit.proto.VehicleEvents.WeeklySettingsHeadUnitValue;
 import com.google.gson.Gson;
 import com.google.protobuf.Descriptors.FieldDescriptor;
+import com.google.protobuf.Descriptors.FieldDescriptor.JavaType;
+import com.google.protobuf.Message;
 
 /**
  * {@link Utils} provides several helper functions used from different classes
@@ -76,6 +78,9 @@ public class Utils {
     private static final int VIN_VISIBLE_CHARS = 4;
     // VIN with 17 characters, letters I, O and Q are not used - needed to mask VINs embedded in texts like URLs
     private static final Pattern VIN_PATTERN = Pattern.compile("[A-HJ-NPR-Z0-9]{17}", Pattern.CASE_INSENSITIVE);
+    // every command with the security PIN of the account carries it in a string field of this name
+    private static final String PIN_FIELD = "pin";
+    private static final String PIN_MASK = "****";
 
     public static TimeZoneProvider timeZoneProvider = new TimeZoneProvider() {
         @Override
@@ -124,6 +129,36 @@ public class Utils {
      */
     public static String maskVinsIn(String text) {
         return VIN_PATTERN.matcher(text).replaceAll(match -> maskVin(match.group()));
+    }
+
+    /**
+     * Text of a protobuf message for the log: the security PIN of every command is masked, and so are VINs.
+     *
+     * @param message message to log
+     * @return the text of {@code getAllFields()} without PIN and with masked VINs
+     */
+    public static String loggableText(Message message) {
+        return maskVinsIn(withoutPin(message).getAllFields().toString());
+    }
+
+    private static Message withoutPin(Message message) {
+        Message.Builder builder = message.toBuilder();
+        message.getAllFields().forEach((field, value) -> {
+            if (field.getJavaType() == JavaType.STRING && !field.isRepeated() && PIN_FIELD.equals(field.getName())) {
+                builder.setField(field, PIN_MASK);
+            } else if (field.getJavaType() == JavaType.MESSAGE) {
+                if (value instanceof List<?> elements) {
+                    for (int i = 0; i < elements.size(); i++) {
+                        if (elements.get(i) instanceof Message element) {
+                            builder.setRepeatedField(field, i, withoutPin(element));
+                        }
+                    }
+                } else if (value instanceof Message nested) {
+                    builder.setField(field, withoutPin(nested));
+                }
+            }
+        });
+        return builder.build();
     }
 
     /**

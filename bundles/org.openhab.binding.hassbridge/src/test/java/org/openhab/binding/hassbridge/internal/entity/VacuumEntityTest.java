@@ -138,9 +138,9 @@ class VacuumEntityTest extends AbstractEntityTest {
             if (state.isSupportedFeature(4L))
                 expectedCommands.add("pause");
             if (state.isSupportedFeature(16L))
-                expectedCommands.add("dock");
+                expectedCommands.add("return_to_base");
             if (state.isSupportedFeature(1024L))
-                expectedCommands.add("spot");
+                expectedCommands.add("clean_spot");
             if (state.isSupportedFeature(512L))
                 expectedCommands.add("locate");
 

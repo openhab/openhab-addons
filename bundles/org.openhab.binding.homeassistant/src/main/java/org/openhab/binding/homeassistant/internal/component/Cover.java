@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.graalvm.polyglot.Value;
 import org.openhab.binding.homeassistant.internal.ComponentChannel;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
+import org.openhab.binding.homeassistant.internal.HomeAssistantChannelState.RenderedBytes;
 import org.openhab.binding.homeassistant.internal.HomeAssistantChannelTransformation;
 import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.mqtt.generic.IgnoreType;
@@ -465,8 +466,12 @@ public class Cover extends AbstractComponent<Cover.Configuration> {
             }
             Map<String, @Nullable Object> commandVariables = new LinkedHashMap<>(variables);
             commandVariables.put("tilt_position", templatePosition);
-            String payload = template.transform(value, commandVariables);
-            return payload == null ? null : new StringType(payload);
+            Object payload = template.transform(value, commandVariables);
+            return switch (payload) {
+                case String text -> new StringType(text);
+                case byte[] bytes -> new RenderedBytes(bytes);
+                case null, default -> null;
+            };
         }
     }
 }

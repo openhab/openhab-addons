@@ -83,6 +83,7 @@ public class LGHorizonBindingConstants {
     public static final String CHANNEL_ARROW_LEFT = "arrow-left";
     public static final String CHANNEL_ARROW_RIGHT = "arrow-right";
     public static final String CHANNEL_TOP_MENU = "top-menu";
+    public static final String CHANNEL_GUIDE = "guide";
     public static final String CHANNEL_INFO = "info";
     public static final String CHANNEL_CONTEXT_MENU = "context-menu";
     public static final String CHANNEL_TV = "tv";

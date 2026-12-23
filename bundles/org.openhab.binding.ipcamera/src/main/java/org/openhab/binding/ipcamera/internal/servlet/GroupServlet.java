@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ipcamera.internal.handler.IpCameraGroupHandler;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.ChannelUID;
 import org.ops4j.pax.web.service.http.HttpService;
@@ -40,9 +41,10 @@ public class GroupServlet extends IpCameraServlet {
     private final IpCameraGroupHandler handler;
     public int snapshotStreamsOpen = 0;
 
-    public GroupServlet(IpCameraGroupHandler handler, HttpService httpService) {
-        super(handler, httpService);
+    public GroupServlet(IpCameraGroupHandler handler, HttpService httpService, AuthFilter authFilter) {
+        super(handler, httpService, authFilter);
         this.handler = handler;
+        startListening();
     }
 
     @Override
@@ -55,12 +57,16 @@ public class GroupServlet extends IpCameraServlet {
             return;
         }
         logger.debug("GET:{}, received from {}", pathInfo, req.getRemoteHost());
-        if (!"DISABLE".equals(handler.groupConfig.getIpWhitelist())) {
-            String requestIP = "(" + req.getRemoteHost() + ")";
-            if (!handler.groupConfig.getIpWhitelist().contains(requestIP)) {
-                logger.warn("The request made from {} was not in the whiteList and will be ignored.", requestIP);
-                return;
-            }
+        String ipWhitelist = handler.groupConfig.getIpWhitelist();
+        String remoteAddress = req.getRemoteAddr();
+        if (!"DISABLE".equals(ipWhitelist) && !ipWhitelist.contains("(" + remoteAddress + ")")) {
+            logger.debug("Rejected group media request from {} because the address is not in ipWhitelist",
+                    remoteAddress);
+            resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+        if (!authorizeMediaRequest(req, resp)) {
+            return;
         }
         switch (pathInfo) {
             case "/ipcamera.m3u8":
