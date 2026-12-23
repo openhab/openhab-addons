@@ -274,6 +274,7 @@ public final class DreameVacuumCapabilities {
             dreame.vacuum.r2532d
             dreame.vacuum.r2532h
             dreame.vacuum.r2532v
+            dreame.vacuum.r2532w
             dreame.vacuum.r2532z
             dreame.vacuum.r2538a
             dreame.vacuum.r2538z
@@ -323,7 +324,9 @@ public final class DreameVacuumCapabilities {
             dreame.vacuum.r5016
             dreame.vacuum.r501h
             dreame.vacuum.r5039a
+            dreame.vacuum.r50485
             dreame.vacuum.r5048a
+            dreame.vacuum.r5048h
             dreame.vacuum.r5089b
             dreame.vacuum.r510a
             dreame.vacuum.r5117
@@ -369,8 +372,10 @@ public final class DreameVacuumCapabilities {
             dreame.vacuum.r9445d
             dreame.vacuum.r9445g
             dreame.vacuum.r9446a
+            dreame.vacuum.r9446b
             dreame.vacuum.r9446c
             dreame.vacuum.r9446h
+            dreame.vacuum.r9446j
             dreame.vacuum.r9446k
             dreame.vacuum.r9455
             dreame.vacuum.r9455z

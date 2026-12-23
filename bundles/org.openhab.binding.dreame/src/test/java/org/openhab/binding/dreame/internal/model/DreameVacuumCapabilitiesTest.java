@@ -27,7 +27,12 @@ class DreameVacuumCapabilitiesTest {
     @Test
     void recognizesReferencedVacuumModels() {
         assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r5039a"));
+        assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r2532w"));
+        assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r50485"));
         assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r5048a"));
+        assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r5048h"));
+        assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r9446b"));
+        assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r9446j"));
         assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r501h"));
         assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r5089b"));
         assertTrue(DreameVacuumCapabilities.isSupported("dreame.vacuum.r6001a"));
