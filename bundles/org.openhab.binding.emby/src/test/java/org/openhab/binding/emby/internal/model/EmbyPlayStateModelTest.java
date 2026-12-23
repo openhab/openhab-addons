@@ -16,6 +16,8 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
+import java.math.BigDecimal;
+import java.net.URISyntaxException;
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -76,5 +78,20 @@ public class EmbyPlayStateModelTest {
         assertThat(play.getEmbyPlayStatePausedState(), is(true));
         assertThat(play.isStopped(), is(false));
         assertThat(play.getNowPlayingName(), is("Christmas Vacation"));
+    }
+
+    @Test
+    public void liveTvChannelUsesChannelNameAndProgramRuntime() throws URISyntaxException {
+        // House Roku live TV 23 Dec 2026: channel WWL-HD, program The Price Is Right.
+        EmbyPlayStateModel play = session(
+                "{\"DeviceId\":\"66d6c16f-4414-5b52-a1c2-f5c983b5ba5a\",\"NowPlayingItem\":{\"Name\":\"WWL-HD\",\"Type\":\"TvChannel\",\"Id\":\"3517666\",\"CurrentProgram\":{\"Name\":\"The Price Is Right\",\"Type\":\"Program\",\"RunTimeTicks\":36000000000}}}");
+        assertThat(play.getNowPlayingName(), is("WWL-HD"));
+        assertThat(play.getShowTitle(), is("WWL-HD"));
+        assertThat(play.getNowPlayingMediaType(), is("TvChannel"));
+        assertThat(play.isStopped(), is(false));
+        assertThat(play.getNowPlayingTotalTime(), is(new BigDecimal("36000000000")));
+        assertThat(play.getDeviceId(), is("66d6c16fUYHJKU4414UYHJKU5b52UYHJKUa1c2UYHJKUf5c983b5ba5a"));
+        assertThat(play.getPrimaryImageURL("192.168.30.152", 8096, "Primary", "", "", false).getPath(),
+                is("/emby/items/3517666/Images/Primary"));
     }
 }
