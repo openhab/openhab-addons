@@ -44,6 +44,8 @@ public class EmbyNowPlayingItem {
     private String overview = "";
     @SerializedName("SeasonId")
     private String seasonId = "";
+    @SerializedName("SeriesName")
+    private String seriesName = "";
     @SerializedName("Type")
     private String nowPlayingType = "";
     @SerializedName("CurrentProgram")
@@ -56,6 +58,10 @@ public class EmbyNowPlayingItem {
 
     String getSeasonId() {
         return this.seasonId;
+    }
+
+    String getSeriesName() {
+        return seriesName;
     }
 
     String getNowPlayingType() {

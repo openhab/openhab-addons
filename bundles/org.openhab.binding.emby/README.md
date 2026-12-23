@@ -54,9 +54,9 @@ The following Channel IDs are available for a `device` Thing:
 | Channel ID   | Item Type   | Config Parameters                                                     | Description                                                           |
 |--------------|-------------|-----------------------------------------------------------------------|-----------------------------------------------------------------------|
 | control      | Player      | None                                                                  | Playback control (play, pause, next, previous, fast-forward, rewind). |
-| stop         | Switch      | None                                                                  | Indicates playback state; OFF stops playback.                         |
-| title        | String      | None                                                                  | Title of the currently playing song.                                  |
-| show-title   | String      | None                                                                  | Title of the currently playing movie or TV show.                      |
+| stop         | Switch      | None                                                                  | ON when idle/stopped. Pause does not set this.                    |
+| title        | String      | None                                                                  | Name of the currently playing item (song, episode, or movie).         |
+| show-title   | String      | None                                                                  | Series name for episodes; otherwise the same as title.                |
 | mute         | Switch      | None                                                                  | Mute status control.                                                  |
 | image-url    | String      | imageUrlMaxHeight, imageMaxWidth, imageUrlType                        | URL for current media artwork.                                        |
 | current-time | Number:Time | None                                                                  | Current playback position.                                            |

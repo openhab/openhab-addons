@@ -86,6 +86,22 @@ public class EmbyPlayStateModel {
         return (item != null) ? item.getName() : "";
     }
 
+    /**
+     * Series name for episodes; otherwise the item name (movie, song, live TV).
+     */
+    public String getShowTitle() {
+        final EmbyNowPlayingItem item = this.nowPlayingItem;
+        if (item == null) {
+            return "";
+        }
+        String seriesName = item.getSeriesName();
+        return seriesName.isEmpty() ? item.getName() : seriesName;
+    }
+
+    public boolean isStopped() {
+        return nowPlayingItem == null;
+    }
+
     public BigDecimal getNowPlayingTime() {
         final EmbyPlayState state = this.playState;
         return (state != null) ? state.getPositionTicks() : BigDecimal.ZERO;

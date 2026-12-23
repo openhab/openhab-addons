@@ -73,14 +73,14 @@
 	<channel-type id="title">
 		<item-type>String</item-type>
 		<label>Title</label>
-		<description>Title of the current song</description>
+		<description>Name of the currently playing item (song, episode, or movie)</description>
 		<state readOnly="true" pattern="%s"/>
 	</channel-type>
 
 	<channel-type id="show-title">
 		<item-type>String</item-type>
 		<label>Show Title</label>
-		<description>Title of the current show</description>
+		<description>Series name for episodes; otherwise the same as title</description>
 		<state readOnly="true" pattern="%s"/>
 	</channel-type>
 
@@ -94,7 +94,7 @@
 	<channel-type id="stop">
 		<item-type>Switch</item-type>
 		<label>Stop</label>
-		<description>Stops the player. ON if the player is stopped.</description>
+		<description>Stops the player. ON if the player is stopped, not when paused.</description>
 	</channel-type>
 
 	<channel-type id="mute">

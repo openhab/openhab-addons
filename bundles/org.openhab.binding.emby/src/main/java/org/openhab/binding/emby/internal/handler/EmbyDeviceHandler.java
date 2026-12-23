@@ -78,6 +78,7 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
     private @Nullable EmbyPlayStateModel currentPlayState;
     private @Nullable EmbyBridgeHandler bridgeHandler;
     private @Nullable String lastImageUrl;
+    private @Nullable String lastTitle;
     private @Nullable String lastShowTitle;
     private @Nullable String lastMediaType;
     private boolean lastMuted = false;
@@ -237,11 +238,10 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                 if (play == null) {
                     yield UnDefType.UNDEF;
                 }
-                Boolean stopped = play.getEmbyPlayStatePausedState();
-                yield Boolean.TRUE.equals(stopped) ? OnOffType.ON : OnOffType.OFF;
+                yield play.isStopped() ? OnOffType.ON : OnOffType.OFF;
             }
             case CHANNEL_TITLE -> createStringState(play != null ? play.getNowPlayingName() : null);
-            case CHANNEL_SHOWTITLE -> createStringState(lastShowTitle);
+            case CHANNEL_SHOWTITLE -> createStringState(play != null ? play.getShowTitle() : lastShowTitle);
             case CHANNEL_MEDIATYPE -> createStringState(lastMediaType);
             case CHANNEL_CURRENTTIME -> (lastCurrentTime < 0) ? UnDefType.UNDEF
                     : createQuantityState(convertTicksToSeconds(lastCurrentTime), Units.SECOND);
@@ -258,6 +258,7 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
         if (state == EmbyState.STOP || state == EmbyState.END) {
             // reset all last-* fields
             lastImageUrl = null;
+            lastTitle = null;
             lastShowTitle = null;
             lastMediaType = null;
             lastMuted = false;
@@ -324,13 +325,18 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                 lastMuted = newMute;
             }
 
-            // Show Title
             String newTitle = playstate.getNowPlayingName();
-            if (!newTitle.equals(lastShowTitle)) {
-                updateShowTitle(newTitle);
-                logger.trace("Throttled updateShowTitle: {}", newTitle);
+            if (!newTitle.equals(lastTitle)) {
+                updateTitle(newTitle);
+                logger.trace("Throttled updateTitle: {}", newTitle);
+                lastTitle = newTitle;
+            }
 
-                lastShowTitle = newTitle;
+            String newShowTitle = playstate.getShowTitle();
+            if (!newShowTitle.equals(lastShowTitle)) {
+                updateShowTitle(newShowTitle);
+                logger.trace("Throttled updateShowTitle: {}", newShowTitle);
+                lastShowTitle = newShowTitle;
             }
 
             // CurrentTime
