@@ -655,6 +655,11 @@
           <configuration>
             <startLevel>80</startLevel>
             <aggregateFeatures>true</aggregateFeatures>
+            <!-- The framework kar is a dependency only for the verify goal; keep its features out of the generated -->
+            <!-- descriptor and KAR files, installing them (framework-light) breaks the runtime -->
+            <excludedArtifactIds>
+              <excludedArtifactId>framework</excludedArtifactId>
+            </excludedArtifactIds>
             <checkDependencyChange>true</checkDependencyChange>
             <failOnDependencyChange>false</failOnDependencyChange>
             <logDependencyChanges>true</logDependencyChanges>
