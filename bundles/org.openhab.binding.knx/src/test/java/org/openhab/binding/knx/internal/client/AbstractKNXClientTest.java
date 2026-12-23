@@ -24,13 +24,18 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.openhab.binding.knx.internal.handler.KNXBridgeBaseThingHandler.CommandExtensionData;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.util.HexUtils;
 
+import io.calimero.FrameEvent;
 import io.calimero.KNXException;
+import io.calimero.cemi.CEMIFactory;
 import io.calimero.link.KNXNetworkLink;
 import io.calimero.secure.Security;
 
@@ -61,6 +66,51 @@ class AbstractKNXClientTest {
                     return new DummyKNXNetworkLink();
             }
         }
+    }
+
+    private static class ConnectedClient extends AbstractKNXClient {
+        ConnectedClient(CommandExtensionData commandExtensionData) {
+            super(0, new ThingUID("knx:ip:test"), 2, 50, 3, mock(ScheduledExecutorService.class), commandExtensionData,
+                    Security.newSecurity(), mock(StatusUpdateCallback.class));
+        }
+
+        @Override
+        protected KNXNetworkLink establishConnection() throws KNXException {
+            return new DummyKNXNetworkLink();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { //
+            "2900BCE0110108010000", // group address, payload of 1 byte
+            "290410020000BCE011010801", // group address, frame ends before the length of the payload
+            "2904100200003CE01101080100", // extended frame to group address, empty payload
+            "2904100200003CE01101000000", // extended frame as broadcast, empty payload
+            "290610053000132900FD800FA0" // frame ends before the destination address
+    })
+    void indicationIgnoresFramesWithoutServiceCode(String frame) throws KNXException {
+        CommandExtensionData commandExtensionData = new CommandExtensionData(new TreeMap<>());
+        ConnectedClient client = new ConnectedClient(commandExtensionData);
+
+        // Calimero removes a listener which throws an exception
+        assertDoesNotThrow(() -> client.indication(createFrameEvent(frame)));
+        assertTrue(commandExtensionData.unknownGA().isEmpty());
+    }
+
+    @Test
+    void indicationRecordsSecureFrameWithoutGroupKey() throws KNXException {
+        CommandExtensionData commandExtensionData = new CommandExtensionData(new TreeMap<>());
+        ConnectedClient client = new ConnectedClient(commandExtensionData);
+
+        client.indication(createFrameEvent("2900BCE011010801" + "0E" + "03F1" + "10000000000001AA01020304" + "05"));
+
+        assertEquals(1, commandExtensionData.unknownGA().size());
+        assertTrue(commandExtensionData.unknownGA().keySet().iterator().next().contains("missing group key"));
+    }
+
+    private FrameEvent createFrameEvent(String frame) throws KNXException {
+        byte[] data = HexUtils.hexToBytes(frame);
+        return new FrameEvent(this, CEMIFactory.create(data, 0, data.length));
     }
 
     @Test
