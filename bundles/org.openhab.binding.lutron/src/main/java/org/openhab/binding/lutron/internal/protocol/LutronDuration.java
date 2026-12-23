@@ -14,6 +14,7 @@ package org.openhab.binding.lutron.internal.protocol;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -27,7 +28,11 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
  */
 @NonNullByDefault
 public class LutronDuration {
-    public static final int MAX_SECONDS = 360000 - 1;
+    /**
+     * The longest fade or delay, 4 hours. The Lutron Integration Protocol guide gives this limit for every system it
+     * covers, and the same limit is applied to LEAP.
+     */
+    public static final int MAX_SECONDS = 4 * 60 * 60;
     public static final int MAX_HUNDREDTHS = 99;
 
     private static final Pattern PATTERN_SS = Pattern.compile("^(\\d{1,2})$");
@@ -53,7 +58,8 @@ public class LutronDuration {
      * Constructor accepting duration in seconds and hundredths of seconds
      */
     public LutronDuration(Integer seconds, Integer hundredths) {
-        if (seconds < 0 || seconds > MAX_SECONDS || hundredths < 0 || hundredths > MAX_HUNDREDTHS) {
+        if (seconds < 0 || seconds > MAX_SECONDS || hundredths < 0 || hundredths > MAX_HUNDREDTHS
+                || (seconds == MAX_SECONDS && hundredths > 0)) {
             throw new IllegalArgumentException("Invalid duration");
         }
         this.seconds = seconds;
@@ -64,8 +70,8 @@ public class LutronDuration {
      * Constructor accepting duration in seconds as a BigDecimal
      */
     public LutronDuration(BigDecimal seconds) {
-        if (seconds.compareTo(BigDecimal.ZERO) == -1 || seconds.compareTo(new BigDecimal(MAX_SECONDS)) == 1) {
-            new IllegalArgumentException("Invalid duration");
+        if (seconds.compareTo(BigDecimal.ZERO) < 0 || seconds.compareTo(new BigDecimal(MAX_SECONDS)) > 0) {
+            throw new IllegalArgumentException("Invalid duration");
         }
         this.seconds = seconds.intValue();
         BigDecimal fractional = seconds.subtract(new BigDecimal(seconds.intValue()));
@@ -76,7 +82,22 @@ public class LutronDuration {
      * Constructor accepting duration in seconds as a Double
      */
     public LutronDuration(Double seconds) {
-        this(new BigDecimal(seconds).setScale(2, RoundingMode.HALF_UP));
+        this(new BigDecimal(checkedSeconds(seconds)).setScale(2, RoundingMode.HALF_UP));
+    }
+
+    // Checked before rounding, so that a value just outside the range cannot round into it
+    private static double checkedSeconds(Double seconds) {
+        if (!(seconds >= 0 && seconds <= MAX_SECONDS)) {
+            throw new IllegalArgumentException("Invalid duration");
+        }
+        return seconds;
+    }
+
+    private static int checkedSeconds(int seconds) {
+        if (seconds > MAX_SECONDS) {
+            throw new IllegalArgumentException("Invalid duration");
+        }
+        return seconds;
     }
 
     /**
@@ -100,7 +121,7 @@ public class LutronDuration {
         if (matcherMMSS.find()) {
             Integer minutes = Integer.valueOf(matcherMMSS.group(1));
             Integer seconds = Integer.valueOf(matcherMMSS.group(2));
-            this.seconds = minutes * 60 + seconds;
+            this.seconds = checkedSeconds(minutes * 60 + seconds);
             this.hundredths = 0;
             return;
         }
@@ -109,7 +130,7 @@ public class LutronDuration {
             Integer hours = Integer.valueOf(matcherHHMMSS.group(1));
             Integer minutes = Integer.valueOf(matcherHHMMSS.group(2));
             Integer seconds = Integer.valueOf(matcherHHMMSS.group(3));
-            this.seconds = hours * 60 * 60 + minutes * 60 + seconds;
+            this.seconds = checkedSeconds(hours * 60 * 60 + minutes * 60 + seconds);
             this.hundredths = 0;
             return;
         }
@@ -121,12 +142,12 @@ public class LutronDuration {
             if (hundredths == 0) {
                 return String.valueOf(seconds);
             } else {
-                return String.format("%d.%02d", seconds, hundredths);
+                return String.format(Locale.ROOT, "%d.%02d", seconds, hundredths);
             }
         } else if (seconds < 3600) {
-            return String.format("%d:%02d", seconds / 60, seconds % 60);
+            return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
         } else {
-            return String.format("%d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, (seconds % 60));
+            return String.format(Locale.ROOT, "%d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, (seconds % 60));
         }
     }
 
@@ -139,7 +160,7 @@ public class LutronDuration {
             // else apply normal rounding of hundredths
             seconds++;
         }
-        return String.format("%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, (seconds % 60));
+        return String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, (seconds % 3600) / 60, (seconds % 60));
     }
 
     @Override
