@@ -193,6 +193,9 @@ public class WebSocketBase {
                     .scheduleWithFixedDelay(() -> sendPing(s), 4, 4, TimeUnit.MINUTES));
         }
         count = 0;
+        synchronized (sessionLock) {
+            upgradeRetried = false;
+        }
     }
 
     /**

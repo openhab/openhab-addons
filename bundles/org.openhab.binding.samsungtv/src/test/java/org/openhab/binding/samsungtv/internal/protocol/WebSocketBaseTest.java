@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -70,6 +71,8 @@ public class WebSocketBaseTest {
         when(handler.getWebSocketFactory()).thenReturn(webSocketFactory);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         doAnswer(invocation -> queued.add(invocation.getArgument(0))).when(scheduler).execute(any());
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
+                any());
         when(handler.getScheduler()).thenReturn(scheduler);
         RemoteControllerService service = new RemoteControllerService("192.168.1.10", 8002, false, handler);
         webSocketRemote = new WebSocketRemote(
@@ -115,6 +118,21 @@ public class WebSocketBaseTest {
     }
 
     @Test
+    public void failedReconnectAfterARetriedConnectIsTriedOnceMore() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        failUpgrade(0);
+        completeUpgrade(1);
+        webSocketRemote.onWebSocketClose(1006, "Disconnected");
+        assertEquals(3, requests.size());
+
+        failUpgrade(2);
+        assertEquals(4, requests.size());
+
+        failUpgrade(3);
+        assertEquals(4, requests.size());
+    }
+
+    @Test
     public void closedUpgradeIsNotTriedAgain() throws Exception {
         webSocketRemote.connect(REMOTE_URI);
         webSocketRemote.close();
@@ -131,6 +149,14 @@ public class WebSocketBaseTest {
         runQueued();
 
         assertEquals(1, requests.size());
+    }
+
+    @SuppressWarnings("null")
+    private void completeUpgrade(int index) {
+        Session session = mock(Session.class, RETURNS_DEEP_STUBS);
+        webSocketRemote.onWebSocketConnect(session);
+        upgrades.get(index).complete(session);
+        runQueued();
     }
 
     private void failUpgrade(int index) {
