@@ -678,11 +678,12 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                 connector = connectors.get(connectorId);
             }
         }
-        if (connector != null) {
-            connector.onTransactionStopped(request);
-        }
+        // Released first, so a connector initialising meanwhile cannot recover the transaction this ends.
         if (ownsTransaction && serverHandler != null) {
             serverHandler.forgetTransaction(transactionId);
+        }
+        if (connector != null) {
+            connector.onTransactionStopped(request);
         }
     }
 
