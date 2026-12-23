@@ -10,6 +10,11 @@
 				<label>Beep</label>
 				<description>Whether the air conditioner acknowledges operations with a beep.</description>
 			</add-channel>
+			<add-channel id="display">
+				<type>smartthings:switch-advanced</type>
+				<label>Display</label>
+				<description>Switch the display of the air conditioner on or off.</description>
+			</add-channel>
 		</instruction-set>
 	</thing-type>
 </update:update-descriptions>

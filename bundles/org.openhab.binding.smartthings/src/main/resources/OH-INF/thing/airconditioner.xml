@@ -53,6 +53,10 @@
 				<label>Beep</label>
 				<description>Whether the air conditioner acknowledges operations with a beep.</description>
 			</channel>
+			<channel id="display" typeId="switch-advanced">
+				<label>Display</label>
+				<description>Switch the display of the air conditioner on or off.</description>
+			</channel>
 		</channels>
 		<properties>
 			<property name="thingTypeVersion">1</property>

@@ -769,7 +769,7 @@ class ResourcesTest {
                 {"x.com.samsung.da.modes":["Auto"],"x.com.samsung.da.supportedModes":["Cool","Auto"],
                  "x.com.samsung.da.options":["Sleep_0","Light_Off","Volume_Mute","OptionCode_35880"]}
                 """));
-        Point beep = point("/mode/vs/0", field);
+        Point beep = point("/mode/vs/0", field + ".Volume");
         assertEquals("beep", beep.id());
         assertEquals("Switch", beep.itemType());
         assertTrue(beep.writable());
@@ -795,9 +795,29 @@ class ResourcesTest {
     }
 
     @Test
-    void beepRequiresAnAirConditionerThatReportsTheOption() throws IOException {
+    void airConditionerDisplayMapsToInvertedLightOption() throws IOException {
         resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
-        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_Off\",{\"unknown\":1}]}"));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_Off\",\"Volume_Mute\"]}"));
+        Point display = point("/mode/vs/0", "x.com.samsung.da.options.Light");
+        assertEquals("display", display.id());
+        assertTrue(display.writable());
+        assertTrue(display.advanced());
+        assertEquals(List.of("beep", "display"), resources.points().stream().map(Point::id).toList());
+        assertEquals(OnOffType.ON, resources.state(display));
+        assertEquals(json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"), resources.command(display, OnOffType.OFF));
+        assertEquals(json("{\"x.com.samsung.da.options\":[\"Light_Off\"]}"), resources.command(display, OnOffType.ON));
+
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"));
+        assertEquals(OnOffType.OFF, resources.state(display));
+        assertEquals(OnOffType.OFF, resources.state(point("/mode/vs/0", "x.com.samsung.da.options.Volume")));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_50\"]}"));
+        assertEquals(UnDefType.UNDEF, resources.state(display));
+    }
+
+    @Test
+    void optionChannelsRequireAnAirConditionerThatReportsTheOption() throws IOException {
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Sleep_0\",{\"unknown\":1}]}"));
         assertTrue(resources.points().isEmpty());
         resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Volume_Mute\"]}"));
         assertEquals(1, resources.points().size());

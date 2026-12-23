@@ -100,10 +100,12 @@ public class Resources {
     private static final String DELAY_END_FIELD = VENDOR + "delayEndTime";
     private static final String CYCLE_STATE_FIELD = VENDOR + "state";
     private static final String OPTIONS_FIELD = VENDOR + "options";
-    private static final String BEEP = "beep";
-    private static final String BEEP_OPTION = "Volume_";
-    private static final String BEEP_OFF = BEEP_OPTION + "Mute";
-    private static final String BEEP_ON = BEEP_OPTION + "100";
+    private static final ApplianceOption BEEP = new ApplianceOption("Volume", "beep", "Beep",
+            "Enable or disable the beep that acknowledges operations.", "100", "Mute");
+    // Samsung's values are inverted: Light_On switches the display off and Light_Off switches it on.
+    private static final ApplianceOption DISPLAY = new ApplianceOption("Light", "display", "Display",
+            "Switch the display of the appliance on or off.", "Off", "On");
+    private static final List<ApplianceOption> APPLIANCE_OPTIONS = List.of(BEEP, DISPLAY);
     private static final BigDecimal MAX_DELAY_END_SECONDS = BigDecimal.valueOf(24 * 60 * 60);
     private static final BigDecimal DELAY_END_STEP_SECONDS = BigDecimal.valueOf(30 * 60);
     private static final Map<String, String> DRYER_COURSES = Map.ofEntries(Map.entry("16", "Cotton"),
@@ -206,6 +208,17 @@ public class Resources {
     }
 
     private record RefrigerationField(String field, String channelId, String label) {
+    }
+
+    /**
+     * A switchable entry of the options list, which holds "name_value" strings. The entry name is appended to the
+     * field, so that every option has its own point identity.
+     */
+    private record ApplianceOption(String name, String channelId, String label, String description, String on,
+            String off) {
+        String field() {
+            return OPTIONS_FIELD + "." + name;
+        }
     }
 
     private record ModeResource(String suffix, String channelId, String label, Set<String> writableDeviceTypes) {
@@ -316,7 +329,7 @@ public class Resources {
                     add(result, channelIds, href, VENDOR + "modes", "String", mode.label(), writable);
                 }
                 if (mode != null && MODE.equals(mode.suffix())) {
-                    addBeepPoint(result, channelIds, href, rep);
+                    addOptionPoints(result, channelIds, href, rep);
                 }
             }
         });
@@ -581,10 +594,15 @@ public class Resources {
         }
     }
 
-    private void addBeepPoint(List<Point> points, @Nullable Set<String> channelIds, String href, JsonObject rep) {
-        if (deviceType(prefix(href, MODE), "oic.d.airconditioner") && beepOption(rep) != null) {
-            add(points, channelIds, new Point(BEEP, href, OPTIONS_FIELD, "Switch", "Beep",
-                    "Enable or disable the beep that acknowledges operations.", true, true));
+    private void addOptionPoints(List<Point> points, @Nullable Set<String> channelIds, String href, JsonObject rep) {
+        if (!deviceType(prefix(href, MODE), "oic.d.airconditioner")) {
+            return;
+        }
+        for (ApplianceOption option : APPLIANCE_OPTIONS) {
+            if (optionValue(rep, option) != null) {
+                add(points, channelIds, new Point(option.channelId(), href, option.field(), "Switch", option.label(),
+                        option.description(), true, true));
+            }
         }
     }
 
@@ -655,7 +673,8 @@ public class Resources {
         JsonObject temperatureRep = point.href().endsWith(TEMPERATURES_VS) ? temperatureItem(rep) : rep;
         JsonElement value = temperatureRep == null ? null : temperatureRep.get(point.field());
         if ("Switch".equals(point.itemType())) {
-            Boolean enabled = OPTIONS_FIELD.equals(point.field()) ? beepEnabled(rep)
+            ApplianceOption option = applianceOption(point);
+            Boolean enabled = option != null ? optionEnabled(rep, option)
                     : point.href().endsWith(POWER_VS) || point.href().endsWith(REFRIGERATION) ? onOff(value)
                             : point.href().endsWith(REMOTE_VS) ? vendorBoolean(value) : booleanValue(value);
             return enabled == null ? UnDefType.UNDEF : OnOffType.from(enabled);
@@ -732,13 +751,14 @@ public class Resources {
             throw new IllegalArgumentException("Remote Control is not explicitly enabled");
         }
         JsonObject result = new JsonObject();
-        if (OPTIONS_FIELD.equals(current.field())) {
+        ApplianceOption option = applianceOption(current);
+        if (option != null) {
             if (!(command instanceof OnOffType onOff)) {
                 throw new IllegalArgumentException("Expected an ON or OFF command");
             }
             // Send only the option to be changed, not the complete list.
             JsonArray options = new JsonArray();
-            options.add(onOff == OnOffType.ON ? BEEP_ON : BEEP_OFF);
+            options.add(option.name() + "_" + (onOff == OnOffType.ON ? option.on() : option.off()));
             result.add(OPTIONS_FIELD, options);
         } else if ((POWER.equals(suffix) || POWER_VS.equals(suffix)) && command instanceof OnOffType onOff) {
             if (POWER.equals(suffix)) {
@@ -979,25 +999,34 @@ public class Resources {
         return text == null || separator < 0 ? null : text.substring(0, separator);
     }
 
-    private static @Nullable String beepOption(JsonObject rep) {
+    private static @Nullable ApplianceOption applianceOption(Point point) {
+        return APPLIANCE_OPTIONS.stream().filter(option -> option.field().equals(point.field())).findFirst()
+                .orElse(null);
+    }
+
+    private static @Nullable String optionValue(JsonObject rep, ApplianceOption option) {
         JsonElement options = rep.get(OPTIONS_FIELD);
         if (options != null && options.isJsonArray()) {
-            for (JsonElement option : options.getAsJsonArray()) {
-                String text = string(option);
-                if (text != null && text.startsWith(BEEP_OPTION)) {
-                    return text;
+            for (JsonElement candidate : options.getAsJsonArray()) {
+                String text = string(candidate);
+                if (text != null && option.name().equals(optionName(candidate))) {
+                    return text.substring(option.name().length() + 1);
                 }
             }
         }
         return null;
     }
 
-    private static @Nullable Boolean beepEnabled(JsonObject rep) {
-        String option = beepOption(rep);
-        if (BEEP_OFF.equals(option)) {
+    private static @Nullable Boolean optionEnabled(JsonObject rep, ApplianceOption option) {
+        String value = optionValue(rep, option);
+        if (option.on().equals(value)) {
+            return Boolean.TRUE;
+        }
+        if (option.off().equals(value)) {
             return Boolean.FALSE;
         }
-        BigDecimal volume = option == null ? null : number(new JsonPrimitive(option.substring(BEEP_OPTION.length())));
+        // The beep may be reported with another volume than the one used to enable it.
+        BigDecimal volume = value != null && BEEP.equals(option) ? number(new JsonPrimitive(value)) : null;
         return volume == null ? null : volume.signum() > 0;
     }
 
@@ -1014,8 +1043,8 @@ public class Resources {
             return handler.channelIds().stream().anyMatch(channelIds::contains);
         }
         ModeResource mode = modeResource(href);
-        return mode != null
-                && (channelIds.contains(mode.channelId()) || MODE.equals(mode.suffix()) && channelIds.contains(BEEP));
+        return mode != null && (channelIds.contains(mode.channelId()) || MODE.equals(mode.suffix())
+                && APPLIANCE_OPTIONS.stream().map(ApplianceOption::channelId).anyMatch(channelIds::contains));
     }
 
     private static @Nullable ResourceHandler resourceHandler(String href) {
