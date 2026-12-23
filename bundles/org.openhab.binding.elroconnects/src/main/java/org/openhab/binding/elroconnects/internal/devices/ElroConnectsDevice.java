@@ -24,6 +24,9 @@ import org.openhab.binding.elroconnects.internal.ElroConnectsBindingConstants.El
 import org.openhab.binding.elroconnects.internal.handler.ElroConnectsBridgeHandler;
 import org.openhab.binding.elroconnects.internal.handler.ElroConnectsDeviceHandler;
 import org.openhab.binding.elroconnects.internal.util.ElroConnectsUtil;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -75,6 +78,35 @@ public abstract class ElroConnectsDevice {
         }
 
         return elroStatus;
+    }
+
+    /**
+     * Update the alarm state channels of alarm devices from the device status received from the K1 hub. The alarm
+     * state is ON while the device is in alarm or test alarm, and OFF when the device is back to normal or the alarm
+     * is silenced. When the device status is unknown or faulty, the alarm state is UNDEF.
+     *
+     * @param handler device handler to update
+     * @param elroStatus current device status
+     */
+    protected void updateAlarmState(ElroConnectsDeviceHandler handler, ElroDeviceStatus elroStatus) {
+        switch (elroStatus) {
+            case UNDEF:
+                handler.updateState(ALARM_STATE, UnDefType.UNDEF);
+                handler.updateState(DEVICE_STATE, UnDefType.UNDEF);
+                break;
+            case FAULT:
+                handler.updateState(ALARM_STATE, UnDefType.UNDEF);
+                handler.updateState(DEVICE_STATE, new StringType(elroStatus.name()));
+                break;
+            case TRIGGERED:
+            case TEST:
+                handler.updateState(ALARM_STATE, OnOffType.ON);
+                handler.updateState(DEVICE_STATE, new StringType(elroStatus.name()));
+                break;
+            default:
+                handler.updateState(ALARM_STATE, OnOffType.OFF);
+                handler.updateState(DEVICE_STATE, new StringType(elroStatus.name()));
+        }
     }
 
     public void setDeviceName(String deviceName) {
