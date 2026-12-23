@@ -12,7 +12,6 @@
  */
 package org.openhab.binding.homeassistant.internal.component;
 
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,8 +108,6 @@ public class Infrared extends AbstractComponent<Infrared.Configuration> {
                 case null, default -> CompletableFuture.completedFuture(false);
             };
         }
-        return config.getEncoding().isEmpty()
-                ? emitter.getState().publishRenderedBytes(payload.getBytes(StandardCharsets.UTF_8))
-                : emitter.getState().publishValue(new StringType(payload));
+        return emitter.getState().publishValue(new StringType(payload));
     }
 }

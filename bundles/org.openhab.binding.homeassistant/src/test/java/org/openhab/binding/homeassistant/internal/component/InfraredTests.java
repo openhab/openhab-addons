@@ -15,9 +15,10 @@ package org.openhab.binding.homeassistant.internal.component;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
 
+import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -98,6 +99,55 @@ public class InfraredTests extends AbstractComponentTests {
         assertPublished("infrared/send", "{\"timings\":[9000,-4500],\"modulation\":38000,\"repeat_count\":2}");
         actions.sendInfrared("[9000,-4500]", 38000);
         assertPublished("infrared/send", "{\"timings\":[9000,-4500],\"modulation\":38000,\"repeat_count\":0}");
+    }
+
+    @Test
+    public void testEncodedEmitterTemplate() {
+        discoverComponent(configTopicToMqtt(EMITTER_CONFIG), """
+                {
+                  "schema":"emitter",
+                  "command_topic":"infrared/send",
+                  "encoding":"cp1252",
+                  "command_template":"{{ timings | join(',') }} €"
+                }
+                """);
+        getInfraredActions().sendInfrared(List.of(9000, -4500));
+        verify(bridgeConnection).publish(eq("infrared/send"),
+                eq("9000,-4500 €".getBytes(Charset.forName("windows-1252"))), anyInt(), anyBoolean());
+    }
+
+    @Test
+    public void testRawEmitterTemplate() {
+        String topic = configTopicToMqtt(EMITTER_CONFIG);
+        discoverComponent(topic, """
+                {"schema":"emitter","command_topic":"infrared/send","encoding":""}
+                """);
+        var actions = getInfraredActions();
+        actions.sendInfrared(List.of(9000, -4500));
+        assertNothingPublished("infrared/send");
+
+        discoverComponent(topic, """
+                {
+                  "schema":"emitter",
+                  "command_topic":"infrared/send",
+                  "encoding":"",
+                  "command_template":"{{ timings | join(',') }}"
+                }
+                """);
+        actions.sendInfrared(List.of(9000, -4500));
+        assertNothingPublished("infrared/send");
+
+        discoverComponent(topic, """
+                {
+                  "schema":"emitter",
+                  "command_topic":"infrared/send",
+                  "encoding":"",
+                  "command_template":"{{ ('%s:°' | format(repeat_count)).encode('utf-8') }}"
+                }
+                """);
+        actions.sendInfrared(List.of(9000, -4500), 38000, 2);
+        verify(bridgeConnection).publish(eq("infrared/send"), eq(new byte[] { 50, 58, (byte) 0xc2, (byte) 0xb0 }),
+                anyInt(), anyBoolean());
     }
 
     @Test
