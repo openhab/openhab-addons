@@ -396,7 +396,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 Integer phaseCount = toPhaseCount(command);
                 if (phaseCount != null) {
                     numberPhasesRequested = phaseCount;
-                    if (!paused) {
+                    // The count travels in a profile. Without a limit there is none to send, and applying "no limit"
+                    // would clear one the charger still holds from before a restart.
+                    if (!paused && hasLimit()) {
                         applyLimit();
                     }
                 }
@@ -450,6 +452,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
             default:
                 break;
         }
+    }
+
+    private boolean hasLimit() {
+        return !Double.isNaN(currentLimitAmps) || !Double.isNaN(powerLimitWatts);
     }
 
     private void applyLimit() {
