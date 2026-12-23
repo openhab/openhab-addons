@@ -42,6 +42,7 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
@@ -296,9 +297,12 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
             if (command instanceof StopMoveType) {
                 valueString = "0";
-            } else {
-                state = ((State) command);
+            } else if (command instanceof State requestedState) {
+                state = requestedState;
                 valueString = vsc.convertToValueString(state);
+            } else {
+                logger.debug("Command {} is not supported by channel {}", command, channelUID);
+                return;
             }
 
             freeAtHomeBridge.setDatapoint(device.getDeviceId(), datapoint.channelId, datapoint.getDatapointId(),
@@ -469,6 +473,20 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         return channelTypeUID;
     }
 
+    private ChannelTypeUID getOrCreateChannelType(FreeAtHomeDatapointGroup dpg) throws FreeAtHomeGeneralException {
+        if (dpg.isColorTemperature()) {
+            return DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR_TEMPERATURE;
+        }
+
+        ChannelTypeUID channelTypeUID = UidUtils.generateChannelTypeUID(dpg.getValueType(), dpg.isReadOnly());
+
+        if (channelTypeProvider.getChannelType(channelTypeUID, null) == null) {
+            return createChannelTypeForDatapointgroup(dpg, channelTypeUID);
+        }
+
+        return channelTypeUID;
+    }
+
     public void updateChannels() throws FreeAtHomeGeneralException {
         // define update policy
         AutoUpdatePolicy policy = AutoUpdatePolicy.DEFAULT;
@@ -503,12 +521,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                         channelProps.put("output", outputDatapoint.getDatapointId());
                     }
 
-                    ChannelTypeUID channelTypeUID = UidUtils.generateChannelTypeUID(dpg.getValueType(),
-                            dpg.isReadOnly());
-
-                    if (channelTypeProvider.getChannelType(channelTypeUID, null) == null) {
-                        channelTypeUID = createChannelTypeForDatapointgroup(dpg, channelTypeUID);
-                    }
+                    ChannelTypeUID channelTypeUID = getOrCreateChannelType(dpg);
 
                     ChannelUID channelUID = createChannelUID(thingUID, channel.getChannelId(), dpg.getLabel());
 
@@ -584,11 +597,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             for (int j = 0; j < channel.getNumberOfDatapointGroup(); j++) {
                 FreeAtHomeDatapointGroup dpg = channel.getDatapointGroup(j);
 
-                ChannelTypeUID channelTypeUID = UidUtils.generateChannelTypeUID(dpg.getValueType(), dpg.isReadOnly());
-
-                if (channelTypeProvider.getChannelType(channelTypeUID, null) == null) {
-                    channelTypeUID = createChannelTypeForDatapointgroup(dpg, channelTypeUID);
-                }
+                ChannelTypeUID channelTypeUID = getOrCreateChannelType(dpg);
 
                 ChannelUID channelUID = createChannelUID(thingUID, channel.getChannelId(), dpg.getLabel());
 

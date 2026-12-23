@@ -12,11 +12,14 @@
  */
 package org.openhab.binding.freeathome.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BRIDGE_TYPE_UID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.DEVICE_TYPE_UID;
@@ -37,11 +40,14 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
@@ -80,6 +86,13 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
             "inputs": { "idp0000": { "pairingID": 32 }, "idp0001": { "pairingID": 33 } },
             "outputs": { "odp0001": { "pairingID": 288 } }
             """;
+
+    private static final String COLOR_TEMPERATURE_LAMP = """
+            "functionID": "40", "displayName": "Lamp",
+            "inputs": { "idp0007": { "pairingID": 22 } }, "outputs": { "odp0003": { "pairingID": 280 } }
+            """;
+    private static final ChannelUID COLOR_TEMPERATURE_CHANNEL = new ChannelUID(DEVICE_UID, "ch0000",
+            "color-temperature");
 
     private @NonNullByDefault({}) Thing thing;
     private @NonNullByDefault({}) Bridge bridge;
@@ -195,6 +208,43 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
                 """, List.of(ChannelBuilder.create(opener).build()));
 
         verify(callback).stateUpdated(opener, OnOffType.OFF);
+    }
+
+    @Test
+    public void colorTemperatureUsesTheSystemChannelType() throws FreeAtHomeHttpCommunicationException {
+        initialize(COLOR_TEMPERATURE_LAMP, List.of());
+
+        assertEquals(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR_TEMPERATURE,
+                handler.getThing().getChannels().get(0).getChannelTypeUID());
+    }
+
+    @Test
+    public void colorTemperatureEventIsReportedOnTheScaleOfOpenHab() throws FreeAtHomeHttpCommunicationException {
+        initialize(COLOR_TEMPERATURE_LAMP, List.of());
+
+        handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/odp0003", "13");
+
+        verify(callback).stateUpdated(COLOR_TEMPERATURE_CHANNEL, new PercentType(87));
+    }
+
+    @Test
+    public void colorTemperatureCommandIsSentOnTheScaleOfTheSysAp() throws FreeAtHomeHttpCommunicationException {
+        initialize(COLOR_TEMPERATURE_LAMP, List.of());
+
+        handler.handleCommand(COLOR_TEMPERATURE_CHANNEL, new PercentType(100));
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0007", "0");
+        verify(callback).stateUpdated(COLOR_TEMPERATURE_CHANNEL, new PercentType(100));
+    }
+
+    @Test
+    public void relativeColorTemperatureCommandIsIgnored() throws FreeAtHomeHttpCommunicationException {
+        initialize(COLOR_TEMPERATURE_LAMP, List.of());
+        clearInvocations(bridgeHandler);
+
+        handler.handleCommand(COLOR_TEMPERATURE_CHANNEL, IncreaseDecreaseType.INCREASE);
+
+        verifyNoInteractions(bridgeHandler);
     }
 
     @Test

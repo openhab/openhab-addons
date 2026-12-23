@@ -287,7 +287,9 @@ public class FreeAtHomeDeviceChannel {
                 break;
             }
             case FID_DIMMING_ACTUATOR_FLEX:
-            case FID_DIMMING_ACTUATOR: {
+            case FID_DIMMING_ACTUATOR:
+            case FID_RGB_W_ACTUATOR:
+            case FID_COLORTEMPERATURE_ACTUATOR: {
                 this.channelId = channelId;
 
                 logger.debug("Dimming actuator channel - Channel FID: 0x{}", channelFunctionID);
@@ -301,6 +303,12 @@ public class FreeAtHomeDeviceChannel {
                 newDatapointGroup = new FreeAtHomeDatapointGroup();
                 newDatapointGroup.addDatapointToGroup(DatapointDirection.OUTPUT, 256, channelId, channelObject);
                 newDatapointGroup.addDatapointToGroup(DatapointDirection.INPUT, 1, channelId, channelObject);
+
+                addDatapointGroup(newDatapointGroup);
+
+                newDatapointGroup = new FreeAtHomeDatapointGroup();
+                newDatapointGroup.addDatapointToGroup(DatapointDirection.OUTPUT, 280, channelId, channelObject);
+                newDatapointGroup.addDatapointToGroup(DatapointDirection.INPUT, 22, channelId, channelObject);
 
                 addDatapointGroup(newDatapointGroup);
 
