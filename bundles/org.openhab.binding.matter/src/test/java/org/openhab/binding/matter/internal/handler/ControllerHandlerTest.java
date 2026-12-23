@@ -17,9 +17,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_STATUS_DETAIL_NODE_CHECK_IN_MISSED;
@@ -28,6 +31,7 @@ import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_S
 
 import java.lang.reflect.Field;
 import java.math.BigInteger;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -40,6 +44,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 import org.openhab.binding.matter.internal.MatterFirmwareProvider;
@@ -52,6 +57,7 @@ import org.openhab.binding.matter.internal.client.dto.ws.NodeState;
 import org.openhab.binding.matter.internal.client.dto.ws.NodeStateMessage;
 import org.openhab.binding.matter.internal.controller.MatterControllerClient;
 import org.openhab.binding.matter.internal.util.TranslationService;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -83,6 +89,9 @@ public class ControllerHandlerTest {
     private MatterFirmwareProvider firmwareProvider;
     @Mock
     @NonNullByDefault({})
+    private TimeZoneProvider timeZoneProvider;
+    @Mock
+    @NonNullByDefault({})
     private MatterControllerClient client;
 
     @NonNullByDefault({})
@@ -95,8 +104,11 @@ public class ControllerHandlerTest {
         when(bridge.getThings()).thenReturn(List.of());
         when(client.initializeNode(any(), any())).thenReturn(completedVoid());
         when(client.requestAllNodeData(any())).thenReturn(completedVoid());
+        when(client.setTimeZone(any())).thenReturn(completedVoid());
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Europe/Berlin"));
 
-        handler = new ControllerHandler(bridge, websocketService, translationService, firmwareProvider);
+        handler = new ControllerHandler(bridge, websocketService, translationService, firmwareProvider,
+                timeZoneProvider);
         // The constructor creates a real MatterControllerClient; swap it for the mock so we can verify calls.
         setField(handler, "client", client);
         // Mark the handler ready so updateNode() does not short-circuit.
@@ -231,6 +243,41 @@ public class ControllerHandlerTest {
 
         Map<BigInteger, ?> offlineTimers = getField(handler, "offlineTimers");
         assertFalse(offlineTimers.containsKey(NODE_ID));
+    }
+
+    /**
+     * Nodes get the time zone when they connect, so it has to be sent before they are initialized.
+     */
+    @Test
+    public void timeZoneIsSentBeforeNodesAreInitialized() throws Exception {
+        linkEnumeratedNode(NODE_ID, false);
+
+        handler.onReady();
+
+        InOrder inOrder = inOrder(client);
+        inOrder.verify(client).setTimeZone(argThat(timeZone -> "Europe/Berlin".equals(timeZone.name())));
+        inOrder.verify(client).initializeNode(eq(NODE_ID), any());
+    }
+
+    @Test
+    public void timeZoneIsSentAgainAfterReconnect() {
+        handler.onReady();
+        handler.onDisconnect("test");
+        handler.onReady();
+
+        verify(client, times(2)).setTimeZone(any());
+    }
+
+    @Test
+    public void timeZoneIsOnlySentAgainWhenChanged() {
+        handler.onReady();
+        handler.sendChangedTimeZone();
+        verify(client).setTimeZone(any());
+
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Asia/Tokyo"));
+        handler.sendChangedTimeZone();
+
+        verify(client).setTimeZone(argThat(timeZone -> "Asia/Tokyo".equals(timeZone.name())));
     }
 
     @Test

@@ -27,6 +27,7 @@ import org.openhab.binding.matter.internal.client.MatterWebsocketClient;
 import org.openhab.binding.matter.internal.client.MatterWebsocketService;
 import org.openhab.binding.matter.internal.client.dto.PairingCodes;
 import org.openhab.binding.matter.internal.client.dto.PairingResult;
+import org.openhab.binding.matter.internal.client.dto.TimeZoneData;
 import org.openhab.binding.matter.internal.client.dto.cluster.ClusterCommand;
 import org.openhab.binding.matter.internal.client.dto.cluster.gen.BaseCluster;
 import org.openhab.binding.matter.internal.client.dto.cluster.gen.OperationalCredentialsCluster;
@@ -466,5 +467,19 @@ public class MatterControllerClient extends MatterWebsocketClient {
         CompletableFuture<JsonElement> future = sendMessage("nodes", "icdStayActive",
                 new Object[] { nodeId, durationMilliseconds });
         return future.thenApply(JsonElement::getAsLong);
+    }
+
+    /**
+     * Set the time zone that is sent to devices. Devices that are already connected are updated.
+     *
+     * @param timeZone the time zone
+     * @return a future that completes when the time zone is set
+     * @throws MatterRequestException if the request fails
+     */
+    public CompletableFuture<Void> setTimeZone(TimeZoneData timeZone) {
+        CompletableFuture<JsonElement> future = sendMessage("nodes", "setTimeZone", new Object[] { timeZone });
+        return future.thenAccept(obj -> {
+            // Do nothing, just to complete the future
+        });
     }
 }

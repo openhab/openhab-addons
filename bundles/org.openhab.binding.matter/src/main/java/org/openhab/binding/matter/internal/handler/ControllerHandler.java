@@ -16,6 +16,8 @@ import static org.openhab.binding.matter.internal.MatterBindingConstants.*;
 
 import java.io.File;
 import java.math.BigInteger;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -40,6 +42,7 @@ import org.openhab.binding.matter.internal.client.MatterClientListener;
 import org.openhab.binding.matter.internal.client.MatterRequestException;
 import org.openhab.binding.matter.internal.client.MatterWebsocketService;
 import org.openhab.binding.matter.internal.client.dto.Node;
+import org.openhab.binding.matter.internal.client.dto.TimeZoneData;
 import org.openhab.binding.matter.internal.client.dto.ws.AttributeChangedMessage;
 import org.openhab.binding.matter.internal.client.dto.ws.BridgeEventMessage;
 import org.openhab.binding.matter.internal.client.dto.ws.EventTriggeredMessage;
@@ -59,6 +62,7 @@ import org.openhab.binding.matter.internal.discovery.MatterDiscoveryService;
 import org.openhab.binding.matter.internal.util.TranslationService;
 import org.openhab.core.OpenHAB;
 import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -90,6 +94,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
     private static final int CONNECTION_TIMEOUT_MS = 300000; // 5 minutes to allow for slow devices to connect (like
                                                              // thread powered devices)
     private static final int DATA_REQUEST_TIMEOUT_MS = 300000;
+    private static final int TIME_ZONE_CHECK_INTERVAL_SECONDS = 60;
     private final MatterWebsocketService websocketService;
     // Set of nodes we are waiting to connect to
     private Set<BigInteger> outstandingNodeRequests = Collections.synchronizedSet(new HashSet<>());
@@ -115,19 +120,25 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
     private Map<BigInteger, NodeHandler> linkedNodes = Collections.synchronizedMap(new HashMap<>());
     private @Nullable MatterDiscoveryService discoveryService;
     private @Nullable ScheduledFuture<?> reconnectFuture;
+    private @Nullable ScheduledFuture<?> timeZoneFuture;
+    // Time zone last sent to the Matter server
+    private @Nullable ZoneId timeZone;
     private MatterControllerClient client;
     private boolean ready = false;
     private final TranslationService translationService;
     private final MatterFirmwareProvider firmwareProvider;
+    private final TimeZoneProvider timeZoneProvider;
 
     public ControllerHandler(Bridge bridge, MatterWebsocketService websocketService,
-            TranslationService translationService, MatterFirmwareProvider firmwareProvider) {
+            TranslationService translationService, MatterFirmwareProvider firmwareProvider,
+            TimeZoneProvider timeZoneProvider) {
         super(bridge);
         client = new MatterControllerClient();
         client.addListener(this);
         this.websocketService = websocketService;
         this.translationService = translationService;
         this.firmwareProvider = firmwareProvider;
+        this.timeZoneProvider = timeZoneProvider;
     }
 
     @Override
@@ -147,6 +158,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         ready = false;
         client.removeListener(this);
         cancelReconnect();
+        stopTimeZoneUpdates();
         outstandingNodeRequests.clear();
         synchronized (pendingDataRequests) {
             pendingDataRequests.values().forEach(t -> t.cancel(false));
@@ -403,6 +415,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         ready = true;
         updateStatus(ThingStatus.ONLINE);
         cancelReconnect();
+        startTimeZoneUpdates();
         linkedNodes.keySet().forEach(nodeId -> updateNode(nodeId));
     }
 
@@ -664,6 +677,39 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         this.reconnectFuture = null;
     }
 
+    /**
+     * Sends openHAB's time zone to the Matter server, and again whenever it changes. openHAB does not notify about
+     * changes, so check for them.
+     */
+    private synchronized void startTimeZoneUpdates() {
+        stopTimeZoneUpdates();
+        sendChangedTimeZone();
+        timeZoneFuture = scheduler.scheduleWithFixedDelay(this::sendChangedTimeZone, TIME_ZONE_CHECK_INTERVAL_SECONDS,
+                TIME_ZONE_CHECK_INTERVAL_SECONDS, TimeUnit.SECONDS);
+    }
+
+    private synchronized void stopTimeZoneUpdates() {
+        ScheduledFuture<?> timeZoneFuture = this.timeZoneFuture;
+        if (timeZoneFuture != null) {
+            timeZoneFuture.cancel(false);
+        }
+        this.timeZoneFuture = null;
+        // A new connection has to send the time zone again
+        timeZone = null;
+    }
+
+    synchronized void sendChangedTimeZone() {
+        ZoneId timeZone = timeZoneProvider.getTimeZone();
+        if (!ready || timeZone.equals(this.timeZone)) {
+            return;
+        }
+        this.timeZone = timeZone;
+        client.setTimeZone(TimeZoneData.of(timeZone, Instant.now())).exceptionally(e -> {
+            logger.debug("Could not set time zone {}", timeZone, e);
+            return Void.TYPE.cast(null);
+        });
+    }
+
     private void updateEndpointStatuses(BigInteger nodeId, ThingStatus status, ThingStatusDetail detail,
             @Nullable String details) {
         for (Thing thing : getThing().getThings()) {
@@ -681,6 +727,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         // The bridge may have been restarted independently while we were disconnected; the next
         // reconnect must perform a full enumeration even for sleepy nodes.
         enumeratedNodes.clear();
+        stopTimeZoneUpdates();
         client.disconnect();
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, message);
         reconnect();
