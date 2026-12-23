@@ -1,4 +1,6 @@
-<?xml version="1.0" encoding="UTF-8" standalone="no"?><project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
   <parent>
@@ -9,7 +11,7 @@
 
   <groupId>org.openhab.addons</groupId>
   <artifactId>org.openhab.addons.reactor</artifactId>
-  <version>5.3.0</version>
+  <version>5.3.1-SNAPSHOT</version>
 
   <packaging>pom</packaging>
 
@@ -38,7 +40,7 @@
   <scm>
     <connection>scm:git:https://github.com/openhab/openhab-addons.git</connection>
     <developerConnection>scm:git:https://github.com/openhab/openhab-addons.git</developerConnection>
-    <tag>5.3.0</tag>
+    <tag>HEAD</tag>
     <url>https://github.com/openhab/openhab-addons</url>
   </scm>
 
@@ -67,7 +69,7 @@
     <oh.java.version>21</oh.java.version>
     <maven.compiler.release>${oh.java.version}</maven.compiler.release>
 
-    <ohc.version>5.3.0</ohc.version>
+    <ohc.version>5.3.1-SNAPSHOT</ohc.version>
     <asm.version>9.11.1</asm.version>
     <bnd.version>7.5.0</bnd.version>
     <bouncycastle.version>1.87</bouncycastle.version>
