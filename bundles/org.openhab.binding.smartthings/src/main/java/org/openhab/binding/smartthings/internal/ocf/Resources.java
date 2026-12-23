@@ -99,6 +99,11 @@ public class Resources {
     private static final String WRINKLE_PREVENT_FIELD = VENDOR + "wrinklePrevent";
     private static final String DELAY_END_FIELD = VENDOR + "delayEndTime";
     private static final String CYCLE_STATE_FIELD = VENDOR + "state";
+    private static final String OPTIONS_FIELD = VENDOR + "options";
+    private static final String BEEP = "beep";
+    private static final String BEEP_OPTION = "Volume_";
+    private static final String BEEP_OFF = BEEP_OPTION + "Mute";
+    private static final String BEEP_ON = BEEP_OPTION + "100";
     private static final BigDecimal MAX_DELAY_END_SECONDS = BigDecimal.valueOf(24 * 60 * 60);
     private static final BigDecimal DELAY_END_STEP_SECONDS = BigDecimal.valueOf(30 * 60);
     private static final Map<String, String> DRYER_COURSES = Map.ofEntries(Map.entry("16", "Cotton"),
@@ -309,6 +314,9 @@ public class Resources {
                     boolean writable = mode.writableDeviceTypes().stream().anyMatch(type -> deviceType(base, type))
                             && currentMode != null && supportedModes(rep).contains(currentMode);
                     add(result, channelIds, href, VENDOR + "modes", "String", mode.label(), writable);
+                }
+                if (mode != null && MODE.equals(mode.suffix())) {
+                    addBeepPoint(result, channelIds, href, rep);
                 }
             }
         });
@@ -573,6 +581,13 @@ public class Resources {
         }
     }
 
+    private void addBeepPoint(List<Point> points, @Nullable Set<String> channelIds, String href, JsonObject rep) {
+        if (deviceType(prefix(href, MODE), "oic.d.airconditioner") && beepOption(rep) != null) {
+            add(points, channelIds, new Point(BEEP, href, OPTIONS_FIELD, "Switch", "Beep",
+                    "Enable or disable the beep that acknowledges operations.", true, true));
+        }
+    }
+
     /** Describes the same choices and limits used to validate commands, without guessing device capabilities. */
     synchronized StateDescriptionFragment stateDescription(Point point) {
         StateDescriptionFragmentBuilder builder = StateDescriptionFragmentBuilder.create()
@@ -640,8 +655,9 @@ public class Resources {
         JsonObject temperatureRep = point.href().endsWith(TEMPERATURES_VS) ? temperatureItem(rep) : rep;
         JsonElement value = temperatureRep == null ? null : temperatureRep.get(point.field());
         if ("Switch".equals(point.itemType())) {
-            Boolean enabled = point.href().endsWith(POWER_VS) || point.href().endsWith(REFRIGERATION) ? onOff(value)
-                    : point.href().endsWith(REMOTE_VS) ? vendorBoolean(value) : booleanValue(value);
+            Boolean enabled = OPTIONS_FIELD.equals(point.field()) ? beepEnabled(rep)
+                    : point.href().endsWith(POWER_VS) || point.href().endsWith(REFRIGERATION) ? onOff(value)
+                            : point.href().endsWith(REMOTE_VS) ? vendorBoolean(value) : booleanValue(value);
             return enabled == null ? UnDefType.UNDEF : OnOffType.from(enabled);
         }
         if ("Contact".equals(point.itemType())) {
@@ -716,7 +732,15 @@ public class Resources {
             throw new IllegalArgumentException("Remote Control is not explicitly enabled");
         }
         JsonObject result = new JsonObject();
-        if ((POWER.equals(suffix) || POWER_VS.equals(suffix)) && command instanceof OnOffType onOff) {
+        if (OPTIONS_FIELD.equals(current.field())) {
+            if (!(command instanceof OnOffType onOff)) {
+                throw new IllegalArgumentException("Expected an ON or OFF command");
+            }
+            // Send only the option to be changed, not the complete list.
+            JsonArray options = new JsonArray();
+            options.add(onOff == OnOffType.ON ? BEEP_ON : BEEP_OFF);
+            result.add(OPTIONS_FIELD, options);
+        } else if ((POWER.equals(suffix) || POWER_VS.equals(suffix)) && command instanceof OnOffType onOff) {
             if (POWER.equals(suffix)) {
                 result.addProperty("value", onOff == OnOffType.ON);
             } else {
@@ -921,10 +945,60 @@ public class Resources {
             JsonElement value = entry.getValue();
             if (old != null && old.isJsonObject() && value.isJsonObject()) {
                 mergeObject(old.getAsJsonObject(), value.getAsJsonObject());
+            } else if (OPTIONS_FIELD.equals(entry.getKey()) && old != null && old.isJsonArray()
+                    && value.isJsonArray()) {
+                existing.add(entry.getKey(), mergeOptions(old.getAsJsonArray(), value.getAsJsonArray()));
             } else {
                 existing.add(entry.getKey(), value.deepCopy());
             }
         });
+    }
+
+    /** Options are "name_value" strings; a partial list must not discard the options it does not mention. */
+    private static JsonArray mergeOptions(JsonArray existing, JsonArray update) {
+        JsonArray merged = update.deepCopy();
+        Set<String> updated = new HashSet<>();
+        update.forEach(option -> {
+            String name = optionName(option);
+            if (name != null) {
+                updated.add(name);
+            }
+        });
+        existing.forEach(option -> {
+            String name = optionName(option);
+            if (name != null && !updated.contains(name)) {
+                merged.add(option.deepCopy());
+            }
+        });
+        return merged;
+    }
+
+    private static @Nullable String optionName(JsonElement option) {
+        String text = string(option);
+        int separator = text == null ? -1 : text.lastIndexOf('_');
+        return text == null || separator < 0 ? null : text.substring(0, separator);
+    }
+
+    private static @Nullable String beepOption(JsonObject rep) {
+        JsonElement options = rep.get(OPTIONS_FIELD);
+        if (options != null && options.isJsonArray()) {
+            for (JsonElement option : options.getAsJsonArray()) {
+                String text = string(option);
+                if (text != null && text.startsWith(BEEP_OPTION)) {
+                    return text;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable Boolean beepEnabled(JsonObject rep) {
+        String option = beepOption(rep);
+        if (BEEP_OFF.equals(option)) {
+            return Boolean.FALSE;
+        }
+        BigDecimal volume = option == null ? null : number(new JsonPrimitive(option.substring(BEEP_OPTION.length())));
+        return volume == null ? null : volume.signum() > 0;
     }
 
     private static boolean isStub(JsonObject rep) {
@@ -940,7 +1014,8 @@ public class Resources {
             return handler.channelIds().stream().anyMatch(channelIds::contains);
         }
         ModeResource mode = modeResource(href);
-        return mode != null && channelIds.contains(mode.channelId());
+        return mode != null
+                && (channelIds.contains(mode.channelId()) || MODE.equals(mode.suffix()) && channelIds.contains(BEEP));
     }
 
     private static @Nullable ResourceHandler resourceHandler(String href) {

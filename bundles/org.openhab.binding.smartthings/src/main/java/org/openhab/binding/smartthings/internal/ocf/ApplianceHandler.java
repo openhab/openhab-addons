@@ -900,8 +900,8 @@ public class ApplianceHandler extends BaseThingHandler {
                     ChannelTypeUID typeUID = switch (point.itemType()) {
                         case "Switch" ->
                             "Power".equals(point.label()) && point.writable() ? new ChannelTypeUID("system:power")
-                                    : new ChannelTypeUID(BINDING_ID, point.advanced() ? type + "-readonly-advanced"
-                                            : point.writable() ? type : type + "-readonly");
+                                    : new ChannelTypeUID(BINDING_ID, type + (point.writable() ? "" : "-readonly")
+                                            + (point.advanced() ? "-advanced" : ""));
                         case "Number:Power" -> new ChannelTypeUID("system:electric-power");
                         case "Number:Temperature" -> "Current Temperature".equals(point.label())
                                 ? new ChannelTypeUID("system:indoor-temperature")

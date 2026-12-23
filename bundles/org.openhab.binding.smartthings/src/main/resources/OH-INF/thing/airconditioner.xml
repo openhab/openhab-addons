@@ -49,7 +49,14 @@
 				<label>Cumulative Energy</label>
 				<description>Cumulative energy reported by the air conditioner.</description>
 			</channel>
+			<channel id="beep" typeId="switch-advanced">
+				<label>Beep</label>
+				<description>Whether the air conditioner acknowledges operations with a beep.</description>
+			</channel>
 		</channels>
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 		<representation-property>deviceId</representation-property>
 		<config-description-ref uri="thing-type:smartthings:device"/>
 	</thing-type>
