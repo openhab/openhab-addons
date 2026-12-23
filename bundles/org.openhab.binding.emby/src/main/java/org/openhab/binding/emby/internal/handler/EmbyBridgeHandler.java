@@ -16,6 +16,7 @@ import static java.util.Objects.requireNonNull;
 import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONNECTION_CHECK_INTERVAL_MS;
 
 import java.util.Collections;
+import java.util.Objects;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -174,7 +175,7 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
 
     private void discardConnection(EmbyConnection conn) {
         conn.dispose();
-        if (this.connection == conn) {
+        if (Objects.equals(this.connection, conn)) {
             this.connection = null;
         }
     }

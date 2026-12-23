@@ -17,6 +17,7 @@ import static java.util.Objects.requireNonNull;
 import java.net.URI;
 import java.nio.channels.ClosedChannelException;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
@@ -119,7 +120,7 @@ public class EmbyClientSocket {
             throw e;
         } finally {
             synchronized (this) {
-                if (connectFuture == future) {
+                if (Objects.equals(connectFuture, future)) {
                     connectFuture = null;
                 }
             }
