@@ -608,6 +608,19 @@ class OcppConnectorReadinessTest {
     }
 
     @Test
+    void aRefusedChargePointMaxProfileLeavesSmartChargingOn() {
+        ready.set(true);
+        answerProfilesWith(ChargingProfileStatus.NotSupported);
+        OcppConnectorHandler capped = newConnector(
+                Map.of("connectorId", 1, "profilePurpose", PURPOSE_CHARGE_POINT_MAX));
+
+        capped.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        capped.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+
+        verify(parent, times(2)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
     void aRefusedWattProfileLeavesSmartChargingOn() {
         ready.set(true);
         failProfilesWith("NotSupported");

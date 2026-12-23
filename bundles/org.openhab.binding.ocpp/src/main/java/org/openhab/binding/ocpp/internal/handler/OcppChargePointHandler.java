@@ -322,6 +322,12 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         connectors.remove(connectorId, handler);
     }
 
+    /** A charger has one ChargePointMaxProfile, so only the lowest connector set to send it does. */
+    public OptionalInt chargePointMaxOwner() {
+        return connectors.entrySet().stream().filter(e -> e.getValue().sendsChargePointMax())
+                .mapToInt(Map.Entry::getKey).min();
+    }
+
     public CompletionStage<Confirmation> send(Request request) {
         UUID localSession = session;
         if (localSession == null) {
