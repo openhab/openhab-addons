@@ -61,5 +61,7 @@ public class ElroConnectsHeatAlarmHandler extends ElroConnectsDeviceHandler {
     @Override
     public void triggerAlarm() {
         triggerChannel(HEAT_ALARM);
+        // The alarm state is reset from the device status, received with the next device sync
+        updateState(ALARM_STATE, OnOffType.ON);
     }
 }

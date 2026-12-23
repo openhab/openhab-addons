@@ -13,7 +13,7 @@
 package org.openhab.binding.pihole.internal.rest;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
-import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
@@ -25,6 +25,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.pihole.internal.PiHoleException;
 import org.openhab.binding.pihole.internal.rest.model.DnsStatistics;
 import org.openhab.binding.pihole.internal.rest.model.GravityLastUpdated;
 import org.openhab.binding.pihole.internal.rest.model.Relative;
@@ -125,7 +126,9 @@ public class JettyAdminServiceTest {
 
         given(client.newRequest(URI.create("https://example.com/admin/api.php?summaryRaw&auth=validToken")))
                 .willReturn(request);
+        given(request.getURI()).willReturn(URI.create("https://example.com/admin/api.php?summaryRaw&auth=validToken"));
         given(request.send()).willReturn(response);
+        given(response.getStatus()).willReturn(200);
         given(response.getContentAsString()).willReturn(content);
 
         // When
@@ -133,5 +136,24 @@ public class JettyAdminServiceTest {
 
         // Then
         assertThat(result).contains(dnsStatistics);
+    }
+
+    @Test
+    @DisplayName("An empty list means that v5 rejected the token")
+    public void testEmptyListMeansWrongToken() throws Exception {
+        var url = URI.create("https://example.com/admin/api.php?summaryRaw&auth=wrongToken");
+        var client = mock(HttpClient.class);
+        var request = mock(Request.class);
+        var response = mock(ContentResponse.class);
+        given(client.newRequest(url)).willReturn(request);
+        given(request.timeout(10, SECONDS)).willReturn(request);
+        given(request.getURI()).willReturn(url);
+        given(request.send()).willReturn(response);
+        given(response.getStatus()).willReturn(200);
+        given(response.getContentAsString()).willReturn("[]");
+        var adminService = new JettyAdminService("wrongToken", URI.create("https://example.com"), client, GSON);
+
+        assertThatThrownBy(adminService::summary).isInstanceOfSatisfying(PiHoleException.class,
+                e -> assertThat(e.statusDescription()).startsWith("@text/handler.comm.unauthorizedV5"));
     }
 }

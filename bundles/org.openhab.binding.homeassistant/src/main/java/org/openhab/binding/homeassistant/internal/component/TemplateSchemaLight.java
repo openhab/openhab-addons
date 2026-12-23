@@ -259,15 +259,13 @@ public class TemplateSchemaLight extends AbstractRawSchemaLight<TemplateSchemaLi
 
     private void publishState(Map<String, @Nullable Object> binding,
             HomeAssistantChannelTransformation transformation) {
-        String command;
-
-        command = transform(transformation, binding);
-        if (command == null) {
-            return;
+        Object command = transformation.transform("", binding);
+        if (command instanceof byte[] bytes) {
+            rawChannel.getState().publishRenderedBytes(bytes);
+        } else if (command instanceof String text) {
+            logger.debug("Publishing new state '{}' of light {} to MQTT.", text, getHaID().toShortTopic());
+            rawChannel.getState().publishValue(new StringType(text));
         }
-
-        logger.debug("Publishing new state '{}' of light {} to MQTT.", command, getHaID().toShortTopic());
-        rawChannel.getState().publishValue(new StringType(command));
     }
 
     @Override
@@ -385,15 +383,6 @@ public class TemplateSchemaLight extends AbstractRawSchemaLight<TemplateSchemaLi
             logger.warn("Applying template for component {} failed: {}", getHaID().toShortTopic(), e.getMessage());
             return null;
         }
-    }
-
-    private @Nullable String transform(HomeAssistantChannelTransformation transformation,
-            Map<String, @Nullable Object> variables) {
-        Object result = transformation.transform("", variables);
-        if (result == null) {
-            return null;
-        }
-        return result.toString();
     }
 
     private @Nullable String transform(HomeAssistantChannelTransformation transformation, String value) {

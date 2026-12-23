@@ -18,8 +18,6 @@ import static org.openhab.core.library.unit.SIUnits.CELSIUS;
 import static org.openhab.core.types.RefreshType.REFRESH;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -214,15 +212,11 @@ public class NikoHomeControlThermostatHandler extends NikoHomeControlBaseHandler
     }
 
     private void updateProperties(NhcThermostat nhcThermostat) {
-        Map<String, String> properties = new HashMap<>();
-
         if (nhcThermostat instanceof NhcThermostat2 thermostat) {
-            properties.put(PROPERTY_DEVICE_TYPE, thermostat.getDeviceType());
-            properties.put(PROPERTY_DEVICE_TECHNOLOGY, thermostat.getDeviceTechnology());
-            properties.put(PROPERTY_DEVICE_MODEL, thermostat.getDeviceModel());
+            updateProperty(PROPERTY_DEVICE_TYPE, thermostat.getDeviceType());
+            updateProperty(PROPERTY_DEVICE_TECHNOLOGY, thermostat.getDeviceTechnology());
+            updateProperty(PROPERTY_DEVICE_MODEL, thermostat.getDeviceModel());
         }
-
-        thing.setProperties(properties);
     }
 
     @Override
