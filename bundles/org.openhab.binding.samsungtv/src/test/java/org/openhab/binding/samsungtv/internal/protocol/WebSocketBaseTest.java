@@ -92,8 +92,14 @@ public class WebSocketBaseTest {
     public void connectWhileTheUpgradeIsPendingDoesNotConnectAgain() throws Exception {
         webSocketRemote.connect(REMOTE_URI);
         webSocketRemote.connect(REMOTE_URI);
-
         assertEquals(1, requests.size());
+
+        failUpgrade(0);
+        webSocketRemote.connect(REMOTE_URI);
+        assertEquals(2, requests.size());
+
+        failUpgrade(1);
+        assertEquals(2, requests.size());
     }
 
     @Test

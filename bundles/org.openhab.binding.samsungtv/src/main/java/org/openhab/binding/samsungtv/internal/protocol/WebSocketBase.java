@@ -124,15 +124,21 @@ public class WebSocketBase {
     void connect(URI uri) throws RemoteControllerException {
         count = 0;
         synchronized (sessionLock) {
-            upgradeRetried = false;
+            if (!isConnectedOrConnecting()) {
+                upgradeRetried = false;
+            }
+            openSession(uri);
         }
-        openSession(uri);
+    }
+
+    private boolean isConnectedOrConnecting() {
+        return isConnected() || sessionFuture.filter(sf -> !sf.isDone()).isPresent();
     }
 
     // does not reset the reconnect count, so reconnect() gives up after its retries
     private void openSession(URI uri) throws RemoteControllerException {
         synchronized (sessionLock) {
-            if (isConnected() || sessionFuture.filter(sf -> !sf.isDone()).isPresent()) {
+            if (isConnectedOrConnecting()) {
                 logger.trace("{}: {} already connecting or connected", host, className);
                 return;
             }
