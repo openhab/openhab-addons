@@ -250,14 +250,17 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     }
 
     private void performLogout() {
-        logoutFuture = new CompletableFuture<>();
+        // The handler may be disposed before the logout runs, so the webservice must be captured now.
+        MieleWebservice webservice = getWebservice();
+        CompletableFuture<@Nullable Void> logoutFuture = new CompletableFuture<>();
+        this.logoutFuture = logoutFuture;
         scheduler.execute(() -> {
             try {
-                getWebservice().logout();
+                webservice.logout();
             } catch (Exception e) {
                 logger.warn("Failed to logout from Miele cloud.", e);
             }
-            Optional.ofNullable(logoutFuture).map(future -> future.complete(null));
+            logoutFuture.complete(null);
         });
     }
 

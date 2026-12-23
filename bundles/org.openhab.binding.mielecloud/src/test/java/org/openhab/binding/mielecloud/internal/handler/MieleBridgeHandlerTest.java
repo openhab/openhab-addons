@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -28,6 +30,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.openhab.binding.mielecloud.internal.MieleCloudBindingConstants;
 import org.openhab.binding.mielecloud.internal.MieleCloudBindingConstants.I18NKeys;
 import org.openhab.binding.mielecloud.internal.MieleCloudBindingTestConstants;
@@ -442,5 +445,30 @@ public class MieleBridgeHandlerTest {
         // then:
         verify(tokenRefresher(), never()).refreshToken(any());
         assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, singleReportedStatus().getStatusDetail());
+    }
+
+    @Test
+    public void whenTheHandlerIsDisposedBeforeTheLogoutRunsThenTheWebserviceIsStillLoggedOutBeforeItIsClosed()
+            throws Exception {
+        // given:
+        List<Runnable> queuedTasks = new ArrayList<>();
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        doAnswer(invocation -> queuedTasks.add(invocation.getArgument(0))).when(scheduler).execute(any());
+        when(scheduler.submit(any(Runnable.class))).thenAnswer(invocation -> {
+            queuedTasks.add(invocation.getArgument(0));
+            return null;
+        });
+        ReflectionUtil.setPrivate(handler(), "scheduler", scheduler);
+        initializeAndClearInteractions();
+
+        // when: the thing is removed and disposed before the queued logout runs
+        handler().handleRemoval();
+        handler().dispose();
+        queuedTasks.forEach(Runnable::run);
+
+        // then:
+        InOrder inOrder = inOrder(webservice());
+        inOrder.verify(webservice()).logout();
+        inOrder.verify(webservice()).close();
     }
 }
