@@ -194,6 +194,9 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             case CHANNEL_TOP_MENU:
                 sendKeyOnPress(account, command, LGHorizonKeys.TOP_MENU);
                 break;
+            case CHANNEL_GUIDE:
+                sendKeyOnPress(account, command, LGHorizonKeys.GUIDE);
+                break;
             case CHANNEL_INFO:
                 sendKeyOnPress(account, command, LGHorizonKeys.INFO);
                 break;

@@ -97,6 +97,7 @@
 			<channel id="arrow-left" typeId="arrow-left"/>
 			<channel id="arrow-right" typeId="arrow-right"/>
 			<channel id="top-menu" typeId="top-menu"/>
+			<channel id="guide" typeId="guide"/>
 			<channel id="info" typeId="info"/>
 			<channel id="context-menu" typeId="context-menu"/>
 			<channel id="tv" typeId="tv"/>
@@ -104,6 +105,10 @@
 			<channel id="escape" typeId="escape"/>
 			<channel id="key-code" typeId="key-code"/>
 		</channels>
+
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 
 		<representation-property>deviceId</representation-property>
 
@@ -281,6 +286,13 @@
 		<item-type>Switch</item-type>
 		<label>Home</label>
 		<description>Opens the main menu, or jumps back to the top of the screen from anywhere.</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="guide">
+		<item-type>Switch</item-type>
+		<label>Guide</label>
+		<description>Opens the TV guide.</description>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
