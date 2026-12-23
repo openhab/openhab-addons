@@ -21,6 +21,7 @@ import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -404,6 +405,22 @@ class OcppConnectorReadinessTest {
         coalescing.onChargePointReady();
         verify(parent, org.mockito.Mockito.timeout(1000).times(2))
                 .send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aLimitCaughtMidCoalesceWindowIsSentAfterAThingEdit() {
+        OcppConnectorHandler coalescing = newConnector(Map.of("connectorId", 1, "profileMinIntervalMs", 2000));
+        ready.set(true);
+        List<Request> sent = captureAcceptedSends();
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        coalescing.dispose();
+        coalescing.initialize();
+
+        verify(callback, timeout(5000)).stateUpdated(channel(CHANNEL_CHARGE_LIMIT),
+                new QuantityType<>(16, Units.AMPERE));
+        assertEquals(2, sent.stream().filter(OcppConnectorReadinessTest::isSetChargingProfile).count());
     }
 
     @Test

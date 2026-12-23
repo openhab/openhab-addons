@@ -340,6 +340,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
         synchronized (lock) {
             cancel(stuckTask);
+            if (pendingFlush != null) {
+                limitDeferred = true;
+            }
             cancel(pendingFlush);
             cancel(profileRetryTask);
             stuckTask = null;
