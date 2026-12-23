@@ -57,6 +57,10 @@
 				<label>Display</label>
 				<description>Switch the display of the air conditioner on or off.</description>
 			</channel>
+			<channel id="auto-clean" typeId="switch-advanced">
+				<label>Automatic Cleaning</label>
+				<description>Whether the air conditioner cleans itself automatically after it has been switched off.</description>
+			</channel>
 		</channels>
 		<properties>
 			<property name="thingTypeVersion">1</property>

@@ -76,6 +76,7 @@ public class Resources {
     private static final String DOOR_COOLER = "/door/cooler/0";
     private static final String DOOR_FREEZER = "/door/freezer/0";
     private static final String REFRIGERATION = "/refrigeration/vs/0";
+    private static final String AUTO_CLEAN_FIELD = VENDOR + "settingStatus";
     private static final String RAPID_COOL_FIELD = VENDOR + "rapidFridge";
     private static final String RAPID_FREEZE_FIELD = VENDOR + "rapidFreezing";
     private static final String TEMPERATURE_CONTROL = "/temperature/control/vs/0";
@@ -85,6 +86,7 @@ public class Resources {
     private static final String WIND_STRENGTH = "/wind/strength/vs/0";
     private static final String WIND_DIRECTION = "/wind/direction/vs/0";
     private static final String CONVENIENT = "/mode/convenient/vs/0";
+    private static final String AUTO_CLEAN = "/option/autoclean/vs/0";
     private static final String ENERGY = "/energy/consumption/vs/0";
     private static final String OPERATIONAL_STATE = "/operational/state/0";
     private static final String DRYER_OPERATIONAL_STATE = "/operational/state/vs/0";
@@ -130,6 +132,7 @@ public class Resources {
             new ResourceHandler(REFRIGERATION, ResourceKind.REFRIGERATION, Set.of("rapid-cool", "rapid-freeze")),
             new ResourceHandler(TEMPERATURES_VS, ResourceKind.VENDOR_TEMPERATURES,
                     Set.of("current-temperature", "target-temperature")),
+            new ResourceHandler(AUTO_CLEAN, ResourceKind.AUTO_CLEAN, Set.of("auto-clean")),
             new ResourceHandler(ENERGY, ResourceKind.ENERGY, Set.of("power-consumption", "cumulative-energy")),
             new ResourceHandler(OPERATIONAL_STATE, ResourceKind.OPERATIONAL_STATE,
                     Set.of("machine-state", "job-state", "remaining-time", "progress")),
@@ -184,6 +187,7 @@ public class Resources {
         VENDOR_REMOTE,
         TEMPERATURE,
         VENDOR_TEMPERATURES,
+        AUTO_CLEAN,
         ENERGY,
         OPERATIONAL_STATE,
         DRYER_OPERATIONAL_STATE,
@@ -308,6 +312,7 @@ public class Resources {
                     case TEMPERATURE -> addTemperaturePoint(result, channelIds, href, rep);
                     case VENDOR_TEMPERATURES ->
                         addVendorTemperaturePoints(result, channelIds, href, rep, logIgnoredChannels);
+                    case AUTO_CLEAN -> addAutoCleanPoint(result, channelIds, href, rep);
                     case ENERGY -> addEnergyPoints(result, channelIds, href, rep);
                     case OPERATIONAL_STATE -> addOperationalStatePoints(result, channelIds, href, rep);
                     case DRYER_OPERATIONAL_STATE -> addDryerOperationalStatePoints(result, channelIds, href, rep);
@@ -594,6 +599,17 @@ public class Resources {
         }
     }
 
+    private void addAutoCleanPoint(List<Point> points, @Nullable Set<String> channelIds, String href, JsonObject rep) {
+        if (rep.has(AUTO_CLEAN_FIELD)) {
+            add(points, channelIds,
+                    new Point("auto-clean", href, AUTO_CLEAN_FIELD, "Switch", "Automatic Cleaning",
+                            "Enable or disable automatic cleaning.",
+                            deviceType(prefix(href, AUTO_CLEAN), "oic.d.airconditioner")
+                                    && onOff(rep.get(AUTO_CLEAN_FIELD)) != null,
+                            true));
+        }
+    }
+
     private void addOptionPoints(List<Point> points, @Nullable Set<String> channelIds, String href, JsonObject rep) {
         if (!deviceType(prefix(href, MODE), "oic.d.airconditioner")) {
             return;
@@ -675,8 +691,9 @@ public class Resources {
         if ("Switch".equals(point.itemType())) {
             ApplianceOption option = applianceOption(point);
             Boolean enabled = option != null ? optionEnabled(rep, option)
-                    : point.href().endsWith(POWER_VS) || point.href().endsWith(REFRIGERATION) ? onOff(value)
-                            : point.href().endsWith(REMOTE_VS) ? vendorBoolean(value) : booleanValue(value);
+                    : point.href().endsWith(POWER_VS) || point.href().endsWith(REFRIGERATION)
+                            || point.href().endsWith(AUTO_CLEAN) ? onOff(value)
+                                    : point.href().endsWith(REMOTE_VS) ? vendorBoolean(value) : booleanValue(value);
             return enabled == null ? UnDefType.UNDEF : OnOffType.from(enabled);
         }
         if ("Contact".equals(point.itemType())) {
@@ -745,7 +762,8 @@ public class Resources {
         ModeResource mode = modeResource(href);
         String modesSuffix = mode == null ? null : mode.suffix();
         String suffix = List
-                .of(POWER, POWER_VS, DESIRED, DESIRED_COOLER, DESIRED_FREEZER, TEMPERATURES_VS, AIRFLOW, REFRIGERATION)
+                .of(POWER, POWER_VS, DESIRED, DESIRED_COOLER, DESIRED_FREEZER, TEMPERATURES_VS, AIRFLOW, REFRIGERATION,
+                        AUTO_CLEAN)
                 .stream().filter(href::endsWith).findFirst().orElseGet(() -> modesSuffix == null ? MODE : modesSuffix);
         if (!remoteEnabled(prefix(href, suffix))) {
             throw new IllegalArgumentException("Remote Control is not explicitly enabled");
@@ -812,7 +830,7 @@ public class Resources {
         } else if (AIRFLOW.equals(suffix) && command instanceof DecimalType decimal
                 && !(command instanceof QuantityType<?>) && validSpeed(decimal.toBigDecimal())) {
             result.addProperty("speed", decimal.intValue());
-        } else if (REFRIGERATION.equals(suffix) && command instanceof OnOffType onOff) {
+        } else if ((REFRIGERATION.equals(suffix) || AUTO_CLEAN.equals(suffix)) && command instanceof OnOffType onOff) {
             result.addProperty(current.field(), onOff == OnOffType.ON ? "On" : "Off");
         } else if (modesSuffix != null && command instanceof StringType text) {
             JsonObject rep = resources.get(href);

@@ -815,6 +815,32 @@ class ResourcesTest {
     }
 
     @Test
+    void airConditionerAutoCleanUsesSettingStatus() throws IOException {
+        String field = "x.com.samsung.da.settingStatus";
+        resources.update("/option/autoclean/vs/0", json("""
+                {"x.com.samsung.da.status":"Stop","x.com.samsung.da.settingStatus":"On","x.com.samsung.da.progress":"0",
+                 "x.com.samsung.da.supportedStatus":["Start","Stop"],
+                 "x.com.samsung.da.supportedSettingStatus":["On","Off"]}
+                """));
+        assertFalse(point("/option/autoclean/vs/0", field).writable());
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
+        Point autoClean = point("/option/autoclean/vs/0", field);
+        assertEquals("auto-clean", autoClean.id());
+        assertTrue(autoClean.writable());
+        assertTrue(autoClean.advanced());
+        assertEquals(List.of(autoClean), resources.points(Set.of("auto-clean")));
+        assertEquals(OnOffType.ON, resources.state(autoClean));
+        assertEquals(json("{\"x.com.samsung.da.settingStatus\":\"Off\"}"), resources.command(autoClean, OnOffType.OFF));
+        assertThrows(IllegalArgumentException.class, () -> resources.command(autoClean, new StringType("Start")));
+
+        resources.update("/option/autoclean/vs/0", json("{\"x.com.samsung.da.settingStatus\":\"Off\"}"));
+        assertEquals(OnOffType.OFF, resources.state(autoClean));
+        assertEquals(json("{\"x.com.samsung.da.settingStatus\":\"On\"}"), resources.command(autoClean, OnOffType.ON));
+        resources.update("/remotectrl/0", json("{\"value\":false}"));
+        assertThrows(IllegalArgumentException.class, () -> resources.command(autoClean, OnOffType.ON));
+    }
+
+    @Test
     void optionChannelsRequireAnAirConditionerThatReportsTheOption() throws IOException {
         resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
         resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Sleep_0\",{\"unknown\":1}]}"));
