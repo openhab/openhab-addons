@@ -13,6 +13,7 @@
 package org.openhab.binding.dreame.internal.handler;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,6 +28,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.dreame.internal.DreameStateDescriptionProvider;
 import org.openhab.binding.dreame.internal.api.DreameCloudException;
 import org.openhab.binding.dreame.internal.api.DreameVacuumMqttClient;
 import org.openhab.binding.dreame.internal.config.DreameVacuumConfiguration;
@@ -53,6 +55,7 @@ import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.StateOption;
 import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -93,15 +96,20 @@ public class DreameVacuumHandler extends BaseThingHandler {
     private boolean mapListQueryRunning;
     private @Nullable MapListRevision mapListRevision;
     private boolean immediateBaseRequestTriggered;
+    private final DreameStateDescriptionProvider stateDescriptionProvider;
+    private @Nullable Boolean moppingAfterSweepingOffered;
 
-    public DreameVacuumHandler(Thing thing) {
+    public DreameVacuumHandler(Thing thing, DreameStateDescriptionProvider stateDescriptionProvider) {
         super(thing);
         commandExecutor = scheduler;
+        this.stateDescriptionProvider = stateDescriptionProvider;
     }
 
-    DreameVacuumHandler(Thing thing, Executor commandExecutor) {
+    DreameVacuumHandler(Thing thing, DreameStateDescriptionProvider stateDescriptionProvider,
+            Executor commandExecutor) {
         super(thing);
         this.commandExecutor = commandExecutor;
+        this.stateDescriptionProvider = stateDescriptionProvider;
     }
 
     @Override
@@ -345,6 +353,31 @@ public class DreameVacuumHandler extends BaseThingHandler {
         if (DreameDeviceMetadata.updateProperties(properties, device)) {
             updateProperties(properties);
         }
+        updateCleaningModeOptions(device);
+    }
+
+    /**
+     * Sets the cleaning-mode options of this Thing, with "mopping after sweeping" only when model and firmware
+     * support it. The labels are localized from the channel type's option keys.
+     */
+    private void updateCleaningModeOptions(DreameDevice device) {
+        boolean supported = DreameVacuumCapabilities.supportsMoppingAfterSweeping(device);
+        if (Boolean.valueOf(supported).equals(moppingAfterSweepingOffered)) {
+            return;
+        }
+        moppingAfterSweepingOffered = supported;
+        stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), "cleaning-mode"),
+                cleaningModeOptions(device));
+    }
+
+    static List<StateOption> cleaningModeOptions(DreameDevice device) {
+        List<StateOption> options = new ArrayList<>(
+                List.of(new StateOption("SWEEPING", "Sweeping"), new StateOption("MOPPING", "Mopping"),
+                        new StateOption("SWEEPING_AND_MOPPING", "Sweeping and Mopping")));
+        if (DreameVacuumCapabilities.supportsMoppingAfterSweeping(device)) {
+            options.add(new StateOption("MOPPING_AFTER_SWEEPING", "Mopping after Sweeping"));
+        }
+        return options;
     }
 
     private void stopMqtt() {
@@ -707,6 +740,8 @@ public class DreameVacuumHandler extends BaseThingHandler {
     public synchronized void dispose() {
         active = false;
         stopMqtt();
+        stateDescriptionProvider.removeDescriptionsForThing(getThing().getUID());
+        moppingAfterSweepingOffered = null;
         super.dispose();
     }
 }

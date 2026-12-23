@@ -25,6 +25,7 @@ import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.dreame.internal.DreameStateDescriptionProvider;
 import org.openhab.binding.dreame.internal.api.DreameCloudException;
 import org.openhab.binding.dreame.internal.model.DreameDevice;
 import org.openhab.binding.dreame.internal.model.DreameVacuumAction;
@@ -186,7 +187,8 @@ class DreameVacuumCommandHandlerTest {
             when(bridge.getHandler()).thenReturn(account);
             when(bridge.getStatus()).thenReturn(ThingStatus.OFFLINE);
             when(account.getVacuumDevices()).thenReturn(List.of(device));
-            handler = new DreameVacuumHandler(thing, work::addLast);
+            handler = new DreameVacuumHandler(thing, Objects.requireNonNull(mock(DreameStateDescriptionProvider.class)),
+                    work::addLast);
             handler.setCallback(callback);
             // Initialize offline to keep this command test independent of MQTT scheduling.
             handler.initialize();

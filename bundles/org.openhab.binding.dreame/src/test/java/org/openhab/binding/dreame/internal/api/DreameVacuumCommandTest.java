@@ -99,6 +99,43 @@ class DreameVacuumCommandTest {
     }
 
     @Test
+    void rejectsMoppingAfterSweepingForLiftingModelWithoutTheMode() throws Exception {
+        Fixture f = new Fixture();
+
+        // p2114a lifts its mop pads but does not offer mopping after sweeping.
+        assertThrows(DreameCloudException.class, () -> f.client.setVacuumSetting(device("dreame.vacuum.p2114a"),
+                DreameVacuumSetting.CLEANING_MODE, 3, () -> true));
+        verify(f.request, never()).send();
+    }
+
+    @Test
+    void requiresFirmwareBuildForMoppingAfterSweeping() throws Exception {
+        Fixture f = new Fixture();
+        assertThrows(DreameCloudException.class,
+                () -> f.client.setVacuumSetting(device("dreame.vacuum.r2215", "4.1.9_1512"),
+                        DreameVacuumSetting.CLEANING_MODE, 3, () -> true));
+        verify(f.request, never()).send();
+
+        List<String> bodies = new ArrayList<>();
+        doAnswer(invocation -> {
+            Request.Content content = invocation.getArgument(0);
+            bodies.add(Content.Source.asString(content, StandardCharsets.UTF_8));
+            return f.request;
+        }).when(f.request).body(any(Request.Content.class));
+        doReturn(response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":5120}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0}]}}")).when(f.request)
+                .send();
+        DreameDevice device = device("dreame.vacuum.r2215", "4.1.9_1513");
+
+        f.client.getVacuumProperties(device, channel -> false, () -> true);
+        f.client.setVacuumSetting(device, DreameVacuumSetting.CLEANING_MODE, 3, () -> true);
+
+        var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
+                .getAsJsonArray("params").get(0).getAsJsonObject();
+        assertEquals(5123, property.get("value").getAsInt());
+    }
+
+    @Test
     void keepsDirectCleaningModeEncodingForNonLiftingModels() throws Exception {
         Fixture f = new Fixture();
         List<String> bodies = new ArrayList<>();
@@ -527,6 +564,10 @@ class DreameVacuumCommandTest {
 
     private static DreameDevice device(String model) {
         return new DreameDevice("test", "test", model, "", "", "eu.host:8883", "");
+    }
+
+    private static DreameDevice device(String model, String version) {
+        return new DreameDevice("test", "test", model, version, "", "eu.host:8883", "");
     }
 
     private static com.google.gson.JsonObject property(String body) {

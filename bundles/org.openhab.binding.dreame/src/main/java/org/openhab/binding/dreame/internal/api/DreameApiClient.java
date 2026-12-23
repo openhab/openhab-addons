@@ -413,9 +413,9 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
                 case 1 -> 1;
                 case 2 -> reversed ? 0 : 2;
                 case 3 -> {
-                    // Mopping after sweeping needs a robot that can lift its mop pads during the sweeping pass.
-                    if (!DreameVacuumCapabilities.usesReversedCleaningMode(device, false)) {
-                        throw new DreameCloudException("Mopping after sweeping is not supported for this model");
+                    if (!DreameVacuumCapabilities.supportsMoppingAfterSweeping(device)) {
+                        throw new DreameCloudException(
+                                "Mopping after sweeping is not supported for this model or firmware");
                     }
                     yield 3;
                 }

@@ -146,6 +146,8 @@ Explicit control commands and setting changes also use the cloud HTTP API; MQTT 
 | `map-png`                                                              | Image                              | R      | Rendered PNG map for Basic UI and clients without reliable SVG support                          |
 | `map-svg`                                                              | Image                              | R      | Rendered vector SVG map                                                                         |
 
+`MOPPING_AFTER_SWEEPING` is only offered on models and firmware that support it.
+
 Unknown values for mapped states remain visible as `UNKNOWN_<code>`. Roller cover, washboard and onboard water-tank
 status remain numeric until their code meanings are confirmed.
 

@@ -319,7 +319,6 @@
 				<option value="SWEEPING">Sweeping</option>
 				<option value="MOPPING">Mopping</option>
 				<option value="SWEEPING_AND_MOPPING">Sweeping and Mopping</option>
-				<option value="MOPPING_AFTER_SWEEPING">Mopping after Sweeping</option>
 			</options>
 		</state>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
