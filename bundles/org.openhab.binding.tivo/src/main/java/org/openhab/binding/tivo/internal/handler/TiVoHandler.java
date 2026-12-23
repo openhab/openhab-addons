@@ -280,8 +280,10 @@ public class TiVoHandler extends BaseThingHandler {
      */
     private void refreshStatus(boolean onlyWhenOffline) {
         synchronized (refreshLock) {
-            if (disposed || Thread.currentThread().isInterrupted() || (onlyWhenOffline
-                    && (!tivoConfigData.isKeepConnActive() || getThing().getStatus() != ThingStatus.OFFLINE))) {
+            if (disposed || Thread.currentThread().isInterrupted()
+                    || (onlyWhenOffline && (!tivoConfigData.isKeepConnActive()
+                            || getThing().getStatus() != ThingStatus.OFFLINE
+                            || getThing().getStatusInfo().getStatusDetail() == ThingStatusDetail.BRIDGE_OFFLINE))) {
                 return;
             }
             tivoConnection.ifPresent(connection -> {
