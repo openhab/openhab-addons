@@ -166,7 +166,7 @@ public class ConfigurableOnnxEmbedder implements TextEmbedder, AutoCloseable {
                             + "dim={})",
                     onnxModelPath.getFileName(), textInputTypes, featureInputShapes.keySet(), outputNames,
                     this.poolingStrategy, this.embeddingDimension);
-        } catch (IOException | OrtException | RuntimeException e) {
+        } catch (IOException | OrtException | RuntimeException | Error e) {
             OnnxRuntimeSupport.closeOnFailure(e, loadedTokenizer, loadedSession);
             throw e;
         } finally {

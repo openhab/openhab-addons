@@ -146,7 +146,7 @@ class GlinerOnnxModel implements AutoCloseable {
             this.classifierSession = loadedClassifier;
             this.classifierInputName = loadedClassifier != null ? loadedClassifier.getInputNames().iterator().next()
                     : null;
-        } catch (IOException | OrtException | RuntimeException e) {
+        } catch (IOException | OrtException | RuntimeException | Error e) {
             OnnxRuntimeSupport.closeOnFailure(e, loadedClassifier, loadedBoundary, loadedEncoder, loadedTokenizer);
             throw e;
         } finally {

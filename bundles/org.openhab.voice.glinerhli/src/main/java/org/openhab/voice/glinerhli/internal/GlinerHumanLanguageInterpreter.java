@@ -696,7 +696,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         scheduleInitialization(expectedGen, targetConfig, attempt + 1, delay);
     }
 
-    private void loadEngines(long expectedGen, GlinerHliConfiguration targetConfig, ModelManager.ModelPaths paths) {
+    // Package-private for testing
+    void loadEngines(long expectedGen, GlinerHliConfiguration targetConfig, ModelManager.ModelPaths paths) {
         GlinerIntentExtractor intentExtractor = null;
         ConfigurableOnnxEmbedder embedder = null;
         SemanticItemIndex itemIndex = null;
@@ -729,7 +730,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             }
             closeEngines(displaced);
             logger.info("GLiNER Human Language Interpreter initialized and ready ({} items indexed)", itemIndex.size());
-        } catch (Exception e) {
+        } catch (Exception | Error e) {
+            // Native libraries that cannot be loaded cause errors, not exceptions
             cleanupPartial(intentExtractor, embedder, itemIndex);
             String message = Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
             if (failIfCurrentGeneration(expectedGen, message)) {
