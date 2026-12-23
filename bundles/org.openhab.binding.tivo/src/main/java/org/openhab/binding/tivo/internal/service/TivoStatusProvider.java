@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
@@ -354,7 +355,9 @@ public class TivoStatusProvider {
         }
 
         try {
-            Socket tivoSocket = new Socket(tivoConfigData.getHost(), tivoConfigData.getTcpPort());
+            Socket tivoSocket = new Socket();
+            tivoSocket.connect(new InetSocketAddress(tivoConfigData.getHost(), tivoConfigData.getTcpPort()),
+                    CONFIG_SOCKET_TIMEOUT_MS);
             tivoSocket.setKeepAlive(true);
             tivoSocket.setSoTimeout(CONFIG_SOCKET_TIMEOUT_MS);
             tivoSocket.setReuseAddress(true);
