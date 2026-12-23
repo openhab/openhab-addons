@@ -14,10 +14,15 @@ package org.openhab.voice.glinerhli.internal.model;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.File;
 import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.FloatBuffer;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -50,6 +55,36 @@ class OnnxRuntimeSupportTest {
             assertSame(other, thread.getContextClassLoader());
         } finally {
             thread.setContextClassLoader(previous);
+        }
+    }
+
+    /**
+     * A reloaded bundle has a new class loader, while the native library stays loaded in the previous one.
+     */
+    @Test
+    void loadsTokenizerAgainInAnotherClassLoader() throws Exception {
+        List<URL> classPath = new ArrayList<>();
+        for (String entry : System.getProperty("java.class.path").split(File.pathSeparator)) {
+            classPath.add(Path.of(entry).toUri().toURL());
+        }
+        URL[] urls = classPath.toArray(URL[]::new);
+        try (URLClassLoader first = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader());
+                URLClassLoader second = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
+            loadTokenizerIn(first);
+            loadTokenizerIn(second);
+        }
+    }
+
+    private static void loadTokenizerIn(ClassLoader classLoader) throws Exception {
+        Class<?> support = classLoader.loadClass(OnnxRuntimeSupport.class.getName());
+        assertNotSame(OnnxRuntimeSupport.class, support);
+        Path modelDir = Path.of("src/test/resources/embedder");
+        ContextClassLoaderScope scope = OnnxRuntimeSupport.useBundleClassLoader(support);
+        try (AutoCloseable tokenizer = (AutoCloseable) support.getMethod("loadTokenizer", Path.class, Map.class)
+                .invoke(support, modelDir, Map.of())) {
+            assertNotNull(tokenizer);
+        } finally {
+            scope.restore();
         }
     }
 

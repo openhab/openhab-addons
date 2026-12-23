@@ -14,14 +14,18 @@ package org.openhab.voice.glinerhli.internal.model;
 
 import java.io.IOException;
 import java.nio.FloatBuffer;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.slf4j.Logger;
 
 import ai.djl.huggingface.tokenizers.HuggingFaceTokenizer;
+import ai.djl.huggingface.tokenizers.jni.LibUtils;
 import ai.onnxruntime.OnnxTensor;
 import ai.onnxruntime.OrtException;
 import ai.onnxruntime.OrtSession;
@@ -44,6 +48,11 @@ public final class OnnxRuntimeSupport {
          */
         void restore();
     }
+
+    private static final String DJL_CACHE_DIR_PROPERTY = "ENGINE_CACHE_DIR";
+    private static final String DJL_FLAVOR_PROPERTY = "RUST_FLAVOR";
+
+    private static boolean tokenizerLibraryLoaded; // guarded by the class
 
     private OnnxRuntimeSupport() {
     }
@@ -90,7 +99,60 @@ public final class OnnxRuntimeSupport {
      * @param options DJL tokenizer options, e.g. padding and truncation
      */
     public static HuggingFaceTokenizer loadTokenizer(Path modelDir, Map<String, String> options) throws IOException {
+        loadTokenizerLibrary();
         return HuggingFaceTokenizer.newInstance(modelDir.resolve("tokenizer.json"), options);
+    }
+
+    /**
+     * Loads the native library of DJL from a new temporary directory instead of its fixed cache directory. The JVM
+     * refuses to load the same file in two class loaders, so a reloaded bundle could not load it from the cache.
+     */
+    private static synchronized void loadTokenizerLibrary() throws IOException {
+        if (tokenizerLibraryLoaded) {
+            return;
+        }
+        Path directory = Files.createTempDirectory("glinerhli-tokenizers");
+        // DJL can only be configured through system properties, which it reads when its LibUtils class is initialized
+        String previousCacheDir = System.getProperty(DJL_CACHE_DIR_PROPERTY);
+        String previousFlavor = System.getProperty(DJL_FLAVOR_PROPERTY);
+        try {
+            System.setProperty(DJL_CACHE_DIR_PROPERTY, directory.toString());
+            // The library for GPUs is not bundled and would be downloaded into each new directory
+            System.setProperty(DJL_FLAVOR_PROPERTY, "cpu");
+            LibUtils.checkStatus();
+            tokenizerLibraryLoaded = true;
+        } finally {
+            restoreProperty(DJL_CACHE_DIR_PROPERTY, previousCacheDir);
+            restoreProperty(DJL_FLAVOR_PROPERTY, previousFlavor);
+            deleteDirectory(directory);
+        }
+    }
+
+    private static void restoreProperty(String key, @Nullable String value) {
+        if (value != null) {
+            System.setProperty(key, value);
+        } else {
+            System.clearProperty(key);
+        }
+    }
+
+    /**
+     * Deletes the directory, on JVM exit if that is not possible yet: Windows locks loaded libraries.
+     */
+    private static void deleteDirectory(Path directory) throws IOException {
+        List<Path> paths;
+        try (Stream<Path> files = Files.walk(directory)) {
+            paths = files.toList();
+        }
+        // Children first. Files are deleted on exit in the reverse order of their registration.
+        for (Path path : paths.reversed()) {
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException e) {
+                paths.forEach(remaining -> remaining.toFile().deleteOnExit());
+                return;
+            }
+        }
     }
 
     /**
