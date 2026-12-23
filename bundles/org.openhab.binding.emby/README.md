@@ -82,7 +82,7 @@ Bridge emby:controller:myEmbyServer [
     refreshInterval=2000,
     discovery=true
 ] {
-    Thing emby:device:myClientDevice [
+    Thing device myClientDevice [
         deviceID="YOUR_CLIENT_DEVICE_ID"
     ]
 }
@@ -125,7 +125,7 @@ sitemap emby label="Emby Control"
 
 ## Rule Actions
 
-All playback and control commands are now implemented as Rule Actions rather than channels. Use the standard `getActions` API in your rules to invoke these.
+Playback commands that are not channels are Rule Actions. Use `getActions` in DSL rules, or `actions.get` in JS Scripting.
 
 ### Available Actions
 
@@ -142,7 +142,7 @@ rule "Play Movie on Emby"
 when
     Item MySwitch changed to ON
 then
-    val embyActions = getActions("emby", "emby:device:myServer:myDevice")
+    val embyActions = getActions("emby", "emby:device:myEmbyServer:myClientDevice")
     // Play item IDs "abc,def" immediately
     embyActions.sendPlay("abc,def", "PlayNow", null, null, null, null, null)
 end
@@ -152,10 +152,10 @@ end
 
 ```javascript
 // inside a JS Scripting rule
-let emby = actions.getActions("emby", "emby:device:myServer:myDevice");
+let emby = actions.get("emby", "emby:device:myEmbyServer:myClientDevice");
 emby.sendGeneralCommand("ToggleMute");
 ```
 
 ## References
 
-- [Emby Remote Control API Documentation](https://github.com/MediaBrowser/Emby/wiki/Remote-control)
+- [Emby Remote Control API](https://dev.emby.media/doc/restapi/Remote-Control.html)

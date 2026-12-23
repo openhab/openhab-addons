@@ -458,7 +458,7 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
             } catch (ConfigValidationException e) {
                 updateStatus(CONFIGURATION_ERROR, "@text/thing.status.device.configInValid " + e.getMessage());
             } catch (Exception e) {
-                updateStatus(COMMUNICATION_ERROR, "@text/thing.status.device.initalizationFalied");
+                updateStatus(COMMUNICATION_ERROR, "@text/thing.status.device.initializationFailed");
                 logger.error("Initialization failed: {}", e.getMessage());
             }
         });
