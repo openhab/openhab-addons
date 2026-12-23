@@ -44,6 +44,7 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
 
     private @Nullable URI wsUri;
     private @Nullable EmbyClientSocket socket;
+    private boolean disposed;
 
     private int refreshRate = 0;
 
@@ -79,21 +80,27 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
         this.hostname = setHostName;
         this.embyport = port;
         this.refreshRate = refreshRate;
+        if (disposed) {
+            return;
+        }
 
         try {
             close(); // tear down any previous socket
 
-            wsUri = new URI(EmbyHTTPUtils.websocketScheme(useHttps), null, hostname, embyport, null,
-                    "api_key=" + apiKey, null);
+            wsUri = EmbyHTTPUtils.websocketUri(useHttps, hostname, embyport, apiKey);
 
             // create and start the socket
             EmbyClientSocket localSocket = requireNonNull(
                     new EmbyClientSocket(this, wsUri, scheduler, sharedWebSocketClient),
                     "EmbyClientSocket constructor returned null");
+            if (disposed) {
+                localSocket.close();
+                return;
+            }
             localSocket.attemptReconnect();
             this.socket = localSocket;
         } catch (URISyntaxException e) {
-            logger.error("Exception constructing URI host={}, port={}", hostname, embyport, e);
+            logger.error("Invalid Emby websocket URI host={}, port={}: {}", hostname, embyport, e.getReason());
         }
     }
 
@@ -111,6 +118,7 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
      * scheduler — that is a shared openHAB pool.
      */
     public synchronized void dispose() {
+        disposed = true;
         close();
         logger.debug("Disposed EmbyConnection for {}:{}", hostname, embyport);
     }

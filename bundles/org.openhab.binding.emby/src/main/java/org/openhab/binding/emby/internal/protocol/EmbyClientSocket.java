@@ -17,6 +17,7 @@ import static java.util.Objects.requireNonNull;
 import java.net.URI;
 import java.nio.channels.ClosedChannelException;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -55,56 +56,109 @@ public class EmbyClientSocket {
     private final ScheduledExecutorService scheduler;
     private final Gson mapper = new Gson();
     private final EmbyClientSocketEventListener eventHandler;
-    private final WebSocketClient client;
     private final ClientUpgradeRequest request = new ClientUpgradeRequest();
     private final EmbyWebSocketListener socket = new EmbyWebSocketListener();
 
     private @Nullable URI uri;
-    private @Nullable Session session;
+    private volatile @Nullable Session session;
     private @Nullable ScheduledFuture<?> reconnectJob;
+    private @Nullable Future<Session> connectFuture;
 
     private volatile boolean shouldReconnect = true;
     private volatile boolean closing;
     private int reconnectAttempts = 0;
 
+    @FunctionalInterface
+    interface SessionUpgrade {
+        Future<Session> connect(Object websocket, URI uri, ClientUpgradeRequest request) throws Exception;
+    }
+
+    private final SessionUpgrade upgrade;
+
     public EmbyClientSocket(EmbyClientSocketEventListener handler, @Nullable URI setUri,
             ScheduledExecutorService setScheduler, WebSocketClient sharedWebSocketClient) {
+        this(handler, setUri, setScheduler,
+                (websocket, dest, req) -> requireNonNull(sharedWebSocketClient.connect(websocket, dest, req),
+                        "WebSocketClient.connect returned null Future<Session>"));
+    }
+
+    EmbyClientSocket(EmbyClientSocketEventListener handler, @Nullable URI setUri, ScheduledExecutorService setScheduler,
+            SessionUpgrade upgrade) {
         this.eventHandler = handler;
         this.uri = setUri;
         this.scheduler = setScheduler;
-        this.client = sharedWebSocketClient;
+        this.upgrade = upgrade;
     }
 
-    public synchronized void open() throws Exception {
-        if (isConnected()) {
-            logger.debug("already open");
-            return;
+    public void open() throws Exception {
+        Future<Session> future;
+        synchronized (this) {
+            if (closing || !shouldReconnect) {
+                logger.debug("open() skipped, socket is closing");
+                return;
+            }
+            if (isConnected()) {
+                logger.debug("already open");
+                return;
+            }
+            URI dest = requireNonNull(uri, "websocket URI");
+            future = requireNonNull(upgrade.connect(socket, dest, request),
+                    "WebSocketClient.connect returned null Future<Session>");
+            connectFuture = future;
         }
 
-        Future<Session> future = requireNonNull(client.connect(socket, uri, request),
-                "WebSocketClient.connect returned null Future<Session>");
-        Session wsSession = requireNonNull(future.get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS),
-                "Future<Session>.get returned null Session");
-        this.session = wsSession;
-        logger.debug("Connected to Emby");
-        reconnectAttempts = 0;
-        scheduler.submit(() -> eventHandler.onConnectionOpened());
+        Session wsSession;
+        try {
+            wsSession = requireNonNull(future.get(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS),
+                    "Future<Session>.get returned null Session");
+        } catch (CancellationException e) {
+            logger.debug("WebSocket upgrade cancelled");
+            return;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw e;
+        } finally {
+            synchronized (this) {
+                if (connectFuture == future) {
+                    connectFuture = null;
+                }
+            }
+        }
+
+        synchronized (this) {
+            if (closing || !shouldReconnect) {
+                closeQuietly(wsSession);
+                return;
+            }
+            this.session = wsSession;
+            logger.debug("Connected to Emby");
+            reconnectAttempts = 0;
+        }
+        scheduler.submit(() -> {
+            if (closing || !shouldReconnect) {
+                return;
+            }
+            eventHandler.onConnectionOpened();
+        });
     }
 
-    public synchronized void close() {
-        shouldReconnect = false;
-        closing = true;
-        cancelReconnect();
-        reconnectAttempts = 0;
-        Session s = session;
-        if (s != null) {
-            try {
-                s.close();
-            } catch (Exception e) {
-                logger.debug("Exception during closing the websocket: {}", e.getMessage(), e);
-            }
+    public void close() {
+        Future<Session> inFlight;
+        Session s;
+        synchronized (this) {
+            shouldReconnect = false;
+            closing = true;
+            cancelReconnect();
+            reconnectAttempts = 0;
+            inFlight = connectFuture;
+            connectFuture = null;
+            s = session;
             session = null;
         }
+        if (inFlight != null) {
+            inFlight.cancel(true);
+        }
+        closeQuietly(s);
     }
 
     public boolean isConnected() {
@@ -124,21 +178,40 @@ public class EmbyClientSocket {
         reconnectAttempts++;
         long delay = reconnectAttempts <= 1 ? 0L : Math.min(60_000, (1L << Math.min(reconnectAttempts - 1, 6)) * 1000L);
         logger.debug("Scheduling reconnect #{} in {}ms", reconnectAttempts, delay);
-        reconnectJob = scheduler.schedule(() -> {
-            try {
-                open();
-            } catch (Exception e) {
-                logger.debug("Reconnect attempt #{} failed: {}", reconnectAttempts, e.getMessage());
-                attemptReconnect();
+        reconnectJob = scheduler.schedule(this::runReconnect, delay, TimeUnit.MILLISECONDS);
+    }
+
+    private void runReconnect() {
+        try {
+            open();
+        } catch (Exception e) {
+            logger.debug("Reconnect attempt #{} failed: {}", reconnectAttempts, e.getMessage());
+            synchronized (this) {
+                reconnectJob = null;
+                if (!shouldReconnect || closing) {
+                    return;
+                }
             }
-        }, delay, TimeUnit.MILLISECONDS);
+            attemptReconnect();
+        }
     }
 
     private synchronized void cancelReconnect() {
         ScheduledFuture<?> job = reconnectJob;
         if (job != null) {
-            job.cancel(false);
+            job.cancel(true);
             reconnectJob = null;
+        }
+    }
+
+    private void closeQuietly(@Nullable Session toClose) {
+        if (toClose == null) {
+            return;
+        }
+        try {
+            toClose.close();
+        } catch (Exception e) {
+            logger.debug("Exception during closing the websocket: {}", e.getMessage(), e);
         }
     }
 

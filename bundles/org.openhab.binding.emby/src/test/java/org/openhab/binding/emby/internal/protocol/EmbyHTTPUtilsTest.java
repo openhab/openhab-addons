@@ -13,13 +13,26 @@
 package org.openhab.binding.emby.internal.protocol;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.IOException;
+import java.net.ConnectException;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.Test;
+
+import com.sun.net.httpserver.HttpServer;
 
 /**
  * @author Zachary Christiansen - Initial contribution
@@ -46,5 +59,96 @@ public class EmbyHTTPUtilsTest {
         assertThat(EmbyHTTPUtils.websocketScheme(false), is("ws"));
         assertThat(EmbyHTTPUtils.websocketScheme(true), is("wss"));
         assertThat(EmbyHTTPUtils.httpScheme(true), is("https"));
+    }
+
+    @Test
+    public void websocketUriDoesNotPutApiKeyInHostValidationErrors() {
+        URISyntaxException thrown = assertThrows(URISyntaxException.class,
+                () -> EmbyHTTPUtils.websocketUri(false, "bad host", 8096, "SUPERSECRET"));
+        assertThat(String.valueOf(thrown.getInput()), not(containsString("SUPERSECRET")));
+        assertThat(thrown.getMessage(), not(containsString("SUPERSECRET")));
+        assertThat(String.valueOf(thrown.getReason()), not(containsString("SUPERSECRET")));
+    }
+
+    @Test
+    public void skipAndSeekPathsAreUnsafeToReplay() {
+        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/NextTrack"), is(true));
+        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/PreviousTrack"), is(true));
+        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/FastForward"), is(true));
+        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/Rewind"), is(true));
+        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/Pause"), is(false));
+        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/Stop"), is(false));
+    }
+
+    @Test
+    public void onlyConnectionSetupFailuresArePreDelivery() {
+        assertThat(EmbyHTTPUtils.isPreDeliveryFailure(new IOException(new ConnectException("Connection refused"))),
+                is(true));
+        assertThat(EmbyHTTPUtils.isPreDeliveryFailure(new IOException(new TimeoutException("read timed out"))),
+                is(false));
+        assertThat(EmbyHTTPUtils.isPreDeliveryFailure(new IOException("Emby POST returned HTTP 500")), is(false));
+    }
+
+    @Test
+    public void nextTrackDoesNotRetryAfterReadTimeout() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        withHangingServer(hits, (host, port) -> {
+            HttpClient client = new HttpClient();
+            client.start();
+            try {
+                EmbyHTTPUtils utils = new EmbyHTTPUtils(client, 1, "token", host, port, false);
+                assertThrows(EmbyHttpRetryExceeded.class, () -> utils.doPost("/Sessions/x/Playing/NextTrack", "", 2));
+                assertThat(hits.get(), is(1));
+            } finally {
+                client.stop();
+            }
+        });
+    }
+
+    @Test
+    public void pauseStillRetriesAfterReadTimeout() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        withHangingServer(hits, (host, port) -> {
+            HttpClient client = new HttpClient();
+            client.start();
+            try {
+                EmbyHTTPUtils utils = new EmbyHTTPUtils(client, 1, "token", host, port, false);
+                assertThrows(EmbyHttpRetryExceeded.class, () -> utils.doPost("/Sessions/x/Playing/Pause", "", 2));
+                assertThat(hits.get(), is(3));
+            } finally {
+                client.stop();
+            }
+        });
+    }
+
+    private static void withHangingServer(AtomicInteger hits, ServerTask task) throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        ExecutorService executor = Executors.newCachedThreadPool();
+        server.setExecutor(executor);
+        server.createContext("/", exchange -> {
+            hits.incrementAndGet();
+            try {
+                Thread.sleep(10_000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            try {
+                exchange.sendResponseHeaders(204, -1);
+            } catch (IOException ignored) {
+            }
+            exchange.close();
+        });
+        server.start();
+        try {
+            task.run("127.0.0.1", server.getAddress().getPort());
+        } finally {
+            server.stop(0);
+            executor.shutdownNow();
+        }
+    }
+
+    @FunctionalInterface
+    private interface ServerTask {
+        void run(String host, int port) throws Exception;
     }
 }

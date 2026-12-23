@@ -13,10 +13,18 @@
 package org.openhab.binding.emby.internal.protocol;
 
 import static java.util.Objects.requireNonNull;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_FASTFORWARD;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_NEXT;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_PREVIOUS;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_REWIND;
 
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.NoRouteToHostException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.UnknownHostException;
+import java.nio.channels.UnresolvedAddressException;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -71,12 +79,47 @@ public class EmbyHTTPUtils {
         return new URI(useHttps ? "https" : "http", null, host, port, path, null, null);
     }
 
+    /**
+     * Builds the websocket URI. The host and port are validated before the API key
+     * is added so a malformed host cannot put the key into {@link URISyntaxException}.
+     */
+    public static URI websocketUri(boolean useHttps, String host, int port, String apiKey) throws URISyntaxException {
+        URI validated = new URI(websocketScheme(useHttps), null, host, port, null, null, null);
+        return new URI(validated.getScheme(), null, validated.getHost(), validated.getPort(), null, "api_key=" + apiKey,
+                null);
+    }
+
     public static String httpScheme(boolean useHttps) {
         return useHttps ? "https" : "http";
     }
 
     public static String websocketScheme(boolean useHttps) {
         return useHttps ? "wss" : "ws";
+    }
+
+    /**
+     * Next/previous/seek POSTs are not safe to replay after an ambiguous failure
+     * (the server may already have applied the command).
+     */
+    static boolean isUnsafeToReplay(String path) {
+        return path.endsWith(CONTROL_NEXT) || path.endsWith(CONTROL_PREVIOUS) || path.endsWith(CONTROL_FASTFORWARD)
+                || path.endsWith(CONTROL_REWIND);
+    }
+
+    /**
+     * True when the request is known not to have left this host (connection setup
+     * failed). Timeouts and HTTP errors are not pre-delivery failures.
+     */
+    static boolean isPreDeliveryFailure(Throwable error) {
+        Throwable current = error;
+        while (current != null) {
+            if (current instanceof ConnectException || current instanceof UnknownHostException
+                    || current instanceof NoRouteToHostException || current instanceof UnresolvedAddressException) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private String doPost(String path, String payload) throws IOException, InterruptedException {
@@ -117,6 +160,7 @@ public class EmbyHTTPUtils {
     public synchronized @Nullable String doPost(String path, String payload, int retryCount)
             throws EmbyHttpRetryExceeded {
         int attempt = 0;
+        boolean unsafeToReplay = isUnsafeToReplay(path);
         while (true) {
             try {
                 return doPost(path, payload);
@@ -125,7 +169,8 @@ public class EmbyHTTPUtils {
                 throw new EmbyHttpRetryExceeded("Interrupted while sending POST request", e);
             } catch (IOException e) {
                 attempt++;
-                if (attempt > retryCount) {
+                boolean retryAllowed = attempt <= retryCount && (!unsafeToReplay || isPreDeliveryFailure(e));
+                if (!retryAllowed) {
                     logger.debug("Attempt {} failed to POST {}: {}", attempt, path, e.getMessage());
                     throw new EmbyHttpRetryExceeded("The number of retry attempts was exceeded", e);
                 }

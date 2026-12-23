@@ -16,9 +16,11 @@ import static java.util.Objects.requireNonNull;
 import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONNECTION_CHECK_INTERVAL_MS;
 
 import java.util.Collections;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -65,6 +67,8 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
     private volatile @Nullable EmbyConnection connection;
     private final WebSocketClient webSocketClient;
     private final HttpClient httpClient;
+    private final AtomicInteger initializationId = new AtomicInteger();
+    private @Nullable Future<?> initializeJob;
     private @Nullable ScheduledFuture<?> connectionCheckerFuture;
     private @Nullable EmbyClientDiscoveryService clientDiscoveryService;
     private @Nullable EmbyHTTPUtils httputils;
@@ -106,50 +110,86 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
         }
     }
 
-    private void establishConnection() {
-        final ScheduledExecutorService exec = requireNonNull(scheduler, "scheduler must not be null");
+    private boolean isCurrentInitialization(int id) {
+        return initializationId.get() == id;
+    }
 
-        exec.execute(() -> {
-            try {
-                final EmbyConnection conn = requireNonNull(this.connection, "connection must not be null");
-                final EmbyBridgeConfiguration cfg = requireNonNull(this.config, "config must not be null");
-                final String ipAddress = requireNonNull(cfg.ipAddress, "config.ipAddress must not be null");
-                final String apiKey = requireNonNull(cfg.api, "config.api must not be null");
-                final Integer refreshInterval = requireNonNull(cfg.refreshInterval,
-                        "config.refreshInterval must not be null");
-                final Integer port = requireNonNull(cfg.port, "config.port must not be null");
+    private void runInitialization(int id) {
+        if (!isCurrentInitialization(id)) {
+            return;
+        }
+        this.reconnectionCount = 0;
+        try {
+            this.config = checkConfiguration();
+            if (!isCurrentInitialization(id)) {
+                return;
+            }
+            EmbyConnection conn = new EmbyConnection(this, this.webSocketClient);
+            if (!isCurrentInitialization(id)) {
+                conn.dispose();
+                return;
+            }
+            this.connection = conn;
 
-                conn.connect(ipAddress, port, apiKey, exec, refreshInterval, cfg.useHttps);
+            final ScheduledExecutorService exec = requireNonNull(scheduler, "scheduler must not be null");
+            final EmbyBridgeConfiguration cfg = requireNonNull(this.config, "config must not be null");
+            final String ipAddress = requireNonNull(cfg.ipAddress, "config.ipAddress must not be null");
+            final String apiKey = requireNonNull(cfg.api, "config.api must not be null");
+            final Integer refreshInterval = requireNonNull(cfg.refreshInterval,
+                    "config.refreshInterval must not be null");
+            final Integer port = requireNonNull(cfg.port, "config.port must not be null");
 
-                this.connectionCheckerFuture = exec.scheduleWithFixedDelay(() -> {
-                    if (!conn.checkConnection()) {
-                        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionLost");
-                    }
-                }, CONNECTION_CHECK_INTERVAL_MS, CONNECTION_CHECK_INTERVAL_MS, TimeUnit.MILLISECONDS);
-            } catch (Exception e) {
+            conn.connect(ipAddress, port, apiKey, exec, refreshInterval, cfg.useHttps);
+            if (!isCurrentInitialization(id)) {
+                discardConnection(conn);
+                return;
+            }
+
+            ScheduledFuture<?> checker = exec.scheduleWithFixedDelay(() -> {
+                if (!isCurrentInitialization(id)) {
+                    return;
+                }
+                if (!conn.checkConnection()) {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionLost");
+                }
+            }, CONNECTION_CHECK_INTERVAL_MS, CONNECTION_CHECK_INTERVAL_MS, TimeUnit.MILLISECONDS);
+            if (!isCurrentInitialization(id)) {
+                checker.cancel(true);
+                discardConnection(conn);
+                return;
+            }
+            this.connectionCheckerFuture = checker;
+        } catch (ConfigValidationException cve) {
+            if (isCurrentInitialization(id)) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
+                        "@text/thing.status.bridge.configurationFailed" + cve.getMessage());
+            }
+        } catch (RuntimeException e) {
+            if (isCurrentInitialization(id)) {
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                         "@text/thing.status.bridge.connectionFailed" + e.getMessage());
             }
-        });
+        }
+    }
+
+    private void discardConnection(EmbyConnection conn) {
+        conn.dispose();
+        if (this.connection == conn) {
+            this.connection = null;
+        }
     }
 
     @Override
     public void initialize() {
+        final int id = initializationId.incrementAndGet();
+        final Future<?> previous = this.initializeJob;
+        if (previous != null) {
+            previous.cancel(true);
+        }
         updateStatus(ThingStatus.UNKNOWN);
 
         final ScheduledExecutorService exec = requireNonNull(scheduler, "scheduler must not be null");
-
-        exec.execute(() -> {
-            this.reconnectionCount = 0;
-            try {
-                this.config = checkConfiguration();
-                this.connection = new EmbyConnection(this, this.webSocketClient);
-                establishConnection();
-            } catch (ConfigValidationException cve) {
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
-                        "@text/thing.status.bridge.configurationFailed" + cve.getMessage());
-            }
-        });
+        initializeJob = exec.submit(() -> runInitialization(id));
     }
 
     @Override
@@ -259,6 +299,12 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
 
     @Override
     public void dispose() {
+        initializationId.incrementAndGet();
+        final Future<?> init = this.initializeJob;
+        if (init != null) {
+            init.cancel(true);
+            this.initializeJob = null;
+        }
         final ScheduledFuture<?> future = this.connectionCheckerFuture;
         if (future != null) {
             future.cancel(true);
@@ -275,5 +321,15 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
             this.clientDiscoveryService = null;
         }
         super.dispose();
+    }
+
+    @Nullable
+    EmbyConnection connectionForTesting() {
+        return connection;
+    }
+
+    @Nullable
+    ScheduledFuture<?> connectionCheckerForTesting() {
+        return connectionCheckerFuture;
     }
 }
