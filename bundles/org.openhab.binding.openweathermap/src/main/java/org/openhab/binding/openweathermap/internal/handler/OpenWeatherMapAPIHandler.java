@@ -181,11 +181,7 @@ public class OpenWeatherMapAPIHandler extends BaseBridgeHandler {
 
     private ThingStatus updateThing(@Nullable AbstractOpenWeatherMapHandler handler, Thing thing) {
         if (handler != null && ThingHandlerHelper.isHandlerInitialized(handler) && connection != null) {
-            try {
-                handler.updateData(connection);
-            } catch (RuntimeException e) {
-                logger.warn("Unexpected error while updating weather data of thing '{}'.", thing.getUID(), e);
-            }
+            handler.updateData(connection);
             return thing.getStatus();
         } else {
             logger.debug("Cannot update weather data of thing '{}' as location handler is null.", thing.getUID());
