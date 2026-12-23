@@ -695,8 +695,16 @@ public class NuvoHandler extends BaseThingHandler implements NuvoMessageEventLis
         logger.debug("onNewMessageEvent: zone {}, source {}, value {}", evt.getZone(), evt.getSrc(), evt.getValue());
         lastEventReceived = System.currentTimeMillis();
 
-        final NuvoEnum zone = !evt.getZone().isEmpty() ? NuvoEnum.valueOf(ZONE + evt.getZone()) : NuvoEnum.SYSTEM;
-        final NuvoEnum source = !evt.getSrc().isEmpty() ? NuvoEnum.valueOf(SOURCE + evt.getSrc()) : NuvoEnum.SYSTEM;
+        final NuvoEnum zone;
+        final NuvoEnum source;
+        try {
+            zone = !evt.getZone().isEmpty() ? NuvoEnum.valueOf(ZONE + evt.getZone()) : NuvoEnum.SYSTEM;
+            source = !evt.getSrc().isEmpty() ? NuvoEnum.valueOf(SOURCE + evt.getSrc()) : NuvoEnum.SYSTEM;
+        } catch (IllegalArgumentException e) {
+            logger.debug("Ignoring message with unknown address: Zone: {} - Source: {} - Value: {}", evt.getZone(),
+                    evt.getSrc(), evt.getValue());
+            return;
+        }
         final String sourceZone = source.getId() + zone.getId();
         final String updateData = evt.getValue().trim();
 

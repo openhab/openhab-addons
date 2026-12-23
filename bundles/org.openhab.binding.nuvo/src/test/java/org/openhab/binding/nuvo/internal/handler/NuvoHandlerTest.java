@@ -98,6 +98,10 @@ public class NuvoHandlerTest {
             "#Z2S2BUTTON2,1", //
             "#Z2S2BUTTON2", //
             "#Z2S2BUTTON", //
+            "#Z21S2BUTTON2,1,0xFFFFFFFF,1,0", //
+            "#Z0S2BUTTON2,1,0xFFFFFFFF,1,0", //
+            "#Z2S7BUTTON2,1,0xFFFFFFFF,1,0", //
+            "#Z2S0BUTTON2,1,0,0,0", //
             "#Z2S2BUTTON2,1,0x0000000B,4294905853,0", //
             "#Z2S2BUTTON2,1,0x0000000B,2,0", //
             "#Z2S2BUTTON2,1,0x0000000B,0,0", //
