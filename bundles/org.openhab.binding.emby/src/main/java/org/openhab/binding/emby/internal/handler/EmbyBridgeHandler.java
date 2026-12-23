@@ -162,12 +162,15 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
         }
 
         getThing().getThings().forEach(thing -> {
-            EmbyDeviceHandler handler = (EmbyDeviceHandler) thing.getHandler();
-            if (handler != null) {
-                handler.handleEvent(playstate, hostname, embyport);
-                logger.trace("Dispatched event to {}", thing.getLabel());
-            } else {
-                logger.trace("No handler for {}", thing.getLabel());
+            try {
+                if (thing.getHandler() instanceof EmbyDeviceHandler handler) {
+                    handler.handleEvent(playstate, hostname, embyport);
+                    logger.trace("Dispatched event to {}", thing.getLabel());
+                } else {
+                    logger.trace("No handler for {}", thing.getLabel());
+                }
+            } catch (RuntimeException e) {
+                logger.warn("Failed to dispatch event to {}: {}", thing.getUID(), e.getMessage(), e);
             }
         });
     }

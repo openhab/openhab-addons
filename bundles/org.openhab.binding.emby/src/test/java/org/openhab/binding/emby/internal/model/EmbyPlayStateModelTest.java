@@ -94,4 +94,14 @@ public class EmbyPlayStateModelTest {
         assertThat(play.getPrimaryImageURL("192.168.30.152", 8096, "Primary", "", "", false).getPath(),
                 is("/emby/items/3517666/Images/Primary"));
     }
+
+    @Test
+    public void liveTvChannelWithoutCurrentProgramHasZeroRuntime() {
+        EmbyPlayStateModel play = session(
+                "{\"DeviceId\":\"66d6c16f-4414-5b52-a1c2-f5c983b5ba5a\",\"NowPlayingItem\":{\"Name\":\"WWL-HD\",\"Type\":\"TvChannel\",\"Id\":\"3517666\"}}");
+        assertThat(play.getNowPlayingName(), is("WWL-HD"));
+        assertThat(play.getNowPlayingMediaType(), is("TvChannel"));
+        assertThat(play.getNowPlayingTotalTime(), is(BigDecimal.ZERO));
+        assertThat(play.getPercentPlayed(), is(BigDecimal.ZERO));
+    }
 }

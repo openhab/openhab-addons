@@ -324,8 +324,7 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
             String newImage = imageURI.toString();
             if (!newImage.equals(lastImageUrl)) {
                 updatePrimaryImageURL(newImage);
-                logger.trace("Throttled updatePrimaryImageURL: {}", newImage);
-                lastImageUrl = newImage;
+                logger.trace("Updated primary image URL: {}", newImage);
             }
 
             // Mute (instant)
@@ -339,41 +338,34 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
             String newTitle = playstate.getNowPlayingName();
             if (!newTitle.equals(lastTitle)) {
                 updateTitle(newTitle);
-                logger.trace("Throttled updateTitle: {}", newTitle);
-                lastTitle = newTitle;
+                logger.trace("Updated title: {}", newTitle);
             }
 
             String newShowTitle = playstate.getShowTitle();
             if (!newShowTitle.equals(lastShowTitle)) {
                 updateShowTitle(newShowTitle);
-                logger.trace("Throttled updateShowTitle: {}", newShowTitle);
-                lastShowTitle = newShowTitle;
+                logger.trace("Updated show title: {}", newShowTitle);
             }
 
-            // CurrentTime
+            // CurrentTime (high-frequency Sessions packets)
             long newTime = playstate.getNowPlayingTime().longValue();
-            if (newTime != lastCurrentTime) {
+            if (newTime != lastCurrentTime && throttle.shouldProceed("updateCurrentTime")) {
                 updateCurrentTime(newTime);
                 logger.trace("Throttled updateCurrentTime: {}", newTime);
-
-                lastCurrentTime = newTime;
             }
 
             // Duration
             long newDur = playstate.getNowPlayingTotalTime().longValue();
-            if (newDur != lastDuration) {
+            if (newDur != lastDuration && throttle.shouldProceed("updateDuration")) {
                 updateDuration(newDur);
                 logger.trace("Throttled updateDuration: {}", newDur);
-
-                lastDuration = newDur;
             }
 
             // MediaType
             String newType = playstate.getNowPlayingMediaType();
             if (!newType.equals(lastMediaType)) {
                 updateMediaType(newType);
-                logger.trace("Throttled updateMediaType: {}", newType);
-                lastMediaType = newType;
+                logger.trace("Updated media type: {}", newType);
             }
 
         } catch (URISyntaxException e) {
@@ -506,44 +498,38 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
 
     @Override
     public void updateTitle(String title) {
-        if (throttle.shouldProceed("updateTitle")) {
-            updateState(CHANNEL_TITLE, createStringState(title));
-        }
+        updateState(CHANNEL_TITLE, createStringState(title));
+        lastTitle = title;
     }
 
     @Override
     public void updatePrimaryImageURL(String imageUrl) {
-        if (throttle.shouldProceed("updatePrimaryImageURL")) {
-            updateState(CHANNEL_IMAGEURL, createStringState(imageUrl));
-        }
+        updateState(CHANNEL_IMAGEURL, createStringState(imageUrl));
+        lastImageUrl = imageUrl;
     }
 
     @Override
     public void updateShowTitle(String title) {
-        if (throttle.shouldProceed("updateShowTitle")) {
-            updateState(CHANNEL_SHOWTITLE, createStringState(title));
-        }
+        updateState(CHANNEL_SHOWTITLE, createStringState(title));
+        lastShowTitle = title;
     }
 
     @Override
     public void updateMediaType(String mediaType) {
-        if (throttle.shouldProceed("updateMediaType")) {
-            updateState(CHANNEL_MEDIATYPE, createStringState(mediaType));
-        }
+        updateState(CHANNEL_MEDIATYPE, createStringState(mediaType));
+        lastMediaType = mediaType;
     }
 
     @Override
     public void updateCurrentTime(long currentTime) {
-        if (throttle.shouldProceed("updateCurrentTime")) {
-            updateState(CHANNEL_CURRENTTIME, createQuantityState(convertTicksToSeconds(currentTime), Units.SECOND));
-        }
+        updateState(CHANNEL_CURRENTTIME, createQuantityState(convertTicksToSeconds(currentTime), Units.SECOND));
+        lastCurrentTime = currentTime;
     }
 
     @Override
     public void updateDuration(long duration) {
-        if (throttle.shouldProceed("updateDuration")) {
-            updateState(CHANNEL_DURATION, createQuantityState(convertTicksToSeconds(duration), Units.SECOND));
-        }
+        updateState(CHANNEL_DURATION, createQuantityState(convertTicksToSeconds(duration), Units.SECOND));
+        lastDuration = duration;
     }
 
     private State createStringState(@Nullable String string) {
