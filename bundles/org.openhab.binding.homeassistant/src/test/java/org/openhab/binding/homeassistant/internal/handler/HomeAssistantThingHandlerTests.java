@@ -1133,6 +1133,43 @@ public class HomeAssistantThingHandlerTests extends AbstractHomeAssistantTests {
     }
 
     @Test
+    public void testReconnectRestoresDeviceInfraredEmitter() {
+        setupThingHandlerWithTopics(DEVICE_ONLY_TOPICS);
+        nonSpyThingHandler.initialize();
+        discoverConfig("device/mydevice", """
+                {
+                  "dev":{"ids":"device"},
+                  "o":{"name":"test"},
+                  "cmps":{"remote":{"p":"infrared","uniq_id":"remote","schema":"emitter","cmd_t":"remote/send"}}
+                }
+                """);
+        assertThat(nonSpyThingHandler.getComponents().size(), is(1));
+        assertThat(nonSpyThingHandler.getThing().getChannels().isEmpty(), is(true));
+
+        var offline = new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, "");
+        bridgeThing.setStatusInfo(offline);
+        nonSpyThingHandler.bridgeStatusChanged(offline);
+        assertThat(nonSpyThingHandler.getComponents().isEmpty(), is(true));
+        var online = new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, "");
+        bridgeThing.setStatusInfo(online);
+        nonSpyThingHandler.bridgeStatusChanged(online);
+        nonSpyThingHandler.delayedProcessing.forceProcessNow();
+
+        assertThat(nonSpyThingHandler.getComponents().size(), is(1));
+        assertThat(nonSpyThingHandler.getThing().getChannels().isEmpty(), is(true));
+        verify(thingHandlerFactory).registerService(nonSpyThingHandler, HomeAssistantInfraredThingActions.class);
+        var actions = new HomeAssistantInfraredThingActions();
+        actions.setThingHandler(nonSpyThingHandler);
+        actions.sendInfrared(List.of(9000, -4500));
+        verify(bridgeConnection).publish(eq("remote/send"),
+                eq("{\"timings\":[9000,-4500],\"repeat_count\":0}".getBytes(StandardCharsets.UTF_8)), anyInt(),
+                anyBoolean());
+
+        discoverConfig("device/mydevice", "");
+        assertThat(nonSpyThingHandler.getComponents().isEmpty(), is(true));
+    }
+
+    @Test
     public void testDisposeCancelsOfflineComponentRestoration() {
         setupThingHandlerWithTopics(List.of("infrared/emitter"));
         setupThingHandler(Integer.MAX_VALUE);

@@ -339,6 +339,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         if (restoreOnReconnect) {
             restoreOnReconnect = false;
             restoreComponentConfigs();
+            restorePersistedDeviceConfigFromThingConfig();
         }
         return future
                 .thenCompose(b -> discoverComponents.startDiscovery(connection, 0, discoveryHomeAssistantIDs, this));

@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.homeassistant.internal.component;
 
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -102,11 +103,14 @@ public class Infrared extends AbstractComponent<Infrared.Configuration> {
         String payload = componentContext.getGson().toJson(variables);
         HomeAssistantChannelTransformation template = commandTemplate;
         if (template != null) {
-            payload = template.transform(payload, variables);
-            if (payload == null) {
-                return CompletableFuture.completedFuture(false);
-            }
+            return switch (template.transform(payload, variables)) {
+                case String text -> emitter.getState().publishValue(new StringType(text));
+                case byte[] bytes -> emitter.getState().publishRenderedBytes(bytes);
+                case null, default -> CompletableFuture.completedFuture(false);
+            };
         }
-        return emitter.getState().publishValue(new StringType(payload));
+        return config.getEncoding().isEmpty()
+                ? emitter.getState().publishRenderedBytes(payload.getBytes(StandardCharsets.UTF_8))
+                : emitter.getState().publishValue(new StringType(payload));
     }
 }
