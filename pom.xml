@@ -100,7 +100,7 @@
     <sat.version>0.18.0</sat.version>
     <slf4j.version>2.0.20</slf4j.version>
     <!-- WireMock testing framework currently uses the wiremock-standalone artifact; investigate wiremock-jetty12 after Jetty migration -->
-    <wiremock.version>3.13.2</wiremock.version>
+    <wiremock.version>3.13.3</wiremock.version>
     <spotless.version>3.11.0</spotless.version>
     <spotless.eclipse.version>4.41</spotless.eclipse.version>
     <spotless.eclipse.wtp.version>4.21.0</spotless.eclipse.wtp.version>
