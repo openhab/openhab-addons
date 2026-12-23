@@ -783,9 +783,9 @@ class ResourcesTest {
 
         resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Volume_100\"]}"));
         assertEquals(OnOffType.ON, resources.state(beep));
-        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"));
+        resources.updatePartially("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Sleep_1\",\"Light_On\"]}"));
         assertEquals(OnOffType.ON, resources.state(beep));
-        assertEquals(json("[\"Light_On\",\"Volume_100\",\"Sleep_0\",\"OptionCode_35880\"]"),
+        assertEquals(json("[\"Sleep_1\",\"Light_On\",\"Volume_100\"]"),
                 resources.snapshot().get("/mode/vs/0").get(field));
         resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Volume_Unknown\"]}"));
         assertEquals(UnDefType.UNDEF, resources.state(beep));
@@ -807,7 +807,7 @@ class ResourcesTest {
         assertEquals(json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"), resources.command(display, OnOffType.OFF));
         assertEquals(json("{\"x.com.samsung.da.options\":[\"Light_Off\"]}"), resources.command(display, OnOffType.ON));
 
-        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"));
+        resources.updatePartially("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"));
         assertEquals(OnOffType.OFF, resources.state(display));
         assertEquals(OnOffType.OFF, resources.state(point("/mode/vs/0", "x.com.samsung.da.options.Volume")));
         resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_50\"]}"));
@@ -838,6 +838,23 @@ class ResourcesTest {
         assertEquals(json("{\"x.com.samsung.da.settingStatus\":\"On\"}"), resources.command(autoClean, OnOffType.ON));
         resources.update("/remotectrl/0", json("{\"value\":false}"));
         assertThrows(IllegalArgumentException.class, () -> resources.command(autoClean, OnOffType.ON));
+    }
+
+    @Test
+    void authoritativeReadWithdrawsOptionsItDoesNotContain() throws IOException {
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_Off\",\"Volume_Mute\"]}"));
+        Point beep = point("/mode/vs/0", "x.com.samsung.da.options.Volume");
+        resources.updatePartially("/mode/vs/0", json("{\"x.com.samsung.da.options\":[]}"));
+        assertEquals(OnOffType.OFF, resources.state(beep));
+
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_Off\"]}"));
+        assertEquals(List.of("display"), resources.points().stream().map(Point::id).toList());
+        assertEquals(UnDefType.UNDEF, resources.state(beep));
+        assertThrows(IllegalArgumentException.class, () -> resources.command(beep, OnOffType.OFF));
+
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[]}"));
+        assertTrue(resources.points().isEmpty());
     }
 
     @Test

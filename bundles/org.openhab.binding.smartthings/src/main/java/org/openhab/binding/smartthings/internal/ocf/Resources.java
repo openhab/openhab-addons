@@ -232,12 +232,27 @@ public class Resources {
     }
 
     /**
-     * Applies a single representation, collection links, or a complete OCF batch envelope.
+     * Applies an authoritative read: a single representation, collection links, or a complete OCF batch envelope.
      * Missing fields in partial representations retain their previous values; explicit nulls invalidate them.
+     * A reported options list is the current list, so options it does not contain are withdrawn.
      *
      * @throws IOException if the envelope or a resource path is malformed; the cache is not modified on failure
      */
     public synchronized void update(String href, JsonElement payload) throws IOException {
+        update(href, payload, false);
+    }
+
+    /**
+     * Applies a notification or command readback, which may list only some of the options. In contrast to
+     * {@link #update(String, JsonElement)}, options that are not mentioned retain their previous values.
+     *
+     * @throws IOException if the envelope or a resource path is malformed; the cache is not modified on failure
+     */
+    public synchronized void updatePartially(String href, JsonElement payload) throws IOException {
+        update(href, payload, true);
+    }
+
+    private void update(String href, JsonElement payload, boolean retainOptions) throws IOException {
         validateHref(href);
         Map<String, JsonObject> updates = new LinkedHashMap<>();
         if (payload.isJsonArray()) {
@@ -265,7 +280,7 @@ public class Resources {
         } else {
             throw new IOException("An OCF representation must be an object or batch array");
         }
-        updates.forEach((path, representation) -> merge(path, representation, resources));
+        updates.forEach((path, representation) -> merge(path, representation, resources, retainOptions));
     }
 
     /** Returns independent copies, including discovered but not yet populated href-only stubs. */
@@ -964,26 +979,26 @@ public class Resources {
             }
         }
         if (!href.contains("/sec/")) {
-            merge(href, rep, updates);
+            merge(href, rep, updates, true);
         }
     }
 
-    private static void merge(String href, JsonObject rep, Map<String, JsonObject> target) {
+    private static void merge(String href, JsonObject rep, Map<String, JsonObject> target, boolean retainOptions) {
         JsonObject existing = target.get(href);
         if (existing == null || isStub(existing)) {
             target.put(href, rep.deepCopy());
         } else if (!isStub(rep)) {
-            mergeObject(existing, rep);
+            mergeObject(existing, rep, retainOptions);
         }
     }
 
-    private static void mergeObject(JsonObject existing, JsonObject update) {
+    private static void mergeObject(JsonObject existing, JsonObject update, boolean retainOptions) {
         update.entrySet().forEach(entry -> {
             JsonElement old = existing.get(entry.getKey());
             JsonElement value = entry.getValue();
             if (old != null && old.isJsonObject() && value.isJsonObject()) {
-                mergeObject(old.getAsJsonObject(), value.getAsJsonObject());
-            } else if (OPTIONS_FIELD.equals(entry.getKey()) && old != null && old.isJsonArray()
+                mergeObject(old.getAsJsonObject(), value.getAsJsonObject(), retainOptions);
+            } else if (retainOptions && OPTIONS_FIELD.equals(entry.getKey()) && old != null && old.isJsonArray()
                     && value.isJsonArray()) {
                 existing.add(entry.getKey(), mergeOptions(old.getAsJsonArray(), value.getAsJsonArray()));
             } else {
