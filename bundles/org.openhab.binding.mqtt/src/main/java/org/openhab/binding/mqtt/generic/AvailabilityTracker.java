@@ -14,6 +14,7 @@ package org.openhab.binding.mqtt.generic;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.mqtt.generic.ChannelState.PayloadCodec;
 import org.openhab.core.thing.binding.generic.ChannelTransformation;
 
 /**
@@ -76,6 +77,12 @@ public interface AvailabilityTracker {
      */
     void addAvailabilityTopic(String availability_topic, String payload_available, String payload_not_available,
             @Nullable ChannelTransformation transformation);
+
+    /**
+     * Adds an availability topic with a codec that decodes the payload before transformation and comparison.
+     */
+    void addAvailabilityTopic(String availabilityTopic, String payloadAvailable, String payloadNotAvailable,
+            @Nullable ChannelTransformation transformation, @Nullable PayloadCodec payloadCodec);
 
     void removeAvailabilityTopic(String availability_topic);
 

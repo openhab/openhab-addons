@@ -261,7 +261,7 @@ class Template:
 
         try:  # noqa: SIM105 - suppress is much slower
             variables["value_json"] = json.loads(value)
-        except json.decoder.JSONDecodeError:
+        except (json.decoder.JSONDecodeError, UnicodeDecodeError):
             pass
 
         try:
