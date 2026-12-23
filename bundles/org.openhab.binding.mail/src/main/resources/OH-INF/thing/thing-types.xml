@@ -73,6 +73,23 @@
 				<description>@text/config.refresh.description</description>
 				<default>60</default>
 			</parameter>
+			<parameter name="skipUnread" type="boolean">
+				<label>Skip Unread on Startup</label>
+				<description>Skip unread emails that already exist when the binding starts and only process newly arriving emails.</description>
+				<default>false</default>
+			</parameter>
+			<parameter name="useIdle" type="boolean">
+				<label>Use IMAP IDLE</label>
+				<description>Use IMAP IDLE push notifications for near-instant email delivery instead of polling. Falls back to
+					polling if the server does not support IDLE.</description>
+				<default>false</default>
+			</parameter>
+			<parameter name="idleTimeout" type="integer" min="30" max="1500">
+				<label>IMAP IDLE Timeout</label>
+				<description>Keep-alive interval in seconds for refreshing the IMAP IDLE connection.</description>
+				<default>300</default>
+				<advanced>true</advanced>
+			</parameter>
 		</config-description>
 	</thing-type>
 	<thing-type id="pop3" extensible="mailcount,content">
@@ -155,6 +172,18 @@
 				<description>Transformation pattern used when processing messages. Multiple transformations can be chained by
 					listing
 					each transformation on a separate line, or by concatenating them with "∩".</description>
+			</parameter>
+			<parameter name="contentFormat" type="text">
+				<label>Content Format</label>
+				<description>Format used for the email content sent to the channel.</description>
+				<options>
+					<option value="RAW">Raw</option>
+					<option value="PLAIN_TEXT">Plain Text</option>
+					<option value="HTML">HTML</option>
+					<option value="JSON">JSON</option>
+				</options>
+				<limitToOptions>true</limitToOptions>
+				<default>RAW</default>
 			</parameter>
 			<parameter name="markAsRead" type="boolean">
 				<label>Mark As Read</label>

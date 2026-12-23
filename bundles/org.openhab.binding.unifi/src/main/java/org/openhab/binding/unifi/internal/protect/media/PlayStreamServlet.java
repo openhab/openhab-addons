@@ -27,6 +27,7 @@ import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.openhab.binding.unifi.internal.protect.UnifiProtectBindingConstants;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.io.rest.auth.AuthFilter;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -46,6 +47,7 @@ import jakarta.servlet.http.HttpServletResponse;
  * Supports both raw SDP and base64 encoded SDP types
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Leo Siepel - Protect WebRTC playback
  */
 @NonNullByDefault
 @Component(immediate = true, service = Servlet.class)
@@ -61,13 +63,15 @@ public class PlayStreamServlet extends HttpServlet {
 
     private static final long serialVersionUID = 1L;
     private final UnifiMediaService mediaService;
+    private final AuthFilter authFilter;
     private final HttpClient httpClient;
     private final Logger logger = LoggerFactory.getLogger(PlayStreamServlet.class);
 
     @Activate
-    public PlayStreamServlet(@Reference UnifiMediaService mediaService,
-            @Reference HttpClientFactory httpClientFactory) {
+    public PlayStreamServlet(@Reference UnifiMediaService mediaService, @Reference HttpClientFactory httpClientFactory,
+            @Reference AuthFilter authFilter) {
         this.mediaService = mediaService;
+        this.authFilter = authFilter;
         this.httpClient = httpClientFactory.createHttpClient("unifiProtectPlay", new SslContextFactory.Client(true));
         try {
             this.httpClient.start();
@@ -107,6 +111,9 @@ public class PlayStreamServlet extends HttpServlet {
     @Override
     protected void doPost(@Nullable HttpServletRequest req, @Nullable HttpServletResponse resp) throws IOException {
         if (req == null || resp == null) {
+            return;
+        }
+        if (!MediaRequestAuthorization.authorize(authFilter, req, resp)) {
             return;
         }
         String pathInfo = req.getPathInfo();

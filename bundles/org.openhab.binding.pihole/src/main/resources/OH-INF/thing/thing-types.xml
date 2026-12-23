@@ -126,7 +126,7 @@
 			<parameter name="hostname" type="text" required="true">
 				<context>network-address</context>
 				<label>Server URL</label>
-				<description>URL (hostname or IP address) of the pihole web server</description>
+				<description>URL of the Pi-hole web server, for example http://192.168.1.2 or http://192.168.1.2:8080</description>
 			</parameter>
 			<parameter name="token" type="text" required="true">
 				<context>password</context>
@@ -137,6 +137,12 @@
 				<label>Refresh Interval</label>
 				<description>Interval the device is polled in sec.</description>
 				<default>600</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="noSessionRecheckSeconds" type="integer" unit="s" min="1">
+				<label>Session Recheck Interval</label>
+				<description>Only for a v6 server without password: how long to wait before asking it for a session again.</description>
+				<default>300</default>
 				<advanced>true</advanced>
 			</parameter>
 			<parameter name="serverVersion" type="text">

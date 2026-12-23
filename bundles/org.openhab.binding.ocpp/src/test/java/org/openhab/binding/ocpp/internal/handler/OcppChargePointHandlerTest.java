@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.ocpp.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 
 import java.time.ZonedDateTime;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -77,6 +79,21 @@ class OcppChargePointHandlerTest {
 
     private static StopTransactionRequest stop(int transactionId) {
         return new StopTransactionRequest(0, ZonedDateTime.now(java.time.ZoneOffset.UTC), transactionId);
+    }
+
+    @Test
+    void theLowestChargePointMaxConnectorOwnsTheCap() {
+        when(connector1.sendsChargePointMax()).thenReturn(true);
+        when(connector2.sendsChargePointMax()).thenReturn(true);
+
+        assertEquals(OptionalInt.of(1), handler.chargePointMaxOwner());
+    }
+
+    @Test
+    void aSingleChargePointMaxConnectorOwnsTheCapWhateverItsNumber() {
+        when(connector2.sendsChargePointMax()).thenReturn(true);
+
+        assertEquals(OptionalInt.of(2), handler.chargePointMaxOwner());
     }
 
     @Test

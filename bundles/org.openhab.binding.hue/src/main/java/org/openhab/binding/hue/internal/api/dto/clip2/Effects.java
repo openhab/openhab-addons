@@ -13,6 +13,7 @@
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -35,7 +36,7 @@ public class Effects {
 
     public boolean allows(EffectType effect) {
         List<String> statusValues = this.statusValues;
-        return Objects.nonNull(statusValues) ? statusValues.contains(effect.name().toLowerCase()) : false;
+        return Objects.nonNull(statusValues) ? statusValues.contains(effect.name().toLowerCase(Locale.ROOT)) : false;
     }
 
     public EffectType getEffect() {
@@ -53,7 +54,7 @@ public class Effects {
     }
 
     public Effects setEffect(EffectType effectType) {
-        effect = effectType.name().toLowerCase();
+        effect = effectType.name().toLowerCase(Locale.ROOT);
         return this;
     }
 

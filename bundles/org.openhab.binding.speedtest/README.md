@@ -65,6 +65,17 @@ This can be used if you want to use the "Trigger Test" channel in order to test 
 
 Ensure that the user that openHAB is running with, has the permissions to access and execute the executable.
 
+On Windows, macOS and BSD, set `execPath`: Homebrew on macOS installs the executable in `/opt/homebrew/bin` (Apple silicon) or `/usr/local/bin` (Intel), not in `/usr/bin`.
+
+The Thing only goes OFFLINE with a configuration error when the executable is missing, not executable or not Ookla's Speedtest CLI, or when Ookla does not know the configured `serverID` (any more).
+
+When a run does not return a result for another reason, e.g. because Ookla's rate limit was hit ("Limit reached"), no test server could be reached or the network is down, the Thing goes OFFLINE with a communication error, and the status description shows the reason.
+The channels keep the results of the last successful run.
+A failed test is not retried: the next test runs at the regular refresh interval, and the first successful test sets the Thing ONLINE again.
+If the Speedtest CLI cannot be queried during initialization, initialization is retried automatically with an increasing delay.
+
+Avoid very short refresh intervals, as frequent tests make it more likely to hit Ookla's rate limit.
+
 ## Properties
 
 | Property           | Description                                                                                                                                                                               |

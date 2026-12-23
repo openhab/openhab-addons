@@ -13,6 +13,7 @@
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
 import java.time.Instant;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -45,7 +46,7 @@ public class ButtonReport {
         }
 
         try {
-            return ButtonEventType.valueOf(event.toUpperCase());
+            return ButtonEventType.valueOf(event.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
             return null;
         }

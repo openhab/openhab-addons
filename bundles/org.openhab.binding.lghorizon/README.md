@@ -99,6 +99,7 @@ This allows supporting a provider that isn't in the providers list yet - a new w
 | arrow-left                 | Switch | W   | Navigate left in the on-screen menu                                               |
 | arrow-right                | Switch | W   | Navigate right in the on-screen menu                                              |
 | top-menu                   | Switch | W   | Open the main menu / jump to the top of the screen                                |
+| guide                      | Switch | W   | Open the TV guide                                                                 |
 | info                       | Switch | W   | Show info about the current program                                               |
 | context-menu               | Switch | W   | Open the context menu (subtitles, favourites, watchlist, ...)                     |
 | tv                         | Switch | W   | Switch to live TV                                                                 |
