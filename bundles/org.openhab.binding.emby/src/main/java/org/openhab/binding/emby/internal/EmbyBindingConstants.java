@@ -65,5 +65,9 @@ public class EmbyBindingConstants {
     public static final String CONTROL_MUTE = "/Command/Mute";
     public static final String CONTROL_UNMUTE = "/Command/Unmute";
     public static final String CONTROL_STOP = "/Playing/Stop";
+    public static final String CONTROL_NEXT = "/Playing/NextTrack";
+    public static final String CONTROL_PREVIOUS = "/Playing/PreviousTrack";
+    public static final String CONTROL_FASTFORWARD = "/Playing/FastForward";
+    public static final String CONTROL_REWIND = "/Playing/Rewind";
     public static final int CONNECTION_CHECK_INTERVAL_MS = 360000;
 }

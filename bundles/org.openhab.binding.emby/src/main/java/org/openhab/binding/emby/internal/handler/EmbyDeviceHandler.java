@@ -37,6 +37,7 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.config.core.validation.ConfigValidationException;
 import org.openhab.core.config.core.validation.ConfigValidationMessage;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.library.types.NextPreviousType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PlayPauseType;
 import org.openhab.core.library.types.QuantityType;
@@ -183,10 +184,9 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                     updateState(channelUID, UnDefType.UNDEF);
                     return;
                 }
-                if (command instanceof PlayPauseType) {
-                    String url = CONTROL_SESSION + play.getId()
-                            + (PlayPauseType.PLAY.equals(command) ? CONTROL_PLAY : CONTROL_PAUSE);
-                    handler.sendCommand(url);
+                String playingPath = playingPathFor(command);
+                if (playingPath != null) {
+                    handler.sendCommand(CONTROL_SESSION + play.getId() + playingPath);
                 }
                 break;
 
@@ -214,6 +214,17 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                 logger.warn("Unsupported channel: {}", channelUID.getAsString());
                 break;
         }
+    }
+
+    static @Nullable String playingPathFor(Command command) {
+        return switch (command) {
+            case PlayPauseType playPause -> playPause == PlayPauseType.PLAY ? CONTROL_PLAY : CONTROL_PAUSE;
+            case NextPreviousType nextPrevious ->
+                nextPrevious == NextPreviousType.NEXT ? CONTROL_NEXT : CONTROL_PREVIOUS;
+            case RewindFastforwardType rewindFastforward ->
+                rewindFastforward == RewindFastforwardType.FASTFORWARD ? CONTROL_FASTFORWARD : CONTROL_REWIND;
+            default -> null;
+        };
     }
 
     private State pollCurrentValue(ChannelUID channelUID) {
