@@ -15,6 +15,9 @@ package org.openhab.binding.hassbridge.internal.handler;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
@@ -51,5 +54,23 @@ class HassBridgeBridgeHandlerTest {
         handler.onAuthenticated("2026.1");
 
         assertNull(handler.getCachedEntityState("switch.test"));
+    }
+
+    @Test
+    void reconcilesOnlyForNewHandlersOrChangedEntities() {
+        Bridge bridge = mock(Bridge.class);
+        HassBridgeBridgeHandler handler = spy(new HassBridgeBridgeHandler(bridge, mock(WebSocketFactory.class)));
+        HassBridgeDeviceHandler deviceHandler = mock(HassBridgeDeviceHandler.class);
+
+        handler.registerDeviceHandler(deviceHandler, false);
+        handler.registerDeviceHandler(deviceHandler, false);
+        handler.registerDeviceHandler(deviceHandler, true);
+
+        verify(handler, times(2)).notifyEntityMappingsChanged();
+
+        handler.dispose();
+        handler.registerDeviceHandler(deviceHandler, true);
+
+        verify(handler, times(2)).notifyEntityMappingsChanged();
     }
 }

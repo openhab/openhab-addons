@@ -13,9 +13,12 @@
 package org.openhab.binding.lutron.internal.grxprg;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -85,7 +88,7 @@ class PrgProtocolHandler {
     private static final Pattern RSP_OK = Pattern.compile("^~(\\d+) OK");
     private static final Pattern RSP_RESETTING = Pattern.compile("^~:Reseting Device... (\\d+) OK");
     private static final Pattern RSP_RMU = Pattern
-            .compile("^~:mu (\\d) (\\d+) (\\w+) (\\w+) (\\w+) (\\w+) (\\w+) (\\w+) (\\w+)");
+            .compile("^~:mu (\\d) (\\d+) (\\w+) (\\w+) (\\w+) (\\w+) (\\w+) (\\w+) (\\w+)(?: \\d+ OK)?");
     private static final Pattern RSP_SCENESTATUS = Pattern.compile("^~?:ss (\\w{8,8})( (\\d+) OK)?");
     private static final Pattern RSP_ZONEINTENSITY = Pattern.compile(
             "^~:zi (\\d) (\\w{1,3}) (\\w{1,3}) (\\w{1,3}) (\\w{1,3}) (\\w{1,3}) (\\w{1,3}) (\\w{1,3}) (\\w{1,3}) (\\d+) OK");
@@ -116,9 +119,30 @@ class PrgProtocolHandler {
     private static final Map<String, Integer> SHADE_INTENSITY_MAP = new HashMap<>();
 
     /**
-     * Cache of current zone intensities
+     * The highest raw intensity the protocol defines (7Fh)
      */
-    private final int[] zoneIntensities = new int[8];
+    private static final int MAX_RAW_INTENSITY = 0x7F;
+
+    /**
+     * The percentage for every raw intensity from 0h to 7Fh. The {@link #INTENSITY_MAP} covers only about 100 of the
+     * 128 raw values; a value between two of its entries takes the higher percentage, so that 1h (the relay closed at
+     * minimum light) does not read as off.
+     */
+    private static final int[] RAW_TO_PERCENT = new int[MAX_RAW_INTENSITY + 1];
+
+    /**
+     * Cache of current zone intensities, indexed by control unit and zone number, each minus one. One handler serves
+     * every control unit on the bridge, so the cache must keep them apart.
+     */
+    private final int[][] zoneIntensities = new int[8][8];
+
+    /**
+     * Zones that have reported a level since the last login, indexed like {@link #zoneIntensities}. Only these zones
+     * are known to exist and to have a current cached level, so only these can be stepped up or down. A missing zone
+     * reports its own number minus one, which is also a valid intensity for zones 3 to 8, so that value is only read
+     * as an intensity once the zone has reported anything else. Every control unit has at least two zones.
+     */
+    private final boolean[][] zonesReported = new boolean[8][8];
 
     /**
      * Static method to setup the intensity lookup maps
@@ -226,9 +250,22 @@ class PrgProtocolHandler {
         INTENSITY_MAP.put(99, "7F");
         INTENSITY_MAP.put(100, "7F");
 
-        for (int key : INTENSITY_MAP.keySet()) {
-            String value = INTENSITY_MAP.get(key);
-            REVERSE_INTENSITY_MAP.put(value, key);
+        // In ascending order, so that 7Fh (shared by 99 and 100) reads as 100
+        for (int pct = 0; pct <= 100; pct++) {
+            REVERSE_INTENSITY_MAP.put(Objects.requireNonNull(INTENSITY_MAP.get(pct)), pct);
+        }
+
+        for (int raw = 0; raw <= MAX_RAW_INTENSITY; raw++) {
+            final Integer pct = REVERSE_INTENSITY_MAP.get(Integer.toHexString(raw).toUpperCase(Locale.ROOT));
+            if (pct != null) {
+                RAW_TO_PERCENT[raw] = pct;
+            } else {
+                int higher = 0;
+                while (Integer.parseInt(Objects.requireNonNull(INTENSITY_MAP.get(higher)), 16) < raw) {
+                    higher++;
+                }
+                RAW_TO_PERCENT[raw] = higher;
+            }
         }
 
         SHADE_INTENSITY_MAP.put("0", 0);
@@ -277,6 +314,11 @@ class PrgProtocolHandler {
      */
     String login(String username) throws Exception {
         logger.info("Logging into the PRG interface");
+        // The bridge reuses this handler across connections, so a different unit may answer and cached levels may be
+        // stale
+        for (boolean[] unitZones : zonesReported) {
+            Arrays.fill(unitZones, false);
+        }
         final NoDispatchingCallback callback = new NoDispatchingCallback();
         session.setCallback(callback);
 
@@ -365,9 +407,9 @@ class PrgProtocolHandler {
      * @throws IllegalArgumentException if scene is < 0 or > 16
      */
     private char convertScene(int scene) {
-        if (scene < 0 || scene > VALID_SCENES.length()) {
+        if (scene < 0 || scene >= VALID_SCENES.length()) {
             throw new IllegalArgumentException(
-                    "Invalid scene (must be between 0 and " + VALID_SCENES.length() + "): " + scene);
+                    "Invalid scene (must be between 0 and " + (VALID_SCENES.length() - 1) + "): " + scene);
         }
         return VALID_SCENES.charAt(scene);
     }
@@ -392,8 +434,9 @@ class PrgProtocolHandler {
      * @throws IllegalArgumentException if fade < 0 or > 120
      */
     private String convertFade(int fade) {
-        if (fade < 0 || fade > 120) {
-            throw new IllegalArgumentException("Invalid fade (must be between 1 and 120): " + fade);
+        // 0h to 3Bh are seconds and 3Ch to 77h are 1 to 60 minutes
+        if (fade < 0 || fade > 3600) {
+            throw new IllegalArgumentException("Invalid fade (must be between 0 and 3600): " + fade);
         }
         if (fade > 59) {
             fade = (fade / 60) + 59;
@@ -450,19 +493,18 @@ class PrgProtocolHandler {
         final boolean isShade = phCallback.isShade(controlUnit, zone);
 
         if (isShade) {
-            final Integer intNbr = SHADE_INTENSITY_MAP.get(intensity);
+            final Integer intNbr = SHADE_INTENSITY_MAP.get(intensity.toUpperCase(Locale.ROOT));
             if (intNbr == null) {
-                logger.warn("Unknown shade intensity ({})", intensity);
-                return Integer.parseInt(intensity, 16);
+                throw new IllegalArgumentException("Unknown shade intensity: " + intensity);
             }
             return intNbr;
         } else {
-            final Integer intNbr = REVERSE_INTENSITY_MAP.get(intensity);
-            if (intNbr == null) {
-                logger.warn("Unknown zone intensity ({})", intensity);
-                return Integer.parseInt(intensity, 16);
+            final int raw = Integer.parseInt(intensity, 16);
+            if (raw < 0 || raw > MAX_RAW_INTENSITY) {
+                throw new IllegalArgumentException("Zone intensity is not between 0h and 7Fh: " + intensity);
             }
-            zoneIntensities[zone] = intNbr;
+            final int intNbr = RAW_TO_PERCENT[raw];
+            zoneIntensities[controlUnit - 1][zone - 1] = intNbr;
             return intNbr;
         }
     }
@@ -564,7 +606,8 @@ class PrgProtocolHandler {
 
     /**
      * Sets the zone intensity up/down by 1 with the corresponding fade time on the specific zone/control unit. Does
-     * nothing if already at floor or ceiling. If the specified zone is a shade, does nothing.
+     * nothing if already at floor or ceiling. If the specified zone is a shade, does nothing. If the zone has not
+     * reported its level since the last login, sends nothing and requests the zone intensities instead.
      *
      * @param controlUnit the control unit
      * @param zone the zone
@@ -579,14 +622,25 @@ class PrgProtocolHandler {
 
         validateControlUnit(controlUnit);
         validateZone(zone);
+        convertFade(fade); // rejects an invalid fade even when the step is not sent
 
-        int newInt = zoneIntensities[zone] += (increase ? 1 : -1);
-        if (newInt < 0) {
-            newInt = 0;
+        if (!zonesReported[controlUnit - 1][zone - 1]) {
+            logger.debug("Ignoring step for control unit {} zone {}: no level reported since login", controlUnit, zone);
+            refreshZoneIntensity(controlUnit);
+            return;
         }
-        if (newInt > 100) {
-            newInt = 100;
+
+        final int[] unitIntensities = zoneIntensities[controlUnit - 1];
+        final int current = unitIntensities[zone - 1];
+        final String currentHex = INTENSITY_MAP.get(current);
+        final int step = increase ? 1 : -1;
+        int next = current + step;
+        // 99% and 100% share 7Fh, so step past a percentage that would send the same code again
+        while (next >= 0 && next <= 100 && Objects.equals(INTENSITY_MAP.get(next), currentHex)) {
+            next += step;
         }
+        final int newInt = Math.max(0, Math.min(100, next));
+        unitIntensities[zone - 1] = newInt;
 
         setZoneIntensity(controlUnit, zone, fade, newInt);
     }
@@ -632,13 +686,19 @@ class PrgProtocolHandler {
      * Sets the time on the PRG interface
      *
      * @param calendar a non-null calendar to set the time to
-     * @throws IllegalArgumentException if calendar is null
+     * @throws IllegalArgumentException if calendar is null or its year is outside 1951 to 2049
      */
     void setTime(Calendar calendar) {
         if (calendar == null) {
             throw new IllegalArgumentException("calendar cannot be null");
         }
-        final String cmd = String.format("%1 %2$tk %2$tM %2$tm %2$te %2ty %3", CMD_SETTIME, calendar,
+        // The controller reads a two-digit year above 50 as 19xx and below 50 as 20xx, and does not define 50
+        final int year = calendar.get(Calendar.YEAR);
+        if (year < 1951 || year > 2049) {
+            throw new IllegalArgumentException("Year cannot be sent to the timeclock (must be 1951 to 2049): " + year);
+        }
+        // The controller only understands ASCII digits, whatever the host locale
+        final String cmd = String.format(Locale.ROOT, "%1$s %2$tk %2$tM %2$tm %2$te %2$ty %3$d", CMD_SETTIME, calendar,
                 calendar.get(Calendar.DAY_OF_WEEK));
         sendCommand(cmd);
     }
@@ -880,18 +940,29 @@ class PrgProtocolHandler {
         }
         if (m.groupCount() == 7) {
             try {
-                final Calendar c = Calendar.getInstance();
+                // The protocol date is Gregorian, whatever calendar the host locale uses; out-of-range fields are
+                // rejected rather than rolled over into another date
+                final Calendar c = Calendar.getInstance(Locale.ROOT);
+                c.setLenient(false);
+                c.clear();
                 c.set(Calendar.HOUR_OF_DAY, Integer.parseInt(m.group(1)));
                 c.set(Calendar.MINUTE, Integer.parseInt(m.group(2)));
-                c.set(Calendar.MONDAY, Integer.parseInt(m.group(3)));
+                c.set(Calendar.SECOND, 0);
+                c.set(Calendar.MILLISECOND, 0);
+                // The interface reports a 1-based month and a two-digit year, as setTime() sends them
+                c.set(Calendar.MONTH, Integer.parseInt(m.group(3)) - 1);
                 c.set(Calendar.DAY_OF_MONTH, Integer.parseInt(m.group(4)));
 
                 final int yr = Integer.parseInt(m.group(5));
-                c.set(Calendar.YEAR, yr + (yr < 50 ? 1900 : 2000));
+                c.set(Calendar.YEAR, yr + (yr < 50 ? 2000 : 1900));
+                final int dayOfWeek = Integer.parseInt(m.group(6));
+                if (dayOfWeek < 1 || dayOfWeek > 7) {
+                    throw new IllegalArgumentException("Day of week is not between 1 and 7: " + dayOfWeek);
+                }
 
                 phCallback.stateChanged(PrgConstants.CHANNEL_TIMECLOCK, new DateTimeType(c.toInstant()));
-            } catch (NumberFormatException e) {
-                logger.error("Invalid time response (can't parse number): '{}'", resp);
+            } catch (IllegalArgumentException e) {
+                logger.debug("Ignoring invalid time response '{}': {}", resp, e.getMessage());
             }
         } else {
             logger.error("Invalid time response: '{}'", resp);
@@ -936,6 +1007,14 @@ class PrgProtocolHandler {
                 return;
             }
             try {
+                // Hours are 0 to 24 and minutes 0 to 59 (guide p. 14)
+                for (int i = 1; i <= 4; i++) {
+                    final int value = Integer.parseInt(m.group(i));
+                    if (value > (i % 2 == 1 ? 24 : 59)) {
+                        logger.debug("Ignoring out-of-range sunrise/sunset response: '{}'", resp);
+                        return;
+                    }
+                }
                 final Calendar sunrise = Calendar.getInstance();
                 sunrise.set(Calendar.HOUR_OF_DAY, Integer.parseInt(m.group(1)));
                 sunrise.set(Calendar.MINUTE, Integer.parseInt(m.group(2)));
@@ -992,19 +1071,29 @@ class PrgProtocolHandler {
         }
 
         if (m.groupCount() == 10) {
-            try {
-                final int controlUnit = Integer.parseInt(m.group(1));
-                for (int z = 1; z <= 8; z++) {
-                    final String zi = m.group(z + 1);
-                    if ("*".equals(zi) || zi.equals(Integer.toString(z - 1))) {
-                        continue; // not present
-                    }
-                    final int zid = convertIntensity(controlUnit, z, zi);
-
-                    phCallback.stateChanged(controlUnit, PrgConstants.CHANNEL_ZONEINTENSITY + z, new PercentType(zid));
+            final int controlUnit = Integer.parseInt(m.group(1));
+            if (controlUnit < 1 || controlUnit > 8) {
+                logger.debug("Ignoring zone intensities for unknown control unit: '{}'", resp);
+                return;
+            }
+            final boolean[] unitZones = zonesReported[controlUnit - 1];
+            for (int z = 1; z <= 8; z++) {
+                final String zi = m.group(z + 1);
+                if ("*".equals(zi)) {
+                    continue;
                 }
-            } catch (NumberFormatException e) {
-                logger.error("Invalid volume response (can't parse number): '{}'", resp);
+                // A missing zone reports its own number minus one (guide p. 12); zones 1 and 2 always exist
+                final boolean placeholder = zi.equals(Integer.toString(z - 1));
+                if (placeholder && z > 2 && !unitZones[z - 1]) {
+                    continue;
+                }
+                try {
+                    final int zid = convertIntensity(controlUnit, z, zi);
+                    unitZones[z - 1] = true;
+                    phCallback.stateChanged(controlUnit, PrgConstants.CHANNEL_ZONEINTENSITY + z, new PercentType(zid));
+                } catch (IllegalArgumentException e) {
+                    logger.debug("Ignoring zone {} intensity in '{}': {}", z, resp, e.getMessage());
+                }
             }
         } else {
             logger.error("Invalid format volume response: '{}'", resp);
@@ -1025,6 +1114,10 @@ class PrgProtocolHandler {
             int controlUnit = 0;
             try {
                 controlUnit = Integer.parseInt(m.group(1));
+                if (controlUnit < 1 || controlUnit > 8) {
+                    logger.debug("Ignoring controller information for unknown control unit: '{}'", resp);
+                    return;
+                }
 
                 final String q4 = m.group(8);
                 final String q4bits = new StringBuilder(Integer.toBinaryString(Integer.parseInt(q4, 16))).reverse()
@@ -1032,7 +1125,7 @@ class PrgProtocolHandler {
                 // final boolean seqType = (q4bits.length() > 0 ? q4bits.charAt(0) : '0') == '1';
                 final boolean seqMode = (q4bits.length() > 1 ? q4bits.charAt(1) : '0') == '1';
                 final boolean zoneLock = (q4bits.length() > 2 ? q4bits.charAt(2) : '0') == '1';
-                final boolean sceneLock = (q4bits.length() > 3 ? q4bits.charAt(4) : '0') == '1';
+                final boolean sceneLock = (q4bits.length() > 3 ? q4bits.charAt(3) : '0') == '1';
 
                 phCallback.stateChanged(controlUnit, PrgConstants.CHANNEL_SCENESEQ, OnOffType.from(seqMode));
                 phCallback.stateChanged(controlUnit, PrgConstants.CHANNEL_SCENELOCK, OnOffType.from(sceneLock));

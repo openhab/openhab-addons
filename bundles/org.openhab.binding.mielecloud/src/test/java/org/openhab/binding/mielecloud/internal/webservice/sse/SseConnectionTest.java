@@ -17,7 +17,13 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.mielecloud.internal.util.ReflectionUtil.*;
 
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -26,12 +32,14 @@ import java.util.concurrent.TimeoutException;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpResponseException;
+import org.eclipse.jetty.client.InputStreamResponseListener;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.client.Response.CompleteListener;
 import org.eclipse.jetty.client.Response.HeadersListener;
 import org.eclipse.jetty.client.Result;
 import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.io.Content;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
@@ -52,6 +60,9 @@ public class SseConnectionTest {
 
     @Nullable
     private ScheduledExecutorService scheduler;
+
+    @Nullable
+    private Executor streamParserExecutor;
 
     @Nullable
     private BackoffStrategy backoffStrategy;
@@ -105,9 +116,10 @@ public class SseConnectionTest {
         request = mockRequest();
         sseRequestFactory = mockSseRequestFactory(request);
         scheduler = mockScheduler();
+        streamParserExecutor = mock(Executor.class);
         backoffStrategy = mockBackoffStrategy();
         sseConnection = new SseConnection(URL, getMockedSseRequestFactory(), getMockedScheduler(),
-                getMockedBackoffStrategy());
+                getMockedStreamParserExecutor(), getMockedBackoffStrategy());
 
         sseListener = mock(SseListener.class);
         getSseConnection().addSseListener(getMockedSseListener());
@@ -147,6 +159,12 @@ public class SseConnectionTest {
         return Objects.requireNonNull(scheduler);
     }
 
+    private Executor getMockedStreamParserExecutor() {
+        Executor streamParserExecutor = this.streamParserExecutor;
+        assertNotNull(streamParserExecutor);
+        return Objects.requireNonNull(streamParserExecutor);
+    }
+
     private BackoffStrategy getMockedBackoffStrategy() {
         BackoffStrategy backoffStrategy = this.backoffStrategy;
         assertNotNull(backoffStrategy);
@@ -175,6 +193,18 @@ public class SseConnectionTest {
         CompleteListener completeListener = registeredCompleteListener;
         assertNotNull(completeListener);
         return Objects.requireNonNull(completeListener);
+    }
+
+    private InputStreamResponseListener openStream(SseListener listener) {
+        Request request = mockRequest();
+        SseConnection sseConnection = new SseConnection(URL, mockSseRequestFactory(request), mockScheduler());
+        sseConnection.addSseListener(listener);
+        sseConnection.connect();
+
+        ArgumentCaptor<InputStreamResponseListener> stream = ArgumentCaptor.forClass(InputStreamResponseListener.class);
+        verify(request).send(stream.capture());
+        getRegisteredHeadersListener().onHeaders(mockResponse(200));
+        return stream.getValue();
     }
 
     @Test
@@ -208,13 +238,15 @@ public class SseConnectionTest {
     }
 
     @Test
-    public void whenHeadersAreReceivedAfterTheSseConnectionWasConnectedThenTheEventStreamParserIsScheduled()
+    public void whenHeadersAreReceivedAfterTheSseConnectionWasConnectedThenTheEventStreamParserIsStartedOutsideTheScheduler()
             throws Exception {
         // given:
         Request request = mockRequest();
         SseRequestFactory sseRequestFactory = mockSseRequestFactory(request);
         ScheduledExecutorService scheduler = mockScheduler();
-        SseConnection sseConnection = new SseConnection(URL, sseRequestFactory, scheduler);
+        Executor streamParserExecutor = mock(Executor.class);
+        SseConnection sseConnection = new SseConnection(URL, sseRequestFactory, scheduler, streamParserExecutor,
+                mockBackoffStrategy());
         sseConnection.connect();
         HeadersListener headersListener = registeredHeadersListener;
         assertNotNull(headersListener);
@@ -223,7 +255,8 @@ public class SseConnectionTest {
         headersListener.onHeaders(mockResponse(200));
 
         // then:
-        verify(scheduler).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(streamParserExecutor).execute(any());
+        verifyNoInteractions(scheduler);
     }
 
     @Test
@@ -233,7 +266,9 @@ public class SseConnectionTest {
         Request request = mockRequest();
         SseRequestFactory sseRequestFactory = mockSseRequestFactory(request);
         ScheduledExecutorService scheduler = mockScheduler();
-        SseConnection sseConnection = new SseConnection(URL, sseRequestFactory, scheduler);
+        Executor streamParserExecutor = mock(Executor.class);
+        SseConnection sseConnection = new SseConnection(URL, sseRequestFactory, scheduler, streamParserExecutor,
+                mockBackoffStrategy());
         sseConnection.connect();
         HeadersListener headersListener = registeredHeadersListener;
         assertNotNull(headersListener);
@@ -244,7 +279,7 @@ public class SseConnectionTest {
 
         // then:
         verify(response).abort(any());
-        verifyNoInteractions(scheduler);
+        verifyNoInteractions(scheduler, streamParserExecutor);
     }
 
     @Test
@@ -257,7 +292,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(mockResult(mockResponse(200), new TimeoutException()));
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.TIMEOUT, 0);
         verify(getMockedBackoffStrategy()).getSecondsUntilRetry(anyInt());
     }
@@ -274,8 +309,7 @@ public class SseConnectionTest {
                 "HTTP protocol violation: Authentication challenge without WWW-Authenticate header", response)));
 
         // then:
-        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
-        verifyNoMoreInteractions(getMockedScheduler());
+        verifyNoInteractions(getMockedScheduler());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
     }
 
@@ -289,7 +323,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(mockResult(mockResponse(200), new IllegalStateException()));
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.SSE_STREAM_ENDED, 0);
         verify(getMockedBackoffStrategy()).getSecondsUntilRetry(anyInt());
     }
@@ -305,7 +339,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.SSE_STREAM_ENDED, 0);
         verify(getMockedBackoffStrategy()).getSecondsUntilRetry(anyInt());
     }
@@ -322,7 +356,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.SSE_STREAM_ENDED, 0);
         verify(getMockedBackoffStrategy()).getSecondsUntilRetry(anyInt());
     }
@@ -343,7 +377,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.SSE_STREAM_ENDED, 0);
         verify(getMockedBackoffStrategy()).getSecondsUntilRetry(anyInt());
     }
@@ -364,7 +398,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verifyNoInteractions(getMockedScheduler());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
     }
 
@@ -385,7 +419,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), eq(10L), eq(TimeUnit.SECONDS));
         verify(getMockedSseListener()).onConnectionError(ConnectionError.TOO_MANY_RERQUESTS, 0);
         verify(getMockedBackoffStrategy()).getSecondsUntilRetry(anyInt());
@@ -476,7 +510,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), eq(10L), eq(TimeUnit.SECONDS));
         verify(getMockedSseListener()).onConnectionError(ConnectionError.SERVER_ERROR, 0);
         verify(getMockedBackoffStrategy()).getSecondsUntilRetry(0);
@@ -512,7 +546,7 @@ public class SseConnectionTest {
         // when:
         getRegisteredCompleteListener().onComplete(result);
         ArgumentCaptor<Runnable> scheduledReconnect = ArgumentCaptor.forClass(Runnable.class);
-        verify(getMockedScheduler(), times(2)).schedule(scheduledReconnect.capture(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(scheduledReconnect.capture(), anyLong(), any());
         scheduledReconnect.getValue().run();
         getRegisteredCompleteListener().onComplete(result);
 
@@ -533,7 +567,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.SERVICE_UNAVAILABLE, 0);
         verifyNoMoreInteractions(getMockedSseListener());
     }
@@ -547,7 +581,8 @@ public class SseConnectionTest {
         when(sseRequestFactory.createSseRequest(URL)).thenReturn(firstRequest, secondRequest);
         ScheduledExecutorService scheduler = mockScheduler();
         BackoffStrategy backoffStrategy = mockBackoffStrategy();
-        SseConnection sseConnection = new SseConnection(URL, sseRequestFactory, scheduler, backoffStrategy);
+        SseConnection sseConnection = new SseConnection(URL, sseRequestFactory, scheduler, mock(Executor.class),
+                backoffStrategy);
         SseListener sseListener = mock(SseListener.class);
         sseConnection.addSseListener(sseListener);
 
@@ -615,7 +650,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(result);
 
         // then:
-        verify(getMockedScheduler(), times(2)).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
+        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
         verify(getMockedSseListener()).onConnectionError(ConnectionError.OTHER_HTTP_ERROR, 0);
         verify(getMockedBackoffStrategy()).getSecondsUntilRetry(anyInt());
     }
@@ -631,7 +666,8 @@ public class SseConnectionTest {
         BackoffStrategy backoffStrategy = mock(BackoffStrategy.class);
         when(backoffStrategy.getSecondsUntilRetry(anyInt())).thenReturn(10L);
 
-        SseConnection sseConnection = new SseConnection(URL, sseRequestFactory, scheduler, backoffStrategy);
+        SseConnection sseConnection = new SseConnection(URL, sseRequestFactory, scheduler, mock(Executor.class),
+                backoffStrategy);
         SseListener sseListener = mock(SseListener.class);
         sseConnection.addSseListener(sseListener);
         setPrivate(sseConnection, "failedConnectionAttempts", 10);
@@ -675,8 +711,7 @@ public class SseConnectionTest {
         getRegisteredCompleteListener().onComplete(mockResult(mockResponse(200), new IllegalStateException()));
 
         // then:
-        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
-        verifyNoMoreInteractions(getMockedScheduler());
+        verifyNoInteractions(getMockedScheduler());
         verifyNoInteractions(getMockedSseListener());
     }
 
@@ -691,8 +726,7 @@ public class SseConnectionTest {
         invokePrivate(getSseConnection(), "connectInternal");
 
         // then:
-        verify(getMockedScheduler()).schedule(ArgumentMatchers.<Runnable> any(), anyLong(), any());
-        verifyNoMoreInteractions(getMockedScheduler());
+        verifyNoInteractions(getMockedScheduler());
         verifyNoInteractions(getMockedSseListener());
     }
 
@@ -729,5 +763,29 @@ public class SseConnectionTest {
 
         // then:
         verify(request, times(1)).abort(any());
+    }
+
+    @Test
+    public void whenFiveEventStreamsAreOpenThenTheEventStreamOfASixthConnectionIsStillParsed() {
+        List<InputStreamResponseListener> streams = new ArrayList<>();
+        try {
+            // given: the parsers of the first five streams block while waiting for data
+            for (int i = 0; i < 5; i++) {
+                streams.add(openStream(mock(SseListener.class)));
+            }
+            SseListener sixthListener = mock(SseListener.class);
+            InputStreamResponseListener sixthStream = openStream(sixthListener);
+            streams.add(sixthStream);
+
+            // when:
+            ByteBuffer content = ByteBuffer.wrap("event: ping\ndata: {}\n".getBytes(StandardCharsets.UTF_8));
+            sixthStream.onContent(mockResponse(200), Content.Chunk.from(content, false), () -> {
+            });
+
+            // then:
+            verify(sixthListener, timeout(10000)).onServerSentEvent(new ServerSentEvent("ping", "{}"));
+        } finally {
+            streams.forEach(stream -> stream.onFailure(mockResponse(200), new IOException("Test finished")));
+        }
     }
 }

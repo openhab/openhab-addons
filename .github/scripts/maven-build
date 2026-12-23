@@ -150,5 +150,15 @@ function build_based_on_changes() {
     fi
 }
 
-bash ./mvnw -v
+# The first mvnw call downloads and verifies Maven; the wrapper does not retry failed downloads itself.
+for attempt in 1 2 3 4 5; do
+    bash ./mvnw -v && break
+    if [ $attempt -eq 5 ]; then
+        echo "Failed to download Maven, giving up"
+        exit 1
+    fi
+    echo "Failed to download Maven (attempt $attempt), retrying in $((attempt * 10)) seconds"
+    sleep $((attempt * 10))
+done
+
 build_based_on_changes

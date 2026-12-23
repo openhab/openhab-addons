@@ -149,11 +149,11 @@
 				<label>Integration ID</label>
 				<description>Address of dimmer in the Lutron lighting system</description>
 			</parameter>
-			<parameter name="fadeInTime" type="decimal">
+			<parameter name="fadeInTime" type="decimal" min="0" max="14400">
 				<label>Fade In Time</label>
 				<description>Fade time in seconds when turning on the light</description>
 			</parameter>
-			<parameter name="fadeOutTime" type="decimal">
+			<parameter name="fadeOutTime" type="decimal" min="0" max="14400">
 				<label>Fade Out Time</label>
 				<description>Fade time in seconds when turning off the light</description>
 			</parameter>

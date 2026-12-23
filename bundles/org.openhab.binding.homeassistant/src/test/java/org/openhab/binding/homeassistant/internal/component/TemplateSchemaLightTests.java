@@ -14,6 +14,7 @@ package org.openhab.binding.homeassistant.internal.component;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
 import java.math.MathContext;
@@ -203,6 +204,28 @@ public class TemplateSchemaLightTests extends AbstractComponentTests {
         assertPublished("zigbee2mqtt/light/set/state", "off");
         sendCommand(component, Light.SWITCH_CHANNEL_ID, OnOffType.ON);
         assertPublished("zigbee2mqtt/light/set/state", "on");
+    }
+
+    @Test
+    public void testRawCommandTemplates() {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                    "schema": "template",
+                    "encoding": "",
+                    "command_topic": "light/set",
+                    "qos": 1,
+                    "retain": true,
+                    "command_on_template": "b'\\\\xff'",
+                    "command_off_template": "off"
+                }
+                """);
+        linkAllChannels(component);
+
+        sendCommand(component, Light.SWITCH_CHANNEL_ID, OnOffType.OFF);
+        assertNothingPublished("light/set");
+
+        sendCommand(component, Light.SWITCH_CHANNEL_ID, OnOffType.ON);
+        verify(bridgeConnection).publish("light/set", new byte[] { (byte) 0xff }, 1, true);
     }
 
     @Override

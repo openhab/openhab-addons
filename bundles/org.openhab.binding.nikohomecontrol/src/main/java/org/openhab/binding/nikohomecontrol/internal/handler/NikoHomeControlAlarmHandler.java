@@ -16,9 +16,6 @@ import static org.openhab.binding.nikohomecontrol.internal.NikoHomeControlBindin
 import static org.openhab.binding.nikohomecontrol.internal.protocol.NikoHomeControlConstants.*;
 import static org.openhab.core.types.RefreshType.REFRESH;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.nikohomecontrol.internal.protocol.NhcAlarm;
@@ -164,15 +161,11 @@ public class NikoHomeControlAlarmHandler extends NikoHomeControlBaseHandler impl
     }
 
     private void updateProperties(NhcAlarm nhcAlarm) {
-        Map<String, String> properties = new HashMap<>();
-
         if (nhcAlarm instanceof NhcAlarm2 alarm) {
-            properties.put(PROPERTY_DEVICE_TYPE, alarm.getDeviceType());
-            properties.put(PROPERTY_DEVICE_TECHNOLOGY, alarm.getDeviceTechnology());
-            properties.put(PROPERTY_DEVICE_MODEL, alarm.getDeviceModel());
+            updateProperty(PROPERTY_DEVICE_TYPE, alarm.getDeviceType());
+            updateProperty(PROPERTY_DEVICE_TECHNOLOGY, alarm.getDeviceTechnology());
+            updateProperty(PROPERTY_DEVICE_MODEL, alarm.getDeviceModel());
         }
-
-        thing.setProperties(properties);
     }
 
     @Override

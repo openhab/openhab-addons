@@ -261,6 +261,7 @@ public class MatterWebsocketService {
         command.add("localhost");
         command.add("--port");
         command.add(String.valueOf(port));
+        command.add("--ignore-terminal-signals");
         command.addAll(List.of(additionalArgs));
 
         Process process = new ProcessBuilder(command).start();

@@ -83,6 +83,9 @@ It will not be possible to receive alarms and control them from openHAB in this 
 
 ## Channels
 
+When the `connector` is offline, the channels of all devices connected to it are UNDEF.
+They are updated again from the device status when the `connector` is back online.
+
 ### ELRO Connects account
 
 The `account` bridge thing does not have any channels.
@@ -107,6 +110,8 @@ All these things have the same channels:
 
 | Channel ID         | Item Type            | Access Mode | Description                                 |
 |--------------------|----------------------|:-----------:|---------------------------------------------|
+| `alarmState`       | Switch               | R           | ON while in alarm or test alarm, OFF when back to normal or silenced |
+| `deviceState`      | String               | R           | device state: `NORMAL`, `TRIGGERED`, `TEST`, `SILENCE` or `FAULT` (advanced) |
 | `muteAlarm`        | Switch               | RW          | mute alarm                                  |
 | `testAlarm`        | Switch               | RW          | test alarm                                  |
 | `signal`           | Number               | R           | signal strength between 0 and 4, higher is stronger |
@@ -115,6 +120,11 @@ All these things have the same channels:
 
 Each also has a trigger channel, resp. `smokeAlarm`, `coAlarm`, `heatAlarm` and `waterAlarm`.
 The payload for these trigger channels is empty.
+
+The `alarmState` channel is set to ON as soon as an alarm is triggered.
+It is reset from the device state, which is received with each device sync.
+Therefore, it can take up to the `refreshInterval` of the `connector` before `alarmState` goes back to OFF after the alarm stops or is silenced.
+When the device does not sync, `alarmState` is UNDEF.
 
 ### Door/window contact
 
@@ -136,11 +146,15 @@ The `motionsensor` thing has the following channels:
 | Channel ID         | Item Type            | Access Mode | Description                                 |
 |--------------------|----------------------|:-----------:|---------------------------------------------|
 | `motion`           | Switch               | R           | on when motion detected                     |
+| `tamper`           | Switch               | R           | on when the sensor reports it has been tampered with |
 | `signal`           | Number               | R           | signal strength between 0 and 4, higher is stronger |
 | `battery`          | Number               | R           | battery level in %                          |
 | `lowBattery`       | Switch               | R           | on for low battery (below 15%)               |
 
 The `motionsensor` thing also has a trigger channel, `motionAlarm`.
+
+When the sensor reports it has been tampered with, both `tamper` and `motion` are set to ON.
+Both go back to OFF when the sensor reports its normal state again, which can take up to the `refreshInterval` of the `connector`.
 
 ### Temperature and humidity monitor
 
