@@ -153,7 +153,15 @@ public final class BydDecoder {
 
     /**
      * Decodes the concatenated payloads of the five event log chunks of one unit. The battery lists the newest entry
-     * first; the returned list keeps that order. Empty slots are skipped.
+     * first; the returned list keeps that order.
+     * <p>
+     * Slots that the ring buffer never wrote are skipped. Every byte of such a slot is {@code 0xFF}, its code and its
+     * timestamp included, as the tail of an exported log of a battery whose buffer has not wrapped yet shows. A slot
+     * is told apart by its timestamp and not by its code, because the protocol defines no code as the empty one; a
+     * slot of zeroes, as an erased buffer holds, fails the same check.
+     * <p>
+     * A page shorter than {@link #EVENT_RECORDS} therefore says that the log ends within it, which is how a reading
+     * that walks back through the log recognises the end of the ring buffer.
      */
     public static List<EventRecord> decodeEventLog(int unit, byte[] buffer) throws BydCommunicationException {
         requireLength(buffer, EVENT_LOG_LENGTH, "event log");
@@ -177,6 +185,10 @@ public final class BydDecoder {
         return Math.max(1, Math.min(MAX_TOWERS, raw));
     }
 
+    /**
+     * @return the timestamp the six bytes hold, or {@code null} where they cannot be a date, which is what tells a
+     *         written event log slot from an unwritten or erased one
+     */
     private static @Nullable LocalDateTime dateTime(byte[] b, int offset) {
         try {
             return LocalDateTime.of(2000 + u8(b, offset), u8(b, offset + 1), u8(b, offset + 2), u8(b, offset + 3),

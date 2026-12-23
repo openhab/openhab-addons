@@ -154,14 +154,12 @@ class EventTrackerTest {
         return new EventTracker.Reading(entries, entries.isEmpty() ? null : entries.getFirst(), true);
     }
 
-    /**
-     * @return page {@code index} of a log whose newest entry was written at minute 999, newest first
-     */
     /** @return a limit at the entry of that minute, for a battery whose clock agrees with openHAB */
     private static EventTracker.Limit limit(int minute) {
         return new EventTracker.Limit(START.plusMinutes(minute).toInstant(ZoneOffset.UTC), Duration.ZERO);
     }
 
+    /** @return page {@code index} of a log whose newest entry was written at minute 999, newest first */
     private static List<EventRecord> page(int index) {
         int newest = 999 - index * EventTracker.PAGE_SIZE;
         return IntStream.range(0, EventTracker.PAGE_SIZE).mapToObj(i -> entry(newest - i)).toList();
@@ -205,12 +203,50 @@ class EventTrackerTest {
         assertTrue(tracker.update(1, read, null).fresh().isEmpty());
     }
 
+    /**
+     * The log ends inside a page: the battery fills it from the written slots of its ring buffer and leaves the rest
+     * unwritten, which the decoder drops, so the page arrives short and ends the reading.
+     */
     @Test
     void historyReadStopsAtTheEndOfTheLog() throws Exception {
         Pages pages = new Pages(page(0), page(1).subList(0, 5), page(2));
 
         assertEquals(EventTracker.PAGE_SIZE + 5, tracker.collect(1, PAGES, true, null, pages).entries().size());
         assertEquals(2, pages.requests);
+    }
+
+    /**
+     * The log ends at a page boundary: the next page holds nothing but unwritten slots, which the decoder drops
+     * altogether, so it arrives empty. A recovery that is allowed more pages must stop there and not keep asking the
+     * battery for pages it cannot fill, which is what a newly installed battery answers after a few pages.
+     */
+    @Test
+    void historyReadStopsAtAPageWithoutWrittenSlots() throws Exception {
+        Pages pages = new Pages(page(0), page(1), List.of(), page(3));
+
+        EventTracker.Reading read = tracker.collect(1, PAGES, true, null, pages);
+
+        assertEquals(2 * EventTracker.PAGE_SIZE, read.entries().size());
+        assertEquals(page(1).getLast(), read.entries().getLast());
+        assertEquals(3, pages.requests);
+    }
+
+    /**
+     * A battery whose ring buffer holds less than one page: its first page is already short, so the reading ends
+     * with it and the unit still owes nothing afterwards.
+     */
+    @Test
+    void historyReadOfALogShorterThanOnePageEndsWithIt() throws Exception {
+        Pages pages = new Pages(page(0).subList(0, 3), page(1));
+
+        EventTracker.Reading read = tracker.collect(EventRecord.UNIT_BMU, PAGES, true, null, pages);
+
+        assertEquals(3, read.entries().size());
+        assertEquals(1, pages.requests);
+
+        tracker.update(EventRecord.UNIT_BMU, read, RECOVERED);
+
+        assertEquals(1, tracker.nextHistoryUnit(2, ANY, PAGES, null));
     }
 
     @Test

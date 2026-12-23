@@ -185,6 +185,10 @@ class EventTracker {
     /**
      * Reads the pages of one unit until they reach the newest entry seen before, so that no entry is lost if more than
      * one page of entries was written since. Does not change the tracker; pass the result to {@link #update}.
+     * <p>
+     * A reading also stops where the log itself ends, which the battery shows by a page it cannot fill from written
+     * slots. A ring buffer that has not wrapped yet ends as far back as it was written, so a recovery reaches that
+     * point however many pages it is allowed: on a newly installed battery after one or two of them.
      *
      * @param maxPages the number of pages to read at most; a value beyond the length of the log reads the whole log
      * @param history read up to {@code maxPages} pages although the unit was not read before, to recover its log
@@ -213,9 +217,11 @@ class EventTracker {
         while (pages < maxPages && page.size() == PAGE_SIZE && !reaches(page, oldest)
                 && (history || (previous != null && !reaches(page, previous)))) {
             List<EventRecord> next = source.nextPage();
-            // what the battery answers once its log is exhausted is not documented, so every answer that does not
-            // continue the log ends the reading; the reasons are logged apart because only an observed one tells
-            // which of them a battery really uses
+            // a log runs out into the slots its ring buffer never wrote, which the decoder drops: the page holding
+            // the oldest entry arrives short and a page past it arrives empty, so both end the reading. What a
+            // battery answers beyond that is not documented, so every other answer that does not continue the log
+            // ends it as well; the reasons are logged apart because only an observed one tells which of them a
+            // battery really uses
             if (next.isEmpty()) {
                 logger.debug("Event log of unit {} ends after {} page(s): no further page", unit, pages);
                 break;
@@ -238,7 +244,8 @@ class EventTracker {
                         TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos), next.getLast().getTimestamp());
             }
         }
-        // the page that ends a log is the one the battery cannot fill, which is how an HVS 7.7 ends a tower log
+        // the page that ends a log is the one the battery cannot fill from written slots, which is how an HVS 7.7
+        // ends a tower log; the loop condition already stopped on it, this only records where the log ended
         if (!page.isEmpty() && page.size() < PAGE_SIZE) {
             logger.debug("Event log of unit {} ends after {} page(s): the last page held {} entry(s)", unit, pages,
                     page.size());
