@@ -452,6 +452,34 @@ public final class DreameVacuumCapabilities {
             r9524k
             """);
 
+    // Models with the MOPPING_AFTER_SWEEPING capability in Tasshack/dreame-vacuum DEVICE_INFO at commit
+    // 8556ef85132c3d73a5288dd00738636392dac633. Mop-pad lifting alone is not enough (for example p2114a).
+    private static final Set<String> MOPPING_AFTER_SWEEPING_MODELS = prefixedModels("""
+            c102cn c102gl d103cn d110ch r2212 r2215 r2235 r2253 r2253b r2253c r2253d r2253m r2253t r2253u r2253w
+            r2263 r2273 r2273a r2310 r2310a r2310b r2310d r2310e r2310f r2310g r2313 r2316 r2316p r2317 r2332
+            r2338 r2338a r2338h r2345a r2345h r2350 r2355 r2360 r2360w r2361a r2367 r2375 r2377 r2385 r2385a
+            r2386 r2394a r2394f r2394j r2394k r2394l r2394s r2394u r2398 r2401 r2401a r2401h r2401u r2412 r2416
+            r2416a r2416c r2416f r2416h r2416n r2421 r2424 r2426 r2427 r2427a r2427c r2427r r2430a r2430u r2432
+            r2432b r2435 r2437 r2440 r2441 r2443 r24495 r2449a r2449b r2449k r2450m r2455 r2462 r2462a r2465a
+            r2465h r2467 r2469a r2469x r2473 r2473s r2475a r2475h r2475t r2483 r2485 r2487 r2488 r2489 r2489a
+            r2489b r2489c r2489e r2489f r2489h r2489j r2489k r2489l r2489q r2489s r2489t r2489u r2489z r2491
+            r2491a r2492a r2492b r2492j r2493 r2495 r2501 r2501p r2502 r2504 r2505 r2505z r2507 r2508 r2513
+            r2513a r2513h r2515 r2518 r2518f r2518p r2519a r2520 r2525a r2525e r2525h r2527 r2527a r2527b r2527g
+            r2527h r2527j r2527q r2527t r2527u r2531 r2532a r2532d r2532h r2532v r2532z r2538a r2538z r2548
+            r2551a r2551h r2553 r2560 r2562a r2562b r2562c r2562h r2562k r2562s r2562t r2562u r2571 r2572 r2573
+            r2574 r2575 r2576 r25799 r2579a r2579c r2579h r2579k r2580 r2581 r2582a r2582c r2582h r2582k r2584g
+            r500a r5016 r501h r5039a r5089b r510a r5117 r6001a r9301 r9302 r9304 r9305 r9309a r9311 r9312 r9316a
+            r9316h r9316k r9317a r9401 r9406 r9408 r9416d r9419 r9419a r9419e r9419h r9419t r9420 r9421 r9421t
+            r9422 r9425 r9426 r9426x r9427h r9428 r9430 r9434 r9434h r9434j r9434l r9434v r9441 r9445a r9445d
+            r9445g r9446a r9446c r9446h r9446k r9455 r9455z r9461 r9471 r9471z r9476 r9477 r9478 r9479 r9483
+            r9486 r9486z r9487 r9488 r9489 r9490 r9491 r9493a r9493c r9493h r9498 r9504a r9506 r9507b r9516
+            r9517 r9518 r9519 r95285 r9528a r9528h r9533a r9533h r9533t r9535a r9535h r9540n r95475 r9547a
+            r9547c r9547h r9547k r9548 r9551
+            """);
+
+    private static final Map<String, Integer> MOPPING_AFTER_SWEEPING_MIN_FIRMWARE = Map
+            .ofEntries(Map.entry("dreame.vacuum.r2215", 1513), Map.entry("dreame.vacuum.r2235", 1513));
+
     private static final Map<String, Integer> NEW_STATE_MIN_FIRMWARE = Map.ofEntries(
             Map.entry("dreame.vacuum.r2253", 1051), Map.entry("dreame.vacuum.r2263", 1051),
             Map.entry("dreame.vacuum.r2273", 1051), Map.entry("dreame.vacuum.r2273a", 1051),
@@ -479,6 +507,19 @@ public final class DreameVacuumCapabilities {
             return false;
         }
         Integer minimum = NEW_STATE_MIN_FIRMWARE.get(model);
+        return minimum == null || firmwareBuild(device.version()) >= minimum;
+    }
+
+    /**
+     * Mopping after sweeping (cleaning mode 3): the robot sweeps first with lifted mop pads, then mops. Unknown or
+     * unparsable firmware builds count as too old for models that need a minimum build.
+     */
+    public static boolean supportsMoppingAfterSweeping(DreameDevice device) {
+        String model = device.model();
+        if (!MOPPING_AFTER_SWEEPING_MODELS.contains(model)) {
+            return false;
+        }
+        Integer minimum = MOPPING_AFTER_SWEEPING_MIN_FIRMWARE.get(model);
         return minimum == null || firmwareBuild(device.version()) >= minimum;
     }
 

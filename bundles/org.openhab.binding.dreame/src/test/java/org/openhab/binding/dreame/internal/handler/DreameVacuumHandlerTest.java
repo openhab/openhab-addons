@@ -15,6 +15,7 @@ package org.openhab.binding.dreame.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +25,7 @@ import java.util.function.BooleanSupplier;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.openhab.binding.dreame.internal.DreameStateDescriptionProvider;
 import org.openhab.binding.dreame.internal.api.DreameCloudException;
 import org.openhab.binding.dreame.internal.model.DreameDevice;
 import org.openhab.binding.dreame.internal.model.DreameVacuumProperties;
@@ -40,6 +42,7 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.StateOption;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -68,7 +71,7 @@ class DreameVacuumHandlerTest {
         doReturn(mock(Channel.class)).when(thing).getChannel(anyString());
         when(thing.getConfiguration()).thenReturn(new Configuration());
         ThingHandlerCallback callback = Objects.requireNonNull(mock(ThingHandlerCallback.class));
-        DreameVacuumHandler handler = new DreameVacuumHandler(thing);
+        DreameVacuumHandler handler = new DreameVacuumHandler(thing, provider());
         handler.setCallback(callback);
         handler.initialize();
         ChannelUID battery = new ChannelUID(uid, "battery-level");
@@ -201,10 +204,43 @@ class DreameVacuumHandlerTest {
         assertTrue(DreameVacuumHandler.isNewMapListRevision(null, first));
     }
 
+    @Test
+    void offersMoppingAfterSweepingOnlyWhereSupported() {
+        assertEquals(List.of("SWEEPING", "MOPPING", "SWEEPING_AND_MOPPING", "MOPPING_AFTER_SWEEPING"),
+                optionValues(device("dreame.vacuum.r2538a")));
+        // Mop-pad lifting without the mode, a non-lifting model, and a model that needs firmware build 1513.
+        assertEquals(List.of("SWEEPING", "MOPPING", "SWEEPING_AND_MOPPING"),
+                optionValues(device("dreame.vacuum.p2114a")));
+        assertEquals(List.of("SWEEPING", "MOPPING", "SWEEPING_AND_MOPPING"),
+                optionValues(device("dreame.vacuum.p2008")));
+        assertEquals(List.of("SWEEPING", "MOPPING", "SWEEPING_AND_MOPPING"),
+                optionValues(new DreameDevice("test", "test", "dreame.vacuum.r2215", "4.1.9_1512", "", "", "")));
+        assertEquals(List.of("SWEEPING", "MOPPING", "SWEEPING_AND_MOPPING", "MOPPING_AFTER_SWEEPING"),
+                optionValues(new DreameDevice("test", "test", "dreame.vacuum.r2215", "4.1.9_1513", "", "", "")));
+    }
+
+    @Test
+    void removesDynamicOptionsOnDispose() {
+        SnapshotFixture f = new SnapshotFixture();
+
+        f.handler.dispose();
+
+        verify(f.provider).removeDescriptionsForThing(f.uid);
+    }
+
+    private static List<String> optionValues(DreameDevice device) {
+        return DreameVacuumHandler.cleaningModeOptions(device).stream().map(StateOption::getValue).toList();
+    }
+
+    private static DreameStateDescriptionProvider provider() {
+        return Objects.requireNonNull(mock(DreameStateDescriptionProvider.class));
+    }
+
     private static class SnapshotFixture {
         final ThingUID uid = new ThingUID("dreame:vacuum:test");
         final ThingHandlerCallback callback = Objects.requireNonNull(mock(ThingHandlerCallback.class));
         final DreameAccountHandler account = Objects.requireNonNull(mock(DreameAccountHandler.class));
+        final DreameStateDescriptionProvider provider = provider();
         final DreameVacuumHandler handler;
 
         SnapshotFixture() {
@@ -213,7 +249,7 @@ class DreameVacuumHandlerTest {
             when(thing.getChannels()).thenReturn(java.util.List.of());
             when(thing.getConfiguration()).thenReturn(new Configuration());
             doReturn(mock(Channel.class)).when(thing).getChannel(anyString());
-            handler = new DreameVacuumHandler(thing);
+            handler = new DreameVacuumHandler(thing, provider);
             handler.setCallback(callback);
             handler.initialize();
             clearInvocations(callback);
