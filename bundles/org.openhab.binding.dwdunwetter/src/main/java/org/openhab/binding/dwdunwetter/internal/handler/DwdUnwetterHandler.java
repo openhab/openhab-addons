@@ -53,10 +53,21 @@ public class DwdUnwetterHandler extends BaseThingHandler {
 
     private @Nullable ScheduledFuture<?> refreshJob;
     private int warningCount;
-    private @Nullable DwdWarningsData data;
+    private volatile @Nullable RefreshContext refreshContext;
 
-    private boolean inRefresh;
-    private volatile long nextRefreshNanos;
+    /**
+     * State of the refreshes for one initialization of the handler. A refresh that is still running after the handler
+     * was disposed or initialized again keeps its old context, so it cannot affect the new one.
+     */
+    private static class RefreshContext {
+        final DwdWarningsData data;
+        volatile boolean inRefresh;
+        volatile long nextRefreshNanos = System.nanoTime();
+
+        RefreshContext(DwdWarningsData data) {
+            this.data = data;
+        }
+    }
 
     public DwdUnwetterHandler(Thing thing) {
         super(thing);
@@ -76,7 +87,8 @@ public class DwdUnwetterHandler extends BaseThingHandler {
      * server gets at most one request every five minutes, which is the shortest interval DWD asks for.
      */
     private void refreshIfDue() {
-        if (System.nanoTime() - nextRefreshNanos >= 0) {
+        final RefreshContext context = refreshContext;
+        if (context != null && System.nanoTime() - context.nextRefreshNanos >= 0) {
             refresh();
         }
     }
@@ -88,32 +100,39 @@ public class DwdUnwetterHandler extends BaseThingHandler {
      * The Switch Channel is switched to OFF before all other Channels are updated.
      */
     private void refresh() {
-        if (inRefresh) {
-            logger.trace("Already refreshing. Ignoring refresh request.");
-            return;
-        }
-
         if (!ThingHandlerHelper.isHandlerInitialized(getThing())) {
             logger.debug("Unable to refresh. Thing status is '{}'", getThing().getStatus());
             return;
         }
 
-        final DwdWarningsData warningsData = data;
-        if (warningsData == null) {
+        final RefreshContext context = refreshContext;
+        if (context == null) {
             logger.debug("Unable to refresh. No data to use.");
             return;
         }
 
-        inRefresh = true;
-
-        boolean refreshSucceeded = warningsData.refresh();
-        if (!refreshSucceeded) {
-            logger.debug("Failed to retrieve new data from the server.");
-            inRefresh = false;
+        if (context.inRefresh) {
+            logger.trace("Already refreshing. Ignoring refresh request.");
             return;
         }
 
-        nextRefreshNanos = System.nanoTime()
+        context.inRefresh = true;
+
+        final DwdWarningsData warningsData = context.data;
+        boolean refreshSucceeded = warningsData.refresh();
+        if (!context.equals(refreshContext)) {
+            logger.debug("Ignoring the result, the handler was disposed or initialized again.");
+            return;
+        }
+
+        if (!refreshSucceeded) {
+            logger.debug("Failed to retrieve new data from the server.");
+            context.nextRefreshNanos = System.nanoTime();
+            context.inRefresh = false;
+            return;
+        }
+
+        context.nextRefreshNanos = System.nanoTime()
                 + TimeUnit.MINUTES.toNanos(getConfigAs(DwdUnwetterConfiguration.class).refresh);
         updateStatus(ThingStatus.ONLINE);
 
@@ -145,7 +164,7 @@ public class DwdUnwetterHandler extends BaseThingHandler {
         }
 
         warningsData.updateCache();
-        inRefresh = false;
+        context.inRefresh = false;
     }
 
     @Override
@@ -177,9 +196,7 @@ public class DwdUnwetterHandler extends BaseThingHandler {
             updateThing(builder.build());
         }
 
-        data = new DwdWarningsData(config.cellId);
-
-        nextRefreshNanos = System.nanoTime();
+        refreshContext = new RefreshContext(new DwdWarningsData(config.cellId));
         refreshJob = scheduler.scheduleWithFixedDelay(this::refreshIfDue, 0, 1, TimeUnit.MINUTES);
 
         logger.debug("Finished initializing!");
@@ -255,6 +272,7 @@ public class DwdUnwetterHandler extends BaseThingHandler {
 
     @Override
     public void dispose() {
+        refreshContext = null;
         final ScheduledFuture<?> job = refreshJob;
         if (job != null) {
             job.cancel(true);

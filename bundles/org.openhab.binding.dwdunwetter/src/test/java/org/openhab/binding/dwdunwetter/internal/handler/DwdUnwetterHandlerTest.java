@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -52,6 +53,7 @@ import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.type.ChannelTypeUID;
+import org.openhab.core.types.RefreshType;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
@@ -128,30 +130,97 @@ public class DwdUnwetterHandlerTest extends JavaTest {
 
     @Test
     public void testRefreshIsRepeatedUntilItSucceeds() throws Exception {
+        ScheduledExecutorService scheduler = mockScheduler();
+        DwdWarningsData warningsData = initializeWithMockedData();
+        when(warningsData.refresh()).thenReturn(false, false, true);
+        Runnable job = getScheduledJob(scheduler);
+
+        for (int i = 0; i < 5; i++) {
+            job.run();
+        }
+
+        // two failures and one success, then no refresh until the interval has passed
+        verify(warningsData, times(3)).refresh();
+    }
+
+    @Test
+    public void testFailedManualRefreshIsRepeated() throws Exception {
+        ScheduledExecutorService scheduler = mockScheduler();
+        DwdWarningsData warningsData = initializeWithMockedData();
+        when(warningsData.refresh()).thenReturn(true, false, true);
+        Runnable job = getScheduledJob(scheduler);
+
+        job.run();
+        job.run();
+        verify(warningsData, times(1)).refresh();
+
+        runManualRefresh(scheduler);
+        verify(warningsData, times(2)).refresh();
+
+        job.run();
+        job.run();
+        verify(warningsData, times(3)).refresh();
+    }
+
+    @Test
+    public void testRefreshFromPreviousInitializationIsIgnored() throws Exception {
+        ScheduledExecutorService scheduler = mockScheduler();
+        DwdWarningsData oldData = initializeWithMockedData();
+        AtomicReference<DwdWarningsData> newData = new AtomicReference<>();
+        when(oldData.refresh()).thenAnswer(invocation -> {
+            // the configuration changes while the request is running
+            handler.dispose();
+            newData.set(initializeWithMockedData());
+            return true;
+        });
+
+        runManualRefresh(scheduler);
+
+        verify(callback, never()).stateUpdated(any(), any());
+        verify(callback, never()).statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.ONLINE));
+
+        when(newData.get().refresh()).thenReturn(true);
+        getScheduledJob(scheduler).run();
+
+        verify(newData.get()).refresh();
+        verify(callback).stateUpdated(any(), any());
+    }
+
+    private ScheduledExecutorService mockScheduler() throws ReflectiveOperationException {
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         Field field = BaseThingHandler.class.getDeclaredField("scheduler");
         field.setAccessible(true);
         field.set(handler, scheduler);
+        return scheduler;
+    }
+
+    private DwdWarningsData initializeWithMockedData() {
         Configuration configuration = thing.getConfiguration();
         configuration.put("refresh", 30);
         configuration.put("warningCount", 0);
         when(thing.getStatus()).thenReturn(ThingStatus.UNKNOWN);
 
-        DwdWarningsData warningsData;
         try (MockedConstruction<DwdWarningsData> construction = mockConstruction(DwdWarningsData.class)) {
             handler.initialize();
-            warningsData = construction.constructed().getFirst();
+            return construction.constructed().getFirst();
         }
-        when(warningsData.refresh()).thenReturn(false, false, true);
+    }
+
+    /**
+     * Returns the job scheduled by the latest initialization.
+     */
+    private Runnable getScheduledJob(ScheduledExecutorService scheduler) {
         ArgumentCaptor<Runnable> job = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).scheduleWithFixedDelay(job.capture(), eq(0L), eq(1L), eq(TimeUnit.MINUTES));
+        verify(scheduler, atLeastOnce()).scheduleWithFixedDelay(job.capture(), eq(0L), eq(1L), eq(TimeUnit.MINUTES));
+        return job.getValue();
+    }
 
-        for (int i = 0; i < 5; i++) {
-            job.getValue().run();
-        }
-
-        // two failures and one success, then no refresh until the interval has passed
-        verify(warningsData, times(3)).refresh();
+    private void runManualRefresh(ScheduledExecutorService scheduler) {
+        handler.handleCommand(new ChannelUID(thing.getUID(), DwdUnwetterBindingConstants.CHANNEL_LAST_UPDATED),
+                RefreshType.REFRESH);
+        ArgumentCaptor<Runnable> job = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).submit(job.capture());
+        job.getValue().run();
     }
 
     private String getLabel(NodeList nodeList, ChannelTypeUID uuid) {
