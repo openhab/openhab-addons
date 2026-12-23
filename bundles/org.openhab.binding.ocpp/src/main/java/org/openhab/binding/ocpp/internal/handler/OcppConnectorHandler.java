@@ -279,7 +279,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 updateState(CHANNEL_METER_START, new QuantityType<>(start, Units.WATT_HOUR));
             }
             externalStartWh = parent.recoverExternalStart(open);
-            updateState(CHANNEL_TRANSACTION_ID, new DecimalType(open));
+            refreshTransactionId();
             logger.debug("Recovered open transaction {} on connector {} after restart", open, connectorId);
         }
     }
@@ -331,6 +331,13 @@ public class OcppConnectorHandler extends BaseThingHandler {
             poll.cancel(false);
         }
         pendingPoll = null;
+        // Detached before the transaction is cleared, so a profile send still running cannot turn the session's
+        // limit into a persistent default.
+        OcppChargePointHandler parent = chargePoint;
+        chargePoint = null;
+        if (parent != null) {
+            parent.unregisterConnector(connectorId, this);
+        }
         synchronized (lock) {
             cancel(stuckTask);
             cancel(pendingFlush);
@@ -338,12 +345,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
             stuckTask = null;
             pendingFlush = null;
             profileRetryTask = null;
+            // The next run recovers a still open transaction from the store.
+            transactionId = null;
         }
-        OcppChargePointHandler parent = chargePoint;
-        if (parent != null) {
-            parent.unregisterConnector(connectorId, this);
-        }
-        chargePoint = null;
     }
 
     public boolean sendsChargePointMax() {
@@ -362,6 +366,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (command instanceof RefreshType) {
+            if (CHANNEL_TRANSACTION_ID.equals(channelUID.getId())) {
+                refreshTransactionId();
+            }
             return;
         }
         switch (channelUID.getId()) {
@@ -1109,10 +1116,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 Integer stale = transactionId;
                 if (stale != null) {
                     forgotten = new ForgottenTransaction(stale, meterStart, externalStartWh);
-                    transactionId = null;
                     meterStart = null;
                     externalStartWh = null;
-                    updateState(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+                    publishTransactionId(null);
                     OcppChargePointHandler cp = chargePoint;
                     if (cp != null) {
                         cp.transactionCompleted(stale);
@@ -1171,8 +1177,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     public void onTransactionStarted(StartTransactionRequest request, int transactionId) {
         abandonRemoteStart();
-        this.transactionId = transactionId;
-        updateState(CHANNEL_TRANSACTION_ID, new DecimalType(transactionId));
+        publishTransactionId(transactionId);
         String idTag = request.getIdTag();
         if (idTag != null) {
             updateState(CHANNEL_ID_TAG, new StringType(idTag));
@@ -1218,9 +1223,23 @@ public class OcppConnectorHandler extends BaseThingHandler {
         meterStart = null;
         externalStartWh = null;
         publishStopTimestamp(request);
-        this.transactionId = null;
-        updateState(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+        publishTransactionId(null);
         carryLimitPastTransaction();
+    }
+
+    /** Under the lock, so a REFRESH cannot publish an id that a concurrent start or stop has just replaced. */
+    private void publishTransactionId(@Nullable Integer id) {
+        synchronized (lock) {
+            transactionId = id;
+            refreshTransactionId();
+        }
+    }
+
+    private void refreshTransactionId() {
+        synchronized (lock) {
+            Integer id = transactionId;
+            updateState(CHANNEL_TRANSACTION_ID, id != null ? new DecimalType(id) : UnDefType.UNDEF);
+        }
     }
 
     private void publishStopTimestamp(StopTransactionRequest request) {
