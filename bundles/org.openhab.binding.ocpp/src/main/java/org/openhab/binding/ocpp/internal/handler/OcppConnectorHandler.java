@@ -19,6 +19,7 @@ import java.time.ZonedDateTime;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -153,6 +154,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private final MeterValueMapper meterValues = new MeterValueMapper();
 
     private volatile int connectorId = 1;
+    private volatile boolean configured;
     private volatile boolean forceTxDefaultProfile;
     private volatile boolean chargePointMax;
     private volatile boolean disableSmartCharging;
@@ -222,7 +224,12 @@ public class OcppConnectorHandler extends BaseThingHandler {
     @Override
     public void initialize() {
         OcppConnectorConfiguration config = getConfigAs(OcppConnectorConfiguration.class);
+        boolean moved = configured && config.connectorId != connectorId;
+        configured = true;
         connectorId = config.connectorId;
+        if (moved) {
+            forgetPreviousConnector();
+        }
         forceTxDefaultProfile = config.forceTxDefaultProfile;
         chargePointMax = PURPOSE_CHARGE_POINT_MAX.equals(config.profilePurpose);
         stopRefusalLogged = false;
@@ -267,6 +274,31 @@ public class OcppConnectorHandler extends BaseThingHandler {
             requestStatus();
             onChargePointReady();
         }
+    }
+
+    /** An edited connectorId points the Thing at another outlet, which shares neither session nor limits. */
+    private void forgetPreviousConnector() {
+        synchronized (lock) {
+            // An answer still on its way is about the previous outlet.
+            lastPublishedGeneration = profileGeneration;
+        }
+        meterStart = null;
+        externalStartWh = null;
+        forgotten = null;
+        currentLimitAmps = Double.NaN;
+        powerLimitWatts = Double.NaN;
+        numberPhasesRequested = 0;
+        paused = false;
+        limitHeldByTxProfile = false;
+        limitDeferred = false;
+        lastWireUnit = null;
+        rememberPersistedStop(false);
+        for (String channel : List.of(CHANNEL_TRANSACTION_ID, CHANNEL_METER_START, CHANNEL_METER_STOP,
+                CHANNEL_SESSION_ENERGY, CHANNEL_TIMESTAMP_START, CHANNEL_TIMESTAMP_STOP, CHANNEL_CHARGE_LIMIT,
+                CHANNEL_POWER_LIMIT, CHANNEL_NUMBER_PHASES)) {
+            updateState(channel, UnDefType.UNDEF);
+        }
+        updateState(CHANNEL_PAUSE, OnOffType.OFF);
     }
 
     private void recoverTransaction(OcppChargePointHandler parent) {
