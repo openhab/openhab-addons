@@ -13,6 +13,7 @@
 package org.openhab.binding.ecoflow.internal.discovery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -24,6 +25,7 @@ import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
@@ -35,6 +37,7 @@ import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.discovery.DiscoveryListener;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 
 import com.google.gson.Gson;
@@ -47,11 +50,28 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 class EcoflowDeviceDiscoveryServiceTest {
+    @Test
+    void supportsAllDiscoverableThingTypes() {
+        final EcoflowDeviceDiscoveryService service;
+        try (MockedStatic<ThreadPoolManager> pools = mockStatic(ThreadPoolManager.class)) {
+            pools.when(() -> ThreadPoolManager.getScheduledPool(anyString()))
+                    .thenReturn(mock(ScheduledExecutorService.class));
+            service = new EcoflowDeviceDiscoveryService();
+        }
+        for (String id : List.of("delta2", "delta2-max", "powerstream", "stream-microinverter", "stream-ac",
+                "stream-max", "stream-pro")) {
+            assertTrue(service.getSupportedThingTypes().contains(new ThingTypeUID("ecoflow", id)), id);
+        }
+    }
+
     @ParameterizedTest
     @CsvSource(nullValues = "null", value = { //
             "BK01Z1234, null, STREAM Mikro-Wechselrichter-2013, stream-microinverter", //
             "BK01Z1234, null, STREAM AC Garage, stream-microinverter", //
             "BK01Z1234, '', Garage, stream-microinverter", //
+            "BK41Z1234, null, Garage, stream-max", //
+            "BK31Z1234, '', STREAM AC Garage, stream-pro", //
+            "BK51Z1234, null, Garage, stream-ac", //
             "XX1234, ' ', STREAM Max-1234, stream-max", //
             "XX1234, null, STREAM AC-1234, stream-ac", //
             "XX1234, null, STREAM AC Pro-1234, stream-pro", //

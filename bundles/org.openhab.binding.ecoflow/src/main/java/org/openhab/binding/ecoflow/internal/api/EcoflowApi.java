@@ -70,9 +70,7 @@ public class EcoflowApi {
         ContentResponse response = executeRequest(createHttpRequest(HttpMethod.GET, url, null));
         Type responseType = new TypeToken<DataWrapper<List<DeviceListResponseEntry>>>() {
         }.getType();
-        List<DeviceListResponseEntry> devices = handleResponseWrapper(
-                gson.fromJson(response.getContentAsString(), responseType));
-        return devices != null ? devices : List.of();
+        return requireData(handleResponseWrapper(gson.fromJson(response.getContentAsString(), responseType)));
     }
 
     public @Nullable JsonObject getDeviceData(String serialNumber) throws EcoflowApiException, InterruptedException {
