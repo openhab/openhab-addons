@@ -30,9 +30,14 @@ The `hostname` may contain an IP address or a FQDN like `mail.gmail.com`.
 For authentication `username` and `password` also need to be supplied.
 
 The `refresh`, `security`, `port`, `username` and `password` parameters are optional.
+For `imap` Things, the optional `skipUnread`, `useIdle` and `idleTimeout` parameters are also available.
 
 The `refresh` parameter is the time in seconds between two refreshes of the Thing's channels.
 If omitted, the default of 60s is used.
+The `skipUnread` parameter (IMAP only, default `false`) skips unread emails that already exist when the Thing starts and only processes newly arriving emails using IMAP UID tracking.
+The `useIdle` parameter (IMAP only, default `false`) enables RFC 2177 IMAP `IDLE` push notifications for near-instant delivery instead of polling.
+If the server does not advertise the `IDLE` capability, the binding automatically falls back to polling.
+The `idleTimeout` parameter (IMAP only, default `300`, range `30`–`1500` seconds) sets the keep-alive interval for refreshing the IMAP `IDLE` session.
 The `security` parameter defines the transport security and can be set to `PLAIN` (default), `STARTTLS` or `SSL` (for implicit SSL/TLS).
 The `port` parameter is used to change the default ports for the SMTP server.
 Default ports are `143` (for `PLAIN` and `STARTTLS`) and `993` (for `SSL`) in the case of `imap` or `110` (for `PLAIN` and `STARTTLS`) and `995` (for `SSL`) in the case of `pop3`.
@@ -59,7 +64,7 @@ If the message is a MIME- or MIME-multipart message, all parts are concatenated.
 The content is converted to a plain string without processing (i.e. HTML tags are still present).
 In most cases the mail content needs further processing in rules to trigger appropriate action.
 
-Each channel has five parameters: `folder`, `subject`, `sender`, `transformation` and `markAsRead`.
+Each channel has six parameters: `folder`, `subject`, `sender`, `transformation`, `contentFormat` and `markAsRead`.
 
 The `folder` is mandatory and denotes the folder name on the given account.
 You can either use the root folder like (e.g. "INBOX") or a subdirectory of your structure (e.g. "INBOX.Sent" or "INBOX.Junk").
@@ -67,6 +72,13 @@ You can either use the root folder like (e.g. "INBOX") or a subdirectory of your
 `subject` and `sender` can be used to filter the messages that are processed by the channel.
 Filters use regular expressions (e.g. `.*DHL.*` as `sender` would match all From-addresses that contain "DHL").
 If a parameter is left empty, no filter is applied.
+
+The `contentFormat` parameter controls how the message content is formatted before any `transformation` is applied:
+
+- `RAW` (default): Raw content string (MIME/multipart messages are serialized as-is, including headers and HTML tags).
+- `PLAIN_TEXT`: Decoded `text/plain` body (attachments are skipped; falls back to `text/html` if no plain-text part exists).
+- `HTML`: Decoded `text/html` body (attachments are skipped; falls back to `text/plain` if no HTML part exists).
+- `JSON`: Structured JSON object containing decoded metadata and both plain-text and HTML bodies (empty string if a part is absent): `{"from":"...","subject":"...","date":"...","received":"...","text":"...","html":"..."}`.
 
 The `transformation` is applied before setting the channel status.
 Transformations are defined using this syntax: `TYPE(FUNCTION)`, e.g.: `JSONPATH($.path)`.
@@ -86,11 +98,11 @@ mail.things:
 ```java
 Thing mail:smtp:samplesmtp [ hostname="smtp.example.com", sender="mail@example.com", security="SSL", username="user", password="pass" ]
 
-Thing mail:imap:sampleimap [ hostname="imap.example.com", security="SSL", username="user", password="pass" ] {
+Thing mail:imap:sampleimap [ hostname="imap.example.com", security="SSL", username="user", password="pass", useIdle=true, skipUnread=true ] {
     Channels:
         Type mailcount : inbox_total [ folder="INBOX", type="TOTAL" ]
         Type mailcount : inbox_unread [ folder="INBOX", type="UNREAD" ]
-        Type content : fedex_notification [ folder="INBOX" sender="Fedex.*" markAsRead="true" ]
+        Type content : fedex_notification [ folder="INBOX", sender="Fedex.*", contentFormat="PLAIN_TEXT", markAsRead="true" ]
 }
 ```
 
