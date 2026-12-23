@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -26,6 +27,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import java.util.List;
 import java.util.Map;
@@ -33,19 +35,28 @@ import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.dreame.internal.DreameBindingConstants;
 import org.openhab.binding.dreame.internal.api.DreameCloudException;
 import org.openhab.binding.dreame.internal.api.DreameMowerApi;
+import org.openhab.binding.dreame.internal.api.DreameVacuumApi;
 import org.openhab.binding.dreame.internal.handler.DreameAccountHandler;
+import org.openhab.binding.dreame.internal.handler.DreameVacuumHandler;
 import org.openhab.binding.dreame.internal.model.DreameDevice;
+import org.openhab.binding.dreame.internal.model.DreameVacuumProperties;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.config.discovery.DiscoveryListener;
+import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.config.discovery.inbox.Inbox;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Channel;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 
 /**
  * Verifies stable discovery identities and duplicate suppression for vacuums.
@@ -72,6 +83,65 @@ class DreameVacuumDiscoveryServiceTest {
         verify(discovery, timeout(2000)).discoverDevices(List.of(device));
         assertEquals(List.of(device), handler.getVacuumDevices());
         handler.dispose();
+    }
+
+    @Test
+    void discoversMovaVacuumAndInitializesItFromCloudStatus() throws Exception {
+        DreameDevice device = new DreameDevice("123", "MOVA V50", "mova.vacuum.r2582h", "4.3.9_4676", "", "", "");
+        ThingUID bridgeUID = new ThingUID("dreame:account:test");
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getUID()).thenReturn(bridgeUID);
+        when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getThings()).thenReturn(List.of());
+
+        DreameMowerApi api = mock(DreameMowerApi.class, withSettings().extraInterfaces(DreameVacuumApi.class));
+        when(api.getDevices()).thenReturn(List.of(device));
+        when(api.mqttConfiguration(device)).thenThrow(new DreameCloudException("MQTT unavailable in test"));
+        when(((DreameVacuumApi) api).getVacuumProperties(eq(device), any(), any()))
+                .thenReturn(new DreameVacuumProperties(Map.of("2/1", 13, "3/1", 92), Map.of()));
+
+        DreameAccountHandler account = new DreameAccountHandler(bridge, api);
+        when(bridge.getHandler()).thenReturn(account);
+        Inbox inbox = mock(Inbox.class);
+        when(inbox.getAll()).thenReturn(List.of());
+        DreameVacuumDiscoveryService discovery = new DreameVacuumDiscoveryService(inbox);
+        discovery.setThingHandler(account);
+        account.setVacuumDiscoveryService(discovery);
+        DiscoveryListener listener = mock(DiscoveryListener.class);
+        discovery.addDiscoveryListener(listener);
+
+        try {
+            discovery.startScan();
+            ArgumentCaptor<DiscoveryResult> discovered = ArgumentCaptor.forClass(DiscoveryResult.class);
+            verify(listener, timeout(2000)).thingDiscovered(eq(discovery), discovered.capture());
+            DiscoveryResult result = discovered.getValue();
+            assertEquals(bridgeUID, result.getBridgeUID());
+            assertEquals(device.model(), result.getProperties().get("model"));
+            assertEquals(device.id(), result.getProperties().get("deviceId"));
+
+            Thing thing = mock(Thing.class);
+            when(thing.getUID()).thenReturn(result.getThingUID());
+            when(thing.getBridgeUID()).thenReturn(bridgeUID);
+            when(thing.getConfiguration()).thenReturn(new Configuration(result.getProperties()));
+            ChannelUID battery = new ChannelUID(result.getThingUID(), "battery-level");
+            when(thing.getChannel("battery-level")).thenReturn(mock(Channel.class));
+            ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+            when(callback.getBridge(bridgeUID)).thenReturn(bridge);
+
+            DreameVacuumHandler vacuum = new DreameVacuumHandler(thing);
+            vacuum.setCallback(callback);
+            try {
+                vacuum.initialize();
+                verify(callback, timeout(2000)).statusUpdated(eq(thing),
+                        argThat(status -> status.getStatus() == ThingStatus.ONLINE));
+                verify(callback).stateUpdated(battery, new DecimalType(92));
+            } finally {
+                vacuum.dispose();
+            }
+        } finally {
+            discovery.dispose();
+            account.dispose();
+        }
     }
 
     @Test
