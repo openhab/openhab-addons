@@ -12,6 +12,7 @@
 			<parameter name="api" type="text" required="true">
 				<label>API Key</label>
 				<description>This is the API key generated from EMBY used for Authorization.</description>
+				<context>password</context>
 			</parameter>
 			<parameter name="ipAddress" type="text" required="true">
 				<label>Server Host</label>
@@ -22,6 +23,13 @@
 				<label>Server Port</label>
 				<description>Port number for the EMBY server.</description>
 				<default>8096</default>
+			</parameter>
+			<parameter name="useHttps" type="boolean">
+				<label>Use HTTPS</label>
+				<description>Use HTTPS and WSS to reach the Emby server. Default is HTTP/WS. Set the port to the TLS port (often
+					8920) when enabled.</description>
+				<default>false</default>
+				<advanced>true</advanced>
 			</parameter>
 			<parameter name="refreshInterval" type="integer" min="1000">
 				<label>Refresh Interval</label>

@@ -35,9 +35,9 @@ The following Configuration Parameter Keys are available:
 |-----------------|---------|---------------------------------------------------------|---------|----------|----------|
 | ipAddress       | Text    | IP address or hostname of the Emby server.              | N/A     | Yes      | No       |
 | api             | Text    | API Key generated from Emby for authorization.          | N/A     | Yes      | No       |
-| bufferSize      | Integer | WebSocket buffer size in bytes.                         | 10,000  | No       | No       |
+| port            | Integer | Port on which Emby is listening.                        | 8096    | No       | No       |
+| useHttps        | Boolean | Use HTTPS/WSS instead of HTTP/WS. TLS port is often 8920. | false   | No       | Yes      |
 | refreshInterval | Integer | Polling interval for play-state updates (milliseconds). | 10,000  | No       | No       |
-| port            | Integer | Port in which EMBY is listening for communication.      | 8096    | No       | No       |
 | discovery       | Boolean | Enable or disable automatic device discovery.           | true    | No       | Yes      |
 
 ### `device` Thing Configuration
@@ -80,7 +80,6 @@ The following Channel IDs are available for a `device` Thing:
 Bridge emby:controller:myEmbyServer [
     ipAddress="192.168.1.100",
     api="YOUR_EMBY_API_KEY",
-    bufferSize=16384,
     refreshInterval=2000,
     discovery=true
 ] {

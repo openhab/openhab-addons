@@ -286,8 +286,13 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
         this.currentPlayState = playstate;
 
         try {
+            boolean useHttps = false;
+            final EmbyBridgeHandler handler = this.bridgeHandler;
+            if (handler != null) {
+                useHttps = handler.isUseHttps();
+            }
             URI imageURI = playstate.getPrimaryImageURL(hostname, embyport, cfg.imageImageType, cfg.imageMaxWidth,
-                    cfg.imageMaxHeight);
+                    cfg.imageMaxHeight, useHttps);
 
             if (playstate.getNowPlayingItem() == null) {
                 updateState(EmbyState.END);

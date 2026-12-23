@@ -23,7 +23,8 @@ import org.openhab.core.config.core.Configuration;
  * @param port - Port of the EMBY Server. Default is 8096.
  * @param refreshInterval - Refresh interval in milliseconds. Default is 10,000.
  * @param discovery - Enable/disable device auto-discovery. Default is true (enabled).
- * 
+ * @param useHttps - Use HTTPS and WSS. Default is false (HTTP/WS).
+ *
  * @author Zachary Christiansen - Initial contribution
  */
 @NonNullByDefault
@@ -34,4 +35,5 @@ public class EmbyBridgeConfiguration extends Configuration {
     public int port = 8096; // Default server port
     public int refreshInterval = 10000; // Default refresh interval
     public boolean discovery = true; // Discovery enabled by default
+    public boolean useHttps = false;
 }

@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.emby.internal.EmbyBridgeConfiguration;
 import org.openhab.binding.emby.internal.EmbyBridgeListener;
@@ -63,6 +64,7 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
 
     private volatile @Nullable EmbyConnection connection;
     private final WebSocketClient webSocketClient;
+    private final HttpClient httpClient;
     private @Nullable ScheduledFuture<?> connectionCheckerFuture;
     private @Nullable EmbyClientDiscoveryService clientDiscoveryService;
     private @Nullable EmbyHTTPUtils httputils;
@@ -71,10 +73,17 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
     private @Nullable String lastDiscoveryStatus;
     private TranslationProvider i18nProvider;
 
-    public EmbyBridgeHandler(Bridge bridge, WebSocketClient webSocketClient, TranslationProvider i18nProvider) {
+    public EmbyBridgeHandler(Bridge bridge, WebSocketClient webSocketClient, HttpClient httpClient,
+            TranslationProvider i18nProvider) {
         super(bridge);
         this.webSocketClient = requireNonNull(webSocketClient, "webSocketClient must not be null");
+        this.httpClient = requireNonNull(httpClient, "httpClient must not be null");
         this.i18nProvider = requireNonNull(i18nProvider, "translation provider must not be null");
+    }
+
+    public boolean isUseHttps() {
+        EmbyBridgeConfiguration cfg = this.config;
+        return cfg != null && cfg.useHttps;
     }
 
     public void sendCommand(String commandURL) {
@@ -110,7 +119,7 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
                         "config.refreshInterval must not be null");
                 final Integer port = requireNonNull(cfg.port, "config.port must not be null");
 
-                conn.connect(ipAddress, port, apiKey, exec, refreshInterval);
+                conn.connect(ipAddress, port, apiKey, exec, refreshInterval, cfg.useHttps);
 
                 this.connectionCheckerFuture = exec.scheduleWithFixedDelay(() -> {
                     if (!conn.checkConnection()) {
@@ -222,7 +231,8 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Missing server address");
             throwValidationError("ipAddress", "@text/thing.status.bridge.missingIP");
         }
-        this.httputils = new EmbyHTTPUtils(30, embyConfig.api, embyConfig.ipAddress + ":" + embyConfig.port);
+        this.httputils = new EmbyHTTPUtils(httpClient, 30, embyConfig.api, embyConfig.ipAddress, embyConfig.port,
+                embyConfig.useHttps);
         return embyConfig;
     }
 

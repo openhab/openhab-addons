@@ -75,7 +75,7 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
     }
 
     public synchronized void connect(String setHostName, int port, String apiKey, ScheduledExecutorService scheduler,
-            int refreshRate) {
+            int refreshRate, boolean useHttps) {
         this.hostname = setHostName;
         this.embyport = port;
         this.refreshRate = refreshRate;
@@ -83,8 +83,8 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
         try {
             close(); // tear down any previous socket
 
-            // build and store the WS URI
-            wsUri = new URI("ws", null, hostname, embyport, null, "api_key=" + apiKey, null);
+            wsUri = new URI(EmbyHTTPUtils.websocketScheme(useHttps), null, hostname, embyport, null,
+                    "api_key=" + apiKey, null);
 
             // create and start the socket
             EmbyClientSocket localSocket = requireNonNull(
@@ -124,7 +124,7 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
     public boolean checkConnection() {
         final EmbyClientSocket sock = this.socket;
         if (sock == null || !sock.isConnected()) {
-            logger.debug("Connection down, scheduling reconnect to {}", wsUri);
+            logger.debug("Connection down, scheduling reconnect to {}:{}", hostname, embyport);
             if (sock != null) {
                 sock.attemptReconnect();
             }
@@ -136,6 +136,6 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
     public String getConnectionName() {
         // blow up early if no URI
         final URI uri = requireNonNull(wsUri, "EmbyConnection not initialized (call connect() first)");
-        return uri.toString();
+        return uri.getScheme() + "://" + uri.getHost() + ":" + uri.getPort();
     }
 }

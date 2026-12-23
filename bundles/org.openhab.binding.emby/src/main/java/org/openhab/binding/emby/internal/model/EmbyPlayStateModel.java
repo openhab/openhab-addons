@@ -163,15 +163,16 @@ public class EmbyPlayStateModel {
         return supportsRemoteControl;
     }
 
-    public URI getPrimaryImageURL(String embyHost, int embyPort, String embyType, String maxWidth, String maxHeight)
-            throws URISyntaxException {
+    public URI getPrimaryImageURL(String embyHost, int embyPort, String embyType, String maxWidth, String maxHeight,
+            boolean useHttps) throws URISyntaxException {
         logger.debug("Received an image URL request for: {} , port: {}, type: {}, max: {}/{} , percentPlayed: {}",
                 embyHost, embyPort, embyType, maxWidth, maxHeight, getPercentPlayed());
 
+        final String scheme = useHttps ? "https" : "http";
         final EmbyNowPlayingItem item = this.nowPlayingItem;
         if (item == null) {
             // no media playing → special URI
-            return new URI("http", null, "NotPlaying", 8096, null, null, null);
+            return new URI(scheme, null, "NotPlaying", 8096, null, null, null);
         }
 
         // build path based on media type
@@ -186,6 +187,6 @@ public class EmbyPlayStateModel {
 
         query.append("MaxHeight=").append(maxHeight).append("&");
 
-        return new URI("http", null, embyHost, embyPort, imagePath, query.toString(), null);
+        return new URI(scheme, null, embyHost, embyPort, imagePath, query.toString(), null);
     }
 }
