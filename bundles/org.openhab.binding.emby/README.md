@@ -125,7 +125,8 @@ sitemap emby label="Emby Control"
 
 ## Rule Actions
 
-Playback commands that are not channels are Rule Actions. Use `getActions` in DSL rules, or `actions.get` in JS Scripting.
+Playback commands that are not channels are Rule Actions.
+Use `getActions` in DSL rules, or `actions.get` in JS Scripting.
 
 ### Available Actions
 
