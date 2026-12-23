@@ -208,6 +208,16 @@ A Thread operational data set is a hex encoded string which contains a Thread bo
 Using the same operational data set across multiple Thread border routers allows those routers to form a single network where Thread devices can roam from router to router.
 Some Thread border routers allow a "pending" operational dataset to be configured, this allows routers to coordinate the configuration change with current Thread devices without requiring those devices to be reconfigured (live migration).
 
+For nodes that expose the Time Synchronization cluster on endpoint 0, the following additional actions are available in the `matter-time` action scope.
+
+| Name                      | Description                                                                                                                |
+|---------------------------|----------------------------------------------------------------------------------------------------------------------------|
+| Synchronize device time   | Sets the device clock from the openHAB host, including time zone and daylight-saving offsets when supported.               |
+| Read device time          | Reads the device's UTC and local time, time zone, daylight-saving offset and read status, shown as human-readable values.  |
+
+Synchronization requires an accurate host clock and correctly configured openHAB time zone.
+It runs only when invoked; invoke it again after daylight-saving or time-zone offset changes.
+
 ## OTA (Over-The-Air) Firmware Updates
 
 Matter devices support OTA firmware updates, allowing devices to be updated with the latest firmware without requiring physical access or manufacturer-specific applications.

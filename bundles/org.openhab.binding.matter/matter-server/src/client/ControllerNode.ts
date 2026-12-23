@@ -536,19 +536,38 @@ export class ControllerNode {
         node: ClientNode,
         attributes: { endpointId?: EndpointNumber; clusterId?: ClusterId; attributeId?: AttributeId }[],
     ) {
+        return (await this.readAttributesDetailed(node, attributes)).values;
+    }
+
+    /**
+     * Reads attributes from the device in one interaction and keeps attribute status reports separate from values
+     *
+     * @returns values and per-path statuses keyed by "endpointId/clusterId/attributeId"
+     */
+    async readAttributesDetailed(
+        node: ClientNode,
+        attributes: { endpointId?: EndpointNumber; clusterId?: ClusterId; attributeId?: AttributeId }[],
+    ) {
         const values = new Map<string, unknown>();
+        const statuses = new Map<string, { status: number; clusterStatus?: number }>();
         if (attributes.length === 0) {
-            return values;
+            return { values, statuses };
         }
         for await (const chunk of node.interaction.read(Read({ attributes }))) {
             for await (const report of chunk) {
                 if (report.kind === "attr-value") {
                     const { endpointId, clusterId, attributeId } = report.path;
                     values.set(`${endpointId}/${clusterId}/${attributeId}`, report.value);
+                } else if (report.kind === "attr-status") {
+                    const { endpointId, clusterId, attributeId } = report.path;
+                    statuses.set(`${endpointId}/${clusterId}/${attributeId}`, {
+                        status: report.status,
+                        ...(report.clusterStatus === undefined ? {} : { clusterStatus: report.clusterStatus }),
+                    });
                 }
             }
         }
-        return values;
+        return { values, statuses };
     }
 
     #nodeIdOf(peer: ClientNode) {

@@ -495,6 +495,16 @@ public class MatterBindingConstants {
     public static final String THING_ACTION_LABEL_NODE_ICD_STAY_ACTIVE_DURATION = "@text/thing-action.node.icdStayActive.duration.label";
     public static final String THING_ACTION_DESC_NODE_ICD_STAY_ACTIVE_DURATION = "@text/thing-action.node.icdStayActive.duration.description";
     public static final String THING_ACTION_LABEL_NODE_ICD_STAY_ACTIVE_RESULT = "@text/thing-action.node.icdStayActive.result.label";
+    public static final String THING_ACTION_LABEL_NODE_SYNCHRONIZE_TIME = "@text/thing-action.node.synchronizeTime.label";
+    public static final String THING_ACTION_DESC_NODE_SYNCHRONIZE_TIME = "@text/thing-action.node.synchronizeTime.description";
+    public static final String THING_ACTION_LABEL_NODE_SYNCHRONIZE_TIME_RESULT = "@text/thing-action.node.synchronizeTime.result.label";
+    public static final String THING_ACTION_LABEL_NODE_READ_DEVICE_TIME = "@text/thing-action.node.readDeviceTime.label";
+    public static final String THING_ACTION_DESC_NODE_READ_DEVICE_TIME = "@text/thing-action.node.readDeviceTime.description";
+    public static final String THING_ACTION_LABEL_NODE_READ_DEVICE_TIME_UTC_DATE = "@text/thing-action.node.readDeviceTime.utc-date.label";
+    public static final String THING_ACTION_LABEL_NODE_READ_DEVICE_TIME_LOCAL_DATE = "@text/thing-action.node.readDeviceTime.local-date.label";
+    public static final String THING_ACTION_LABEL_NODE_READ_DEVICE_TIME_TIME_ZONE = "@text/thing-action.node.readDeviceTime.time-zone.label";
+    public static final String THING_ACTION_LABEL_NODE_READ_DEVICE_TIME_DAYLIGHT_SAVING = "@text/thing-action.node.readDeviceTime.daylight-saving.label";
+    public static final String THING_ACTION_LABEL_NODE_READ_DEVICE_TIME_STATUS = "@text/thing-action.node.readDeviceTime.status.label";
 
     // Action Result Messages
     public static final String THING_ACTION_RESULT_SUCCESS = "@text/thing-action.result.success";
@@ -507,6 +517,23 @@ public class MatterBindingConstants {
     public static final String THING_ACTION_RESULT_ICD_STAY_ACTIVE = "@text/thing-action.result.icd-stay-active";
     public static final String THING_ACTION_RESULT_INVALID_DURATION = "@text/thing-action.result.invalid-duration";
     public static final String THING_ACTION_RESULT_PAIRING_CODE_VALID_UNTIL = "@text/thing-action.result.pairing-code-valid-until";
+
+    // Readable device time messages
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_READ_COMPLETED = "@text/thing-action.result.device-time.read-completed";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_READ_COMPLETED_WITH_ERRORS = "@text/thing-action.result.device-time.read-completed-with-errors";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_REPORTED_NULL = "@text/thing-action.result.device-time.reported-null";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_NOT_REPORTED = "@text/thing-action.result.device-time.not-reported";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_UNSUPPORTED = "@text/thing-action.result.device-time.unsupported";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_UNKNOWN = "@text/thing-action.result.device-time.unknown";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_READ_FAILED = "@text/thing-action.result.device-time.read-failed";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_READ_FAILED_WITH_CLUSTER_STATUS = "@text/thing-action.result.device-time.read-failed-cluster-status";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_INVALID_TIMESTAMP = "@text/thing-action.result.device-time.invalid-timestamp";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_NO_ENTRIES = "@text/thing-action.result.device-time.no-entries";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_APPLICABILITY_UNKNOWN = "@text/thing-action.result.device-time.applicability-unknown";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_LOCAL_WALL_TIME = "@text/thing-action.result.device-time.local-wall-time";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_LOCAL_WALL_TIME_ZONE = "@text/thing-action.result.device-time.local-wall-time-zone";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_DST_ACTIVE = "@text/thing-action.result.device-time.dst-active";
+    public static final String THING_ACTION_RESULT_DEVICE_TIME_DST_INACTIVE = "@text/thing-action.result.device-time.dst-inactive";
 
     // Matter OTBR Actions
     public static final String THING_ACTION_LABEL_OTBR_LOAD_EXTERNAL_DATASET = "@text/thing-action.otbr.loadExternalDataset.label";
