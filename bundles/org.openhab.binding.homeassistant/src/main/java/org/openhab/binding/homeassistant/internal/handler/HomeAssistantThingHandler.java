@@ -89,6 +89,7 @@ import com.google.gson.JsonParser;
  * @author David Graeff - Initial contribution
  * @author Cody Cutrer - Resolve normalized component ID collisions
  * @author Cody Cutrer - Preserve discovery identities across lifecycle changes
+ * @author Cody Cutrer - Refresh availability subscriptions after encoding changes
  */
 @NonNullByDefault
 public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
@@ -401,6 +402,11 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
                 }
                 replacements.put(discovered.getUniqueId(), discovered);
                 if (known != null) {
+                    if (!known.getConfig().getEncoding().equals(discovered.getConfig().getEncoding())) {
+                        List<String> previousTopics = known.getAvailabilityTopics();
+                        discovered.getAvailabilityTopics().stream().filter(previousTopics::contains)
+                                .forEach(this::removeAvailabilityTopic);
+                    }
                     affectedIds.add(known.getComponentId());
                     if (uniqueIdChanged) {
                         removedUniqueIds.add(known.getUniqueId());
@@ -646,6 +652,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
 
     // should only be called when it's safe to access haComponents
     private boolean addComponent(AbstractComponent<?> component) {
+        component.registerAvailabilityTopics();
         String assignedId = assignedComponentIds.get(component.getUniqueId());
         component.setComponentId(selectComponentId(component, IdCandidate.DEFAULT));
 

@@ -10,6 +10,8 @@ The binding builds on the protocol reverse engineering done by [rgerganov](https
 Philips air purifiers use one of two local protocols, depending on their age:
 
 - **HTTP**: older models, discovered using UPnP. The communication is encrypted with a key that the binding exchanges with the device automatically.
+  The legacy protocol reuses a zero IV, which can reveal when messages start with the same data.
+  Keep these devices on a trusted network.
 - **CoAP**: models released from about 2019 on. These devices push their state changes to openHAB.
 
 Some models, such as the AC2889 and AC3829, used HTTP with early firmware and use CoAP after a firmware update.

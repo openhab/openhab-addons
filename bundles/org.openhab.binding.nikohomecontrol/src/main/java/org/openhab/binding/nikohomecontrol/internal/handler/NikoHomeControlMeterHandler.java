@@ -23,7 +23,6 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -231,21 +230,15 @@ public class NikoHomeControlMeterHandler extends NikoHomeControlBaseHandler impl
     }
 
     private void updateProperties(NhcMeter nhcMeter) {
-        Map<String, String> properties = new HashMap<>();
-
         if (nhcMeter instanceof NhcMeter1 meter) {
-            properties.put("type", meter.getMeterType());
+            updateProperty("type", meter.getMeterType());
             LocalDateTime referenceDate = meter.getReferenceDate();
-            if (referenceDate != null) {
-                properties.put("startdateUTC", referenceDate.format(DATE_TIME_FORMAT));
-            }
+            updateProperty("startdateUTC", referenceDate != null ? referenceDate.format(DATE_TIME_FORMAT) : null);
         } else if (nhcMeter instanceof NhcMeter2 meter) {
-            properties.put(PROPERTY_DEVICE_TYPE, meter.getDeviceType());
-            properties.put(PROPERTY_DEVICE_TECHNOLOGY, meter.getDeviceTechnology());
-            properties.put(PROPERTY_DEVICE_MODEL, meter.getDeviceModel());
+            updateProperty(PROPERTY_DEVICE_TYPE, meter.getDeviceType());
+            updateProperty(PROPERTY_DEVICE_TECHNOLOGY, meter.getDeviceTechnology());
+            updateProperty(PROPERTY_DEVICE_MODEL, meter.getDeviceModel());
         }
-
-        thing.setProperties(properties);
     }
 
     @Override

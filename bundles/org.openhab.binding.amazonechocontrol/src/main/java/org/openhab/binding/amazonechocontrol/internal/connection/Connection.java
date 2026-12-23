@@ -134,6 +134,7 @@ import com.google.gson.JsonObject;
  * @author Michael Geramb - Initial contribution
  * @author Jan N. Klug - Refactored to use jetty client, add {@link HttpRequestBuilder}
  * @author Jens Erat - Authorization code + PKCE login flow
+ * @author Jens Erat - Cross-domain session renewal
  */
 @NonNullByDefault
 public class Connection {
@@ -305,6 +306,23 @@ public class Connection {
         }
     }
 
+    /**
+     * The cookie domain of a host, e.g. {@code amazon.com} for {@code eu-api-alexa.amazon.com}: cookies are only
+     * accepted by hosts of their own domain, independent of the account's retail domain.
+     */
+    static String cookieDomainOf(String hostOrUrl) {
+        String host = hostOrUrl.trim().toLowerCase(Locale.ROOT);
+        try {
+            String uriHost = new URI(host).getHost();
+            if (uriHost != null) {
+                host = uriHost;
+            }
+        } catch (URISyntaxException ignored) {
+        }
+        int amazon = host.indexOf("amazon.");
+        return amazon < 0 ? AmazonEchoControlBindingConstants.DEFAULT_RETAIL_DOMAIN : host.substring(amazon);
+    }
+
     static String normalizeRetailDomain(@Nullable String domainOrUrl) {
         if (domainOrUrl == null || domainOrUrl.isBlank()) {
             return AmazonEchoControlBindingConstants.DEFAULT_RETAIL_DOMAIN;
@@ -358,7 +376,9 @@ public class Connection {
                 return false;
             }
 
-            exchangeToken(getRetailDomain());
+            // The sign-in ran on www.amazon.com, so a fresh login starts with that cookie domain. A stored
+            // retail domain from an earlier session must not decide the domain of this login.
+            exchangeToken(AmazonEchoControlBindingConstants.DEFAULT_RETAIL_DOMAIN);
             // Check which is the owner domain
             UsersMeTO usersMeResponse = requestBuilder.get("https://alexa.amazon.com/api/users/me?platform=ios&version="
                     + AmazonEchoControlBindingConstants.API_VERSION).syncSend(UsersMeTO.class);
@@ -380,9 +400,12 @@ public class Connection {
                 logger.warn("Registering capabilities failed, HTTP/2 stream will not work");
             }
 
-            tryGetCustomerData();
             this.loginData.setDeviceName(registerAppResponse.success.extensions.deviceInfo.deviceName);
 
+            if (!verifyLogin()) {
+                logout(false);
+                return false;
+            }
             return true;
         } catch (Exception e) {
             logger.warn("Registering as app failed: {}", e.getMessage());
@@ -392,13 +415,15 @@ public class Connection {
     }
 
     private void exchangeToken(String cookieDomain) throws ConnectionException {
-        this.connectionRenewalTime = 0;
-        String cookiesJson = "{\"cookies\":{\"." + cookieDomain + "\":[]}}";
+        // Amazon answers the exchange for the domain asked for, so the request has to name the domain whose
+        // cookies are wanted - not the retail domain of the account.
+        String domain = normalizeRetailDomain(cookieDomain);
+        String cookiesJson = "{\"cookies\":{\"." + domain + "\":[]}}";
         String cookiesBase64 = Base64.getEncoder().encodeToString(cookiesJson.getBytes());
 
         String exchangePostData = "di.os.name=iOS" //
                 + "&app_version=" + AmazonEchoControlBindingConstants.API_VERSION //
-                + "&domain=." + getRetailDomain() //
+                + "&domain=." + domain //
                 + "&source_token=" + URLEncoder.encode(this.loginData.getRefreshToken(), StandardCharsets.UTF_8) //
                 + "&requested_token_type=auth_cookies" //
                 + "&source_token_type=refresh_token" //
@@ -408,21 +433,27 @@ public class Connection {
                 + "&app_name=Amazon%20Alexa" //
                 + "&di.os.version=" + AmazonEchoControlBindingConstants.DI_OS_VERSION;
 
-        String url = getRetailUrl() + "/ap/exchangetoken";
+        String url = retailUrlFor(domain) + "/ap/exchangetoken";
 
         ExchangeTokenTO exchangeToken = requestBuilder.post(url).withHeader("User-Agent", AUTH_USER_AGENT)
                 .withContent(exchangePostData).withHeader("Cookie", "").syncSend(ExchangeTokenTO.class);
 
         CookieStore cookieStore = cookieManager.getCookieStore();
-        exchangeToken.response.tokens.cookies
-                .forEach((domain, cookies) -> cookies.stream().map(cookie -> TOMapper.mapCookie(cookie, domain))
+        exchangeToken.response.tokens.cookies.forEach(
+                (responseDomain, cookies) -> cookies.stream().map(cookie -> TOMapper.mapCookie(cookie, responseDomain))
                         .forEach(httpCookie -> cookieStore.add(null, httpCookie)));
+    }
 
-        if (!verifyLogin()) {
-            throw new ConnectionException("Verify login failed after token exchange");
+    private String retailUrlFor(String cookieDomain) {
+        String retailUrl = getRetailUrl();
+        try {
+            String host = new URI(retailUrl).getHost();
+            if (host != null && cookieDomain.equals(normalizeRetailDomain(host))) {
+                return retailUrl;
+            }
+        } catch (URISyntaxException ignored) {
         }
-
-        this.connectionRenewalTime = renewalTime(System.currentTimeMillis(), EXPIRES_IN);
+        return "https://www." + cookieDomain;
     }
 
     public String getAccessToken() throws ConnectionException {
@@ -462,7 +493,23 @@ public class Connection {
             this.accessTokenRenewalTime = renewalTime(System.currentTimeMillis(), tokenResponse.expiresIn);
 
             if (System.currentTimeMillis() > this.connectionRenewalTime) {
-                exchangeToken(loginData.getRetailDomain());
+                String retailDomain = loginData.getRetailDomain();
+                String apiCookieDomain = cookieDomainOf(getAlexaServer());
+                exchangeToken(apiCookieDomain);
+                if (!verifyLogin()) {
+                    throw new ConnectionException("Verify login failed after token exchange");
+                }
+                // The session only counts as renewed once the API accepted the exchanged cookies.
+                this.connectionRenewalTime = renewalTime(System.currentTimeMillis(), EXPIRES_IN);
+                // Keep the retail cookies used by the activity and messaging channels alive as well. The session
+                // is already renewed, so a failure here must not take the account offline.
+                if (!apiCookieDomain.equals(retailDomain)) {
+                    try {
+                        exchangeToken(retailDomain);
+                    } catch (ConnectionException e) {
+                        logger.debug("Refreshing the cookies of '{}' failed: {}", retailDomain, e.getMessage());
+                    }
+                }
             }
         }
     }

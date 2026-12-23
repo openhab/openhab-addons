@@ -414,6 +414,18 @@ Trigger channels (for rules):
 
 If enabled in the binding configuration, openHAB will proxy live media using WebRTC which is compatible with the MainUI video widget.
 
+The WebRTC signaling and snapshot endpoints follow openHAB API Security, including **Implicit User Role** and **Trusted Networks**.
+When those settings require authentication, access the widget over HTTPS.
+Signing in to MainUI does not sign you in to the media endpoints.
+If the browser prompts for media credentials, enter an [openHAB API token](https://www.openhab.org/docs/configuration/apitokens.html) as the username and leave the password empty.
+Username and password login requires **Allow Basic Authentication** in **Settings > API Security**.
+
+The media endpoints return HTTP 403 over plain HTTP when credentials are required or supplied.
+This also affects sitemap Image and Video widgets that proxy a plain-HTTP media URL such as `http://127.0.0.1:8080/unifi/media/image/...` when API Security requires authentication for the proxy request.
+
+The local go2rtc RTSP listener is available only on the openHAB host.
+If a client on another host previously used an openHAB URL such as `rtsp://<openhab>:8554/<stream>`, switch it to the camera's NVR-provided RTSPS URL.
+
 ### Stream URLs
 
 The URL for WebRTC streams can be found in 2 different ways

@@ -17,15 +17,23 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.THING_TYPE_ACCOUNT;
 
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.amazonechocontrol.internal.connection.Connection;
+import org.openhab.binding.amazonechocontrol.internal.handler.AccountHandler;
+import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ThingUID;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * The {@link AmazonEchoControlServletTest} contains tests for the login dialog handling of the
@@ -117,5 +125,27 @@ public class AmazonEchoControlServletTest {
                 + "<a href=\"https://www.amazon.de/ap/signin\">other host</a>"
                 + "<input type=\"hidden\" name=\"openid.return_to\" value=\"https://www.amazon.com/ap/maplanding\"/>"
                 + "<script>var u = \"https://www.amazon.com/ap/x\";</script>"));
+    }
+
+    @Test
+    public void testNewDeviceResetsTheConnectionEvenWhenTheLoginCannotBeVerified() throws Exception {
+        AmazonEchoControlHandlerFactory handlerFactory = mock(AmazonEchoControlHandlerFactory.class);
+        AccountHandler accountHandler = mock(AccountHandler.class);
+        Connection connection = mock(Connection.class);
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getUID()).thenReturn(new ThingUID(THING_TYPE_ACCOUNT, "account1"));
+        when(accountHandler.getThing()).thenReturn(bridge);
+        when(accountHandler.getConnection()).thenReturn(connection);
+        when(handlerFactory.getAccountHandlers()).thenReturn(Set.of(accountHandler));
+        when(connection.verifyLogin()).thenReturn(false);
+        AmazonEchoControlServlet servlet = new AmazonEchoControlServlet(handlerFactory);
+        HttpServletRequest req = mock(HttpServletRequest.class);
+        HttpServletResponse resp = mock(HttpServletResponse.class);
+        when(req.getRequestURI()).thenReturn("/amazonechocontrol/account1/newdevice");
+
+        servlet.doGet(req, resp);
+
+        verify(accountHandler).resetConnection(true);
+        verify(resp).sendRedirect("/amazonechocontrol/account1/");
     }
 }

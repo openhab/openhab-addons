@@ -13,11 +13,17 @@
 
 package org.openhab.binding.ring.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ring.RingBindingConstants.*;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.Map;
 
 import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,16 +32,21 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.binding.ring.internal.RingVideoServlet;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.net.NetworkAddressService;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.State;
 
 /**
  * @author Paul Smedley - Initial contribution
+ * @author Leo Siepel - Cover recording URL and storage configuration
  */
 
 @ExtendWith(MockitoExtension.class)
@@ -57,15 +68,70 @@ public class AccountHandlerTest {
 
     @BeforeEach
     public void setUp() {
-        ThingUID thingUID = new ThingUID("ring", "account", "test_account");
-        when(bridge.getUID()).thenReturn(thingUID);
-
-        accountHandler = new AccountHandler(bridge, networkAddressService, ringVideoServlet, 8080, httpClient);
+        accountHandler = new AccountHandler(bridge, networkAddressService, ringVideoServlet, 9080, 9443, httpClient);
         accountHandler.setCallback(callback);
     }
 
     @Test
+    void localRecordingUrlDefaultsToHttpAndEncodesTheFilename() {
+        when(networkAddressService.getPrimaryIpv4HostAddress()).thenReturn("192.0.2.10");
+
+        assertEquals("http://192.0.2.10:9080/ring/video/recording%2B01.mp4",
+                accountHandler.getLocalVideoUrl("recording+01.mp4"));
+    }
+
+    @Test
+    void localRecordingUrlUsesHttpsWhenConfigured() throws IOException {
+        ThingUID uid = new ThingUID("ring", "account", "recording-url-https-test");
+        when(bridge.getUID()).thenReturn(uid);
+        when(bridge.getConfiguration())
+                .thenReturn(new Configuration(Map.of("hardwareId", "test", "useHttpsForVideoUrls", true)));
+        when(ringVideoServlet.addVideoStoragePath(uid, "")).thenReturn(Path.of("recordings"));
+        when(networkAddressService.getPrimaryIpv4HostAddress()).thenReturn("192.0.2.10");
+
+        accountHandler.initialize();
+
+        assertEquals("https://192.0.2.10:9443/ring/video/recording.mp4",
+                accountHandler.getLocalVideoUrl("recording.mp4"));
+    }
+
+    @Test
+    void localRecordingUrlFallsBackToHttpsWhenHttpIsUnavailable() {
+        AccountHandler handler = new AccountHandler(bridge, networkAddressService, ringVideoServlet, -1, 9443,
+                httpClient);
+        when(networkAddressService.getPrimaryIpv4HostAddress()).thenReturn("192.0.2.10");
+
+        assertEquals("https://192.0.2.10:9443/ring/video/recording.mp4", handler.getLocalVideoUrl("recording.mp4"));
+    }
+
+    @Test
+    void localRecordingUrlIsRelativeWithoutEitherPort() {
+        AccountHandler handler = new AccountHandler(bridge, networkAddressService, ringVideoServlet, -1, -1,
+                httpClient);
+        when(networkAddressService.getPrimaryIpv4HostAddress()).thenReturn("192.0.2.10");
+
+        assertEquals("/ring/video/recording.mp4", handler.getLocalVideoUrl("recording.mp4"));
+    }
+
+    @Test
+    void rejectedRecordingDirectoryStopsAccountInitialization() throws IOException {
+        ThingUID uid = new ThingUID("ring", "account", "invalid-storage-test");
+        when(bridge.getUID()).thenReturn(uid);
+        when(bridge.getConfiguration())
+                .thenReturn(new Configuration(Map.of("username", "test", "videoStoragePath", "public-recordings")));
+        when(ringVideoServlet.addVideoStoragePath(uid, "public-recordings")).thenThrow(new IOException());
+
+        accountHandler.initialize();
+        accountHandler.doLogin("username", "password", "");
+
+        verify(callback).statusUpdated(bridge, new ThingStatusInfo(ThingStatus.OFFLINE,
+                ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error.video-storage"));
+        verifyNoInteractions(httpClient);
+    }
+
+    @Test
     public void testHandlePushEvent_ParsesMotionAndUpdatesChannels() {
+        when(bridge.getUID()).thenReturn(new ThingUID("ring", "account", "test_account"));
         String fcmDataPayload = """
                 {
                   "device": {
@@ -113,6 +179,7 @@ public class AccountHandlerTest {
 
     @Test
     public void testHandlePushEvent_IgnoresDuplicates() {
+        when(bridge.getUID()).thenReturn(new ThingUID("ring", "account", "test_account"));
         String fcmDataPayload = "{\"device\":{\"id\":123},\"event\":{\"ding\":{\"id\":\"999\"}}}";
 
         accountHandler.handlePushEvent(fcmDataPayload, "", null);

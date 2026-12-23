@@ -26,10 +26,7 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import javax.crypto.BadPaddingException;
-import javax.crypto.Cipher;
 import javax.crypto.IllegalBlockSizeException;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -40,7 +37,6 @@ import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.io.Content;
 import org.mockito.invocation.InvocationOnMock;
 import org.openhab.binding.philipsair.internal.connection.PhilipsAirCipher;
-import org.openhab.core.util.HexUtils;
 
 /**
  * Simulates the HTTP API of a purifier behind a mocked {@link HttpClient}. The responses are scripted per URL and
@@ -139,17 +135,6 @@ public class FakeHttpDevice {
     }
 
     /**
-     * Builds the reply of the key exchange. With 'hellman' 1 the shared secret is 1 for any private exponent, so the
-     * session key is encrypted with the first 16 bytes of its 128 byte encoding, which are all zero.
-     */
-    public static String trivialKeyExchangeResponse(String sessionKey) throws GeneralSecurityException {
-        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-        cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(new byte[16], "AES"), new IvParameterSpec(new byte[16]));
-        String encryptedKey = HexUtils.bytesToHex(cipher.doFinal(HexUtils.hexToBytes(sessionKey)));
-        return "{\"key\":\"" + encryptedKey + "\",\"hellman\":\"1\"}";
-    }
-
-    /**
      * Scripts successful responses, encrypted with the key of the device.
      */
     public void respond(Endpoint endpoint, HttpMethod method, String... contents) throws GeneralSecurityException {
@@ -172,10 +157,11 @@ public class FakeHttpDevice {
     }
 
     /**
-     * Scripts the answer to the key exchange, which makes the device use its key.
+     * Scripts a key exchange with a precomputed ciphertext. With a public value of 1, the shared
+     * secret is 1 for any private exponent, and its first 16 bytes encode an all-zero AES key.
      */
-    public void respondToKeyExchange() throws GeneralSecurityException {
-        respondRaw(Endpoint.SECURITY, HttpMethod.PUT, 200, trivialKeyExchangeResponse(key));
+    public void respondToKeyExchange(String encryptedKey) {
+        respondRaw(Endpoint.SECURITY, HttpMethod.PUT, 200, "{\"key\":\"" + encryptedKey + "\",\"hellman\":\"1\"}");
     }
 
     /**

@@ -75,9 +75,12 @@ public class ElroConnectsBindingConstants {
     public static final String LOW_BATTERY = "lowBattery";
     public static final String MUTE_ALARM = "muteAlarm";
     public static final String TEST_ALARM = "testAlarm";
+    public static final String ALARM_STATE = "alarmState";
+    public static final String DEVICE_STATE = "deviceState";
 
     public static final String ENTRY = "entry";
     public static final String MOTION = "motion";
+    public static final String TAMPER = "tamper";
 
     public static final String POWER_STATE = "powerState";
 
@@ -91,6 +94,9 @@ public class ElroConnectsBindingConstants {
     public static final String WATER_ALARM = "waterAlarm";
     public static final String ENTRY_ALARM = "entryAlarm";
     public static final String MOTION_ALARM = "motionAlarm";
+
+    // Channels only accepting commands, the binding never updates their state
+    public static final Set<String> COMMAND_ONLY_CHANNELS = Set.of(MUTE_ALARM, TEST_ALARM);
 
     // Config properties
     public static final String CONFIG_USERNAME = "username";
@@ -203,6 +209,7 @@ public class ElroConnectsBindingConstants {
         TEST,
         SILENCE,
         OPEN,
+        TAMPERED,
         FAULT,
         UNDEF
     }
