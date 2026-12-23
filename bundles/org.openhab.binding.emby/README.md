@@ -58,7 +58,7 @@ The following Channel IDs are available for a `device` Thing:
 | title        | String      | None                                                                  | Title of the currently playing song.                                  |
 | show-title   | String      | None                                                                  | Title of the currently playing movie or TV show.                      |
 | mute         | Switch      | None                                                                  | Mute status control.                                                  |
-| image-url    | String      | imageUrlMaxHeight, imageMaxWidth, imageUrlType, imageUrlPercentPlayed | URL for current media artwork.                                        |
+| image-url    | String      | imageUrlMaxHeight, imageMaxWidth, imageUrlType                        | URL for current media artwork.                                        |
 | current-time | Number:Time | None                                                                  | Current playback position.                                            |
 | duration     | Number:Time | None                                                                  | Total media duration.                                                 |
 | media-type   | String      | None                                                                  | Type of media (e.g., Movie, Episode).                                 |
@@ -70,7 +70,6 @@ The following Channel IDs are available for a `device` Thing:
 | `imageUrlType`          | Text    | Primary | Specifies the image type to retrieve. Options include `Primary`, `Art`, `Backdrop`, `Banner`, `Logo`, `Thumb`, `Disc`, `Box`, `Screenshot`, `Menu`, and `Chapter`. |
 | `imageUrlMaxHeight`     | Text    | None    | The maximum height (in pixels) of the retrieved image.                                                                                                             |
 | `imageUrlMaxWidth`      | Text    | None    | The maximum width (in pixels) of the retrieved image.                                                                                                              |
-| `imageUrlPercentPlayed` | Boolean | false   | If true, adds an overlay indicating the percent played (e.g., 47%).                                                                                                |
 
 ## Full Example
 

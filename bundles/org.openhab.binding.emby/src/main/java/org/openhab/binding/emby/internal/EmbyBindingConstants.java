@@ -47,7 +47,6 @@ public class EmbyBindingConstants {
     public static final String CHANNEL_IMAGEURL_CONFIG_TYPE = "imageUrlType";
     public static final String CHANNEL_IMAGEURL_CONFIG_MAXWIDTH = "imageUrlMaxWidth";
     public static final String CHANNEL_IMAGEURL_CONFIG_MAXHEIGHT = "imageUrlMaxHeight";
-    public static final String CHANNEL_IMAGEURL_CONFIG_PERCENTPLAYED = "imageUrlPercentPlayed";
 
     // Module Properties
 

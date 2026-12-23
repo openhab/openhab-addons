@@ -390,12 +390,6 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                         "@text/thing.status.device.config.notNumber" + CHANNEL_IMAGEURL_CONFIG_MAXHEIGHT);
             }
             cfg.imageMaxHeight = maxHeight;
-            String pct = getOrDefault(imgCfg, CHANNEL_IMAGEURL_CONFIG_PERCENTPLAYED, "false");
-            if (!("true".equalsIgnoreCase(pct) || "false".equalsIgnoreCase(pct))) {
-                throwValidationError(CHANNEL_IMAGEURL_CONFIG_PERCENTPLAYED,
-                        "thing.status.device.config.booleanRequried" + CHANNEL_IMAGEURL_CONFIG_PERCENTPLAYED);
-            }
-            cfg.imagePercentPlayed = Boolean.parseBoolean(pct);
 
             String imgType = getOrDefault(imgCfg, CHANNEL_IMAGEURL_CONFIG_TYPE, "Primary");
             if (!ALLOWED_IMAGE_TYPES.contains(imgType)) {

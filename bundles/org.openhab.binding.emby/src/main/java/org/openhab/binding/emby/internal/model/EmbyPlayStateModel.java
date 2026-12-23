@@ -165,8 +165,8 @@ public class EmbyPlayStateModel {
 
     public URI getPrimaryImageURL(String embyHost, int embyPort, String embyType, String maxWidth, String maxHeight,
             boolean useHttps) throws URISyntaxException {
-        logger.debug("Received an image URL request for: {} , port: {}, type: {}, max: {}/{} , percentPlayed: {}",
-                embyHost, embyPort, embyType, maxWidth, maxHeight, getPercentPlayed());
+        logger.debug("Received an image URL request for: {} , port: {}, type: {}, max: {}/{}", embyHost, embyPort,
+                embyType, maxWidth, maxHeight);
 
         final String scheme = useHttps ? "https" : "http";
         final EmbyNowPlayingItem item = this.nowPlayingItem;
