@@ -69,6 +69,7 @@ class EcoflowDeviceDiscoveryServiceTest {
             "BK01Z1234, null, STREAM Mikro-Wechselrichter-2013, stream-microinverter", //
             "BK01Z1234, null, STREAM AC Garage, stream-microinverter", //
             "BK01Z1234, '', Garage, stream-microinverter", //
+            "BK01ZE1234, null, Garage, stream-microinverter", //
             "BK41Z1234, null, Garage, stream-max", //
             "BK31Z1234, '', STREAM AC Garage, stream-pro", //
             "BK51Z1234, null, Garage, stream-ac", //
@@ -76,6 +77,7 @@ class EcoflowDeviceDiscoveryServiceTest {
             "XX1234, null, STREAM AC-1234, stream-ac", //
             "XX1234, null, STREAM AC Pro-1234, stream-pro", //
             "XX1234, DELTA 2, STREAM AC, delta2", //
+            "XX1234, STREAM Ultra (US), Garage, stream-pro", //
             "XX1234, null, Garage, null" })
     void determinesThingType(String serialNumber, @Nullable String productName, String deviceName,
             @Nullable String expectedType) throws Exception {

@@ -68,11 +68,13 @@ public class EcoflowDeviceDiscoveryService extends AbstractThingHandlerDiscovery
             Map.entry("STREAM Pro", THING_TYPE_STREAM_PRO_ULTRA),
             Map.entry("STREAM AC Pro", THING_TYPE_STREAM_PRO_ULTRA),
             Map.entry("STREAM Ultra", THING_TYPE_STREAM_PRO_ULTRA),
+            Map.entry("STREAM Ultra (US)", THING_TYPE_STREAM_PRO_ULTRA),
             Map.entry("STREAM Ultra X", THING_TYPE_STREAM_PRO_ULTRA));
 
-    // Serial number prefixes for devices whose device list entry lacks a product name. BK01Z1 was observed on a
-    // micro inverter, the others are documented by ecoflow-energy-ha (documentation/entities/stream.md).
-    private static final Map<String, String> SERIAL_PREFIX_TO_PRODUCT_NAME = Map.of("BK01Z1", "STREAM Microinverter",
+    // Serial number prefixes for devices whose device list entry lacks a product name. BK01 was observed on a micro
+    // inverter and BK41 is shown for the STREAM Max in the EcoFlow developer documentation. The others are used
+    // consistently by several community projects, e.g. ecoflow-energy-ha (documentation/entities/stream.md).
+    private static final Map<String, String> SERIAL_PREFIX_TO_PRODUCT_NAME = Map.of("BK01", "STREAM Microinverter",
             "BK11", "STREAM Ultra", "BK12", "STREAM Pro", "BK31", "STREAM AC Pro", "BK41", "STREAM Max", "BK51",
             "STREAM AC", "BK61", "STREAM Ultra X");
 
