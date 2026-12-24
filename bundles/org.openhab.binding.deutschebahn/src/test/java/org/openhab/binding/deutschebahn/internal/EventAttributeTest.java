@@ -298,6 +298,36 @@ public class EventAttributeTest {
                 new StringType(expectedOneMessage), EventType.DEPARTURE, true);
     }
 
+    @Test
+    public void testNoDelayReasonIsOmittedIfDelayReasonIsPresent() {
+        String reason = "Warten auf einen entgegenkommenden Zug";
+        assertMessages(List.of(reason), 44, 0);
+        assertMessages(List.of(reason), 0, 44);
+        assertMessages(List.of("Verzögerungen im Betriebsablauf"), 0, 99);
+        assertMessages(List.of(reason, "ohne 1. Klasse"), 44, 0, 77);
+    }
+
+    @Test
+    public void testNoDelayReasonIsKeptWithoutDelayReason() {
+        String noReason = "keine Verspätungsbegründung";
+        assertMessages(List.of(noReason), 0);
+        assertMessages(List.of(noReason, "ohne 1. Klasse"), 0, 77);
+        // Unknown codes have no text, so they must not suppress the message
+        assertMessages(List.of(noReason), 0, 1);
+    }
+
+    private static void assertMessages(List<String> expectedTexts, int... codes) {
+        Event event = new Event();
+        for (int code : codes) {
+            Message message = new Message();
+            message.setC(code);
+            event.getM().add(message);
+        }
+        assertThat(EventAttribute.MESSAGES.getState(event, TIME_CONVERTER),
+                is(new StringType(String.join(" - ", expectedTexts))));
+        assertThat(EventAttribute.MESSAGES.getStringValues(event, TIME_CONVERTER), is(expectedTexts));
+    }
+
     private static Date createDate(int year, int month, int dayOfMonth, int hour, int minute) {
         return Date.from(LocalDateTime.of(year, month, dayOfMonth, hour, minute).atZone(TIME_CONVERTER.getTimeZone())
                 .toInstant());

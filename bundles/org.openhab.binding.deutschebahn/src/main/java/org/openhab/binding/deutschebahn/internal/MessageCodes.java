@@ -29,9 +29,14 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public final class MessageCodes {
 
+    /**
+     * Code stating that there is no reason given for a delay.
+     */
+    static final int NO_DELAY_REASON = 0;
+
     private static final Map<Integer, String> CODES = new HashMap<>();
     static {
-        CODES.put(0, "keine Verspätungsbegründung");
+        CODES.put(NO_DELAY_REASON, "keine Verspätungsbegründung");
         CODES.put(2, "Polizeiliche Ermittlung");
         CODES.put(3, "Feuerwehreinsatz an der Strecke");
         CODES.put(4, "kurzfristiger Personalausfall");
@@ -130,5 +135,13 @@ public final class MessageCodes {
         } else {
             return message;
         }
+    }
+
+    /**
+     * Returns whether the given code is a known, actual reason for a delay. Codes 70 to 98 describe the quality of the
+     * train (e.g. missing wagons) and are no delay reasons.
+     */
+    static boolean isDelayReason(final int code) {
+        return code != NO_DELAY_REASON && (code < 70 || code > 98) && CODES.containsKey(code);
     }
 }
