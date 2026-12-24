@@ -225,13 +225,18 @@ public class LeapMessageParser {
                 }
             }
 
-            // if 204/NoContent response received for buttongroup request, create empty button map
-            if (Request.BUTTON_GROUP_URL.equals(headerObj.url)
+            // An empty list comes as 204/NoContent without a body. The bridge handler waits for both of these lists
+            boolean isButtonGroupList = Request.BUTTON_GROUP_URL.equals(headerObj.url);
+            boolean isDeviceList = Request.DEVICE_URL.equals(headerObj.url)
+                    || Request.OTHER_DEVICES_URL.equals(headerObj.url);
+            if ((isButtonGroupList || isDeviceList)
                     && Header.STATUS_NO_CONTENT.equalsIgnoreCase(headerObj.statusCode)) {
                 if (earlier != null) {
                     dispatchPages(earlier);
-                } else {
+                } else if (isButtonGroupList) {
                     callback.handleEmptyButtonGroupDefinition();
+                } else {
+                    callback.handleMultipleDeviceDefinition(List.of());
                 }
                 return;
             }

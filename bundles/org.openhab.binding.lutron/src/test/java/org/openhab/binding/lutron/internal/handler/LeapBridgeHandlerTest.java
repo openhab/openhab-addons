@@ -704,55 +704,177 @@ class LeapBridgeHandlerTest {
     }
 
     @Test
-    void outputCommandDuringReconnectIsSentOnTheNextConnection() throws Exception {
-        BlockingQueue<String> firstRequests = new LinkedBlockingQueue<>();
-        PipedOutputStream first = addConnection(false, recordRequests(firstRequests));
+    void outputCommandDuringReconnectGoesToTheZoneOfTheNewDeviceList() throws Exception {
+        PipedOutputStream first = addConnection(false, new AtomicBoolean());
         BlockingQueue<String> recoveredRequests = new LinkedBlockingQueue<>();
         PipedOutputStream recovered = addConnection(false, recordRequests(recoveredRequests));
-        startCaseta(first, firstRequests);
+        startCaseta(first);
 
         first.close();
         assertLostConnection();
-        handler.sendCommand(new OutputCommand(TargetType.SWITCH, LutronOperation.EXECUTE, 4,
-                OutputCommand.ACTION_ZONELEVEL, 75, null, null));
-        nextTask(0, TimeUnit.MINUTES).command().run();
-        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        handler.sendCommand(setLevel(75));
 
-        awaitRequest(recoveredRequests, Request.goToLevel(2, 75));
-        recovered.write(CASETA_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
-        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        assertOnlyLevelRequestAfterRenumbering(recovered, recoveredRequests);
     }
 
     @Test
-    void outputCommandBetweenDisposeAndInitializeIsNotSent() throws Exception {
-        BlockingQueue<String> firstRequests = new LinkedBlockingQueue<>();
-        PipedOutputStream first = addConnection(false, recordRequests(firstRequests));
-        BlockingQueue<String> nextRequests = new LinkedBlockingQueue<>();
-        PipedOutputStream next = addConnection(false, recordRequests(nextRequests));
-        startCaseta(first, firstRequests);
+    void outputCommandWhoseWriteFailedGoesToTheZoneOfTheNewDeviceList() throws Exception {
+        AtomicBoolean failWrites = new AtomicBoolean();
+        PipedOutputStream first = addConnection(false, failWrites);
+        BlockingQueue<String> recoveredRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream recovered = addConnection(false, recordRequests(recoveredRequests));
+        startCaseta(first);
 
-        // An edit of the bridge Thing can point it to another processor, where zone 2 belongs to another device
-        handler.dispose();
-        handler.sendCommand(new OutputCommand(TargetType.SWITCH, LutronOperation.EXECUTE, 4,
-                OutputCommand.ACTION_ZONELEVEL, 75, null, null));
-        startCaseta(next, nextRequests);
-        handler.sendCommand(new LeapCommand(Request.ping()));
+        failWrites.set(true);
+        handler.sendCommand(setLevel(75));
+        assertLostConnection();
 
-        List<String> sent = new ArrayList<>();
-        do {
-            String request = nextRequests.poll(5, TimeUnit.SECONDS);
-            assertNotNull(request, "Missing ping");
-            sent.add(request);
-        } while (!Request.ping().equals(sent.get(sent.size() - 1)));
-        assertFalse(sent.stream().anyMatch(request -> request.contains("GoToLevel")), sent::toString);
+        assertOnlyLevelRequestAfterRenumbering(recovered, recoveredRequests);
     }
 
-    private void startCaseta(PipedOutputStream hub, BlockingQueue<String> requests) throws Exception {
+    /** Connects again, to a system where a project transfer moved device 4 from zone 2 to zone 7. */
+    private void assertOnlyLevelRequestAfterRenumbering(PipedOutputStream hub, BlockingQueue<String> requests)
+            throws Exception {
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        // The sender is past the queued command once it sends a request queued later
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        assertEquals(List.of(), commandsUntilPing(requests));
+
+        hub.write(CASETA_STARTUP_RESPONSES.replace("/zone/2", "/zone/7").getBytes(StandardCharsets.UTF_8));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        assertEquals(List.of(Request.goToLevel(7, 75)), commandsUntilPing(requests));
+    }
+
+    @Test
+    void outputCommandDuringAnEditOfTheBridgeLabelIsSent() throws Exception {
+        PipedOutputStream first = addConnection(false, new AtomicBoolean());
+        BlockingQueue<String> nextRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream next = addConnection(false, recordRequests(nextRequests));
+        startCaseta(first);
+
+        handler.dispose();
+        handler.sendCommand(setLevel(75));
+        startCaseta(next);
+
+        awaitRequest(nextRequests, Request.goToLevel(2, 75));
+    }
+
+    @Test
+    void commandsDuringAChangeToAnotherProcessorAreNotSent() throws Exception {
+        PipedOutputStream first = addConnection(false, new AtomicBoolean());
+        BlockingQueue<String> nextRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream next = addConnection(false, recordRequests(nextRequests));
+        startCaseta(first);
+        new LeapMessageParser(handler).handleMessage(KEYPAD_BUTTON_GROUPS);
+        DeviceCommand press = new DeviceCommand(TargetType.KEYPAD, LutronOperation.EXECUTE, 5, 1, 1,
+                DeviceCommand.ACTION_PRESS, null);
+
+        Configuration changed = new Configuration(bridge.getConfiguration());
+        changed.put("ipAddress", "127.0.0.2");
+        // initialize() reads the configuration after dispose(), so these commands arrive between the two
+        when(bridge.getConfiguration()).thenAnswer(invocation -> {
+            handler.sendCommand(setLevel(75));
+            handler.sendCommand(press);
+            return changed;
+        });
+        handler.thingUpdated(bridge);
+        // The buttons of the new processor are not known yet
+        handler.sendCommand(press);
+        connectCaseta(next);
+        handler.sendCommand(new LeapCommand(Request.ping()));
+
+        assertEquals(List.of(), commandsUntilPing(nextRequests));
+    }
+
+    @Test
+    void processorWithoutOtherDevicesGoesOnline() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
         handler.initialize();
         assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
         nextTask(0, TimeUnit.MINUTES).command().run();
         assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
-        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.getDevices(false));
+
+        hub.write("""
+                {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
+                {"CommuniqueType":"ReadResponse","Header":{"Url":"/device?where=IsThisDevice:false",\
+                "StatusCode":"204 NoContent"}}
+                """.getBytes(StandardCharsets.UTF_8));
+
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    void childIsFoundByItsNewIntegrationIdAfterAnEdit() {
+        LutronHandler dimmer = mock(LutronHandler.class);
+        when(dimmer.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+        // An edit of the child Thing changes its ID, and openHAB does not notify the bridge handler
+        when(dimmer.getIntegrationId()).thenReturn(4);
+
+        reportZoneLevel();
+
+        verify(dimmer).handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(), "30");
+    }
+
+    @Test
+    void lateDisposalOfAnEarlierHandlerKeepsTheNewOne() {
+        LutronHandler earlier = mock(LutronHandler.class);
+        when(earlier.getIntegrationId()).thenReturn(4);
+        LutronHandler dimmer = mock(LutronHandler.class);
+        when(dimmer.getIntegrationId()).thenReturn(4);
+        handler.childHandlerInitialized(earlier, mock(Thing.class));
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+        handler.childHandlerDisposed(earlier, mock(Thing.class));
+
+        reportZoneLevel();
+
+        verify(dimmer).handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(), "30");
+        verify(earlier, never()).handleUpdate(any(), any(String[].class));
+    }
+
+    private void reportZoneLevel() {
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(CASETA_DEVICES);
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/2/status","Level":30,"Zone":{"href":"/zone/2"}}}}""");
+    }
+
+    private OutputCommand setLevel(int level) {
+        return new OutputCommand(TargetType.SWITCH, LutronOperation.EXECUTE, 4, OutputCommand.ACTION_ZONELEVEL, level,
+                null, null);
+    }
+
+    /** Collects the requests that operate a zone or a button, up to the next ping. */
+    private List<String> commandsUntilPing(BlockingQueue<String> requests) throws InterruptedException {
+        List<String> found = new ArrayList<>();
+        while (true) {
+            String request = requests.poll(5, TimeUnit.SECONDS);
+            assertNotNull(request, "Missing ping");
+            if (Request.ping().equals(request)) {
+                return found;
+            }
+            if (request.contains("/commandprocessor")) {
+                found.add(request);
+            }
+        }
+    }
+
+    private void startCaseta(PipedOutputStream hub) throws Exception {
+        handler.initialize();
+        connectCaseta(hub);
+    }
+
+    private void connectCaseta(PipedOutputStream hub) throws Exception {
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
         hub.write(CASETA_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
         assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
     }
