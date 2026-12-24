@@ -39,7 +39,9 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.Command;
 import org.openhab.core.util.HexUtils;
 import org.slf4j.Logger;
@@ -234,6 +236,13 @@ public abstract class StreamAvrConnection implements AvrConnection {
 
     @Override
     public boolean sendVolumeCommand(Command command, int zone) throws CommandTypeNotSupportedException {
+        if (command instanceof QuantityType<?> quantity) {
+            QuantityType<?> decibels = quantity.toUnit(Units.DECIBEL);
+            if (decibels == null) {
+                throw new CommandTypeNotSupportedException("Volume command must be convertible to dB.");
+            }
+            command = new DecimalType(decibels.toBigDecimal());
+        }
         boolean commandSent = false;
 
         // The OnOffType for volume is equal to the Mute command
