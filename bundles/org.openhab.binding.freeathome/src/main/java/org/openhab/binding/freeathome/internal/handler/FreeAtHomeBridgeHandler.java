@@ -1187,7 +1187,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     /**
      * Text message received. Processing will be started
      */
-    private void onWebSocketText(@Nullable String message) {
+    void onWebSocketText(@Nullable String message) {
         if (message != null) {
             lastReceivedTime = System.currentTimeMillis();
             if (message.toLowerCase(Locale.US).contains("bye")) {
