@@ -39,10 +39,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -127,10 +126,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     // Workers and timer callbacks retain the generation of the connection attempt that started them.
     private long connectionGeneration;
     private long lifecycleGeneration;
+    private @Nullable InetSocketAddress processorAddress;
 
     private @NonNullByDefault({}) LeapMessageParser leapMessageParser;
 
-    private final BlockingQueue<LeapCommand> sendQueue = new LinkedBlockingQueue<>();
+    private final LeapSendQueue sendQueue = new LeapSendQueue();
 
     private final ScheduledExecutorService connectionScheduler;
 
@@ -158,8 +158,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private volatile boolean deviceDataLoaded = false;
     private volatile boolean buttonDataLoaded = false;
 
-    private final Map<Integer, LutronHandler> childHandlerMap = new ConcurrentHashMap<>();
-    private final Map<Integer, OGroupHandler> groupHandlerMap = new ConcurrentHashMap<>();
+    // Searched by the current integration ID, because an edit of a child changes its ID without a call to this handler
+    private final CopyOnWriteArrayList<LutronHandler> childHandlers = new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<OGroupHandler> groupHandlers = new CopyOnWriteArrayList<>();
 
     private @Nullable LeapDeviceDiscoveryService discoveryService;
 
@@ -189,9 +190,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
         SSLContext sslContext;
 
-        childHandlerMap.clear();
-        groupHandlerMap.clear();
-
+        // Children stay registered: editing the bridge Thing initializes this handler again but not its children, so
+        // they would not register again. childHandlerDisposed() removes them.
         config = getConfigAs(LeapBridgeConfig.class);
         String keystorePassword = (config.keystorePassword == null) ? "" : config.keystorePassword;
 
@@ -204,6 +204,13 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         if (config.port < 0 || config.port > 65535) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-invalid-port");
             return;
+        }
+
+        InetSocketAddress processorAddress = InetSocketAddress.createUnresolved(ipAddress, config.port);
+        if (!Objects.equals(processorAddress, this.processorAddress)) {
+            // Commands that children sent since dispose() were meant for the devices of the earlier processor
+            forgetProcessor();
+            this.processorAddress = processorAddress;
         }
 
         reconnectInterval = (config.reconnect > 0) ? config.reconnect : DEFAULT_RECONNECT_MINUTES;
@@ -262,6 +269,14 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
         scheduleConnect(0);
         updateStatus(ThingStatus.OFFLINE, "Connecting");
+    }
+
+    private void forgetProcessor() {
+        synchronized (deviceButtonMapLock) {
+            deviceButtonMap = null;
+            buttonToDevice = new HashMap<>();
+            sendQueue.clear();
+        }
     }
 
     /**
@@ -442,6 +457,12 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         connectionInitialized = false;
         deviceDataLoaded = false;
         buttonDataLoaded = false;
+        // The zone of a device can change until the next connection, for example when a project transfer drops this one
+        sendQueue.holdOutputs();
+        synchronized (zoneMapsLock) {
+            zoneToDevice.clear();
+            deviceToZone.clear();
+        }
     }
 
     private void closeSocket(@Nullable SSLSocket socket) {
@@ -465,10 +486,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.connection-lost");
     }
 
-    private synchronized void handleSendFailure(long generation, long lifecycle, LeapCommand command) {
+    private synchronized void handleSendFailure(long generation, long lifecycle, LeapSendQueue.Entry entry) {
         if (lifecycle == lifecycleGeneration) {
             // A reader or heartbeat may already have started the next connection.
-            sendQueue.add(command);
+            sendQueue.putBack(entry);
             reconnect(generation);
         }
     }
@@ -488,27 +509,40 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                 if (sendDelay > 0) {
                     Thread.sleep(sendDelay); // introduce delay to throttle send rate
                 }
-                LeapCommand command = sendQueue.take();
+                LeapSendQueue.Entry entry = sendQueue.take();
+                LeapCommand command;
                 synchronized (this) {
                     // Interrupting the sender can race with a command becoming available in the queue.
                     if (generation != connectionGeneration) {
                         if (lifecycle == lifecycleGeneration) {
-                            sendQueue.add(command);
+                            sendQueue.putBack(entry);
                         }
                         return;
                     }
+                    command = toRequest(entry);
+                }
+                if (command == null) {
+                    continue;
                 }
                 try {
                     writeCommand(writer, command);
                 } catch (IOException e) {
                     logger.debug("I/O error while sending: {}", e.getMessage());
-                    handleSendFailure(generation, lifecycle, command);
+                    handleSendFailure(generation, lifecycle, entry);
                     return;
                 }
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
+    }
+
+    private @Nullable LeapCommand toRequest(LeapSendQueue.Entry entry) {
+        return switch (entry) {
+            case LeapSendQueue.RequestEntry request -> request.request();
+            case LeapSendQueue.OutputEntry output ->
+                output.command().leapCommand(this, deviceToZone(output.command().getIntegrationId()));
+        };
     }
 
     private void writeCommand(BufferedWriter writer, LeapCommand command) throws IOException {
@@ -704,6 +738,19 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
     }
 
+    /**
+     * The read of the bridge's own device answers before the full device list. Going online on it would let children
+     * query their zones before the zone maps are filled, so it only sets the bridge properties.
+     */
+    @Override
+    public void handleThisDeviceDefinition(List<Device> deviceList) {
+        deviceList.forEach(this::setBridgeProperties);
+        LeapDeviceDiscoveryService discoveryService = this.discoveryService;
+        if (discoveryService != null) {
+            discoveryService.processDeviceDefinitions(deviceList, zoneIdToName, areaIdToName);
+        }
+    }
+
     @Override
     public void handleMultipleDeviceDefinition(List<Device> deviceList) {
         synchronized (zoneMapsLock) {
@@ -723,6 +770,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
         }
         deviceDataLoaded = true;
+        sendQueue.releaseOutputs();
         checkInitialized();
 
         LeapDeviceDiscoveryService discoveryService = this.discoveryService;
@@ -881,12 +929,20 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     /**
-     * Convert a LutronCommand into a LeapCommand and queue it for transmission by the sender thread.
+     * Queue a LutronCommand for transmission by the sender thread, which looks up the zone of an output command. Other
+     * commands are converted into a LeapCommand here.
      */
     @Override
     public void sendCommand(LutronCommandNew command) {
         logger.trace("Received request to send Lutron command: {}", command);
-        sendCommand(command.leapCommand(this, deviceToZone(command.getIntegrationId())));
+        if (command instanceof OutputCommand outputCommand) {
+            sendQueue.add(outputCommand);
+        } else {
+            // Queued under the lock of forgetProcessor(), so a button cannot come from an earlier processor
+            synchronized (deviceButtonMapLock) {
+                sendCommand(command.leapCommand(this, null));
+            }
+        }
     }
 
     /**
@@ -911,15 +967,26 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     private @Nullable LutronHandler findThingHandler(@Nullable Integer integrationId) {
-        if (integrationId != null) {
-            return childHandlerMap.get(integrationId);
-        } else {
-            return null;
-        }
+        return integrationId == null ? null : findHandler(childHandlers, integrationId);
     }
 
     private @Nullable OGroupHandler findGroupHandler(int integrationId) {
-        return groupHandlerMap.get(integrationId);
+        return findHandler(groupHandlers, integrationId);
+    }
+
+    private <T extends LutronHandler> @Nullable T findHandler(List<T> handlers, int integrationId) {
+        @Nullable
+        T match = null;
+        for (T handler : handlers) {
+            try {
+                if (handler.getIntegrationId() == integrationId) {
+                    match = handler; // the last one registered wins
+                }
+            } catch (IllegalStateException e) {
+                logger.trace("Skipping {} without a valid configuration", handler.getThing().getUID());
+            }
+        }
+        return match;
     }
 
     private @Nullable Integer zoneToDevice(int zone) {
@@ -991,33 +1058,23 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     @Override
     public void childHandlerInitialized(ThingHandler childHandler, Thing childThing) {
-        if (childHandler instanceof OGroupHandler) {
-            // We need a different map for group things because the numbering is separate
-            OGroupHandler handler = (OGroupHandler) childHandler;
-            int groupId = handler.getIntegrationId();
-            groupHandlerMap.put(groupId, handler);
-            logger.trace("Registered group handler for ID {}", groupId);
+        // Groups are kept apart because their numbering is separate
+        if (childHandler instanceof OGroupHandler groupHandler) {
+            groupHandlers.addIfAbsent(groupHandler);
         } else {
-            LutronHandler handler = (LutronHandler) childHandler;
-            int intId = handler.getIntegrationId();
-            childHandlerMap.put(intId, handler);
-            logger.trace("Registered child handler for ID {}", intId);
+            childHandlers.addIfAbsent((LutronHandler) childHandler);
         }
+        logger.trace("Registered child handler for {}", childThing.getUID());
     }
 
     @Override
     public void childHandlerDisposed(ThingHandler childHandler, Thing childThing) {
-        if (childHandler instanceof OGroupHandler) {
-            OGroupHandler handler = (OGroupHandler) childHandler;
-            int groupId = handler.getIntegrationId();
-            groupHandlerMap.remove(groupId);
-            logger.trace("Unregistered group handler for ID {}", groupId);
+        if (childHandler instanceof OGroupHandler groupHandler) {
+            groupHandlers.remove(groupHandler);
         } else {
-            LutronHandler handler = (LutronHandler) childHandler;
-            int intId = handler.getIntegrationId();
-            childHandlerMap.remove(intId);
-            logger.trace("Unregistered child handler for ID {}", intId);
+            childHandlers.remove(childHandler);
         }
+        logger.trace("Unregistered child handler for {}", childThing.getUID());
     }
 
     @Override
