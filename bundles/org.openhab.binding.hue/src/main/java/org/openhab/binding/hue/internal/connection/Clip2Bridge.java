@@ -562,12 +562,12 @@ public class Clip2Bridge implements Closeable {
 
     /**
      * Execute an HTTP(S) request.
-     * 
+     *
      * @param method e.g. GET, PUT, POST
      * @param url the target URL
      * @param request the optional JSON content body to send
      * @param sslContext the SSL context to use if the connection gets redirected to HTTPS
-     * 
+     *
      * @return a JSON string response
      * @throws IOException if an error occurs
      */
@@ -580,13 +580,13 @@ public class Clip2Bridge implements Closeable {
     /**
      * Inner method to execute an HTTP request via the given HTTP/HTTPS protocol.
      * If the response is a redirect to HTTPS it automatically follows it.
-     * 
+     *
      * @param protocol the HTTP / HTTPS protocol to use
      * @param method e.g. GET, PUT, POST
      * @param url the target URL
      * @param request the optional JSON content body to send
      * @param sslContext the SSL context to use if the connection gets redirected to HTTPS
-     * 
+     *
      * @return a JSON string response
      * @throws IOException if an error occurs
      */
@@ -679,7 +679,7 @@ public class Clip2Bridge implements Closeable {
 
     /**
      * PUT the BridgeConfig.
-     * 
+     *
      * @param hostName the bridge IP address.
      * @param applicationKey the application key (it must be '0' when the bridge is not yet paired).
      * @param bridgeConfig the bridge configuration to be sent.
@@ -1469,29 +1469,32 @@ public class Clip2Bridge implements Closeable {
     /**
      * Send a PUT request to trigger the bridge to update its software. Tears down the HTTP/2 session
      * and event stream using exclusive locks before execution.
-     * 
+     *
      * @param bridgeWillRestart indicates whether the bridge will restart after the update.
      * @throws IOException if there was a communications error.
      */
     public void installUpdate(boolean bridgeWillRestart) throws IOException {
         Lock writeLock = sessionUseCreateLock.writeLock();
+        boolean locked = false;
         try {
-            if (writeLock.tryLock(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                try {
-                    LOGGER.debug("Executing firmware update.");
-                    if (bridgeWillRestart) {
-                        close2();
-                    }
-                    putBridgeConfig(hostName, applicationKey, new BridgeConfig().setInstallUpdate(), hueContext);
-                } finally {
-                    writeLock.unlock();
+            synchronized (this) {
+                locked = writeLock.tryLock(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                if (!locked) {
+                    throw new IOException("Failed to acquire lock for firmware update.");
                 }
-            } else {
-                throw new IOException("Failed to acquire lock for firmware update.");
+                if (bridgeWillRestart) {
+                    close2();
+                }
             }
+            LOGGER.debug("Executing firmware update.");
+            putBridgeConfig(hostName, applicationKey, new BridgeConfig().setInstallUpdate(), hueContext);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("Interrupted while preparing transport teardown for update.", e);
+        } finally {
+            if (locked) {
+                writeLock.unlock();
+            }
         }
     }
 }

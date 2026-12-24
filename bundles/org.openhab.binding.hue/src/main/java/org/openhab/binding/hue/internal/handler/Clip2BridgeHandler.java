@@ -612,7 +612,7 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
     public void onConnectionOffline() {
         cancelTask(pollSoftwareStatusTask, false);
         pollSoftwareStatusTask = null;
-        if (assetsLoaded) {
+        if (assetsLoaded && !updateInProgress) {
             cancelTask(checkConnectionTask, false);
             checkConnectionTask = scheduler.schedule(() -> checkConnection(), RECONNECT_DELAY_SECONDS,
                     TimeUnit.SECONDS);
