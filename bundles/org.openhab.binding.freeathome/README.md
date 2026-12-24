@@ -44,6 +44,15 @@ It requires a System Access Point with version 2.6.1 or higher.
 Virtual device in the free@home smart-home system needs continuous keep-alive signal otherwise the free@home device is marked as unresponsive.
 This keep-alive signal must be provided by a user script or set the TTL value of the virtual device to "-1" during the creation of the virtual device.
 
+A supported virtual device with a scene input, for example a virtual switch, has a `scene` trigger channel.
+It triggers when a scene that contains the device is started, even if the same scene is started again, and the event is the number of the scene.
+A scene that starts while the Binding is not connected is not reported.
+Switching the device in the free@home app does not trigger it.
+free@home assigns the scene number.
+To find it, start the scene once and read the number from the openHAB event log.
+The Thing of a scene does not report every start, for example not when the scene is started in the free@home web interface.
+To react to a scene, add a virtual switch to it and use the `scene` channel of the switch.
+
 ## Tested SysAP Versions
 
 | Version | Supported |
@@ -138,6 +147,19 @@ Sample for a lamp with color temperature, from 0 (cold) to 100 (warm)
 Switch Livingroom_Hue                       "Livingroom Hue"                    <light>  (Livingroom)  ["Light"]   { channel="freeathome:device:312095ad75:BEED00000001:ch0000#switch-on-off" }
 Number Livingroom_Hue_Brightness            "Livingroom Hue Brightness"         <light>  (Livingroom)              { channel="freeathome:device:312095ad75:BEED00000001:ch0000#absolute-set-value" }
 Dimmer Livingroom_Hue_ColorTemperature      "Livingroom Hue Color Temperature"  <light>  (Livingroom)              { channel="freeathome:device:312095ad75:BEED00000001:ch0000#color-temperature" }
+```
+
+### Example for .rules
+
+React to the free@home scene with the number 4
+
+```java
+rule "Evening scene started"
+when
+    Channel "freeathome:device:312095ad75:600000000001:ch0000#scene" triggered "4"
+then
+    logInfo("scene", "Evening scene started")
+end
 ```
 
 ## Communities
