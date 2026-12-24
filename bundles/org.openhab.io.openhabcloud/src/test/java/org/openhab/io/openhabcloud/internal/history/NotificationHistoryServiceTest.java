@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -124,7 +125,7 @@ public class NotificationHistoryServiceTest {
         url.setState(new StringType("http://192.168.1.1/admin.jpg?token=secret"));
         when(itemRegistry.get("Url")).thenReturn(url);
         NotificationHistoryService service = service(
-                Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "cdn.example.org"));
+                Map.of(NotificationHistoryService.CFG_MEDIA_ORIGINS, "https://cdn.example.org"));
 
         service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Hi", null, null, null, null, null, "item:Url",
                 null, null, null, true);
@@ -136,21 +137,26 @@ public class NotificationHistoryServiceTest {
     }
 
     @Test
-    public void onlyListedHostsAreAllowed() throws Exception {
+    public void onlyListedOriginsAreAllowed() throws Exception {
         NotificationHistoryService none = service(Map.of());
-        assertThrows(NotificationHistoryService.MediaException.class,
-                () -> none.checkAllowed(new URI("https://cdn.example.org/a.jpg")));
+        assertNotAllowed(none, "https://cdn.example.org/a.jpg");
 
-        NotificationHistoryService listed = service(
-                Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "192.168.1.20, CDN.example.org, *"));
-        listed.checkAllowed(new URI("http://192.168.1.20/snapshot.jpg"));
+        NotificationHistoryService listed = service(Map.of(NotificationHistoryService.CFG_MEDIA_ORIGINS,
+                "http://192.168.1.20:8081, https://CDN.example.org:443/, bare.example.org, https://path.example.org/x, *"));
+        listed.checkAllowed(new URI("http://192.168.1.20:8081/snapshot.jpg"));
         listed.checkAllowed(new URI("https://cdn.example.org/a.jpg"));
-        assertThrows(NotificationHistoryService.MediaException.class,
-                () -> listed.checkAllowed(new URI("https://other.example.org/a.jpg")));
-        assertThrows(NotificationHistoryService.MediaException.class,
-                () -> listed.checkAllowed(new URI("http://localhost:8080/rest/items")));
-        assertThrows(NotificationHistoryService.MediaException.class,
-                () -> listed.checkAllowed(new URI("file:///etc/passwd")));
+        assertNotAllowed(listed, "http://192.168.1.20/snapshot.jpg");
+        assertNotAllowed(listed, "https://192.168.1.20:8081/snapshot.jpg");
+        assertNotAllowed(listed, "http://cdn.example.org/a.jpg");
+        assertNotAllowed(listed, "https://cdn.example.org:8443/a.jpg");
+        assertNotAllowed(listed, "https://bare.example.org/a.jpg");
+        assertNotAllowed(listed, "https://path.example.org/x/a.jpg");
+        assertNotAllowed(listed, "http://localhost:8080/rest/items");
+        assertNotAllowed(listed, "file:///etc/passwd");
+    }
+
+    private static void assertNotAllowed(NotificationHistoryService service, String url) {
+        assertThrows(NotificationHistoryService.MediaException.class, () -> service.checkAllowed(new URI(url)), url);
     }
 
     @Test
@@ -164,6 +170,41 @@ public class NotificationHistoryServiceTest {
         NotificationRecord r = only(service);
         assertEquals(NotificationRecord.MEDIA_FAILED, r.mediaStatus);
         assertEquals("invalid inline picture", r.mediaError);
+    }
+
+    @Test
+    public void aTooLargeInlinePictureIsNotDecodedButTheNotificationIsKept() {
+        NotificationHistoryService service = service(Map.of());
+        // not valid base64, so decoding it would end in another error
+        String large = "data:image/png;base64," + "@".repeat(NotificationHistoryService.MEDIA_MAX_BYTES / 3 * 4 + 100);
+
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Hi", null, null, null, null, null, large, null,
+                null, null, true);
+        runQueued();
+
+        NotificationRecord r = only(service);
+        assertEquals(NotificationRecord.MEDIA_FAILED, r.mediaStatus);
+        assertEquals("attachment larger than 10 MB", r.mediaError);
+    }
+
+    @Test
+    public void inlinePicturesWaitingAreBoundedAndTheRoomIsGivenBack() {
+        NotificationHistoryService service = service(Map.of());
+        String large = "data:image/png;base64," + "A".repeat(12_000_000);
+
+        for (int i = 0; i < 3; i++) {
+            service.recordSent(NotificationRecord.KIND_BROADCAST, null, "n" + i, null, null, null, null, null, large,
+                    null, null, null, true);
+        }
+        runQueued();
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "n3", null, null, null, null, null, large, null,
+                null, null, true);
+        runQueued();
+
+        assertEquals(
+                List.of(NotificationRecord.MEDIA_STORED, NotificationRecord.MEDIA_FAILED,
+                        NotificationRecord.MEDIA_STORED, NotificationRecord.MEDIA_STORED),
+                service.getStore().find(r -> true).stream().map(r -> r.mediaStatus).toList());
     }
 
     @Test
@@ -209,9 +250,25 @@ public class NotificationHistoryServiceTest {
     }
 
     @Test
+    public void aFailedClearKeepsTheNotificationsStillQueued() throws Exception {
+        NotificationHistoryService service = service(Map.of());
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Before clear", null, null, null, null, null, null,
+                null, null, null, true);
+        Path dir = tempDir;
+        assertNotNull(dir);
+        Path file = Files.createDirectory(dir.resolve(NotificationStore.FILE_NAME));
+
+        assertThrows(IOException.class, service::clear);
+        Files.delete(file);
+        runQueued();
+
+        assertEquals("Before clear", only(service).message);
+    }
+
+    @Test
     public void switchingOffEndsPicturesStillBeingSaved() {
         NotificationHistoryService service = service(
-                Map.of(NotificationHistoryService.CFG_MEDIA_HOSTS, "cdn.example.org"));
+                Map.of(NotificationHistoryService.CFG_MEDIA_ORIGINS, "https://cdn.example.org"));
         service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Hi", null, null, null, null, null,
                 "https://cdn.example.org/a.jpg", null, null, null, true);
         queued.remove(0).run();
@@ -253,10 +310,35 @@ public class NotificationHistoryServiceTest {
         NotificationHistoryService service = service(Map.of());
         service.recordSent(NotificationRecord.KIND_BROADCAST, null, "Gate open", null, "Gate", null, "gate-1", null,
                 null, null, null, null, true);
-        service.recordHiddenByReferenceId("gate-1");
+        service.recordHiddenByReferenceId(null, "gate-1");
         runQueued();
 
         assertTrue(only(service).hiddenAt > 0);
+    }
+
+    @Test
+    public void hidingForOneUserLeavesTheOthersVisible() {
+        NotificationHistoryService service = service(Map.of());
+        sendToBothAndEveryone(service, "ref", true);
+        sendToBothAndEveryone(service, "tag", true);
+        sendToBothAndEveryone(service, "tag", false);
+
+        service.recordHiddenByReferenceId("a@example.org", "ref-id");
+        service.recordHiddenByTag("a@example.org", "tag-tag");
+        runQueued();
+
+        List<NotificationRecord> hidden = service.getStore().find(r -> r.hiddenAt > 0);
+        assertEquals(List.of("tag", "ref"), hidden.stream().map(r -> r.message).toList());
+        assertTrue(hidden.stream().allMatch(r -> r.sent && "a@example.org".equals(r.userId)));
+    }
+
+    private void sendToBothAndEveryone(NotificationHistoryService service, String name, boolean sent) {
+        for (String user : new String[] { "a@example.org", "b@example.org" }) {
+            service.recordSent(NotificationRecord.KIND_USER, user, name, null, name + "-tag", null, name + "-id", null,
+                    null, null, null, null, sent);
+        }
+        service.recordSent(NotificationRecord.KIND_BROADCAST, null, name, null, name + "-tag", null, name + "-id", null,
+                null, null, null, null, sent);
     }
 
     @Test

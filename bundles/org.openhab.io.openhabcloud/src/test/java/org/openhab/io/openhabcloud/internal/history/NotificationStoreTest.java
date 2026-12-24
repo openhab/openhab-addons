@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -289,11 +290,40 @@ public class NotificationStoreTest {
     }
 
     @Test
+    public void anUnfinishedLineDoesNotTakeTheNextOneWithIt() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord a = add(store, 1000, "a", "Alarm");
+        add(store, 2000, "b", "Alarm");
+        Path file = dir().resolve(NotificationStore.FILE_NAME);
+        // cut off in the middle of a line, inside a character
+        Files.write(file, new byte[] { '{', '"', 'm', '"', ':', '"', (byte) 0xf0, (byte) 0x9f },
+                StandardOpenOption.APPEND);
+
+        NotificationStore reopened = open();
+        assertEquals(2, reopened.size());
+        assertTrue(reopened.remove(a.id));
+        add(reopened, 3000, "c", "Alarm");
+
+        assertEquals(List.of("c", "b"), open().find(r -> true).stream().map(r -> r.message).toList());
+    }
+
+    @Test
+    public void thePathOfAnOlderRecordIsDroppedWhenItIsRead() throws IOException {
+        Files.writeString(dir().resolve(NotificationStore.FILE_NAME),
+                "{\"id\":\"0000000001000-000000\",\"timestamp\":1000,\"message\":\"a\","
+                        + "\"mediaUrl\":\"https://cam.example.org/private-token/snap.jpg\"}\n");
+
+        assertEquals("https://cam.example.org", get(open(), "0000000001000-000000").mediaUrl);
+    }
+
+    @Test
     public void theSourceIsKeptOnlyAsAShortLabel() {
         assertEquals("item:Camera", NotificationRecord.sourceLabel("item:Camera"));
         assertEquals("data:image/png", NotificationRecord.sourceLabel("data:image/png;base64,iVBORw0KGgo="));
-        assertEquals("https://cam.example.org/snap.jpg",
-                NotificationRecord.sourceLabel("https://user:secret@cam.example.org/snap.jpg?token=abc#x"));
+        assertEquals("https://cam.example.org", NotificationRecord
+                .sourceLabel("https://user:secret@cam.example.org/private-token/snap.jpg?token=abc#x"));
+        assertEquals("http://cam.example.org:8080",
+                NotificationRecord.sourceLabel("HTTP://Cam.example.org:8080/private-token/snap.jpg"));
         assertNull(NotificationRecord.sourceLabel(" "));
     }
 }

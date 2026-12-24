@@ -207,7 +207,12 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
      */
     public void hideNotificationByTag(String userId, String tag) {
         logger.debug("hiding with tag '{}' to user id {}", tag, userId);
-        cloudClient.hideNotificationByTag(userId, tag);
+        if (cloudClient.hideNotificationByTag(userId, tag)) {
+            NotificationHistoryService h = history;
+            if (h != null) {
+                h.recordHiddenByTag(userId, tag);
+            }
+        }
     }
 
     /**
@@ -222,7 +227,7 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
         if (cloudClient.hideBroadcastNotificationByTag(tag)) {
             NotificationHistoryService h = history;
             if (h != null) {
-                h.recordHiddenByTag(tag);
+                h.recordHiddenByTag(null, tag);
             }
         }
     }
@@ -236,7 +241,12 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
      */
     public void hideNotificationByReferenceId(String userId, String referenceId) {
         logger.debug("hiding with referenceId '{}' to user id {}", referenceId, userId);
-        cloudClient.hideNotificationByReferenceId(userId, referenceId);
+        if (cloudClient.hideNotificationByReferenceId(userId, referenceId)) {
+            NotificationHistoryService h = history;
+            if (h != null) {
+                h.recordHiddenByReferenceId(userId, referenceId);
+            }
+        }
     }
 
     /**
@@ -251,7 +261,7 @@ public class CloudService implements ActionService, CloudClientListener, EventSu
         if (cloudClient.hideBroadcastNotificationByReferenceId(referenceId)) {
             NotificationHistoryService h = history;
             if (h != null) {
-                h.recordHiddenByReferenceId(referenceId);
+                h.recordHiddenByReferenceId(null, referenceId);
             }
         }
     }

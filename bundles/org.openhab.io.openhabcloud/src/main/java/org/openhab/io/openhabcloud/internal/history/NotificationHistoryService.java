@@ -14,13 +14,14 @@ package org.openhab.io.openhabcloud.internal.history;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -84,7 +85,7 @@ public class NotificationHistoryService implements NotificationHistory {
     static final String CFG_MAX_ENTRIES = "notificationHistoryMaxEntries";
     static final String CFG_MEDIA_DAYS = "notificationHistoryMediaDays";
     static final String CFG_MEDIA_MAX_SIZE = "notificationHistoryMediaMaxSize";
-    static final String CFG_MEDIA_HOSTS = "notificationHistoryMediaHosts";
+    static final String CFG_MEDIA_ORIGINS = "notificationHistoryMediaOrigins";
 
     static final int DEFAULT_DAYS = 90;
     static final int DEFAULT_MAX_ENTRIES = 5000;
@@ -92,6 +93,7 @@ public class NotificationHistoryService implements NotificationHistory {
     static final int DEFAULT_MEDIA_MAX_MB = 1024;
     static final int MEDIA_MAX_BYTES = 10 * 1024 * 1024;
     static final long MAX_PENDING_BYTES = 32L * 1024 * 1024;
+    private static final String TOO_LARGE = "attachment larger than 10 MB";
     private static final int MEDIA_TIMEOUT_SECONDS = 15;
     private static final int MAX_REDIRECTS = 3;
     private static final int WRITE_QUEUE = 500;
@@ -117,7 +119,7 @@ public class NotificationHistoryService implements NotificationHistory {
     private volatile int maxEntries = DEFAULT_MAX_ENTRIES;
     private volatile Duration mediaMaxAge = Duration.ofDays(DEFAULT_MEDIA_DAYS);
     private volatile long mediaMaxBytes = DEFAULT_MEDIA_MAX_MB * 1024L * 1024L;
-    private volatile List<String> mediaHosts = List.of();
+    private volatile Set<String> mediaOrigins = Set.of();
     private @Nullable ScheduledFuture<?> pruneJob;
 
     @Activate
@@ -192,8 +194,9 @@ public class NotificationHistoryService implements NotificationHistory {
     /** Clears the history; notifications still queued from before are dropped too. */
     public int clear() throws IOException {
         synchronized (store) {
+            int removed = store.clear();
             invalidate();
-            return store.clear();
+            return removed;
         }
     }
 
@@ -203,16 +206,35 @@ public class NotificationHistoryService implements NotificationHistory {
         maxEntries = intValue(config.get(CFG_MAX_ENTRIES), DEFAULT_MAX_ENTRIES);
         mediaMaxAge = Duration.ofDays(intValue(config.get(CFG_MEDIA_DAYS), DEFAULT_MEDIA_DAYS));
         mediaMaxBytes = intValue(config.get(CFG_MEDIA_MAX_SIZE), DEFAULT_MEDIA_MAX_MB) * 1024L * 1024L;
-        List<String> hosts = new ArrayList<>();
-        Object value = config.get(CFG_MEDIA_HOSTS);
+        Set<String> origins = new HashSet<>();
+        Object value = config.get(CFG_MEDIA_ORIGINS);
         if (value != null) {
-            for (String h : value.toString().split("[,\\s]+")) {
-                if (!h.isBlank()) {
-                    hosts.add(h.trim().toLowerCase(Locale.ROOT));
+            for (String entry : value.toString().split("[,\\s]+")) {
+                if (!entry.isBlank()) {
+                    String origin = configuredOrigin(entry);
+                    if (origin != null) {
+                        origins.add(origin);
+                    } else {
+                        logger.warn("Ignoring an entry of {} that is not an origin like https://cdn.example.com",
+                                CFG_MEDIA_ORIGINS);
+                    }
                 }
             }
         }
-        mediaHosts = List.copyOf(hosts);
+        mediaOrigins = Set.copyOf(origins);
+    }
+
+    /** An entry with a path or credentials is refused, not shortened: it would allow more than what was written. */
+    private static @Nullable String configuredOrigin(String entry) {
+        try {
+            URI uri = new URI(entry);
+            String path = uri.getRawPath();
+            boolean originOnly = (path == null || path.isEmpty() || "/".equals(path)) && uri.getRawUserInfo() == null
+                    && uri.getRawQuery() == null && uri.getRawFragment() == null;
+            return originOnly ? NotificationRecord.origin(uri) : null;
+        } catch (URISyntaxException e) {
+            return null;
+        }
     }
 
     private static int intValue(@Nullable Object value, int fallback) {
@@ -261,21 +283,30 @@ public class NotificationHistoryService implements NotificationHistory {
                 List.of(), false, reason == null || reason.isBlank() ? "suppressed" : reason);
     }
 
-    public void recordHiddenByReferenceId(String referenceId) {
+    /** @param userId the only recipient it was hidden for, or null when it was hidden for everyone */
+    public void recordHiddenByReferenceId(@Nullable String userId, String referenceId) {
         int gen = generation.get();
         if (enabled) {
             long now = System.currentTimeMillis();
-            persist(gen, valid -> store.markHidden(r -> referenceId.equals(r.referenceId), now, valid));
+            persist(gen, valid -> store.markHidden(r -> referenceId.equals(r.referenceId) && hiddenFor(r, userId), now,
+                    valid));
         }
     }
 
-    public void recordHiddenByTag(String tag) {
+    /** @param userId the only recipient it was hidden for, or null when it was hidden for everyone */
+    public void recordHiddenByTag(@Nullable String userId, String tag) {
         int gen = generation.get();
         if (enabled) {
             long now = System.currentTimeMillis();
             long since = now - HIDE_TAG_WINDOW.toMillis();
-            persist(gen, valid -> store.markHidden(r -> tag.equals(r.tag) && r.timestamp >= since, now, valid));
+            persist(gen, valid -> store
+                    .markHidden(r -> tag.equals(r.tag) && r.timestamp >= since && hiddenFor(r, userId), now, valid));
         }
+    }
+
+    /** A broadcast hidden for one user is still visible to the others, so it does not count as hidden. */
+    private static boolean hiddenFor(NotificationRecord r, @Nullable String userId) {
+        return r.sent && (userId == null || userId.equals(r.userId));
     }
 
     private void record(String kind, @Nullable String userId, String message, @Nullable String icon,
@@ -308,8 +339,10 @@ public class NotificationHistoryService implements NotificationHistory {
                     : mediaAttachmentUrl.trim();
             // an item's picture can change right after the alert, so take it now; this only reads memory
             byte[] bytes = null;
+            String inline = null;
             String url = null;
             String error = null;
+            long reserved = 0;
             if (media != null) {
                 String source = media;
                 if (media.regionMatches(true, 0, "item:", 0, 5)) {
@@ -324,12 +357,7 @@ public class NotificationHistoryService implements NotificationHistory {
                 }
                 if (bytes == null && error == null) {
                     if (source.regionMatches(true, 0, "data:", 0, 5)) {
-                        try {
-                            bytes = RawType.valueOf(source).getBytes();
-                        } catch (RuntimeException e) {
-                            // the message can repeat the whole input
-                            error = "invalid inline picture";
-                        }
+                        inline = source;
                     } else if (source.regionMatches(true, 0, "http://", 0, 7)
                             || source.regionMatches(true, 0, "https://", 0, 8)) {
                         url = source;
@@ -337,19 +365,28 @@ public class NotificationHistoryService implements NotificationHistory {
                         error = "unsupported attachment";
                     }
                 }
-                if (bytes != null && !reserve(bytes.length)) {
-                    bytes = null;
-                    error = "too many pictures waiting to be saved";
+                if (bytes != null && bytes.length > MEDIA_MAX_BYTES
+                        || inline != null && decodedSize(inline) > MEDIA_MAX_BYTES) {
+                    error = TOO_LARGE;
+                } else {
+                    reserved = bytes != null ? bytes.length : inline != null ? inline.length() : 0;
+                    if (!reserve(reserved)) {
+                        reserved = 0;
+                        error = "too many pictures waiting to be saved";
+                    }
                 }
             }
             r.mediaStatus = media == null ? NotificationRecord.MEDIA_NONE
                     : error != null ? NotificationRecord.MEDIA_FAILED : NotificationRecord.MEDIA_PENDING;
             r.mediaError = error;
 
-            byte[] image = bytes;
+            boolean rejected = error != null;
+            byte[] image = rejected ? null : bytes;
+            String inlineImage = rejected ? null : inline;
             String fetchUrl = url;
-            if (!submit(writer, () -> store(r, gen, image, fetchUrl)) && image != null) {
-                pendingBytes.addAndGet(-image.length);
+            long held = reserved;
+            if (!submit(writer, () -> store(r, gen, image, inlineImage, fetchUrl, held))) {
+                pendingBytes.addAndGet(-held);
             }
         } catch (RuntimeException e) {
             // the history must never stop a notification from going out
@@ -360,6 +397,11 @@ public class NotificationHistoryService implements NotificationHistory {
     private @Nullable State itemState(String itemName) {
         Item item = itemRegistry.get(itemName);
         return item == null ? null : item.getState();
+    }
+
+    /** At most what the base64 text of an inline picture decodes to, less its padding. */
+    private static long decodedSize(String inline) {
+        return (inline.length() - inline.indexOf(',') - 1) * 3L / 4 - 2;
     }
 
     private boolean reserve(long bytes) {
@@ -374,7 +416,8 @@ public class NotificationHistoryService implements NotificationHistory {
         return gen == generation.get();
     }
 
-    private void store(NotificationRecord r, int gen, byte @Nullable [] image, @Nullable String url) {
+    private void store(NotificationRecord r, int gen, byte @Nullable [] image, @Nullable String inline,
+            @Nullable String url, long reserved) {
         try {
             try {
                 if (!store.add(r, maxEntries, () -> current(gen))) {
@@ -386,15 +429,23 @@ public class NotificationHistoryService implements NotificationHistory {
             }
             if (image != null) {
                 saveMedia(r.id, gen, image);
+            } else if (inline != null) {
+                byte[] decoded;
+                try {
+                    decoded = RawType.valueOf(inline).getBytes();
+                } catch (RuntimeException e) {
+                    // the message can repeat the whole input
+                    failMedia(r.id, gen, "invalid inline picture");
+                    return;
+                }
+                saveMedia(r.id, gen, decoded);
             } else if (url != null) {
                 if (!submit(fetcher, () -> fetch(r.id, gen, url))) {
                     failMedia(r.id, gen, "too many pictures waiting to be downloaded");
                 }
             }
         } finally {
-            if (image != null) {
-                pendingBytes.addAndGet(-image.length);
-            }
+            pendingBytes.addAndGet(-reserved);
         }
     }
 
@@ -430,7 +481,7 @@ public class NotificationHistoryService implements NotificationHistory {
         }
     }
 
-    /** Downloads from an allowed host, checking every redirect against the allowed hosts too. */
+    /** Downloads from an allowed origin, checking every redirect against the allowed origins too. */
     byte[] download(String url) throws MediaException, InterruptedException {
         URI uri;
         try {
@@ -450,9 +501,8 @@ public class NotificationHistoryService implements NotificationHistory {
                 throw e;
             } catch (Exception e) {
                 Throwable cause = e.getCause();
-                Throwable reason = cause == null ? e : cause;
-                String text = reason.getMessage();
-                throw new MediaException(reason.getClass().getSimpleName() + (text == null ? "" : ": " + text));
+                // the message can repeat the request with its path
+                throw new MediaException((cause == null ? e : cause).getClass().getSimpleName());
             }
             int status = response.getStatus();
             if (status >= 300 && status < 400) {
@@ -476,21 +526,16 @@ public class NotificationHistoryService implements NotificationHistory {
     }
 
     /**
-     * Only hosts the administrator listed by name or address: the address Jetty connects to is resolved by Jetty
+     * Only origins the administrator listed: the address Jetty connects to is resolved by Jetty
      * itself, so a check on resolved addresses here would not cover it.
      */
     void checkAllowed(URI uri) throws MediaException {
-        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-        String host = uri.getHost();
-        if (!("http".equals(scheme) || "https".equals(scheme)) || host == null) {
+        String origin = NotificationRecord.origin(uri);
+        if (origin == null) {
             throw new MediaException("unsupported address");
         }
-        host = host.toLowerCase(Locale.ROOT);
-        if (host.startsWith("[") && host.endsWith("]")) {
-            host = host.substring(1, host.length() - 1);
-        }
-        if (!mediaHosts.contains(host)) {
-            throw new MediaException("host " + host + " is not in the allowed attachment hosts");
+        if (!mediaOrigins.contains(origin)) {
+            throw new MediaException(origin + " is not in the allowed attachment origins");
         }
     }
 
@@ -500,7 +545,7 @@ public class NotificationHistoryService implements NotificationHistory {
             return;
         }
         if (bytes.length > MEDIA_MAX_BYTES) {
-            failMedia(id, gen, "attachment larger than 10 MB");
+            failMedia(id, gen, TOO_LARGE);
             return;
         }
         String type = sniffType(bytes);

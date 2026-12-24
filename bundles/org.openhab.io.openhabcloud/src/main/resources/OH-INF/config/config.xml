@@ -58,10 +58,10 @@
 			<default>1024</default>
 			<advanced>true</advanced>
 		</parameter>
-		<parameter name="notificationHistoryMediaHosts" type="text">
-			<label>Attachment Download Hosts</label>
-			<description><![CDATA[Hosts an attachment given as a web address may be downloaded from, by name or address, comma
-				separated, for example <code>cdn.example.com, 192.168.1.20</code>. Pictures from an Image item are always
+		<parameter name="notificationHistoryMediaOrigins" type="text">
+			<label>Attachment Download Origins</label>
+			<description><![CDATA[Origins (scheme, host and port) an attachment given as a web address may be downloaded from, comma
+				separated, for example <code>https://cdn.example.com, http://192.168.1.20:8080</code>. Pictures from an Image item are always
 				kept. Empty: web addresses are not downloaded.]]></description>
 			<advanced>true</advanced>
 		</parameter>

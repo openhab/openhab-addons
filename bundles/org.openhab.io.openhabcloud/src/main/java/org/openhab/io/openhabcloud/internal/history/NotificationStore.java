@@ -69,6 +69,8 @@ public class NotificationStore {
     private long lastTimestamp;
     private int sequence;
     private boolean closed;
+    /** the file ends in an unfinished line, which the next one must not be joined to */
+    private boolean brokenTail;
 
     public NotificationStore(Path dir) {
         this.dir = dir;
@@ -79,11 +81,15 @@ public class NotificationStore {
     public synchronized void load() throws IOException {
         Files.createDirectories(mediaDir);
         records.clear();
+        brokenTail = false;
         if (!Files.exists(file)) {
             return;
         }
+        byte[] content = Files.readAllBytes(file);
+        brokenTail = content.length > 0 && content[content.length - 1] != '\n';
         int bad = 0;
-        for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+        // decoded leniently: a line cut off inside a character must not make the whole file unreadable
+        for (String line : new String(content, StandardCharsets.UTF_8).split("\n")) {
             if (line.isBlank()) {
                 continue;
             }
@@ -453,9 +459,14 @@ public class NotificationStore {
     private void appendLine(JSONObject line) throws IOException {
         try (BufferedWriter w = Files.newBufferedWriter(file, StandardCharsets.UTF_8, StandardOpenOption.CREATE,
                 StandardOpenOption.APPEND)) {
+            if (brokenTail) {
+                w.write('\n');
+            }
+            brokenTail = true;
             w.write(line.toString());
             w.write('\n');
         }
+        brokenTail = false;
     }
 
     private void writeAll(List<JSONObject> lines) throws IOException {
@@ -467,5 +478,6 @@ public class NotificationStore {
             }
         }
         Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        brokenTail = false;
     }
 }

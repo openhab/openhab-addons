@@ -13,6 +13,7 @@
 package org.openhab.io.openhabcloud.internal.history;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -99,15 +100,16 @@ public class NotificationRecord {
     }
 
     /**
-     * A short label for a media attachment source: an item name, the type of an inline picture, or a web address
-     * without credentials, query or fragment.
+     * A short label for a media attachment source: an item name, the type of an inline picture, or the origin of
+     * a web address, as its path can carry an access token too.
      */
     public static @Nullable String sourceLabel(@Nullable String source) {
         if (source == null || source.isBlank()) {
             return null;
         }
         String s = source.trim();
-        String lower = s.toLowerCase(Locale.ROOT);
+        // only the start: an inline picture can be megabytes long
+        String lower = s.substring(0, Math.min(s.length(), 8)).toLowerCase(Locale.ROOT);
         if (lower.startsWith("item:")) {
             return cap(s, 200);
         }
@@ -123,20 +125,33 @@ public class NotificationRecord {
         }
         if (lower.startsWith("http://") || lower.startsWith("https://")) {
             try {
-                URI uri = new URI(s);
-                String host = uri.getHost();
-                if (host != null) {
-                    String path = uri.getRawPath() == null ? "" : uri.getRawPath();
-                    return cap(uri.getScheme() + "://" + host + (uri.getPort() > 0 ? ":" + uri.getPort() : "") + path,
-                            200);
+                String origin = origin(new URI(s));
+                if (origin != null) {
+                    return cap(origin, 200);
                 }
-            } catch (Exception e) {
+            } catch (URISyntaxException e) {
                 // fall through
             }
             return s.substring(0, s.indexOf("://") + 3) + "…";
         }
         int colon = s.indexOf(':');
         return colon > 0 ? cap(s.substring(0, colon + 1), 20) + "…" : null;
+    }
+
+    /** Scheme, host and port of a web address in lower case, without the default port; null for anything else. */
+    static @Nullable String origin(URI uri) {
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+        if (scheme == null || host == null) {
+            return null;
+        }
+        scheme = scheme.toLowerCase(Locale.ROOT);
+        int defaultPort = "http".equals(scheme) ? 80 : "https".equals(scheme) ? 443 : -1;
+        if (defaultPort < 0) {
+            return null;
+        }
+        int port = uri.getPort();
+        return scheme + "://" + host.toLowerCase(Locale.ROOT) + (port < 0 || port == defaultPort ? "" : ":" + port);
     }
 
     private static String cap(String s, int max) {
