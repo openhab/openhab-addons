@@ -72,6 +72,7 @@ public class PanaBlurayHandler extends BaseThingHandler {
     private static final int REQUEST_TIMEOUT = 5000;
 
     private @Nullable ScheduledFuture<?> refreshJob;
+    private @Nullable ScheduledFuture<?> cancelWakeOnLanJob;
 
     private String urlStr = "http://%host%/WAN/dvdr/dvdr_ctrl.cgi";
     private String nonceUrlStr = "http://%host%/cgi-bin/get_nonce.cgi";
@@ -193,6 +194,7 @@ public class PanaBlurayHandler extends BaseThingHandler {
                     // reset isWakeOnLan flag if commanded power ON was successful
                     if (isWakeOnLan && !OFF_STATUS.equals(playerMode)) {
                         isWakeOnLan = false;
+                        cancelWakeOnLanJob();
                     }
 
                     if (debounce) {
@@ -261,9 +263,18 @@ public class PanaBlurayHandler extends BaseThingHandler {
             this.refreshJob = null;
         }
 
+        cancelWakeOnLanJob();
         updateState(PLAYER_STATUS, offlineStr);
         playerMode = EMPTY;
         isWakeOnLan = false;
+    }
+
+    private void cancelWakeOnLanJob() {
+        ScheduledFuture<?> cancelWakeOnLanJob = this.cancelWakeOnLanJob;
+        if (cancelWakeOnLanJob != null) {
+            cancelWakeOnLanJob.cancel(true);
+            this.cancelWakeOnLanJob = null;
+        }
     }
 
     @Override
@@ -283,6 +294,8 @@ public class PanaBlurayHandler extends BaseThingHandler {
                     if (command == OnOffType.ON && !macAddress.isBlank()
                             && this.getThing().getStatus() == ThingStatus.OFFLINE) {
                         isWakeOnLan = WakeOnLanUtility.sendWOLPacket(macAddress);
+                        cancelWakeOnLanJob();
+                        this.cancelWakeOnLanJob = scheduler.schedule(() -> isWakeOnLan = false, 5, TimeUnit.MINUTES);
                         return;
                     }
 
