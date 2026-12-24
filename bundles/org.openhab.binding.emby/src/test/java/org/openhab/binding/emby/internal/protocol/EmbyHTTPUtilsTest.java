@@ -71,13 +71,19 @@ public class EmbyHTTPUtilsTest {
     }
 
     @Test
-    public void skipAndSeekPathsAreUnsafeToReplay() {
-        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/NextTrack"), is(true));
-        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/PreviousTrack"), is(true));
-        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/FastForward"), is(true));
-        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/Rewind"), is(true));
-        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/Pause"), is(false));
-        assertThat(EmbyHTTPUtils.isUnsafeToReplay("/Sessions/x/Playing/Stop"), is(false));
+    public void onlyIdempotentPlayerCommandsAreSafeToReplay() {
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Playing/Pause"), is(true));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Playing/Unpause"), is(true));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Playing/Stop"), is(true));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Command/Mute"), is(true));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Command/Unmute"), is(true));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Playing/NextTrack"), is(false));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Playing/PreviousTrack"), is(false));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Playing/FastForward"), is(false));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Playing/Rewind"), is(false));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Playing"), is(false));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Command/ToggleMute"), is(false));
+        assertThat(EmbyHTTPUtils.isSafeToReplay("/Sessions/x/Command/PlayNext"), is(false));
     }
 
     @Test
@@ -98,6 +104,38 @@ public class EmbyHTTPUtilsTest {
             try {
                 EmbyHTTPUtils utils = new EmbyHTTPUtils(client, 1, "token", host, port, false);
                 assertThrows(EmbyHttpRetryExceeded.class, () -> utils.doPost("/Sessions/x/Playing/NextTrack", "", 2));
+                assertThat(hits.get(), is(1));
+            } finally {
+                client.stop();
+            }
+        });
+    }
+
+    @Test
+    public void toggleMuteDoesNotRetryAfterReadTimeout() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        withHangingServer(hits, (host, port) -> {
+            HttpClient client = new HttpClient();
+            client.start();
+            try {
+                EmbyHTTPUtils utils = new EmbyHTTPUtils(client, 1, "token", host, port, false);
+                assertThrows(EmbyHttpRetryExceeded.class, () -> utils.doPost("/Sessions/x/Command/ToggleMute", "", 2));
+                assertThat(hits.get(), is(1));
+            } finally {
+                client.stop();
+            }
+        });
+    }
+
+    @Test
+    public void sendPlayDoesNotRetryAfterReadTimeout() throws Exception {
+        AtomicInteger hits = new AtomicInteger();
+        withHangingServer(hits, (host, port) -> {
+            HttpClient client = new HttpClient();
+            client.start();
+            try {
+                EmbyHTTPUtils utils = new EmbyHTTPUtils(client, 1, "token", host, port, false);
+                assertThrows(EmbyHttpRetryExceeded.class, () -> utils.doPost("/Sessions/x/Playing", "{}", 2));
                 assertThat(hits.get(), is(1));
             } finally {
                 client.stop();

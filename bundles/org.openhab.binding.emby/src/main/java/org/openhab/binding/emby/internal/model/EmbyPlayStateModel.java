@@ -107,9 +107,9 @@ public class EmbyPlayStateModel {
         return (state != null) ? state.getPositionTicks() : BigDecimal.ZERO;
     }
 
-    public BigDecimal getNowPlayingTotalTime() {
+    public @Nullable BigDecimal getNowPlayingTotalTime() {
         final EmbyNowPlayingItem item = this.nowPlayingItem;
-        return (item != null) ? item.getRunTimeTicks() : BigDecimal.ZERO;
+        return (item != null) ? item.getRunTimeTicks() : null;
     }
 
     public String getNowPlayingMediaType() {
@@ -130,11 +130,11 @@ public class EmbyPlayStateModel {
         final EmbyNowPlayingItem item = this.nowPlayingItem;
 
         BigDecimal positionTicks = (state != null) ? state.getPositionTicks() : BigDecimal.ZERO;
-        BigDecimal runTimeTicks = (item != null) ? item.getRunTimeTicks() : BigDecimal.ZERO;
+        BigDecimal runTimeTicks = (item != null) ? item.getRunTimeTicks() : null;
 
         logger.debug("The play state position is {}", positionTicks);
 
-        if (BigDecimal.ZERO.equals(runTimeTicks)) {
+        if (runTimeTicks == null || BigDecimal.ZERO.equals(runTimeTicks)) {
             return BigDecimal.ZERO;
         }
         return positionTicks.divide(runTimeTicks, 2, RoundingMode.HALF_UP);

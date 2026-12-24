@@ -58,17 +58,20 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
 
     @Override
     public synchronized void onConnectionClosed() {
+        if (disposed) {
+            return;
+        }
         listener.updateConnectionState(false);
     }
 
     @Override
     public synchronized void onConnectionOpened() {
-        listener.updateConnectionState(true);
-
-        // local copy + guard for socket:
+        if (disposed) {
+            return;
+        }
         final EmbyClientSocket sock = this.socket;
-        // once the connection is open, start sessions (if connected)
         if (sock != null && sock.isConnected()) {
+            listener.updateConnectionState(true);
             sock.sendCommand("SessionsStart", "0," + refreshRate);
         } else {
             logger.warn("onConnectionOpened() called but socket is not yet connected");

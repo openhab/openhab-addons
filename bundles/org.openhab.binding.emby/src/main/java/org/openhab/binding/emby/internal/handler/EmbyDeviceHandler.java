@@ -17,6 +17,7 @@ import static org.openhab.binding.emby.internal.EmbyBindingConstants.*;
 import static org.openhab.core.thing.ThingStatus.OFFLINE;
 import static org.openhab.core.thing.ThingStatusDetail.*;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Arrays;
@@ -355,7 +356,8 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
             }
 
             // Duration
-            long newDur = playstate.getNowPlayingTotalTime().longValue();
+            BigDecimal totalTicks = playstate.getNowPlayingTotalTime();
+            long newDur = totalTicks != null ? totalTicks.longValue() : -1;
             if (newDur != lastDuration && throttle.shouldProceed("updateDuration")) {
                 updateDuration(newDur);
                 logger.trace("Throttled updateDuration: {}", newDur);
@@ -528,6 +530,11 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
 
     @Override
     public void updateDuration(long duration) {
+        if (duration < 0) {
+            updateState(CHANNEL_DURATION, UnDefType.UNDEF);
+            lastDuration = -1;
+            return;
+        }
         updateState(CHANNEL_DURATION, createQuantityState(convertTicksToSeconds(duration), Units.SECOND));
         lastDuration = duration;
     }

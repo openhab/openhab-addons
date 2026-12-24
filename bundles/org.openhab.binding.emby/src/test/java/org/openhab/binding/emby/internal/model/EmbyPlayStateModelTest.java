@@ -14,6 +14,7 @@ package org.openhab.binding.emby.internal.model;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.math.BigDecimal;
@@ -96,12 +97,12 @@ public class EmbyPlayStateModelTest {
     }
 
     @Test
-    public void liveTvChannelWithoutCurrentProgramHasZeroRuntime() {
+    public void liveTvChannelWithoutCurrentProgramHasUnknownRuntime() {
         EmbyPlayStateModel play = session(
                 "{\"DeviceId\":\"66d6c16f-4414-5b52-a1c2-f5c983b5ba5a\",\"NowPlayingItem\":{\"Name\":\"WWL-HD\",\"Type\":\"TvChannel\",\"Id\":\"3517666\"}}");
         assertThat(play.getNowPlayingName(), is("WWL-HD"));
         assertThat(play.getNowPlayingMediaType(), is("TvChannel"));
-        assertThat(play.getNowPlayingTotalTime(), is(BigDecimal.ZERO));
+        assertThat(play.getNowPlayingTotalTime(), is(nullValue()));
         assertThat(play.getPercentPlayed(), is(BigDecimal.ZERO));
     }
 }

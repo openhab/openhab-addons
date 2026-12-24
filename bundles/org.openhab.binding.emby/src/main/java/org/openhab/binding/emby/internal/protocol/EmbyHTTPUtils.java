@@ -13,10 +13,11 @@
 package org.openhab.binding.emby.internal.protocol;
 
 import static java.util.Objects.requireNonNull;
-import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_FASTFORWARD;
-import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_NEXT;
-import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_PREVIOUS;
-import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_REWIND;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_MUTE;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_PAUSE;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_PLAY;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_STOP;
+import static org.openhab.binding.emby.internal.EmbyBindingConstants.CONTROL_UNMUTE;
 
 import java.io.IOException;
 import java.net.ConnectException;
@@ -98,12 +99,14 @@ public class EmbyHTTPUtils {
     }
 
     /**
-     * Next/previous/seek POSTs are not safe to replay after an ambiguous failure
-     * (the server may already have applied the command).
+     * After an ambiguous failure the command may already have been applied. Only
+     * pause/unpause/stop/mute/unmute are retried in that case. Skip, seek,
+     * {@code ToggleMute}, {@code PlayNext}/{@code PlayLast}, and other rule actions
+     * are not.
      */
-    static boolean isUnsafeToReplay(String path) {
-        return path.endsWith(CONTROL_NEXT) || path.endsWith(CONTROL_PREVIOUS) || path.endsWith(CONTROL_FASTFORWARD)
-                || path.endsWith(CONTROL_REWIND);
+    static boolean isSafeToReplay(String path) {
+        return path.endsWith(CONTROL_PAUSE) || path.endsWith(CONTROL_PLAY) || path.endsWith(CONTROL_STOP)
+                || path.endsWith(CONTROL_MUTE) || path.endsWith(CONTROL_UNMUTE);
     }
 
     /**
@@ -160,7 +163,7 @@ public class EmbyHTTPUtils {
     public synchronized @Nullable String doPost(String path, String payload, int retryCount)
             throws EmbyHttpRetryExceeded {
         int attempt = 0;
-        boolean unsafeToReplay = isUnsafeToReplay(path);
+        boolean safeToReplay = isSafeToReplay(path);
         while (true) {
             try {
                 return doPost(path, payload);
@@ -169,7 +172,7 @@ public class EmbyHTTPUtils {
                 throw new EmbyHttpRetryExceeded("Interrupted while sending POST request", e);
             } catch (IOException e) {
                 attempt++;
-                boolean retryAllowed = attempt <= retryCount && (!unsafeToReplay || isPreDeliveryFailure(e));
+                boolean retryAllowed = attempt <= retryCount && (safeToReplay || isPreDeliveryFailure(e));
                 if (!retryAllowed) {
                     logger.debug("Attempt {} failed to POST {}: {}", attempt, path, e.getMessage());
                     throw new EmbyHttpRetryExceeded("The number of retry attempts was exceeded", e);

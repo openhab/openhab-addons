@@ -14,16 +14,20 @@ package org.openhab.binding.emby.internal.protocol;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -68,7 +72,7 @@ public class EmbyClientSocketTest {
                     if (connects.incrementAndGet() == 1) {
                         return CompletableFuture.failedFuture(new IOException("connect failed"));
                     }
-                    return CompletableFuture.completedFuture(openSession());
+                    return CompletableFuture.completedFuture(openSession(new AtomicBoolean(true), new AtomicInteger()));
                 });
 
         socket.attemptReconnect();
@@ -101,6 +105,62 @@ public class EmbyClientSocketTest {
         assertThat(socket.isConnected(), is(false));
     }
 
+    @Test
+    @Timeout(5)
+    public void openDoesNotPublishOnlineForAClosedSession() throws Exception {
+        CountDownLatch opened = new CountDownLatch(1);
+        RecordingListener listener = new RecordingListener(opened, new AtomicBoolean());
+        EmbyClientSocket socket = new EmbyClientSocket(listener, URI.create("ws://127.0.0.1:8096"), requireScheduler(),
+                (websocket, uri, request) -> CompletableFuture
+                        .completedFuture(openSession(new AtomicBoolean(false), new AtomicInteger())));
+
+        socket.open();
+
+        assertThat(opened.await(300, TimeUnit.MILLISECONDS), is(false));
+        assertThat(socket.isConnected(), is(false));
+        socket.close();
+    }
+
+    @Test
+    @Timeout(5)
+    public void closedSessionAfterUpgradeTriggersAnotherReconnect() throws Exception {
+        AtomicInteger connects = new AtomicInteger();
+        CountDownLatch opened = new CountDownLatch(1);
+        RecordingListener listener = new RecordingListener(opened, new AtomicBoolean());
+        EmbyClientSocket socket = new EmbyClientSocket(listener, URI.create("ws://127.0.0.1:8096"), requireScheduler(),
+                (websocket, uri, request) -> {
+                    if (connects.incrementAndGet() == 1) {
+                        return CompletableFuture
+                                .completedFuture(openSession(new AtomicBoolean(false), new AtomicInteger()));
+                    }
+                    return CompletableFuture.completedFuture(openSession(new AtomicBoolean(true), new AtomicInteger()));
+                });
+
+        socket.attemptReconnect();
+
+        assertTrue(opened.await(5, TimeUnit.SECONDS), "closed first session should be followed by a successful retry");
+        assertThat(socket.isConnected(), is(true));
+        socket.close();
+    }
+
+    @Test
+    @Timeout(5)
+    public void timedOutUpgradeClosesALateSession() throws Exception {
+        CountDownLatch closed = new CountDownLatch(1);
+        DelayedSessionFuture pending = new DelayedSessionFuture();
+        RecordingListener listener = new RecordingListener(new CountDownLatch(1), new AtomicBoolean());
+        EmbyClientSocket socket = new EmbyClientSocket(listener, URI.create("ws://127.0.0.1:8096"), requireScheduler(),
+                (websocket, uri, request) -> pending, 50);
+
+        assertThrows(TimeoutException.class, socket::open);
+
+        pending.complete(openSession(new AtomicBoolean(true), new AtomicInteger(), closed));
+
+        assertTrue(closed.await(2, TimeUnit.SECONDS), "late upgrade session should be closed");
+        assertThat(socket.isConnected(), is(false));
+        socket.close();
+    }
+
     private ScheduledExecutorService requireScheduler() {
         ScheduledExecutorService local = scheduler;
         if (local == null) {
@@ -109,12 +169,24 @@ public class EmbyClientSocketTest {
         return local;
     }
 
-    private static Session openSession() {
+    private static Session openSession(AtomicBoolean open, AtomicInteger closes) {
+        return openSession(open, closes, null);
+    }
+
+    private static Session openSession(AtomicBoolean open, AtomicInteger closes, @Nullable CountDownLatch closed) {
         return (Session) Proxy.newProxyInstance(Session.class.getClassLoader(), new Class<?>[] { Session.class },
                 (proxy, method, args) -> {
                     String name = method.getName();
                     if ("isOpen".equals(name)) {
-                        return Boolean.TRUE;
+                        return open.get();
+                    }
+                    if ("close".equals(name) || "disconnect".equals(name)) {
+                        open.set(false);
+                        closes.incrementAndGet();
+                        if (closed != null) {
+                            closed.countDown();
+                        }
+                        return null;
                     }
                     if ("isSecure".equals(name)) {
                         return Boolean.FALSE;
@@ -130,6 +202,55 @@ public class EmbyClientSocketTest {
                     }
                     return null;
                 });
+    }
+
+    /**
+     * Future that can complete after {@code cancel(true)}, matching Jetty upgrades
+     * that ignore cancellation.
+     */
+    private static final class DelayedSessionFuture implements Future<Session> {
+        private final CountDownLatch done = new CountDownLatch(1);
+        private volatile @Nullable Session session;
+        private volatile boolean cancelled;
+
+        void complete(Session completed) {
+            this.session = completed;
+            done.countDown();
+        }
+
+        @Override
+        public boolean cancel(boolean mayInterruptIfRunning) {
+            cancelled = true;
+            return true;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancelled;
+        }
+
+        @Override
+        public boolean isDone() {
+            return done.getCount() == 0;
+        }
+
+        @Override
+        public Session get() throws InterruptedException {
+            done.await();
+            Session local = session;
+            if (local == null) {
+                throw new CancellationException();
+            }
+            return local;
+        }
+
+        @Override
+        public Session get(long timeout, @Nullable TimeUnit unit) throws InterruptedException, TimeoutException {
+            if (!done.await(timeout, unit != null ? unit : TimeUnit.MILLISECONDS)) {
+                throw new TimeoutException();
+            }
+            return get();
+        }
     }
 
     private static final class RecordingListener implements EmbyClientSocketEventListener {
