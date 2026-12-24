@@ -85,9 +85,7 @@
 		</parameter>
 		<parameter name="postCommand" type="boolean">
 			<label>Is Command</label>
-			<description>Process the received MQTT value as a command instead of a state update. Profiles that react only to
-				state updates, such as timestamp-update and timestamp-change, do not process incoming values when this option is
-				enabled.</description>
+			<description>Process the received MQTT value as a command instead of a state update.</description>
 			<default>false</default>
 			<advanced>true</advanced>
 		</parameter>
