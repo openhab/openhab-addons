@@ -54,6 +54,8 @@ import org.openhab.core.util.LightModel;
 import org.osgi.framework.Bundle;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Tests that accessories with several services of the same type get per-service light models and stop/move links.
@@ -492,8 +494,11 @@ class HomekitAccessoryHandlerMultiServiceTest {
             assertTrue(characteristics.stream().allMatch(c -> Long.valueOf(1L).equals(c.aid)));
             Characteristic hue = characteristics.stream().filter(c -> Long.valueOf(12L).equals(c.iid)).findFirst()
                     .orElseThrow();
-            var hueValue = Objects.requireNonNull(hue.value);
-            assertTrue(hueValue.isNumber());
+            JsonElement hueValue = hue.value;
+            assertNotNull(hueValue);
+            JsonPrimitive huePrimitive = hueValue.getAsJsonPrimitive();
+            assertNotNull(huePrimitive);
+            assertTrue(huePrimitive.isNumber());
             assertEquals(240.0, hueValue.getAsDouble(), 0.0001);
         } finally {
             handler.dispose();
