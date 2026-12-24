@@ -168,7 +168,6 @@ public class PanaBlurayHandler extends BaseThingHandler {
                             logger.debug("WakeOnLan was succesful, sending ON command");
                             final String response = sendCommand(new Fields(POWER_ON_CMD), urlStr, true);
                             if (!response.isBlank()) {
-                                isWakeOnLan = false;
                                 debounce = false;
                             }
                         }
@@ -189,6 +188,11 @@ public class PanaBlurayHandler extends BaseThingHandler {
                             updateState(CHAPTER_CURRENT, UnDefType.UNDEF);
                             updateState(CHAPTER_TOTAL, UnDefType.UNDEF);
                         }
+                    }
+
+                    // reset isWakeOnLan flag if commanded power ON was successful
+                    if (isWakeOnLan && !OFF_STATUS.equals(playerMode)) {
+                        isWakeOnLan = false;
                     }
 
                     if (debounce) {
@@ -279,8 +283,7 @@ public class PanaBlurayHandler extends BaseThingHandler {
                     // if UHD thing and offline, attempt WakeOnLan to try to wake it up
                     if (command == OnOffType.ON && !macAddress.isBlank()
                             && this.getThing().getStatus() == ThingStatus.OFFLINE) {
-                        WakeOnLanUtility.sendWOLPacket(macAddress);
-                        isWakeOnLan = true;
+                        isWakeOnLan = WakeOnLanUtility.sendWOLPacket(macAddress);
                         return;
                     }
 

@@ -40,14 +40,16 @@ public class WakeOnLanUtility {
      * Send single WOL (Wake On Lan) package on all interfaces
      *
      * @param macAddress MAC address to send WOL package to
+     * @return boolean true if sending a WOL packet was successful on at least one interface
      */
-    public static void sendWOLPacket(String macAddress) {
+    public static boolean sendWOLPacket(String macAddress) {
+        boolean isSuccess = false;
         final byte[] bytes;
         try {
             bytes = getWOLPackage(macAddress);
         } catch (IllegalArgumentException e) {
             LOGGER.debug("Error parsing mac address: '{}', reason: {}", macAddress, e.getMessage());
-            return;
+            return false;
         }
 
         try {
@@ -68,6 +70,7 @@ public class WakeOnLanUtility {
                     try (DatagramSocket socket = new DatagramSocket()) {
                         socket.send(packet);
                         LOGGER.trace("Sent WOL packet from {} to {} {}", local, broadcast, macAddress);
+                        isSuccess = true;
                         break;
                     } catch (IOException e) {
                         LOGGER.warn("Problem sending WOL packet from {} to {} {}", local, broadcast, macAddress);
@@ -77,6 +80,7 @@ public class WakeOnLanUtility {
         } catch (IOException e) {
             LOGGER.warn("Problem with interface while sending WOL packet to {}", macAddress);
         }
+        return isSuccess;
     }
 
     /**
