@@ -19,9 +19,12 @@ import static org.openhab.binding.mercedesme.internal.handler.VehicleFixture.*;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -162,6 +165,38 @@ class VehicleHandlerClimateTest {
         assertEquals("1", hvacState("zone"));
         assertEquals("21 °C", hvacState(OH_CHANNEL_TEMPERATURE));
         assertEquals(List.of("1=23.0"), points(f.onlyRequest()));
+    }
+
+    @Test
+    void whenAZoneIsCommandedWhileAFullUpdateReplacesTheZonesThenTheCommandSeesTheNewZones()
+            throws InterruptedException {
+        f.handler.handleUpdate(twoZones());
+        AtomicReference<@Nullable Thread> command = new AtomicReference<>();
+        f.listener.hook = (id, state) -> {
+            if ((GROUP_HVAC + "#zone").equals(id) && command.get() == null) {
+                // the full update publishes its zones: select front right from another thread now
+                Thread thread = new Thread(() -> f.handler.handleCommand(hvac("zone"), new DecimalType(2)));
+                command.set(thread);
+                thread.start();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (thread.getState() != Thread.State.BLOCKED && thread.getState() != Thread.State.TERMINATED
+                        && System.nanoTime() < deadline) {
+                    Thread.onSpinWait();
+                }
+            }
+        };
+        f.listener.clearUpdates();
+
+        f.handler.handleUpdate(temperatureUpdate(true, new ZonePoint(Zone.FRONT_LEFT, 21.0)));
+        f.listener.hook = null;
+        Thread thread = command.get();
+        assertNotNull(thread);
+        thread.join(10_000);
+
+        assertEquals(List.of(),
+                f.listener.updates(GROUP_HVAC + "#zone").stream().filter(u -> u.endsWith("=2")).toList(),
+                "front right is not reported any more and must not be selected");
+        assertEquals("1", hvacState("zone"));
     }
 
     @ParameterizedTest
