@@ -702,7 +702,7 @@ public class VehicleHandler extends BaseThingHandler {
      * Sets the temperature of the given zones in one request. A plain number is read as degrees Celsius, a zone given
      * as null or not reported by the vehicle is left out.
      *
-     * @return true if the request was sent
+     * @return true if the binding accepted the request for sending, {@code cmd-result} reports the outcome
      */
     public boolean setTemperatures(@Nullable Number frontLeft, @Nullable Number frontRight, @Nullable Number rearLeft,
             @Nullable Number rearRight) {
@@ -753,7 +753,7 @@ public class VehicleHandler extends BaseThingHandler {
      * Sets the seats of the preconditioning. A seat given as null is left out of the request; what the vehicle does
      * with it is up to the vehicle.
      *
-     * @return true if the request was sent
+     * @return true if the binding accepted the request for sending, {@code cmd-result} reports the outcome
      */
     public boolean setSeats(@Nullable Boolean frontLeft, @Nullable Boolean frontRight, @Nullable Boolean rearLeft,
             @Nullable Boolean rearRight) {

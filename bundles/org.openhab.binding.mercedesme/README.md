@@ -852,7 +852,8 @@ A value of `null` leaves the seat out of the request.
 What the vehicle does with a seat that is left out is up to the vehicle: in one test with the front seats on, a request that set only the rear seats was followed by the front seats off.
 `false` is sent as off.
 
-The action returns `true` if a request was sent.
+The action returns `true` if the binding accepted the request for sending.
+Use `cmd-result` to track the outcome.
 It returns `false` and sends nothing if the seat command is not supported by your vehicle, if no account is available or if all four values are `null`.
 The vehicle decides which seat selection it accepts.
 The seat channels `front-left`, `front-right`, `rear-left` and `rear-right` of the [hvac](#hvac) group show the selection which the vehicle reports.
@@ -899,8 +900,8 @@ The zones are sent in the order front left, front right, rear left, rear right.
 The action does not change `zone`, `temperature` or any other temperature channel of the [hvac](#hvac) group.
 These channels change when the vehicle reports its new setpoints.
 
-The action returns `true` if a request was sent.
-This does not mean that the vehicle accepted it, check the channels of the [command](#commands) group.
+The action returns `true` if the binding accepted the request for sending.
+Use `cmd-result` to track the outcome.
 It returns `false` and sends nothing in these cases:
 
 - the temperature command is not supported by your vehicle

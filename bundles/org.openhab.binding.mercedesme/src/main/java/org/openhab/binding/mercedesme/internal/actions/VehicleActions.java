@@ -105,7 +105,7 @@ public class VehicleActions implements ThingActions {
      * Sets the seats that take part in preconditioning. A seat given as null is left out of the request; what the
      * vehicle does with it is up to the vehicle.
      *
-     * @return true if the request was sent to the vehicle
+     * @return true if the binding accepted the request for sending, {@code cmd-result} reports the outcome
      */
     @RuleAction(label = "@text/actionSetSeatsLabel", description = "@text/actionSetSeatsDescription")
     @ActionOutput(type = "boolean")
@@ -130,7 +130,7 @@ public class VehicleActions implements ThingActions {
      * Sets the temperature of the given zones in one request. A number without unit is read as degrees Celsius. A zone
      * given as null or not reported by the vehicle stays unchanged.
      *
-     * @return true if the request was sent to the vehicle
+     * @return true if the binding accepted the request for sending, {@code cmd-result} reports the outcome
      */
     @RuleAction(label = "@text/actionSetTemperaturesLabel", description = "@text/actionSetTemperaturesDescription")
     @ActionOutput(type = "boolean")
