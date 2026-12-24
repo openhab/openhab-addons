@@ -21,7 +21,8 @@ For more information on the Matter specification, see the [Matter Ecosystem Over
 
 This binding uses the excellent [matter.js](https://github.com/project-chip/matter.js) implementation of the Matter 1.6.1 protocol.
 
-As such, this binding requires Node.js 22.13 or newer and will attempt to download and cache Node.js 24 when started if a suitable version is not already installed on the system.
+As such, this binding requires Node.js 20.19 or newer in the 20.x line, or 22.13 or newer, and will attempt to download and cache Node.js 24 (22 on 32-bit ARM) when started if a suitable version is not already installed on the system.
+A system installed Node.js 20 is only used when no newer version can be downloaded and run, or found in the cache.
 Alpine Linux users (typically docker) and those on older Linux distributions will need to install this manually as the official NodeJS versions are not compatible.
 
 Matter state, including pairings, is stored in `$OPENHAB_USERDATA/matter`.
