@@ -16,6 +16,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.TooManyListenersException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -77,7 +78,10 @@ public class RS232Connection implements RadioRAConnection, SerialPortEventListen
             partialLine.setLength(0);
             discardingLine = false;
             serialPort.addEventListener(this);
-            inputReader = new BufferedReader(new InputStreamReader(serialPort.getInputStream()));
+            // The protocol is ASCII. In UTF-8 a stray byte from line noise can announce a longer character, and the
+            // decoder would then wait for the rest of it although ready() returned true.
+            inputReader = new BufferedReader(
+                    new InputStreamReader(serialPort.getInputStream(), StandardCharsets.US_ASCII));
         } catch (PortInUseException e) {
             throw new RadioRAConnectionException(String.format("Port %s already in use", portIdentifier.getName()));
         } catch (UnsupportedCommOperationException e) {
