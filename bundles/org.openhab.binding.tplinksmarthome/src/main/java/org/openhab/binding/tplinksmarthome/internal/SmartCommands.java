@@ -160,13 +160,15 @@ class SmartCommands {
             }
         }
         // The Kasa JSON has no way to say the state is unknown, so an answer without it isn't usable
-        if (!info.has("device_on")) {
+        final Boolean deviceOn = bool(info, "device_on");
+        if (deviceOn == null) {
             throw new IOException("The device didn't report whether it's on");
         }
-        sysinfo.addProperty("relay_state", bool(info, "device_on") ? 1 : 0);
+        sysinfo.addProperty("relay_state", deviceOn ? 1 : 0);
         final JsonObject led = results.get(GET_LED_INFO);
-        if (led != null && led.has("led_status")) {
-            sysinfo.addProperty("led_off", bool(led, "led_status") ? 0 : 1);
+        final Boolean ledOn = led == null ? null : bool(led, "led_status");
+        if (ledOn != null) {
+            sysinfo.addProperty("led_off", ledOn ? 0 : 1);
         }
         final JsonObject getSysinfo = new JsonObject();
         getSysinfo.add("get_sysinfo", sysinfo);
@@ -312,9 +314,11 @@ class SmartCommands {
         return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
     }
 
-    private static boolean bool(JsonObject object, String member) {
-        final JsonElement value = object.get(member);
-        return value != null && value.isJsonPrimitive() && value.getAsBoolean();
+    /**
+     * @return the value, or null if it is missing or not a JSON boolean
+     */
+    private static @Nullable Boolean bool(JsonObject object, String member) {
+        return object.get(member) instanceof JsonPrimitive value && value.isBoolean() ? value.getAsBoolean() : null;
     }
 
     private static int integer(JsonObject object, String member) {

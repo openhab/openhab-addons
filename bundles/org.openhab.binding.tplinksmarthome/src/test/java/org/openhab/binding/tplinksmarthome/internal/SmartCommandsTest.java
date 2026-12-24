@@ -214,6 +214,27 @@ public class SmartCommandsTest {
     }
 
     @Test
+    public void testFailsWhenTheSwitchStateIsNoBoolean() {
+        for (String state : List.of("null", "{}", "[]", "\"true\"", "\"on\"", "1")) {
+            results.put("get_device_info", DEVICE_INFO.replace("\"device_on\":true", "\"device_on\":" + state));
+
+            assertThrows(IOException.class, () -> send(Commands.getSysinfo()), state);
+        }
+    }
+
+    @Test
+    public void testTreatsALedStatusThatIsNoBooleanAsMissing() throws IOException {
+        results.put("get_device_info", DEVICE_INFO);
+        final OnOffType missing = new DeviceState(send(Commands.getSysinfo())).getSysinfo().getLedOff();
+
+        for (String status : List.of("null", "{}", "[]", "\"true\"", "\"on\"", "1")) {
+            results.put("get_led_info", LED_INFO.replace("\"led_status\":true", "\"led_status\":" + status));
+
+            assertEquals(missing, new DeviceState(send(Commands.getSysinfo())).getSysinfo().getLedOff(), status);
+        }
+    }
+
+    @Test
     public void testAnswerWithoutErrorCodeIsNoSuccess() {
         assertThrows(IOException.class,
                 () -> smartCommands.send(new Commands().setRelayState(OnOffType.ON, null), request -> "{}"));
