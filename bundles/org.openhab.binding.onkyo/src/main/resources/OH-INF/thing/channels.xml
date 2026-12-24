@@ -70,6 +70,17 @@
 		<state min="0" max="100" pattern="%d %%">
 		</state>
 	</channel-type>
+	<channel-type id="volume-db" advanced="true">
+		<item-type unitHint="dB">Number:Dimensionless</item-type>
+		<label>Volume (dB)</label>
+		<description>Volume relative to the receiver's reference level</description>
+		<category>SoundVolume</category>
+		<tags>
+			<point>Control</point>
+			<property>SoundVolume</property>
+		</tags>
+		<state min="-82" pattern="%+.1f %unit%"/>
+	</channel-type>
 	<channel-type id="control" advanced="true">
 		<item-type>Player</item-type>
 		<label>Control</label>
