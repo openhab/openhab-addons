@@ -60,12 +60,15 @@ public class MatterWebsocketService {
     private static final Pattern LOG_PATTERN = Pattern
             .compile("^\\S+\\s+\\S+\\s+(TRACE|DEBUG|INFO|WARN|ERROR)\\s+(\\S+)\\s+(.*)$");
     private static final String MATTER_JS_PATH = "/matter-server/matter.js";
-    // Delay before restarting the node process after it exits as well as notifying listeners when it's ready
+    // Delay before notifying listeners that the node process is ready. Also the delay before restarting it when it
+    // exits after that.
     private static final int STARTUP_DELAY_SECONDS = 5;
     // Timeout for shutting down the node process
     private static final int SHUTDOWN_TIMEOUT_SECONDS = 3;
-    // Delay before retrying to start the node process if it fails
+    // Delay before retrying when the node process fails to start or exits before it is ready. It doubles after each
+    // failure up to the max.
     private static final int STARTUP_RETRY_DELAY_SECONDS = 30;
+    private static final int STARTUP_RETRY_MAX_DELAY_SECONDS = 1800;
     private final List<NodeProcessListener> processListeners = new CopyOnWriteArrayList<>();
     private final ExecutorService executorService = Executors.newFixedThreadPool(3,
             new NamedThreadFactory("matter.MatterWebsocketService-executor"));
@@ -83,6 +86,7 @@ public class MatterWebsocketService {
     private AtomicBoolean restarting = new AtomicBoolean(false);
     // Changes on every stop. A start that sees a different value than when it was scheduled has been cancelled.
     private long generation;
+    private int retryDelaySeconds = STARTUP_RETRY_DELAY_SECONDS;
 
     @Activate
     public MatterWebsocketService(final @Reference HttpClientFactory httpClientFactory) throws IOException {
@@ -118,6 +122,7 @@ public class MatterWebsocketService {
         synchronized (this) {
             state = ServiceState.SHUTTING_DOWN;
             generation++;
+            retryDelaySeconds = STARTUP_RETRY_DELAY_SECONDS;
             cancelFutures();
             nodeProcess = this.nodeProcess;
             this.nodeProcess = null;
@@ -171,24 +176,35 @@ public class MatterWebsocketService {
         restartFuture = scheduler.schedule(() -> {
             try {
                 runNodeWithResource(startGeneration, MATTER_JS_PATH);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 synchronized (this) {
                     if (startGeneration == generation) {
                         restarting.set(false);
-                        logger.warn("Failed to start the Matter Node process: {}, retrying in {} seconds",
-                                e.getMessage(), STARTUP_RETRY_DELAY_SECONDS);
+                        // Only the first failure in a row is a warning
+                        if (retryDelaySeconds == STARTUP_RETRY_DELAY_SECONDS) {
+                            logger.warn("Failed to start the Matter Node process: {}, retrying in {} seconds",
+                                    e.getMessage(), retryDelaySeconds);
+                        } else {
+                            logger.debug("Failed to start the Matter Node process: {}, retrying in {} seconds",
+                                    e.getMessage(), retryDelaySeconds);
+                        }
                         logger.debug("Matter Node process start failure", e);
-                        scheduledStart(STARTUP_RETRY_DELAY_SECONDS);
+                        scheduleRetry();
                     }
                 }
             }
         }, delay, TimeUnit.SECONDS);
     }
 
+    private synchronized void scheduleRetry() {
+        scheduledStart(retryDelaySeconds);
+        retryDelaySeconds = Math.min(retryDelaySeconds * 2, STARTUP_RETRY_MAX_DELAY_SECONDS);
+    }
+
     private void runNodeWithResource(long startGeneration, String resourcePath, String... additionalArgs)
             throws IOException {
         state = ServiceState.STARTING;
-        // This can take a while to download Node.js and does not stop when the start is cancelled
+        // This can take a while to download Node.js
         String nodePath = nodeManager.getNodePath();
         Path scriptPath = extractResourceToTempFile(resourcePath);
         Process process;
@@ -233,8 +249,14 @@ public class MatterWebsocketService {
                         // the process died unexpectedly; drop a pending READY transition so it cannot flip a
                         // dead process to READY, then schedule the restart
                         cancelNotifyFuture();
-                        logger.debug("trying to restart, state: {}", state);
-                        scheduledStart(STARTUP_DELAY_SECONDS);
+                        if (state == ServiceState.READY) {
+                            logger.debug("trying to restart, state: {}", state);
+                            scheduledStart(STARTUP_DELAY_SECONDS);
+                        } else {
+                            logger.debug("Node process exited before it was ready, retrying in {} seconds",
+                                    retryDelaySeconds);
+                            scheduleRetry();
+                        }
                     }
                 }
                 if (current) {
@@ -278,12 +300,17 @@ public class MatterWebsocketService {
                 if (state == ServiceState.STARTING && triggerNotify && notifyFuture == null
                         && process.equals(nodeProcess)) {
                     notifyFuture = scheduler.schedule(() -> {
-                        this.notifyFuture = null;
-                        // only flip to READY if this is still the current, live process
-                        if (process.equals(nodeProcess) && process.isAlive() && state == ServiceState.STARTING) {
+                        // Same lock as stopNode() and the exit handler. A stopped process never becomes READY.
+                        synchronized (this) {
+                            this.notifyFuture = null;
+                            // only flip to READY if this is still the current, live process
+                            if (!process.equals(nodeProcess) || !process.isAlive() || state != ServiceState.STARTING) {
+                                return;
+                            }
+                            retryDelaySeconds = STARTUP_RETRY_DELAY_SECONDS;
                             state = ServiceState.READY;
-                            notifyReadyListeners();
                         }
+                        notifyReadyListeners();
                     }, STARTUP_DELAY_SECONDS, TimeUnit.SECONDS);
                 }
                 if (logger.isTraceEnabled()) {
