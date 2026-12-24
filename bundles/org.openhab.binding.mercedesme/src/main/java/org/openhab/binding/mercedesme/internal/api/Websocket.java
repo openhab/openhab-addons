@@ -117,6 +117,8 @@ public class Websocket extends RestApi {
     private volatile boolean disposed = true;
     // set right before a deliberate (idle-timeout) close so onClosedSession doesn't try to reconnect
     private volatile boolean intentionalClose = false;
+    // set by a refresh while the idle close is underway, the cleanup of the closed session then starts the next one
+    private volatile boolean startAfterClose = false;
     private volatile int reconnectAttempts = 0;
     // relogin attempts for the current 429 episode, reset on a successful connect
     private volatile int reloginAttempts = 0;
@@ -145,8 +147,9 @@ public class Websocket extends RestApi {
 
     /**
      * Force update call from AccountHandler. On an open connection the service is asked for the full vehicle data of
-     * the VIN, in any other state this is the regular refresh. The decision whether the connection is open runs as a
-     * task on the sequential scheduler, so it is ordered with start, stop and the refresh cycles.
+     * the VIN, in any other state, including an idle close underway, this is the regular refresh. The decision whether
+     * the connection is open runs as a task on the sequential scheduler, so it is ordered with start, stop and the
+     * refresh cycles.
      *
      * @param vin vehicle to request the full update for
      */
@@ -156,7 +159,7 @@ public class Websocket extends RestApi {
 
     // package-private for WebsocketTest
     void doForceUpdate(String vin) {
-        if (!disposed && state == WebsocketState.CONNECTED) {
+        if (!disposed && state == WebsocketState.CONNECTED && !intentionalClose) {
             websocketAddCommand(ClientMessage.newBuilder()
                     .setRefreshVehicleStatus(RefreshVehicleStatus.newBuilder().setFinOrVin(vin)).build());
         } else {
@@ -361,7 +364,13 @@ public class Websocket extends RestApi {
 
         switch (state) {
             case CONNECTED:
-                handleConnectedState();
+                if (intentionalClose) {
+                    // the session closes: the next connection sends the full data and the queued commands
+                    logger.trace("Refresh: Websocket is closing - connect again after the close");
+                    startAfterClose = true;
+                } else {
+                    handleConnectedState();
+                }
                 break;
             default:
                 logger.trace("Refresh: Websocket needs to be started - state {}", state);
@@ -393,9 +402,10 @@ public class Websocket extends RestApi {
             refresher = scheduler.schedule(this::doRefresh, PING_INTERVAL_MS, TimeUnit.MILLISECONDS);
         } else {
             logger.debug("Websocket run time is over - disconnect");
-            // this is a deliberate close (idle timeout reached) - don't let onClosedSession reconnect
+            // this is a deliberate close (idle timeout reached) - don't let onClosedSession reconnect.
+            // Closed in this task: a refresh queued behind it must see the close underway, not an open session
             intentionalClose = true;
-            scheduler.execute(this::stop);
+            disconnect();
         }
     }
 
@@ -431,6 +441,11 @@ public class Websocket extends RestApi {
                 webSocketClient = null;
             }
             state = WebsocketState.STOPPED;
+            if (startAfterClose) {
+                startAfterClose = false;
+                logger.trace("Websocket start after the idle close");
+                start();
+            }
         }
     }
 
@@ -537,6 +552,8 @@ public class Websocket extends RestApi {
     public void onConnect(Session session) {
         session.setIdleTimeout(Duration.ofMillis(WS_IDLE_TIMEOUT_MS));
         this.session = session;
+        // a close flag left over from the previous session would make this one look closing
+        intentionalClose = false;
         state = WebsocketState.CONNECTED;
         pingSentAt.set(null);
         reconnectAttempts = 0;

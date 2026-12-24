@@ -26,6 +26,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.io.IOException;
@@ -467,6 +468,91 @@ public class WebsocketTest {
         } finally {
             gate.countDown();
             ws.websocketDispose(true);
+        }
+    }
+
+    private static final String CLOSING_TRACE = "Refresh: Websocket is closing - connect again after the close";
+
+    private static ListAppender<ILoggingEvent> traceAppender() {
+        LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        loggerContext.getLogger(Websocket.class).addAppender(appender);
+        loggerContext.getLogger(Websocket.class).setLevel(Level.TRACE);
+        return appender;
+    }
+
+    private static void detach(ListAppender<ILoggingEvent> appender, @Nullable Level originalLevel) {
+        LoggerContext loggerContext = (LoggerContext) LoggerFactory.getILoggerFactory();
+        loggerContext.getLogger(Websocket.class).detachAppender(appender);
+        loggerContext.getLogger(Websocket.class).setLevel(originalLevel);
+    }
+
+    @Test
+    void whenAForceUpdateIsQueuedBehindTheIdleCloseThenTheNextConnectionStartsAfterTheClose()
+            throws InterruptedException {
+        List<ClientMessage> written = new CopyOnWriteArrayList<>();
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch gate = new CountDownLatch(1);
+        Session session = recordingSession(written, entered, gate);
+        RecordingWebsocket ws = new RecordingWebsocket();
+        Level originalLevel = ((LoggerContext) LoggerFactory.getILoggerFactory()).getLogger(Websocket.class).getLevel();
+        ListAppender<ILoggingEvent> appender = traceAppender();
+        try {
+            ws.websocketDispose(false);
+            // the run time is over, so the refresh cycle that onConnect submits closes the session
+            ws.onConnect(session);
+            awaitEntered(entered);
+            ws.websocketForceUpdate(VIN);
+
+            gate.countDown();
+            verify(session, timeout(10_000)).close(eq(StatusCode.NORMAL), anyString(), any(Callback.class));
+            assertTrue(written.isEmpty(), "the request must not go to the session that closes");
+            awaitLogMessage(appender, CLOSING_TRACE::equals);
+            assertEquals(0, ws.startAttempts.get(), "no connection starts before the close is reported");
+
+            ws.onDisconnect(session, StatusCode.NORMAL, "Client shutdown");
+
+            await(() -> ws.startAttempts.get() >= 1, "the cleanup of the closed session must start the next one");
+            assertTrue(written.isEmpty(), "nothing is written to the closed session");
+            assertEquals(0, ws.addCommandCount.get(), "the next connection sends the full data without a request");
+            verify(session, times(1)).close(anyInt(), anyString(), any(Callback.class));
+        } finally {
+            gate.countDown();
+            ws.websocketDispose(true);
+            detach(appender, originalLevel);
+        }
+    }
+
+    @Test
+    void whenACommandArrivesWhileTheIdleCloseIsUnderwayThenItIsWrittenOnTheNextSession() {
+        List<ClientMessage> written = new CopyOnWriteArrayList<>();
+        Session session = recordingSession(written, null, null);
+        List<ClientMessage> writtenOnNextSession = new CopyOnWriteArrayList<>();
+        Session nextSession = recordingSession(writtenOnNextSession, null, null);
+        RecordingWebsocket ws = new RecordingWebsocket();
+        Level originalLevel = ((LoggerContext) LoggerFactory.getILoggerFactory()).getLogger(Websocket.class).getLevel();
+        ListAppender<ILoggingEvent> appender = traceAppender();
+        try {
+            ws.websocketDispose(false);
+            ws.onConnect(session);
+            verify(session, timeout(10_000)).close(eq(StatusCode.NORMAL), anyString(), any(Callback.class));
+
+            ws.websocketAddCommand(ClientMessage.newBuilder()
+                    .setCommandRequest(
+                            CommandRequest.newBuilder().setRequestId("C1").setDoorsUnlock(DoorsUnlock.newBuilder()))
+                    .build());
+            awaitLogMessage(appender, CLOSING_TRACE::equals);
+            ws.onDisconnect(session, StatusCode.NORMAL, "Client shutdown");
+            await(() -> ws.startAttempts.get() >= 1, "the cleanup of the closed session must start the next one");
+            ws.onConnect(nextSession);
+
+            await(() -> !writtenOnNextSession.isEmpty(), "the command must be written on the next session");
+            assertTrue(written.isEmpty(), "the command must not go to the session that closes");
+            assertEquals("C1", writtenOnNextSession.get(0).getCommandRequest().getRequestId());
+        } finally {
+            ws.websocketDispose(true);
+            detach(appender, originalLevel);
         }
     }
 
