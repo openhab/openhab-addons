@@ -165,7 +165,7 @@ public class OpenWeatherMapAPIHandler extends BaseBridgeHandler {
         updateStatus(status);
     }
 
-    private void updateThings() {
+    void updateThings() {
         ThingStatus status = ThingStatus.ONLINE;
         List<Thing> childs = getThing().getThings().stream().filter(Thing::isEnabled).collect(Collectors.toList());
         if (!childs.isEmpty()) {
