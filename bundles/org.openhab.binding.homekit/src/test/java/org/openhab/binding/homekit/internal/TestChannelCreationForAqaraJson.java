@@ -16,22 +16,36 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.openhab.binding.homekit.internal.camera.go2rtc.Go2RtcCameraServlet;
+import org.openhab.binding.homekit.internal.discovery.HomekitMdnsDiscoveryParticipant;
 import org.openhab.binding.homekit.internal.dto.Accessories;
 import org.openhab.binding.homekit.internal.dto.Accessory;
+import org.openhab.binding.homekit.internal.handler.HomekitAccessoryHandler;
+import org.openhab.binding.homekit.internal.persistence.HomekitKeyStore;
 import org.openhab.binding.homekit.internal.persistence.HomekitTypeProvider;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.io.net.mac.MacResolver;
+import org.openhab.core.thing.ManagedThingProvider;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.thing.type.ChannelDefinition;
 import org.openhab.core.thing.type.ChannelGroupDefinition;
 import org.openhab.core.thing.type.ChannelGroupType;
+import org.openhab.core.thing.type.ChannelGroupTypeRegistry;
 import org.openhab.core.thing.type.ChannelGroupTypeUID;
 import org.openhab.core.thing.type.ChannelType;
+import org.openhab.core.thing.type.ChannelTypeRegistry;
 import org.openhab.core.thing.type.ChannelTypeUID;
 import org.osgi.framework.Bundle;
 
@@ -741,5 +755,58 @@ class TestChannelCreationForAqaraJson {
         assertNotNull(name);
         String[] names = name.split(", ");
         assertEquals(6, names.length);
+    }
+
+    @Test
+    void testChannelLabelsNameTheServiceOfRepeatedServiceTypes() throws Exception {
+        Accessories accessories = GSON.fromJson(TEST_JSON, Accessories.class);
+        assertNotNull(accessories);
+        Accessory accessory = accessories.getAccessory(1L);
+        assertNotNull(accessory);
+
+        Map<ChannelGroupTypeUID, ChannelGroupType> channelGroupTypes = new HashMap<>();
+        Map<ChannelTypeUID, ChannelType> channelTypes = new HashMap<>();
+        HomekitTypeProvider typeProvider = mock(HomekitTypeProvider.class);
+        doAnswer(invocation -> {
+            ChannelGroupType arg = invocation.getArgument(0);
+            channelGroupTypes.put(arg.getUID(), arg);
+            return null;
+        }).when(typeProvider).putChannelGroupType(any(ChannelGroupType.class));
+        doAnswer(invocation -> {
+            ChannelType arg = invocation.getArgument(0);
+            channelTypes.put(arg.getUID(), arg);
+            return null;
+        }).when(typeProvider).putChannelType(any(ChannelType.class));
+        ChannelGroupTypeRegistry channelGroupTypeRegistry = mock(ChannelGroupTypeRegistry.class);
+        when(channelGroupTypeRegistry.getChannelGroupType(any(ChannelGroupTypeUID.class)))
+                .thenAnswer(invocation -> channelGroupTypes.get(invocation.getArgument(0)));
+        ChannelTypeRegistry channelTypeRegistry = mock(ChannelTypeRegistry.class);
+        when(channelTypeRegistry.getChannelType(any(ChannelTypeUID.class)))
+                .thenAnswer(invocation -> channelTypes.get(invocation.getArgument(0)));
+
+        Thing thing = ThingBuilder.create(HomekitBindingConstants.THING_TYPE_ACCESSORY, "fp2").withLabel("FP2").build();
+        HomekitAccessoryHandler handler = new HomekitAccessoryHandler(thing, typeProvider, channelTypeRegistry,
+                channelGroupTypeRegistry, mock(HomekitKeyStore.class), mock(TranslationProvider.class),
+                mock(Bundle.class), mock(ManagedThingProvider.class), mock(HomekitMdnsDiscoveryParticipant.class),
+                mock(MacResolver.class), mock(Go2RtcCameraServlet.class));
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        handler.setCallback(callback);
+        handler.getAccessories().put(1L, accessory);
+
+        Method createChannels = HomekitAccessoryHandler.class.getDeclaredMethod("createChannels");
+        createChannels.setAccessible(true);
+        createChannels.invoke(handler);
+
+        ArgumentCaptor<Thing> updated = ArgumentCaptor.forClass(Thing.class);
+        verify(callback).thingUpdated(updated.capture());
+        Map<String, @Nullable String> labels = updated.getValue().getChannels().stream().collect(HashMap::new,
+                (m, c) -> m.put(c.getUID().getId(), c.getLabel()), HashMap::putAll);
+
+        // the three presence zones share a service type and are told apart by their service names
+        assertEquals("Presence Sensor 1 Occupancy Detected", labels.get("sensor-occupancy#occupancy-detected-2690"));
+        assertEquals("Presence Sensor 2 Occupancy Detected", labels.get("sensor-occupancy#occupancy-detected-2694"));
+        assertEquals("Presence Sensor 3 Occupancy Detected", labels.get("sensor-occupancy#occupancy-detected-2698"));
+        // a service type that occurs once keeps the plain characteristic label
+        assertEquals("Light Level Current", labels.get("sensor-light#light-level-current-2674"));
     }
 }
