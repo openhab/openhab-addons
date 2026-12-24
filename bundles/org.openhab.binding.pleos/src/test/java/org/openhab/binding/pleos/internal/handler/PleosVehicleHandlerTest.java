@@ -312,10 +312,11 @@ public class PleosVehicleHandlerTest {
                     PleosBindingConstants.CHANNEL_ODOMETER);
 
             verify(callback, timeout(2000)).stateUpdated(eq(socChannel), eq(new QuantityType<>(0.0, Units.PERCENT)));
-            verify(callback).stateUpdated(eq(targetStdChannel), eq(new QuantityType<>(0.0, Units.PERCENT)));
-            verify(callback).stateUpdated(eq(distanceChannel),
+            verify(callback, timeout(2000)).stateUpdated(eq(targetStdChannel),
+                    eq(new QuantityType<>(0.0, Units.PERCENT)));
+            verify(callback, timeout(2000)).stateUpdated(eq(distanceChannel),
                     eq(new QuantityType<>(0.0, MetricPrefix.KILO(SIUnits.METRE))));
-            verify(callback).stateUpdated(eq(odometerChannel),
+            verify(callback, timeout(2000)).stateUpdated(eq(odometerChannel),
                     eq(new QuantityType<>(0.0, MetricPrefix.KILO(SIUnits.METRE))));
         } finally {
             handler.dispose();
