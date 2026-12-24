@@ -89,8 +89,11 @@ public final class MoonrakerRestClient implements AutoCloseable {
     boolean isMoonrakerFile(URI url) {
         URI files = connection.endpoint("/server/files/");
         String path = url.getPath();
-        return files.getScheme().equalsIgnoreCase(url.getScheme())
-                && files.getRawAuthority().equalsIgnoreCase(url.getRawAuthority())
+        int defaultPort = "https".equalsIgnoreCase(files.getScheme()) ? 443 : 80;
+        int moonrakerPort = files.getPort() < 0 ? defaultPort : files.getPort();
+        int snapshotPort = url.getPort() < 0 ? defaultPort : url.getPort();
+        return files.getScheme().equalsIgnoreCase(url.getScheme()) && files.getHost().equalsIgnoreCase(url.getHost())
+                && moonrakerPort == snapshotPort && url.getRawUserInfo() == null
                 && url.getRawPath().startsWith(files.getRawPath()) && !path.contains("\\") && !path.contains("%")
                 && !path.contains(";") && Arrays.stream(path.split("/")) //
                         .noneMatch(segment -> ".".equals(segment) || "..".equals(segment));

@@ -100,6 +100,20 @@ public class MoonrakerActionsOSGiTest extends MoonrakerOSGiSupport {
     }
 
     @Test
+    public void usesLowercaseSettingsForAMixedCaseHeater() throws Exception {
+        var fake = start(Authentication.TRUSTED, Map.of(), server -> {
+            server.printer().remove("heater_generic chamber");
+            server.updateWithoutNotification(
+                    FakePrinter.json("{\"heater_generic Chamber\":{\"temperature\":25,\"target\":0,\"power\":0}}"));
+        });
+        online(fake);
+        var heater = link(numberItem("Number:Temperature", "ChamberTarget"), "heater-Chamber#targetTemperature");
+        command(heater, new QuantityType<>("40 °C"));
+
+        waitForAssert(() -> assertTrue(scripts(fake).contains("SET_HEATER_TEMPERATURE HEATER=Chamber TARGET=40")));
+    }
+
+    @Test
     public void ordersCommandsAndRejectsOverflowAtConfiguredLimit() throws Exception {
         var fake = start(Authentication.TRUSTED, Map.of("maxPendingCommands", BigDecimal.valueOf(2)));
         online(fake);

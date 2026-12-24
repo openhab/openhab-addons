@@ -30,6 +30,7 @@ import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.threedprinter.internal.api.MoonrakerRestClient.Failure;
 import org.openhab.binding.threedprinter.internal.config.KlipperConfiguration.ConnectionConfiguration;
@@ -71,11 +72,23 @@ class MoonrakerRestClientTest {
     @ValueSource(strings = { "https://other:8443/moonraker/server/files/camera/frame.gif",
             "http://printer:8443/moonraker/server/files/camera/frame.gif",
             "https://printer:8444/moonraker/server/files/camera/frame.gif",
+            "https://user@printer:8443/moonraker/server/files/camera/frame.gif",
             "https://printer:8443/server/files/camera/frame.gif",
             "https://printer:8443/moonraker/server/files/../../camera/frame.gif",
             "https://printer:8443/moonraker/server/files/%2e%2e%2fcamera/frame.gif" })
     void limitsSnapshotCredentialsToMoonrakerFiles(String url) {
         assertFalse(rest.isMoonrakerFile(URI.create(url)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "https://printer, https://PRINTER:443", "https://printer:443, https://printer",
+            "http://printer, http://printer:80", "http://printer:80, http://printer" })
+    void acceptsExplicitAndImplicitDefaultPortsForMoonrakerFiles(String origin, String snapshotOrigin) {
+        try (var defaultPortRest = new MoonrakerRestClient(client,
+                new ConnectionConfiguration(URI.create(origin + "/moonraker"), Duration.ofSeconds(10)))) {
+            assertTrue(defaultPortRest
+                    .isMoonrakerFile(URI.create(snapshotOrigin + "/moonraker/server/files/camera/frame.gif")));
+        }
     }
 
     private MoonrakerApi apiReturning(String result) throws Exception {

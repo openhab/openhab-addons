@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -331,7 +332,7 @@ public final class KlipperHandler extends BaseThingHandler {
         found.components().stream() //
                 .filter(component -> component.kind() == Kind.HEATER) //
                 .forEachOrdered(component -> {
-                    JsonObject heater = object(settings.get(component.object()));
+                    JsonObject heater = object(settings.get(component.object().toLowerCase(Locale.ROOT)));
                     JsonObject heaterLimits = new JsonObject();
                     copyNumber(heater, heaterLimits, "min_temp");
                     copyNumber(heater, heaterLimits, "max_temp");
