@@ -308,7 +308,6 @@ public class EcoflowApiHandler extends BaseBridgeHandler {
         for (HandlerData data : handlersToBeSubscribed) {
             try {
                 logger.debug("Subscribing for updates from {}", data.serialNumber);
-                data.handler.handleMqttSubscribing();
                 connection.subscribeForDevice(data.serialNumber, this::handleQuotaMessage, this::handleStatusMessage)
                         .get(2, TimeUnit.SECONDS);
                 synchronized (mqttConnectionLock) {

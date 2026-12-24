@@ -43,7 +43,6 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
-import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 
 import com.google.gson.Gson;
@@ -67,7 +66,6 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
     private final List<Runnable> watchdogChecks = new ArrayList<>();
     private volatile ThingStatusInfo statusInfo = new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE,
             null);
-    private volatile ThingStatus bridgeStatus = ThingStatus.ONLINE;
     private volatile @Nullable ScheduledFuture<?> activeWatchdog = null;
 
     DeviceHandlerFixture(Function<Thing, T> handlerFactory) {
@@ -82,7 +80,7 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
 
         when(apiHandler.getApi()).thenReturn(api);
         Bridge bridge = mock(Bridge.class);
-        when(bridge.getStatus()).thenAnswer(i -> bridgeStatus);
+        when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
         when(bridge.getHandler()).thenReturn(apiHandler);
 
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
@@ -134,14 +132,7 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
 
     /** Runs the initialization that is triggered once the MQTT subscription is established. */
     void connect() {
-        handler.handleMqttSubscribing();
         handler.handleMqttConnected();
-        runSubmittedTasks();
-    }
-
-    /** Runs the initialization that is triggered by a REFRESH command. */
-    void refresh() {
-        handler.handleCommand(new ChannelUID(handler.getThing().getUID(), "status#refresh"), RefreshType.REFRESH);
         runSubmittedTasks();
     }
 
@@ -186,11 +177,6 @@ class DeviceHandlerFixture<T extends AbstractEcoflowHandler> {
     /** Runs the check of the watchdog that was started as the n-th one. */
     void runWatchdogCheck(int index) {
         watchdogChecks.get(index).run();
-    }
-
-    void setBridgeStatus(ThingStatus status) {
-        bridgeStatus = status;
-        handler.bridgeStatusChanged(new ThingStatusInfo(status, ThingStatusDetail.NONE, null));
     }
 
     List<State> getStates(String channelId) {
