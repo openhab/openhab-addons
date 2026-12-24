@@ -15,6 +15,8 @@ package org.openhab.binding.linky.internal.dto;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.eclipse.jdt.annotation.Nullable;
+
 /**
  * The {@link PrmDetail} holds detailed informations about PRM configuration
  *
@@ -60,7 +62,7 @@ public class PrmDetail {
     }
 
     public record SituationComptageDto(ArrayList<Compteur> compteurs, Disjoncteur disjoncteur,
-            DispositifComptage dispositifComptage, List<TariffSchedule> programmationHoraireCompteur) {
+            DispositifComptage dispositifComptage, @Nullable List<TariffSchedule> programmationHoraireCompteur) {
     }
 
     public record SituationContractuelleDto(InformationsContractuelles informationsContractuelles,

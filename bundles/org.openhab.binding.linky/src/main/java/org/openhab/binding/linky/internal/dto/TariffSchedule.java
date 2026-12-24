@@ -159,8 +159,8 @@ public class TariffSchedule {
      */
     public TimeRange getNextTimeRange(Instant instant, ZoneId zoneId) {
         List<TimeRange> ranges = getSchedules();
-        return ranges.stream().filter(range -> range.startsAfter(instant, zoneId))
-                .min((first, second) -> first.compareStart(second)).orElseThrow();
+        return ranges.stream().filter(range -> range.startsAfter(instant, zoneId)).min(TimeRange::compareStart)
+                .orElseGet(() -> ranges.stream().min(TimeRange::compareStart).orElseThrow());
     }
 
     /**
@@ -180,7 +180,11 @@ public class TariffSchedule {
                         : !(current.isBefore(start) || current.isAfter(end));
     }
 
-    public static @Nullable TariffSchedule getActive(List<TariffSchedule> schedules, Instant instant, ZoneId zoneId) {
+    public static @Nullable TariffSchedule getActive(@Nullable List<TariffSchedule> schedules, Instant instant,
+            ZoneId zoneId) {
+        if (schedules == null || schedules.isEmpty()) {
+            return null;
+        }
         MonthDay currentMonthDay = MonthDay.from(instant.atZone(zoneId).toLocalDate());
         TariffSchedule currentSchedule = null;
         for (TariffSchedule schedule : schedules) {

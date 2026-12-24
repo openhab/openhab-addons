@@ -53,6 +53,14 @@ class SituationComptageDtoTest {
     }
 
     @Test
+    void returnsNoActiveScheduleWhenScheduleDataIsMissing() {
+        Instant now = Instant.parse("2026-04-01T12:00:00Z");
+
+        assertNull(TariffSchedule.getActive(null, now, TIME_ZONE));
+        assertNull(TariffSchedule.getActive(List.of(), now, TIME_ZONE));
+    }
+
+    @Test
     void includesSeasonBoundariesAndHandlesPeriodsAcrossYearEnd() {
         SituationComptageDto dto = createDto(WINTER, SUMMER);
 
@@ -100,6 +108,18 @@ class SituationComptageDtoTest {
     }
 
     @Test
+    void resolvesTimeRangeEndToUpcomingOccurrenceDuringFallBack() {
+        TimeRange range = new TimeRange("2h15", "2h45");
+
+        assertEquals(Instant.parse("2026-10-25T00:45:00Z"),
+                range.getEnding(Instant.parse("2026-10-25T00:15:00Z"), TIME_ZONE));
+        assertEquals(Instant.parse("2026-10-25T01:45:00Z"),
+                range.getEnding(Instant.parse("2026-10-25T01:15:00Z"), TIME_ZONE));
+        assertEquals(Instant.parse("2026-10-25T01:45:00Z"),
+                range.getEnding(Instant.parse("2026-10-25T01:45:00Z"), TIME_ZONE));
+    }
+
+    @Test
     void calculatesTimeRangeStartingFromCurrentInstant() {
         TimeRange daytime = new TimeRange("14h24", "16h54");
         TimeRange overnight = new TimeRange("23h54", "5h24");
@@ -114,6 +134,23 @@ class SituationComptageDtoTest {
                 overnight.getStarting(Instant.parse("2026-07-15T21:54:00Z"), TIME_ZONE));
         assertEquals(Instant.parse("2026-07-15T21:54:00Z"),
                 overnight.getStarting(Instant.parse("2026-07-16T01:00:00Z"), TIME_ZONE));
+    }
+
+    @Test
+    void resolvesTimeRangeStartToUpcomingOccurrenceDuringFallBack() {
+        TimeRange range = new TimeRange("2h30", "2h45");
+        TariffSchedule schedule = new TariffSchedule(Season.ANNUELLE, null, "2h30-2h45");
+
+        assertEquals(Instant.parse("2026-10-25T00:30:00Z"),
+                range.getStarting(Instant.parse("2026-10-25T00:15:00Z"), TIME_ZONE));
+        assertEquals(Instant.parse("2026-10-25T01:30:00Z"),
+                range.getStarting(Instant.parse("2026-10-25T01:15:00Z"), TIME_ZONE));
+        assertEquals(Instant.parse("2026-10-25T01:30:00Z"),
+                range.getStarting(Instant.parse("2026-10-25T00:50:00Z"), TIME_ZONE));
+        assertEquals(Instant.parse("2026-10-25T01:30:00Z"),
+                range.getStarting(Instant.parse("2026-10-25T01:35:00Z"), TIME_ZONE));
+        assertEquals(range.toString(),
+                schedule.getNextTimeRange(Instant.parse("2026-10-25T00:50:00Z"), TIME_ZONE).toString());
     }
 
     private static SituationComptageDto createDto(TariffSchedule... schedules) {

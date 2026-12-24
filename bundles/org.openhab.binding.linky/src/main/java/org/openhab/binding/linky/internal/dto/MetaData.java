@@ -14,6 +14,8 @@ package org.openhab.binding.linky.internal.dto;
 
 import java.util.List;
 
+import org.eclipse.jdt.annotation.Nullable;
+
 /**
  * The {@link MetaData} holds authentication information
  *
@@ -25,5 +27,5 @@ public class MetaData {
     public Contact contact;
     public Contract contract;
     public UsagePoint usagePoint;
-    public List<TariffSchedule> tariffSchedules;
+    public @Nullable List<TariffSchedule> tariffSchedules;
 }

@@ -15,6 +15,7 @@ package org.openhab.binding.linky.internal.handler;
 import static org.openhab.binding.linky.internal.constants.LinkyBindingConstants.*;
 
 import java.text.Normalizer;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -122,6 +123,7 @@ public class ThingLinkyRemoteHandler extends ThingBaseRemoteHandler {
 
     private @Nullable ScheduledFuture<?> pollingJob = null;
     private @Nullable ScheduledFuture<?> initialPollingJob;
+    private volatile boolean disposed;
 
     private enum Target {
         FIRST,
@@ -195,6 +197,7 @@ public class ThingLinkyRemoteHandler extends ThingBaseRemoteHandler {
 
     @Override
     public synchronized void initialize() {
+        disposed = false;
         logger.debug("Initializing Linky handler for {}", config.prmId);
 
         // reread config to update timezone field
@@ -251,6 +254,9 @@ public class ThingLinkyRemoteHandler extends ThingBaseRemoteHandler {
     }
 
     private void pollingCode() {
+        if (disposed) {
+            return;
+        }
         try {
             EnedisHttpApi api = this.enedisApi;
 
@@ -273,39 +279,53 @@ public class ThingLinkyRemoteHandler extends ThingBaseRemoteHandler {
 
                 updateData();
 
-                final LocalDateTime now = LocalDateTime.now();
-                final LocalDateTime nextDayFirstTimeUpdate = now.plusDays(1).withHour(REFRESH_HOUR_OF_DAY)
-                        .withMinute(REFRESH_MINUTE_OF_DAY).truncatedTo(ChronoUnit.MINUTES);
-
-                updateStatus(ThingStatus.ONLINE);
-
-                if (lcPollingJob != null) {
-                    lcPollingJob.cancel(false);
-                    if (lcPollingJob.equals(initialPollingJob)) {
-                        initialPollingJob = null;
+                synchronized (this) {
+                    if (disposed) {
+                        return;
                     }
-                }
 
-                refreshJob = scheduler.scheduleWithFixedDelay(this::updateData,
-                        ChronoUnit.MINUTES.between(now, nextDayFirstTimeUpdate) % REFRESH_INTERVAL_IN_MIN + 1,
-                        REFRESH_INTERVAL_IN_MIN, TimeUnit.MINUTES);
+                    final LocalDateTime now = LocalDateTime.now();
+                    final LocalDateTime nextDayFirstTimeUpdate = now.plusDays(1).withHour(REFRESH_HOUR_OF_DAY)
+                            .withMinute(REFRESH_MINUTE_OF_DAY).truncatedTo(ChronoUnit.MINUTES);
+
+                    updateStatus(ThingStatus.ONLINE);
+
+                    if (lcPollingJob != null) {
+                        lcPollingJob.cancel(false);
+                        if (lcPollingJob.equals(initialPollingJob)) {
+                            initialPollingJob = null;
+                        }
+                    }
+
+                    refreshJob = scheduler.scheduleWithFixedDelay(this::updateData,
+                            ChronoUnit.MINUTES.between(now, nextDayFirstTimeUpdate) % REFRESH_INTERVAL_IN_MIN + 1,
+                            REFRESH_INTERVAL_IN_MIN, TimeUnit.MINUTES);
+                }
             }
         } catch (LinkyException e) {
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
         }
     }
 
-    private void scheduleTariffPoll(Instant nextEvent) {
+    private synchronized void scheduleTariffPoll(Instant nextEvent) {
+        if (disposed) {
+            return;
+        }
         ScheduledFuture<?> currentPollingJob = pollingJob;
         if (currentPollingJob != null) {
             currentPollingJob.cancel(false);
         }
-        pollingJob = scheduler.schedule(this::updateData, getTariffPollingDelay(Instant.now(), nextEvent),
+        pollingJob = scheduler.schedule(this::updateTariffSchedule, getTariffPollingDelay(Instant.now(), nextEvent),
                 TimeUnit.MILLISECONDS);
     }
 
     static long getTariffPollingDelay(Instant now, Instant nextEvent) {
-        return Math.max(0, ChronoUnit.MILLIS.between(now, nextEvent));
+        return Math.max(1_000, ChronoUnit.MILLIS.between(now, nextEvent));
+    }
+
+    static Instant getNextTariffEvent(Instant dailyEvent, Instant endOfSchedule) {
+        Instant seasonChange = endOfSchedule.plusSeconds(1);
+        return seasonChange.isBefore(dailyEvent) ? seasonChange : dailyEvent;
     }
 
     private synchronized void updateMetaData() {
@@ -406,6 +426,9 @@ public class ThingLinkyRemoteHandler extends ThingBaseRemoteHandler {
      * Requests new data and updates the channels.
      */
     private synchronized void updateData() {
+        if (disposed) {
+            return;
+        }
         // If one of the cache is expired, force also a metaData refresh to prevent 500 error from Enedis servers !
         logger.debug("updateData() called");
         logger.debug("Cache state {} {} {}", dailyConsumption.isPresent(), dailyConsumptionMaxPower.isPresent(),
@@ -431,29 +454,47 @@ public class ThingLinkyRemoteHandler extends ThingBaseRemoteHandler {
     }
 
     private synchronized void updateTariffSchedule() {
+        if (disposed) {
+            return;
+        }
         metaData.getValue().ifPresentOrElse(values -> {
-            Instant now = Instant.now();
-            TariffSchedule tariffSchedule = TariffSchedule.getActive(values.tariffSchedules, now, zoneId);
-            if (tariffSchedule != null) {
-                updateState(LINKY_REMOTE_TARIFF_GROUP, CHANNEL_TARIFF_SEASON,
-                        new StringType(tariffSchedule.getSeason().name()));
-                ZonedDateTime endOfSchedule = tariffSchedule.getEnding(now, zoneId);
-                updateState(LINKY_REMOTE_TARIFF_GROUP, CHANNEL_TARIFF_SEASON_UNTIL,
-                        new DateTimeType(endOfSchedule.toInstant()));
+            List<TariffSchedule> schedules = values.tariffSchedules;
+            if (schedules == null || schedules.isEmpty()) {
+                setTariffToNull();
+                return;
+            }
 
+            try {
+                Instant now = Instant.now();
+                TariffSchedule tariffSchedule = TariffSchedule.getActive(schedules, now, zoneId);
+                if (tariffSchedule == null) {
+                    setTariffToNull();
+                    return;
+                }
+
+                ZonedDateTime endOfSchedule = tariffSchedule.getEnding(now, zoneId);
                 TimeRange timeRange = tariffSchedule.getActiveTimeRange(now, zoneId);
+                State tariffValue;
                 Instant nextEvent;
                 if (timeRange != null) {
-                    updateState(LINKY_REMOTE_TARIFF_GROUP, CHANNEL_TARIFF_VALUE, HC);
+                    tariffValue = HC;
                     nextEvent = timeRange.getEnding(now, zoneId);
                 } else {
                     TimeRange nextTimeRange = tariffSchedule.getNextTimeRange(now, zoneId);
-                    updateState(LINKY_REMOTE_TARIFF_GROUP, CHANNEL_TARIFF_VALUE, HP);
+                    tariffValue = HP;
                     nextEvent = nextTimeRange.getStarting(now, zoneId);
                 }
+                nextEvent = getNextTariffEvent(nextEvent, endOfSchedule.toInstant());
+
+                updateState(LINKY_REMOTE_TARIFF_GROUP, CHANNEL_TARIFF_SEASON,
+                        new StringType(tariffSchedule.getSeason().name()));
+                updateState(LINKY_REMOTE_TARIFF_GROUP, CHANNEL_TARIFF_SEASON_UNTIL,
+                        new DateTimeType(endOfSchedule.toInstant()));
+                updateState(LINKY_REMOTE_TARIFF_GROUP, CHANNEL_TARIFF_VALUE, tariffValue);
                 updateState(LINKY_REMOTE_TARIFF_GROUP, CHANNEL_TARIFF_UNTIL, new DateTimeType(nextEvent));
                 scheduleTariffPoll(nextEvent);
-            } else {
+            } catch (DateTimeException | NullPointerException e) {
+                logger.warn("Ignoring malformed tariff schedule", e);
                 setTariffToNull();
             }
         }, () -> setTariffToNull());
@@ -1060,8 +1101,9 @@ public class ThingLinkyRemoteHandler extends ThingBaseRemoteHandler {
     }
 
     @Override
-    public void dispose() {
+    public synchronized void dispose() {
         logger.debug("Disposing the Linky handler {}", config.prmId);
+        disposed = true;
         ScheduledFuture<?> job = this.refreshJob;
         if (job != null && !job.isCancelled()) {
             job.cancel(true);

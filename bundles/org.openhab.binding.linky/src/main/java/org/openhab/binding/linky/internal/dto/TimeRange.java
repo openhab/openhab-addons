@@ -14,13 +14,16 @@ package org.openhab.binding.linky.internal.dto;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.format.SignStyle;
 import java.time.temporal.ChronoField;
+import java.util.Comparator;
 import java.util.Locale;
+import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
@@ -50,8 +53,10 @@ public class TimeRange {
     }
 
     public boolean startsAfter(Instant instant, ZoneId zoneId) {
-        LocalTime current = instant.atZone(zoneId).toLocalTime();
-        return start.isAfter(current);
+        LocalDateTime startingDateTime = instant.atZone(zoneId).toLocalDate().atTime(start);
+        var offsets = zoneId.getRules().getValidOffsets(startingDateTime);
+        return offsets.isEmpty() ? startingDateTime.atZone(zoneId).toInstant().isAfter(instant)
+                : offsets.stream().map(startingDateTime::toInstant).anyMatch(starting -> starting.isAfter(instant));
     }
 
     public int compareStart(TimeRange other) {
@@ -83,7 +88,11 @@ public class TimeRange {
         LocalDate currentDate = instant.atZone(zoneId).toLocalDate();
         LocalTime currentTime = instant.atZone(zoneId).toLocalTime();
         LocalDate endingDate = end.isBefore(currentTime) ? currentDate.plusDays(1) : currentDate;
-        return endingDate.atTime(end).atZone(zoneId).toInstant();
+        Instant ending = resolve(endingDate, end, instant, zoneId, false);
+        if (ending.isBefore(instant)) {
+            ending = resolve(endingDate.plusDays(1), end, instant, zoneId, false);
+        }
+        return ending;
     }
 
     /**
@@ -97,6 +106,7 @@ public class TimeRange {
     public Instant getStarting(Instant instant, ZoneId zoneId) {
         LocalDate currentDate = instant.atZone(zoneId).toLocalDate();
         LocalTime currentTime = instant.atZone(zoneId).toLocalTime();
+        boolean active = contains(instant, zoneId);
 
         LocalDate startingDate;
         if (start.isAfter(end)) {
@@ -105,7 +115,31 @@ public class TimeRange {
             startingDate = end.isBefore(currentTime) ? currentDate.plusDays(1) : currentDate;
         }
 
-        return startingDate.atTime(start).atZone(zoneId).toInstant();
+        if (!active && resolve(currentDate, start, instant, zoneId, false).isAfter(instant)) {
+            startingDate = currentDate;
+        }
+
+        return resolve(startingDate, start, instant, zoneId, active);
+    }
+
+    private static Instant resolve(LocalDate date, LocalTime time, Instant reference, ZoneId zoneId,
+            boolean preferPast) {
+        LocalDateTime localDateTime = date.atTime(time);
+        var offsets = zoneId.getRules().getValidOffsets(localDateTime);
+        if (offsets.isEmpty()) {
+            return localDateTime.atZone(zoneId).toInstant();
+        }
+
+        var candidates = offsets.stream().map(localDateTime::toInstant).toList();
+        if (preferPast) {
+            Optional<Instant> past = candidates.stream().filter(candidate -> !candidate.isAfter(reference))
+                    .max(Comparator.naturalOrder());
+            if (past.isPresent()) {
+                return past.get();
+            }
+        }
+        return candidates.stream().filter(candidate -> !candidate.isBefore(reference)).min(Comparator.naturalOrder())
+                .orElseGet(() -> candidates.stream().max(Comparator.naturalOrder()).orElseThrow());
     }
 
     @Override
