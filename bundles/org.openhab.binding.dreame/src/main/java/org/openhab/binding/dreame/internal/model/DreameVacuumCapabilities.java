@@ -37,10 +37,6 @@ public final class DreameVacuumCapabilities {
             dreame.vacuum.c102gl
             dreame.vacuum.d103cn
             dreame.vacuum.d110ch
-            dreame.vacuum.ma1808
-            dreame.vacuum.mb1808
-            dreame.vacuum.mc1808
-            dreame.vacuum.md1808
             dreame.vacuum.p2008
             dreame.vacuum.p2009
             dreame.vacuum.p2027

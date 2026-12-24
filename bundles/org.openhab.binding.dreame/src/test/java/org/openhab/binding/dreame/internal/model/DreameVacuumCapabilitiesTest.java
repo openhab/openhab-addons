@@ -42,6 +42,14 @@ class DreameVacuumCapabilitiesTest {
     }
 
     @Test
+    void excludesLegacyXiaomiModelsFromTheCommonProtocol() {
+        assertFalse(DreameVacuumCapabilities.isSupported("dreame.vacuum.ma1808"));
+        assertFalse(DreameVacuumCapabilities.isSupported("dreame.vacuum.mb1808"));
+        assertFalse(DreameVacuumCapabilities.isSupported("dreame.vacuum.mc1808"));
+        assertFalse(DreameVacuumCapabilities.isSupported("dreame.vacuum.md1808"));
+    }
+
+    @Test
     void selectsOldAndNewStateSchemasByModel() {
         assertFalse(DreameVacuumCapabilities.usesNewStateSchema(device("dreame.vacuum.r2228o", "4.3.9_1609")));
         assertTrue(DreameVacuumCapabilities.usesNewStateSchema(device("dreame.vacuum.r9445d", "4.3.9_1609")));
