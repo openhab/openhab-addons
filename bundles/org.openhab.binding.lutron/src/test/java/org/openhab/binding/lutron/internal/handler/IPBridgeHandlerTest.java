@@ -80,10 +80,13 @@ public class IPBridgeHandlerTest {
     @AfterEach
     public void tearDown() throws IOException {
         IPBridgeHandler current = handler;
-        if (current != null) {
-            assertTimeoutPreemptively(Duration.ofMillis(WAIT_MS), current::dispose);
+        try {
+            if (current != null) {
+                assertTimeoutPreemptively(Duration.ofMillis(WAIT_MS), current::dispose);
+            }
+        } finally {
+            server.close();
         }
-        server.close();
     }
 
     private void start(Map<String, Object> extraConfig) {
