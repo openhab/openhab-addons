@@ -26,9 +26,11 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.fronius.internal.FroniusBatteryConfiguration;
 import org.openhab.binding.fronius.internal.FroniusBindingConstants;
 import org.openhab.binding.fronius.internal.FroniusBridgeConfiguration;
+import org.openhab.binding.fronius.internal.FroniusDynamicStateDescriptionProvider;
 import org.openhab.binding.fronius.internal.action.FroniusBatteryActions;
 import org.openhab.binding.fronius.internal.api.FroniusBatteryControl;
 import org.openhab.binding.fronius.internal.api.FroniusBatteryControl.BatterySettings;
+import org.openhab.binding.fronius.internal.api.FroniusBatteryControl.CapacityBounds;
 import org.openhab.binding.fronius.internal.api.FroniusCommunicationException;
 import org.openhab.binding.fronius.internal.api.FroniusUnauthorizedException;
 import org.openhab.binding.fronius.internal.api.dto.storage.StorageController;
@@ -44,6 +46,7 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.binding.ThingHandlerService;
@@ -70,15 +73,19 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
 
     private final Logger logger = LoggerFactory.getLogger(FroniusBatteryHandler.class);
 
+    private final FroniusDynamicStateDescriptionProvider stateDescriptionProvider;
+    private final Object stateDescriptionLock = new Object();
+
     private @Nullable StorageController controller;
     private @Nullable FroniusBatteryConfiguration config;
-    private @Nullable FroniusBatteryControl batteryControl;
+    private volatile @Nullable FroniusBatteryControl batteryControl;
     private @Nullable BatterySettings lastBatterySettings;
     private @Nullable Integer lastNightPreservationLimit;
     private @Nullable ScheduledFuture<?> batterySettingsRefreshJob;
 
-    public FroniusBatteryHandler(Thing thing) {
+    public FroniusBatteryHandler(Thing thing, FroniusDynamicStateDescriptionProvider stateDescriptionProvider) {
         super(thing);
+        this.stateDescriptionProvider = stateDescriptionProvider;
     }
 
     @Override
@@ -133,13 +140,14 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
     @Override
     public void dispose() {
         cancelBatterySettingsRefreshJob();
+        resetBatteryControl();
         super.dispose();
     }
 
     private void initializeBatteryControl(FroniusBridgeHandler bridgeHandler, String scheme, String hostname,
             @Nullable String username, @Nullable String password) {
         // do not keep a previous instance with outdated credentials when re-initializing after a config change
-        batteryControl = null;
+        resetBatteryControl();
         if (username == null || password == null) {
             logger.info(
                     "Credentials are not configured in the bridge. Battery control is not available for Thing '{}'.",
@@ -157,8 +165,29 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
         int hyphenIndex = firmwareVersion.indexOf('-');
         String versionString = (hyphenIndex > 0) ? firmwareVersion.substring(0, hyphenIndex) : firmwareVersion;
         SemverVersion version = SemverVersion.fromString(versionString);
-        batteryControl = new FroniusBatteryControl(bridgeHandler.getConfigApiClient(), version, scheme, hostname,
-                username, password);
+        FroniusBatteryControl control = new FroniusBatteryControl(bridgeHandler.getConfigApiClient(), version, scheme,
+                hostname, username, password);
+        control.setBackupReservedCapacityBoundsListener(bounds -> publishBackupReservedCapacityBounds(control, bounds));
+        batteryControl = control;
+    }
+
+    private void resetBatteryControl() {
+        synchronized (stateDescriptionLock) {
+            batteryControl = null;
+            Channel channel = getThing().getChannel(FroniusBindingConstants.BATTERY_BACKUP_RESERVED_CHANNEL);
+            if (channel != null) {
+                stateDescriptionProvider.removeBounds(channel.getUID());
+            }
+        }
+    }
+
+    private void publishBackupReservedCapacityBounds(FroniusBatteryControl control, CapacityBounds bounds) {
+        synchronized (stateDescriptionLock) {
+            Channel channel = getThing().getChannel(FroniusBindingConstants.BATTERY_BACKUP_RESERVED_CHANNEL);
+            if (channel != null && control.equals(batteryControl)) {
+                stateDescriptionProvider.setBounds(channel.getUID(), bounds.lowerBound(), bounds.upperBound());
+            }
+        }
     }
 
     public @Nullable FroniusBatteryControl getBatteryControl() {

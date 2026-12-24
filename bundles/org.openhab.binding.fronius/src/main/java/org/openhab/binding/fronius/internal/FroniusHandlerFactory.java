@@ -63,9 +63,13 @@ public class FroniusHandlerFactory extends BaseThingHandlerFactory {
 
     private final HttpClientFactory httpClientFactory;
 
+    private final FroniusDynamicStateDescriptionProvider stateDescriptionProvider;
+
     @Activate
-    public FroniusHandlerFactory(@Reference HttpClientFactory httpClientFactory) {
+    public FroniusHandlerFactory(@Reference HttpClientFactory httpClientFactory,
+            @Reference FroniusDynamicStateDescriptionProvider stateDescriptionProvider) {
         this.httpClientFactory = httpClientFactory;
+        this.stateDescriptionProvider = stateDescriptionProvider;
     }
 
     @Override
@@ -86,7 +90,7 @@ public class FroniusHandlerFactory extends BaseThingHandlerFactory {
         } else if (thingTypeUID.equals(THING_TYPE_OHMPILOT)) {
             return new FroniusOhmpilotHandler(thing);
         } else if (thingTypeUID.equals(THING_TYPE_BATTERY)) {
-            return new FroniusBatteryHandler(thing);
+            return new FroniusBatteryHandler(thing, stateDescriptionProvider);
         }
         return null;
     }

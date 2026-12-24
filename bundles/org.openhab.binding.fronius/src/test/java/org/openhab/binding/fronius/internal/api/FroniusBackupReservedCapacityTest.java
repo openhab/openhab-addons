@@ -13,18 +13,26 @@
 package org.openhab.binding.fronius.internal.api;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.core.thing.firmware.types.SemverVersion;
@@ -66,8 +74,12 @@ public class FroniusBackupReservedCapacityTest {
     }
 
     private void assertRejected(int percent) throws Exception {
+        assertRejected(percent, 0);
+    }
+
+    private void assertRejected(int percent, int previousWrites) throws Exception {
         assertThrows(IllegalArgumentException.class, () -> control.setBackupReservedCapacity(percent));
-        verify(client, never()).executeRequest(any(), eq(HttpMethod.POST), any(), any());
+        verify(client, times(previousWrites)).executeRequest(any(), eq(HttpMethod.POST), any(), any());
     }
 
     @ParameterizedTest
@@ -98,5 +110,89 @@ public class FroniusBackupReservedCapacityTest {
     public void rejectsValuesOutsideDefaultBounds(int percent) throws Exception {
         givenBatteriesResponse("{}");
         assertRejected(percent);
+    }
+
+    private void verifyReads(int count) throws Exception {
+        verify(client, times(count)).executeRequest(any(), eq(HttpMethod.GET), any(), isNull());
+    }
+
+    private void givenBatteriesReadFailure(Exception exception) throws Exception {
+        when(client.executeRequest(any(), eq(HttpMethod.GET), any(), isNull())).thenThrow(exception);
+    }
+
+    @Test
+    public void writesWithinDefaultBoundsWhenTheReadFails() throws Exception {
+        givenBatteriesReadFailure(new FroniusCommunicationException("Unable to connect", new TimeoutException()));
+        assertWritten(5);
+        assertRejected(101, 1);
+    }
+
+    @Test
+    public void reusesBoundsOfTheBatterySettingsRead() throws Exception {
+        givenBatteriesResponse(batteriesResponseWithBounds(8, 95));
+        assertThrows(FroniusCommunicationException.class, control::getBatterySettings);
+        assertThrows(IllegalArgumentException.class, () -> control.setBackupReservedCapacity(96));
+        assertWritten(95);
+        verifyReads(1);
+    }
+
+    @Test
+    public void reusesBoundsReadBySetter() throws Exception {
+        givenBatteriesResponse(batteriesResponseWithBounds(8, 95));
+        assertWritten(8);
+        assertWritten(95);
+        verifyReads(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "not json",
+            "{\"_HYB_BACKUP_RESERVED_meta\":{\"validators\":{\"default\":{\"ranges\":{\"default_range\":{\"lowerBound\":1}}}}}}" })
+    public void keepsBoundsAfterAnUnusableLaterRead(String response) throws Exception {
+        givenBatteriesResponse(batteriesResponseWithBounds(8, 95));
+        assertThrows(FroniusCommunicationException.class, control::getBatterySettings);
+        givenBatteriesResponse(response);
+        assertThrows(FroniusCommunicationException.class, control::getBatterySettings);
+        assertThrows(IllegalArgumentException.class, () -> control.setBackupReservedCapacity(96));
+        verifyReads(2);
+    }
+
+    @Test
+    public void keepsBoundsAfterAFailedLaterRead() throws Exception {
+        givenBatteriesResponse(batteriesResponseWithBounds(8, 95));
+        assertThrows(FroniusCommunicationException.class, control::getBatterySettings);
+        givenBatteriesReadFailure(new FroniusCommunicationException("Unable to connect"));
+        assertThrows(FroniusCommunicationException.class, control::getBatterySettings);
+        assertThrows(IllegalArgumentException.class, () -> control.setBackupReservedCapacity(96));
+    }
+
+    @Test
+    public void notifiesListenerOfTheBoundsRead() throws Exception {
+        List<FroniusBatteryControl.CapacityBounds> notified = new ArrayList<>();
+        control.setBackupReservedCapacityBoundsListener(notified::add);
+        givenBatteriesResponse(batteriesResponseWithBounds(8, 95));
+        assertWritten(8);
+        assertEquals(List.of(new FroniusBatteryControl.CapacityBounds(8, 95)), notified);
+    }
+
+    @Test
+    public void passesOnAuthorizationErrors() throws Exception {
+        givenBatteriesReadFailure(new FroniusUnauthorizedException("401"));
+        assertThrows(FroniusUnauthorizedException.class, () -> control.setBackupReservedCapacity(50));
+        verify(client, never()).executeRequest(any(), eq(HttpMethod.POST), any(), any());
+    }
+
+    @Test
+    public void passesOnInterruptionAndKeepsTheInterruptFlag() throws Exception {
+        when(client.executeRequest(any(), eq(HttpMethod.GET), any(), isNull())).thenAnswer(invocation -> {
+            Thread.currentThread().interrupt();
+            throw new FroniusCommunicationException("Interrupted", new InterruptedException());
+        });
+        try {
+            assertThrows(FroniusCommunicationException.class, () -> control.setBackupReservedCapacity(50));
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            Thread.interrupted();
+        }
+        verify(client, never()).executeRequest(any(), eq(HttpMethod.POST), any(), any());
     }
 }
