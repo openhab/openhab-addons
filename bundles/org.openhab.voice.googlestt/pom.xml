@@ -7,7 +7,7 @@
   <parent>
     <groupId>org.openhab.addons.bundles</groupId>
     <artifactId>org.openhab.addons.reactor.bundles</artifactId>
-    <version>5.3.0-SNAPSHOT</version>
+    <version>5.4.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>org.openhab.voice.googlestt</artifactId>
@@ -16,6 +16,8 @@
   <properties>
     <bnd.importpackage>!*opencensus*,!org.bouncycastle*,!*jboss*,!javax.annotation.*,!net.jpountz.*,!lzma.sdk.*,org.eclipse.jetty.*;resolution:=optional,com.ning.*;resolution:=optional,com.jcraft.*;resolution:=optional,com.google.re2j.*;resolution:=optional,com.google.api.client.*;resolution:=optional,org.conscrypt.*;resolution:=optional,!io.grpc.census.*,com.sun.jndi.dns.*;resolution:=optional,org.apache.log.*;resolution:=optional,org.apache.http.*;resolution:=optional,sun.security.*;resolution:=optional,com.oracle.svm.core.annotate.*;resolution:=optional,*blockhound*;resolution:=optional,com.google.protobuf.nano.*;resolution:=optional,io.grpc.*;resolution:=optional,com.google.protobuf.*;resolution:=optional,io.perfmark.*;resolution:=optional,com.google.api.gax.nativeimage;resolution:=optional,org.graalvm.*;resolution:=optional,com.aayushatharva.brotli4j.*;resolution:=optional,com.github.luben.*;resolution:=optional,com.google.auth.appengine;resolution:=optional,com.google.errorprone.annotations;resolution:=optional,com.google.gson.*;resolution:=optional</bnd.importpackage>
     <grpc.version>1.81.0</grpc.version>
+    <!-- Guava is provided by the openHAB runtime -->
+    <dep.noembedding>guava</dep.noembedding>
   </properties>
   <dependencies>
     <dependency>
@@ -23,6 +25,13 @@
       <artifactId>google-cloud-speech</artifactId>
       <version>4.7.0</version>
       <scope>compile</scope>
+    </dependency>
+    <!-- overrides the outdated transitive Guava of the Google libraries; deliberately compile scope (not provided) so
+      the override also applies to consumers like the distribution; not embedded due to dep.noembedding -->
+    <dependency>
+      <groupId>com.google.guava</groupId>
+      <artifactId>guava</artifactId>
+      <version>${guava.version}</version>
     </dependency>
     <!--cloud-speech deps -->
     <dependency>

@@ -67,6 +67,7 @@ import org.slf4j.LoggerFactory;
  * @author Patrik Gfeller - Initial contribution
  * @author Patrik Gfeller - Issue #18376, Exception message is not resolved using language resource strings
  * @author Patrik Gfeller - Issue #19079, Fix/improve log message and exception handling
+ * @author Holger Friedrich - Fix reconnect loop and connection leaks
  */
 @NonNullByDefault
 public class HueSyncHandler extends BaseThingHandler {
@@ -101,6 +102,10 @@ public class HueSyncHandler extends BaseThingHandler {
 
         @Override
         public void handle(Exception exception) {
+            if (disposed) {
+                return;
+            }
+
             ThingStatusDetail detail = ThingStatusDetail.COMMUNICATION_ERROR;
             String description = exception.getLocalizedMessage();
 
@@ -121,9 +126,14 @@ public class HueSyncHandler extends BaseThingHandler {
             ThingStatusInfo statusInfo = new ThingStatusInfo(ThingStatus.OFFLINE, detail, description);
             this.handler.thing.setStatusInfo(statusInfo);
 
-            if (!(detail == ThingStatusDetail.AUTHORIZATION_PENDING && tasks.containsKey(TASKS.REGISTER))) {
-                scheduler.execute(initializeHandler());
+            if (detail == ThingStatusDetail.AUTHORIZATION_PENDING && tasks.containsKey(TASKS.REGISTER)) {
+                return;
             }
+            // The connect task retries at its own interval; restarting it would retry without delay
+            if (isTaskActive(TASKS.CONNECT)) {
+                return;
+            }
+            scheduler.execute(initializeHandler());
         }
 
         private ThingStatusDetail getThingStatusDetail(HttpResponseException innerException) {
@@ -153,6 +163,7 @@ public class HueSyncHandler extends BaseThingHandler {
 
     private @Nullable HueSyncDevice deviceInfo = null;
     private @Nullable HueSyncDeviceConnection connection = null;
+    private volatile boolean disposed = false;
 
     private final HttpClient httpClient;
 
@@ -176,6 +187,10 @@ public class HueSyncHandler extends BaseThingHandler {
     }
 
     private synchronized void startTasks() {
+        if (this.disposed) {
+            return;
+        }
+
         var localConnection = this.connection;
         String taskId = TASKS.POLL;
 
@@ -238,6 +253,11 @@ public class HueSyncHandler extends BaseThingHandler {
         task.cancel(true);
     }
 
+    private synchronized boolean isTaskActive(String taskId) {
+        var task = this.tasks.get(taskId);
+        return task != null && !task.isDone();
+    }
+
     private void handleUpdate(HueSyncUpdateTaskResult dto) {
         var deviceStatus = dto.deviceStatus;
         var hdmiStatus = dto.hdmiStatus;
@@ -297,6 +317,11 @@ public class HueSyncHandler extends BaseThingHandler {
     }
 
     private synchronized void handleConnection(HueSyncDeviceConnection connectionInstance) {
+        if (this.disposed) {
+            connectionInstance.dispose();
+            return;
+        }
+
         try {
             var information = Optional.ofNullable(connectionInstance.getDeviceInfo());
 
@@ -305,6 +330,7 @@ public class HueSyncHandler extends BaseThingHandler {
 
             scheduler.execute(initializeHandler());
         } catch (Exception e) {
+            connectionInstance.dispose();
             this.exceptionHandler.handle(e);
         }
     }
@@ -364,6 +390,8 @@ public class HueSyncHandler extends BaseThingHandler {
 
     @Override
     public synchronized void initialize() {
+        this.disposed = false;
+
         try {
             scheduler.execute(initializeHandler());
         } catch (Exception e) {
@@ -399,11 +427,15 @@ public class HueSyncHandler extends BaseThingHandler {
 
     @Override
     public synchronized void dispose() {
+        this.disposed = true;
         super.dispose();
 
         try {
             this.stopTasks();
             java.util.Optional.ofNullable(this.connection).ifPresent(HueSyncDeviceConnection::dispose);
+            // initialize() may be called again on this instance, e.g. after a configuration change
+            this.connection = null;
+            this.deviceInfo = null;
         } catch (Exception e) {
             this.logger.warn("Failed to dispose thing {} ({})", this.thing.getLabel(), this.thing.getUID(), e);
         } finally {
@@ -413,12 +445,13 @@ public class HueSyncHandler extends BaseThingHandler {
 
     @Override
     public synchronized void handleRemoval() {
-        super.handleRemoval();
-
+        // Unregister before reporting REMOVED, which leads to dispose() releasing the connection
         var localConnection = this.connection;
         if (localConnection != null) {
             localConnection.unregisterDevice();
         }
+
+        super.handleRemoval();
     }
 
     // #endregion

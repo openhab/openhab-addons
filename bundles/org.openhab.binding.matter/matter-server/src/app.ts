@@ -15,10 +15,19 @@ const argv: any = yargs(hideBin(process.argv)).argv;
 const logger = Logger.get("matter");
 Logger.level = LogLevel.DEBUG;
 Logger.format = LogFormat.PLAIN;
-// We handle SIGTERM/SIGINT ourselves so controllers can close before the process exits
+// We handle signals ourselves so controllers can close before the process exits
 Environment.default.vars.set("runtime.signals", false);
 
-process.on("SIGINT", () => void shutdownHandler("SIGINT"));
+if (argv.ignoreTerminalSignals) {
+    // openHAB's console signals (Ctrl+C, Ctrl+\, hangup) reach us because we share its process group.
+    // openHAB only stops us with SIGTERM.
+    // Adding a no-op listener stops Node from exiting on these signals.
+    for (const signal of ["SIGINT", "SIGQUIT", "SIGHUP"] as const) {
+        process.on(signal, () => logger.debug(`Ignoring ${signal}`));
+    }
+} else {
+    process.on("SIGINT", () => void shutdownHandler("SIGINT"));
+}
 process.on("SIGTERM", () => void shutdownHandler("SIGTERM"));
 // openHAB force kills the process 3 seconds after asking it to stop, so exit before that even if closing hangs
 const SHUTDOWN_TIMEOUT_MS = 2500;

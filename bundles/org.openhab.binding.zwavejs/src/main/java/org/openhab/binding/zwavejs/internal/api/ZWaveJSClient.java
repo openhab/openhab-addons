@@ -24,6 +24,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -89,6 +90,8 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
     private final Set<ZwaveEventListener> listeners = new CopyOnWriteArraySet<>();
     private final Object lifecycleLock = new Object();
     private final Object sendLock = new Object();
+    // deliveries to the listeners hold the read lock, so that stop() can wait for the ones in progress
+    private final ReentrantReadWriteLock deliveryLock = new ReentrantReadWriteLock();
 
     private volatile int bufferSize = ZwaveJSBridgeConfiguration.DEFAULT_MAX_MESSAGE_SIZE;
     private volatile @Nullable Session session;
@@ -155,7 +158,9 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
     }
 
     /**
-     * Stops the WebSocket connection to the Z-Wave JS Webservice.
+     * Stops the WebSocket connection to the Z-Wave JS Webservice. A stopped client cannot be started again, so a new
+     * client is needed to connect again. Messages, errors and the close of the stopped connection are no longer passed
+     * on to the listeners: this method waits for deliveries in progress, unless it is called from one.
      */
     public void stop() {
         logger.debug("Disconnecting from Z-Wave JS Webservice");
@@ -166,6 +171,31 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
 
             stopReconnectJobLocked();
         }
+        // outside the lifecycle lock, as a close callback may begin a delivery while holding it
+        if (deliveryLock.getReadHoldCount() == 0) {
+            deliveryLock.writeLock().lock();
+            deliveryLock.writeLock().unlock();
+        }
+    }
+
+    /**
+     * Starts a delivery to the listeners, unless the client is stopped. A started delivery must be ended with
+     * {@link #endDelivery()}.
+     */
+    private boolean beginDelivery() {
+        if (shuttingDown) {
+            return false;
+        }
+        deliveryLock.readLock().lock();
+        if (shuttingDown) {
+            deliveryLock.readLock().unlock();
+            return false;
+        }
+        return true;
+    }
+
+    private void endDelivery() {
+        deliveryLock.readLock().unlock();
     }
 
     /**
@@ -190,23 +220,21 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
     public void onWebSocketClose(int statusCode, @NonNullByDefault({}) String reason) {
         logger.debug("Closing WebSocket with status code {}, reason '{}'", statusCode, reason);
 
-        for (ZwaveEventListener listener : listeners) {
-            try {
-                listener.onConnectionError(String.format("Connection closed: %d, %s", statusCode, reason));
-            } catch (Exception e) {
-                logger.warn("Error invoking event listener on close", e);
-            }
-        }
-
         synchronized (lifecycleLock) {
             stopKeepAliveLocked();
             this.session = null;
             stopSessionFutureLocked();
         }
 
-        if (statusCode == StatusCode.NORMAL && BINDING_SHUTDOWN_MESSAGE.equals(reason)) {
+        if (!beginDelivery()) {
+            // closed by stop(), while the listeners are being disposed: no connection error to report
             logger.debug("Z-Wave JS Webservice closed normally");
             return;
+        }
+        try {
+            notifyListenersOnError(String.format("Connection closed: %d, %s", statusCode, reason));
+        } finally {
+            endDelivery();
         }
         scheduleReconnect();
     }
@@ -275,7 +303,14 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
             }
         }
 
-        notifyListenersOnError(String.format("Error: %s", localThrowable.getMessage()));
+        if (!beginDelivery()) {
+            return;
+        }
+        try {
+            notifyListenersOnError(String.format("Error: %s", localThrowable.getMessage()));
+        } finally {
+            endDelivery();
+        }
         scheduleReconnect();
     }
 
@@ -287,6 +322,18 @@ public class ZWaveJSClient implements Session.Listener.AutoDemanding {
 
     @Override
     public void onWebSocketText(@NonNullByDefault({}) String message) {
+        if (!beginDelivery()) {
+            logger.trace("Ignoring message after stop: {}", message);
+            return;
+        }
+        try {
+            deliverText(message);
+        } finally {
+            endDelivery();
+        }
+    }
+
+    private void deliverText(String message) {
         BaseMessage baseEvent = null;
         try {
             baseEvent = gson.fromJson(message, BaseMessage.class);

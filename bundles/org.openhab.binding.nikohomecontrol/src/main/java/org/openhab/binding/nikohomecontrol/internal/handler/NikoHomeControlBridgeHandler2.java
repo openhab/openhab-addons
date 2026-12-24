@@ -17,8 +17,6 @@ import java.text.DateFormat;
 import java.util.Base64;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.NoSuchElementException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -127,65 +125,36 @@ public class NikoHomeControlBridgeHandler2 extends NikoHomeControlBridgeHandler 
 
     @Override
     protected void updateProperties() {
-        Map<String, String> properties = new HashMap<>(thing.getProperties());
-
         NikoHomeControlCommunication2 comm = (NikoHomeControlCommunication2) nhcComm;
-        if (comm != null) {
-            Date expiry = getTokenExpiryDate();
-            if (expiry != null) {
-                properties.put("tokenExpiryDate", DateFormat.getDateInstance().format(expiry));
-            }
-            String nhcVersion = comm.getSystemInfo().getNhcVersion();
-            if (!nhcVersion.isEmpty()) {
-                properties.put("nhcVersion", nhcVersion);
-            }
-            String cocoImage = comm.getSystemInfo().getCocoImage();
-            if (!cocoImage.isEmpty()) {
-                properties.put("cocoImage", cocoImage);
-            }
-            String language = comm.getSystemInfo().getLanguage();
-            if (!language.isEmpty()) {
-                properties.put("language", language);
-            }
-            String currency = comm.getSystemInfo().getCurrency();
-            if (!currency.isEmpty()) {
-                properties.put("currency", currency);
-            }
-            String units = comm.getSystemInfo().getUnits();
-            if (!units.isEmpty()) {
-                properties.put("units", units);
-            }
-            String lastConfig = comm.getSystemInfo().getLastConfig();
-            if (!lastConfig.isEmpty()) {
-                properties.put("lastConfig", lastConfig);
-            }
-            String electricityTariff = comm.getSystemInfo().getElectricityTariff();
-            if (!electricityTariff.isEmpty()) {
-                properties.put("electricityTariff", electricityTariff);
-            }
-            String gasTariff = comm.getSystemInfo().getGasTariff();
-            if (!gasTariff.isEmpty()) {
-                properties.put("gasTariff", gasTariff);
-            }
-            String waterTariff = comm.getSystemInfo().getWaterTariff();
-            if (!waterTariff.isEmpty()) {
-                properties.put("waterTariff", waterTariff);
-            }
-            String timezone = comm.getTimeInfo().getTimezone();
-            if (!timezone.isEmpty()) {
-                properties.put("timezone", timezone);
-            }
-            String isDst = comm.getTimeInfo().getIsDst();
-            if (!isDst.isEmpty()) {
-                properties.put("isDST", isDst);
-            }
-            String services = comm.getServices();
-            if (!services.isEmpty()) {
-                properties.put("services", services);
-            }
-
-            thing.setProperties(properties);
+        if (comm == null) {
+            return;
         }
+        Date expiry = getTokenExpiryDate();
+        updateProperty("tokenExpiryDate", expiry != null ? DateFormat.getDateInstance().format(expiry) : null);
+        String nhcVersion = comm.getSystemInfo().getNhcVersion();
+        updateProperty("nhcVersion", !nhcVersion.isEmpty() ? nhcVersion : null);
+        String cocoImage = comm.getSystemInfo().getCocoImage();
+        updateProperty("cocoImage", !cocoImage.isEmpty() ? cocoImage : null);
+        String language = comm.getSystemInfo().getLanguage();
+        updateProperty("language", !language.isEmpty() ? language : null);
+        String currency = comm.getSystemInfo().getCurrency();
+        updateProperty("currency", !currency.isEmpty() ? currency : null);
+        String units = comm.getSystemInfo().getUnits();
+        updateProperty("units", !units.isEmpty() ? units : null);
+        String lastConfig = comm.getSystemInfo().getLastConfig();
+        updateProperty("lastConfig", !lastConfig.isEmpty() ? lastConfig : null);
+        String electricityTariff = comm.getSystemInfo().getElectricityTariff();
+        updateProperty("electricityTariff", !electricityTariff.isEmpty() ? electricityTariff : null);
+        String gasTariff = comm.getSystemInfo().getGasTariff();
+        updateProperty("gasTariff", !gasTariff.isEmpty() ? gasTariff : null);
+        String waterTariff = comm.getSystemInfo().getWaterTariff();
+        updateProperty("waterTariff", !waterTariff.isEmpty() ? waterTariff : null);
+        String timezone = comm.getTimeInfo().getTimezone();
+        updateProperty("timezone", !timezone.isEmpty() ? timezone : null);
+        String isDst = comm.getTimeInfo().getIsDst();
+        updateProperty("isDST", !isDst.isEmpty() ? isDst : null);
+        String services = comm.getServices();
+        updateProperty("services", !services.isEmpty() ? services : null);
     }
 
     @Override

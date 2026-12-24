@@ -13,6 +13,7 @@
 package org.openhab.binding.hue.internal.api.dto.clip2;
 
 import java.util.List;
+import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -55,7 +56,7 @@ public class Sound extends SoundBase {
     }
 
     public Sound setSoundValue(SoundValue soundValue) {
-        this.sound = soundValue.name().toLowerCase();
+        this.sound = soundValue.name().toLowerCase(Locale.ROOT);
         return this;
     }
 }

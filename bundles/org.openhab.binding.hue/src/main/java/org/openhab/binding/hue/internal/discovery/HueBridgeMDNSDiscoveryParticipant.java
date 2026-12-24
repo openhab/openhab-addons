@@ -16,6 +16,7 @@ import static org.openhab.binding.hue.internal.HueBindingConstants.*;
 
 import java.io.IOException;
 import java.util.Dictionary;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -132,7 +133,7 @@ public class HueBridgeMDNSDiscoveryParticipant implements MDNSDiscoveryParticipa
                         .withLabel(label) //
                         .withProperty(HOST, host) //
                         .withProperty(Thing.PROPERTY_MODEL_ID, service.getPropertyString(MDNS_PROPERTY_MODEL_ID)) //
-                        .withProperty(Thing.PROPERTY_SERIAL_NUMBER, serial.toLowerCase()) //
+                        .withProperty(Thing.PROPERTY_SERIAL_NUMBER, serial.toLowerCase(Locale.ROOT)) //
                         .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER);
 
                 if (Objects.nonNull(legacyThingUID)) {
@@ -159,7 +160,7 @@ public class HueBridgeMDNSDiscoveryParticipant implements MDNSDiscoveryParticipa
     public @Nullable ThingUID getThingUID(ServiceInfo service) {
         String id = service.getPropertyString(MDNS_PROPERTY_BRIDGE_ID);
         if (id != null && !id.isBlank()) {
-            id = id.toLowerCase();
+            id = id.toLowerCase(Locale.ROOT);
             String modelId = service.getPropertyString(MDNS_PROPERTY_MODEL_ID);
             int generation = modelId != null ? HueBridgeModel.getGeneration(modelId) : 0;
             if (generation >= 3) {

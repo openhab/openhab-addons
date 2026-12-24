@@ -16,29 +16,38 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.net.URI;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.zwavejs.internal.DataUtil;
+import org.openhab.binding.zwavejs.internal.api.ZWaveJSClient;
 import org.openhab.binding.zwavejs.internal.api.dto.Args;
 import org.openhab.binding.zwavejs.internal.api.dto.Event;
 import org.openhab.binding.zwavejs.internal.api.dto.Metadata;
@@ -53,9 +62,11 @@ import org.openhab.binding.zwavejs.internal.api.dto.messages.ResultMessage;
 import org.openhab.binding.zwavejs.internal.api.dto.messages.VersionMessage;
 import org.openhab.binding.zwavejs.internal.discovery.NodeDiscoveryService;
 import org.openhab.binding.zwavejs.internal.handler.mock.ZwaveJSBridgeHandlerMock;
+import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 
 /**
@@ -63,6 +74,99 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
  */
 @NonNullByDefault
 public class ZwaveJSBridgeHandlerTest {
+
+    @Test
+    public void connectsAgainWhenInitializedAfterDispose() throws IOException {
+        final WebSocketClient wsClient = mock(WebSocketClient.class);
+        final WebSocketFactory wsFactory = mock(WebSocketFactory.class);
+        when(wsFactory.getCommonWebSocketClient()).thenReturn(wsClient);
+        final ZwaveJSBridgeHandler handler = new ZwaveJSBridgeHandler(ZwaveJSBridgeHandlerMock.mockBridge("localhost"),
+                wsFactory);
+        handler.setCallback(mock(ThingHandlerCallback.class));
+
+        try {
+            handler.initialize();
+            verify(wsClient, timeout(10000)).connect(any(), any(URI.class));
+
+            // as on a configuration change, which reuses the handler
+            handler.dispose();
+            handler.initialize();
+            verify(wsClient, timeout(10000).times(2)).connect(any(), any(URI.class));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void startupErrorIsNotPublishedOnceDisposeStarted() throws IOException, InterruptedException {
+        final CountDownLatch connecting = new CountDownLatch(1);
+        final CountDownLatch fail = new CountDownLatch(1);
+        final WebSocketClient wsClient = mock(WebSocketClient.class);
+        final WebSocketFactory wsFactory = mock(WebSocketFactory.class);
+        when(wsFactory.getCommonWebSocketClient()).thenReturn(wsClient);
+        when(wsClient.connect(any(), any(URI.class))).thenAnswer(invocation -> {
+            connecting.countDown();
+            fail.await(10, TimeUnit.SECONDS);
+            throw new IOException("Connection refused");
+        });
+        final List<String> order = new CopyOnWriteArrayList<>();
+        final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        doAnswer(invocation -> {
+            if (((ThingStatusInfo) invocation.getArgument(1))
+                    .getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR) {
+                order.add("error");
+            }
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        final ZwaveJSBridgeHandler handler = new ZwaveJSBridgeHandler(ZwaveJSBridgeHandlerMock.mockBridge("localhost"),
+                wsFactory);
+        handler.setCallback(callback);
+
+        handler.initialize();
+        assertTrue(connecting.await(10, TimeUnit.SECONDS));
+        Thread disposer = new Thread(() -> {
+            handler.dispose();
+            order.add("disposed");
+        });
+        disposer.setDaemon(true);
+        disposer.start();
+        // dispose() waits for the startup in progress
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (disposer.isAlive() && disposer.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
+        fail.countDown();
+        disposer.join(10000);
+
+        assertEquals(List.of("disposed"), order);
+    }
+
+    @Test
+    public void versionSentRightAfterConnectingIsReceived() throws IOException {
+        final WebSocketClient wsClient = mock(WebSocketClient.class);
+        final WebSocketFactory wsFactory = mock(WebSocketFactory.class);
+        when(wsFactory.getCommonWebSocketClient()).thenReturn(wsClient);
+        doAnswer(invocation -> {
+            try {
+                ((ZWaveJSClient) invocation.getArgument(0)).onWebSocketText(
+                        "{\"type\":\"version\",\"driverVersion\":\"15.0.0\",\"serverVersion\":\"3.0.0\",\"homeId\":4147523321,\"minSchemaVersion\":0,\"maxSchemaVersion\":40}");
+            } catch (NullPointerException e) {
+                // the reply to the version needs the OSGi bundle version, after the listeners got the message
+            }
+            return null;
+        }).when(wsClient).connect(any(), any(URI.class));
+        final Bridge bridge = ZwaveJSBridgeHandlerMock.mockBridge("localhost");
+        final ZwaveJSBridgeHandler handler = new ZwaveJSBridgeHandler(bridge, wsFactory);
+        handler.setCallback(mock(ThingHandlerCallback.class));
+
+        try {
+            handler.initialize();
+            verify(bridge, timeout(10000))
+                    .setProperties(argThat(properties -> "3.0.0".equals(properties.get("serverVersion"))));
+        } finally {
+            handler.dispose();
+        }
+    }
 
     @Test
     public void testInvalidConfiguration() {
