@@ -42,7 +42,51 @@ If you want to send position commands to a shade, then an encryption key may be 
 If the shade is NOT included in the Powerview App, then an encryption key is not required.
 But if it IS in the Powerview App, then openHAB has to use the same encryption key as used by the App.
 Currently you can only discover the encryption key by snooping the network traffic between the App and the shade.
-Please post on the openHAB community forum for advice about how to do this.
+One possible way to do this is by installing a [Shade Emulator](#shade-emulator).
+Otherwise please post on the openHAB community forum for advice about how to do this.
+
+## Shade Emulator
+
+On Linux you can temporarily install (see instructions below) a Powerview shade emulator.
+This emulator can be added to the PowerView App and it reads the key for you app instance.
+Once you have installed and started the emulator:
+
+- Add the `myPVcover` shade into your home the Hunter Douglas PowerView App.
+- The Linux console prints out the key.
+- Copy this key into the openHAB Thing's `encryptionKey` Configuration Parameter and save.
+- Delete myPVcover from the Hunter Douglas PowerView App.
+
+### Install Shade Emulator on Linux (Debian/Ubuntu)
+
+Execute the following Linux commands:
+
+```
+sudo apt update
+sudo apt install -y bluez python3-dbus python3-gi python3-cryptography
+mkdir ~/pvemu && cd ~/pvemu
+wget https://raw.githubusercontent.com/safepay/hdpv_ble/main/emu/linux/shade_emulator.py
+wget https://raw.githubusercontent.com/safepay/hdpv_ble/main/emu/linux/ble_peripheral.py
+sudo python3 shade_emulator.py -v
+```
+
+### Install Shade Emulator on Other Linux Distros
+
+| Distro | Packages                                                                   |
+|--------|----------------------------------------------------------------------------|
+| Fedora | `sudo dnf install bluez python3-dbus python3-gobject python3-cryptography` |
+| Arch	 | `sudo pacman -S bluez python-dbus python-gobject python-cryptography`      |
+
+Requires BlueZ ≥ 5.50 with bluetoothd running.
+
+### Install Shade Emulator on Windows
+
+The emulator depends on BlueZ, which is Linux-only, so there is no native Windows install.
+In this case your options are as follows:
+
+| Option         | Notes                                                                                      |
+|----------------|--------------------------------------------------------------------------------------------|
+| Live USB       | Boot Ubuntu from a USB stick, then use the Linux commands above. See the live-USB section. |
+| ESP32 emulator | Flash emu/PV_BLE_cover with the Arduino IDE. Needs an ESP32 board.                         |
 
 ## Channels
 
