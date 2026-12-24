@@ -67,6 +67,11 @@ class CurrentMap {
          * Publishes the image, which may be rendered from this map.
          */
         void publishImage();
+
+        /**
+         * @param savedMaps the saved maps reported by the device, one of them the active map
+         */
+        void publishSavedMaps(List<SavedMap> savedMaps);
     }
 
     /**
@@ -79,7 +84,10 @@ class CurrentMap {
             throws EcovacsApiException, InterruptedException {
         synchronized (refreshLock) {
             try {
-                if (!refreshLayout(device)) {
+                boolean hasActiveMap = refreshLayout(device);
+                // the active map is published together with its first image and rooms
+                publisher.publishSavedMaps(savedMaps());
+                if (!hasActiveMap) {
                     publisher.publishRooms(null);
                     publisher.publishImage();
                     return;
@@ -94,6 +102,8 @@ class CurrentMap {
                     publisher.publishImage();
                 }
             } catch (EcovacsApiException e) {
+                // a failed layout of another map still commits the saved maps, which name the new active map
+                publisher.publishSavedMaps(savedMaps());
                 if (!hasLayout()) {
                     publisher.publishRooms(null);
                 }

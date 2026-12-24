@@ -45,6 +45,11 @@ public class GetSavedMapsCommand extends IotDeviceCommand<Optional<List<SavedMap
                 || jsonResponse.getResponseCode(gson) != 0) {
             return Optional.empty();
         }
-        return Optional.of(jsonResponse.getResponsePayloadAs(gson, CachedMapInfoReport.class).toSavedMaps());
+        CachedMapInfoReport report = jsonResponse.getResponsePayloadAs(gson, CachedMapInfoReport.class);
+        if (report.mapInfos == null) {
+            // only an explicit empty list means that the device has no maps
+            throw new DataParsingException("Saved maps response is missing map info");
+        }
+        return Optional.of(report.toSavedMaps());
     }
 }

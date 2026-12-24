@@ -220,6 +220,10 @@ class CurrentMapTest {
             @Override
             public void publishImage() {
             }
+
+            @Override
+            public void publishSavedMaps(List<SavedMap> savedMaps) {
+            }
         };
         CurrentMap map = new CurrentMap();
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -245,7 +249,7 @@ class CurrentMapTest {
     }
 
     @Test
-    void publishesImageWithRoomsBeforeFetchingPositions() throws Exception {
+    void publishesActiveMapImageAndRoomsBeforeFetchingPositions() throws Exception {
         EcovacsDevice device = deviceWithMap();
         when(device.sendCommand(any(GetSavedMapsCommand.class)))
                 .thenReturn(Optional.of(List.of(new SavedMap("1", "Ground floor", true, 0))));
@@ -267,9 +271,14 @@ class CurrentMapTest {
             public void publishImage() {
                 events.add("image");
             }
+
+            @Override
+            public void publishSavedMaps(List<SavedMap> savedMaps) {
+                events.add("saved maps");
+            }
         });
 
-        assertEquals(List.of("rooms", "image", "positions", "image"), events);
+        assertEquals(List.of("saved maps", "rooms", "image", "positions", "image"), events);
     }
 
     private static EcovacsDevice deviceWithMap() throws Exception {

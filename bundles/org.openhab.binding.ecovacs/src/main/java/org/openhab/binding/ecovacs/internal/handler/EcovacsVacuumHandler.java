@@ -196,6 +196,8 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
         final EcovacsDevice device = this.device;
+        // the connection the command is sent with, to confirm it only as long as that connection is current
+        final int generation = connectionGeneration;
         if (device == null) {
             logger.debug("{}: Ignoring command {}, no active connection", serialNumber, command);
             return;
@@ -247,7 +249,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 if (savedMaps.stream().anyMatch(map -> map.id().equals(mapId))) {
                     device.sendCommand(new SetActiveMapCommand(mapId));
                     // give the device some time to load the map before fetching it
-                    scheduleNextPoll(10);
+                    scheduleConfirmationPoll(10, generation);
                     return;
                 }
             } else if (channel.equals(CHANNEL_ID_WORK_MODE) && command instanceof StringType) {
@@ -255,7 +257,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 if (mode.isPresent()) {
                     device.sendCommand(new SetWorkModeCommand(mode.get()));
                     // a running poll may have read the previous mode, so confirm the new one soon
-                    scheduleNextPoll(5);
+                    scheduleConfirmationPoll(5, generation);
                     return;
                 }
             } else if (channel.equals(CHANNEL_ID_CLEANING_INTENSITY) && command instanceof StringType) {
@@ -264,7 +266,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 if (intensity.isPresent()) {
                     device.sendCommand(new SetCleaningIntensityCommand(intensity.get()));
                     // a running poll may have read the previous intensity, so confirm the new one soon
-                    scheduleNextPoll(5);
+                    scheduleConfirmationPoll(5, generation);
                     return;
                 }
             } else if (channel.equals(CHANNEL_ID_CLEANING_PASSES) && command instanceof DecimalType type) {
@@ -670,6 +672,15 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 .map(mv -> new StateOption(mv.value, mv.value)).collect(Collectors.toList());
     }
 
+    /**
+     * Schedules a poll to confirm a command, unless the connection it was sent with was torn down meanwhile.
+     */
+    private synchronized void scheduleConfirmationPoll(long delaySeconds, int generation) {
+        if (generation == connectionGeneration) {
+            scheduleNextPoll(delaySeconds);
+        }
+    }
+
     private synchronized void scheduleNextPoll(long initialDelaySeconds) {
         final EcovacsVacuumConfiguration config = getConfigAs(EcovacsVacuumConfiguration.class);
         final long delayUntilNextPoll;
@@ -880,14 +891,11 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 }
 
                 // these channels only remain on devices supporting the settings, see removeUnsupportedChannels()
-                pollOptionalSetting(CHANNEL_ID_ACTIVE_MAP, () -> {
-                    // the map refresh already fetched the saved maps; a rejected query keeps the last known state
-                    if (refreshMap) {
-                        updateSavedMaps(currentMap.savedMaps());
-                    } else {
-                        device.sendCommand(new GetSavedMapsCommand()).ifPresent(this::updateSavedMaps);
-                    }
-                });
+                if (!refreshMap) {
+                    // otherwise the map refresh publishes the saved maps; a rejected query keeps the last known state
+                    pollOptionalSetting(CHANNEL_ID_ACTIVE_MAP,
+                            () -> device.sendCommand(new GetSavedMapsCommand()).ifPresent(this::updateSavedMaps));
+                }
                 pollOptionalSetting(CHANNEL_ID_WORK_MODE,
                         () -> device.sendCommand(new GetWorkModeCommand())
                                 .ifPresent(mode -> updateState(CHANNEL_ID_WORK_MODE,
@@ -1003,6 +1011,13 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         @Override
         public void publishImage() {
             updateCurrentMapChannel();
+        }
+
+        @Override
+        public void publishSavedMaps(List<SavedMap> savedMaps) {
+            if (getThing().getChannel(CHANNEL_ID_ACTIVE_MAP) != null) {
+                updateSavedMaps(savedMaps);
+            }
         }
     };
 
