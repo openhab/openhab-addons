@@ -60,7 +60,7 @@ Once you have installed and started the emulator:
 
 Execute the following Linux commands:
 
-```
+```bash
 sudo apt update
 sudo apt install -y bluez python3-dbus python3-gi python3-cryptography
 mkdir ~/pvemu && cd ~/pvemu
