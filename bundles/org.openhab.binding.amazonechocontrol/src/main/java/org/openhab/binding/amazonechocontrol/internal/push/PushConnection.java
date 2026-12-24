@@ -18,6 +18,7 @@ import static org.eclipse.jetty.http.HttpVersion.HTTP_2;
 import static org.openhab.binding.amazonechocontrol.internal.push.PushConnection.State.*;
 
 import java.net.InetSocketAddress;
+import java.time.Duration;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +55,8 @@ import com.google.gson.Gson;
 public class PushConnection implements PushSessionHandler.Listener, PushStreamAdapter.Listener {
     private static final long CONNECTION_TIMEOUT = 10;
     private static final int PING_TIMEOUT = 10;
+    // Amazon drops a connection one minute after announcing it, so a replacement has to come earlier
+    private static final Duration MIN_RECONNECT_INTERVAL = Duration.ofSeconds(50);
     private static final String PUSH_STREAM_ID = "push-stream";
 
     private final Logger logger = LoggerFactory.getLogger(PushConnection.class);
@@ -61,16 +64,25 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
     private final Gson gson;
     private final Listener listener;
     private final ScheduledExecutorService scheduler;
+    private final Duration minReconnectInterval;
 
     private State state = CLOSED;
     private @Nullable Session session;
     private @Nullable ScheduledFuture<?> waitForPing;
+    private @Nullable ScheduledFuture<?> scheduledClose;
+    private volatile long openedNanos;
 
     public PushConnection(HTTP2Client http2Client, Gson gson, Listener listener, ScheduledExecutorService scheduler) {
+        this(http2Client, gson, listener, scheduler, MIN_RECONNECT_INTERVAL);
+    }
+
+    PushConnection(HTTP2Client http2Client, Gson gson, Listener listener, ScheduledExecutorService scheduler,
+            Duration minReconnectInterval) {
         this.http2Client = http2Client;
         this.gson = gson;
         this.listener = listener;
         this.scheduler = scheduler;
+        this.minReconnectInterval = minReconnectInterval;
     }
 
     public State getState() {
@@ -87,10 +99,11 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
         Session session = this.session;
         if (state != CLOSED || session != null) {
             logger.warn(
-                    "Tried to open a new session, but the the current state is {} - session hash {}. Please enable TRACE logging and report a bug.",
+                    "Tried to open a new session in state {} with session {}. Please enable TRACE logging and report a bug.",
                     state, session != null ? session.hashCode() : "<no session>");
             return;
         }
+        openedNanos = System.nanoTime();
         setState(State.CONNECTING);
 
         String host = switch (amazonSite) {
@@ -105,7 +118,7 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
         Promise.Completable<Session> sessionPromise = new Promise.Completable<>();
         sessionPromise.orTimeout(CONNECTION_TIMEOUT, TimeUnit.SECONDS).handle((newSession, throwable) -> {
             if (throwable != null) {
-                logger.warn("Failed to create session: {}", throwable.getMessage());
+                logger.warn("Failed to create session: {}", throwable.toString());
                 setState(FAILED);
                 close();
             } else {
@@ -130,16 +143,18 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
         }
     }
 
-    public void close() {
+    public synchronized void close() {
         cancelWaitForPing();
+        cancelScheduledClose();
         setState(State.DISCONNECTING);
         Session session = this.session;
-        if (session != null && !session.isClosed()) {
+        this.session = null;
+        if (session != null) {
+            // after a GOAWAY the session counts as closed, but stays connected until its last stream is gone
             session.getStreams().stream().filter(s -> s.getAttribute(PUSH_STREAM_ID) != null && !s.isReset()).forEach(
                     s -> s.reset(new ResetFrame(s.getId(), ErrorCode.CANCEL_STREAM_ERROR.code), Callback.NOOP));
             session.close(ErrorCode.NO_ERROR.code, null, Callback.NOOP);
         }
-        this.session = null;
         setState(CLOSED);
     }
 
@@ -155,7 +170,7 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
         Promise.Completable<Stream> streamPromise = new Promise.Completable<>();
         streamPromise.orTimeout(CONNECTION_TIMEOUT, TimeUnit.SECONDS).handle((stream, throwable) -> {
             if (throwable != null) {
-                logger.warn("Failed to open stream in session {}: {}", session.hashCode(), throwable.getMessage());
+                logger.warn("Failed to open stream in session {}: {}", session.hashCode(), throwable.toString());
                 setState(FAILED);
             } else {
                 logger.debug("Successfully initiated stream for session {}.", session.hashCode());
@@ -169,10 +184,30 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
     }
 
     @Override
-    public void onSessionClosed(int sessionHashCode) {
+    public synchronized void onSessionGoAway(int sessionHashCode) {
+        Session currentSession = session;
+        if (currentSession == null || currentSession.hashCode() != sessionHashCode) {
+            return;
+        }
+        cancelScheduledClose();
+        long remainingNanos = minReconnectInterval.toNanos() - (System.nanoTime() - openedNanos);
+        scheduledClose = scheduler.schedule(() -> closeSession(sessionHashCode), Math.max(0, remainingNanos),
+                TimeUnit.NANOSECONDS);
+    }
+
+    private synchronized void closeSession(int sessionHashCode) {
+        Session currentSession = session;
+        if (currentSession != null && currentSession.hashCode() == sessionHashCode) {
+            close();
+        }
+    }
+
+    @Override
+    public synchronized void onSessionClosed(int sessionHashCode) {
         cancelWaitForPing();
         Session currentSession = session;
         if (currentSession != null && currentSession.hashCode() == sessionHashCode) {
+            cancelScheduledClose();
             setState(CLOSED);
             this.session = null;
         } else {
@@ -182,7 +217,7 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
     }
 
     @Override
-    public void onSessionFailed(int sessionHashCode) {
+    public synchronized void onSessionFailed(int sessionHashCode) {
         cancelWaitForPing();
         Session currentSession = session;
         if (currentSession != null && currentSession.hashCode() == sessionHashCode) {
@@ -212,6 +247,14 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
         if (waitForPing != null) {
             waitForPing.cancel(true);
             this.waitForPing = null;
+        }
+    }
+
+    private void cancelScheduledClose() {
+        ScheduledFuture<?> scheduledClose = this.scheduledClose;
+        if (scheduledClose != null) {
+            scheduledClose.cancel(false);
+            this.scheduledClose = null;
         }
     }
 
