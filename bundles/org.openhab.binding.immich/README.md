@@ -57,10 +57,12 @@ A candidate is confirmed with the public `/.well-known/immich` document, so no A
 
 You can also enter a hostname or URL in the scan input to probe a reverse-proxied Immich that is not on port `2283`.
 
-After the server thing is added, a memories thing is discovered automatically for that bridge.
-The API key still has to be entered on the server thing before it can come online.
+After the server thing is added, background discovery announces a memories thing for that bridge.
+The first scan runs a few seconds later, then repeats every five minutes.
+You can also scan the inbox manually.
 
-Once the server is online, albums are discovered from `GET /api/albums` when the API key has `album.read`.
+Albums are discovered from `GET /api/albums` when the API key has `album.read`.
+If the key is not ready yet, album discovery skips that pass and tries again on the next background scan.
 Each inbox result becomes an album slideshow thing with that album's UUID already set.
 
 ## Binding Configuration

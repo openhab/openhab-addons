@@ -22,8 +22,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.immich.internal.api.ImmichApiClient;
 import org.openhab.binding.immich.internal.api.ImmichApiException;
 import org.openhab.binding.immich.internal.api.dto.ImmichAlbumSummary;
-import org.openhab.binding.immich.internal.handler.ImmichServerHandler;
-import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
@@ -39,7 +37,7 @@ import org.slf4j.LoggerFactory;
  */
 @Component(scope = ServiceScope.PROTOTYPE, service = ImmichAlbumDiscoveryService.class)
 @NonNullByDefault
-public class ImmichAlbumDiscoveryService extends AbstractThingHandlerDiscoveryService<ImmichServerHandler> {
+public class ImmichAlbumDiscoveryService extends ImmichBridgeDiscoveryService {
 
     private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_ALBUM);
     private static final int DISCOVERY_TIMEOUT_SECONDS = 10;
@@ -47,11 +45,11 @@ public class ImmichAlbumDiscoveryService extends AbstractThingHandlerDiscoverySe
     private final Logger logger = LoggerFactory.getLogger(ImmichAlbumDiscoveryService.class);
 
     public ImmichAlbumDiscoveryService() {
-        super(ImmichServerHandler.class, SUPPORTED_THING_TYPES, DISCOVERY_TIMEOUT_SECONDS, true);
+        super(SUPPORTED_THING_TYPES, DISCOVERY_TIMEOUT_SECONDS);
     }
 
     @Override
-    protected void startScan() {
+    protected void discover() {
         ImmichApiClient client = thingHandler.getApiClient();
         if (client == null) {
             logger.debug("Skipping Immich album discovery; server is not initialized");

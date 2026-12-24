@@ -18,8 +18,6 @@ import static org.openhab.binding.immich.internal.ImmichBindingConstants.THING_T
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.openhab.binding.immich.internal.handler.ImmichServerHandler;
-import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
@@ -35,7 +33,7 @@ import org.slf4j.LoggerFactory;
  */
 @Component(scope = ServiceScope.PROTOTYPE, service = ImmichMemoriesDiscoveryService.class)
 @NonNullByDefault
-public class ImmichMemoriesDiscoveryService extends AbstractThingHandlerDiscoveryService<ImmichServerHandler> {
+public class ImmichMemoriesDiscoveryService extends ImmichBridgeDiscoveryService {
 
     private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_MEMORIES);
     private static final int DISCOVERY_TIMEOUT_SECONDS = 5;
@@ -43,11 +41,11 @@ public class ImmichMemoriesDiscoveryService extends AbstractThingHandlerDiscover
     private final Logger logger = LoggerFactory.getLogger(ImmichMemoriesDiscoveryService.class);
 
     public ImmichMemoriesDiscoveryService() {
-        super(ImmichServerHandler.class, SUPPORTED_THING_TYPES, DISCOVERY_TIMEOUT_SECONDS, true);
+        super(SUPPORTED_THING_TYPES, DISCOVERY_TIMEOUT_SECONDS);
     }
 
     @Override
-    protected void startScan() {
+    protected void discover() {
         ThingUID bridgeUID = thingHandler.getThing().getUID();
         ThingUID thingUID = new ThingUID(THING_TYPE_MEMORIES, bridgeUID, MEMORIES_THING_ID);
         logger.debug("Discovered Immich memories thing for bridge {}", bridgeUID);
