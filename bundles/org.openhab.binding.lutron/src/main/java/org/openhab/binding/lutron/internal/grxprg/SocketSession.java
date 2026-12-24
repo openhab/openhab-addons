@@ -64,8 +64,8 @@ public class SocketSession {
     private Connection connection;
 
     /**
-     * Guards {@link #connection} and changes of {@link #callback}, so that a disconnect removes both together. Never
-     * held while waiting for a worker or calling the callback.
+     * Guards {@link #connection} and changes of {@link #callback}, so that a connection is deactivated and removed
+     * together with its callback. Never held while waiting for a worker or calling the callback.
      */
     private final Object stateLock = new Object();
 
@@ -163,6 +163,11 @@ public class SocketSession {
         synchronized (stateLock) {
             previous = connection;
             connection = newConnection;
+            if (previous != null) {
+                // Another connection attempt got here first, and its callback is not for the new connection
+                previous.deactivate();
+                callback.set(null);
+            }
         }
         newConnection.start();
         if (previous != null) {
@@ -184,6 +189,7 @@ public class SocketSession {
                 return;
             }
             connection = null;
+            current.deactivate();
             callback.set(null);
         }
         logger.debug("Disconnecting from {}:{}", host, port);
@@ -253,11 +259,18 @@ public class SocketSession {
         }
 
         /**
-         * Closes the socket and stops the worker threads. A worker that has not started yet stops as soon as it does.
+         * Makes the worker threads stop and drop what they still hold. A worker that has not started yet stops as soon
+         * as it does.
+         */
+        void deactivate() {
+            active.set(false);
+        }
+
+        /**
+         * Closes the socket and waits for the worker threads to stop. Requires {@link #deactivate()} before it, so that
+         * the reader does not report the close as a failure.
          */
         void close() throws IOException {
-            // Stop the workers before closing the socket, so the reader does not report the close as a failure
-            active.set(false);
             try {
                 client.close();
             } finally {

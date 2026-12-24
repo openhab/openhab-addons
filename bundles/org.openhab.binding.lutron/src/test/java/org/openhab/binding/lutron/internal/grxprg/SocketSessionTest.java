@@ -296,6 +296,46 @@ public class SocketSessionTest {
         assertTrue(next.exceptions.isEmpty(), "the next connection was told that the earlier one had closed");
     }
 
+    /** A session in which a connection attempt can overlap with an earlier one. */
+    private static class OverlappingSession extends SocketSession {
+        boolean overlap;
+
+        OverlappingSession(int port) {
+            super("socket-session-test", "127.0.0.1", port);
+        }
+
+        @Override
+        public void disconnect() throws IOException {
+            // An attempt that starts before the earlier one is connected finds nothing to disconnect
+            if (!overlap) {
+                super.disconnect();
+            }
+        }
+    }
+
+    @Test
+    public void overlappingConnectionAttemptDoesNotInheritTheCallback() throws Exception {
+        OverlappingSession overlapping = new OverlappingSession(server.port());
+        session = overlapping; // disconnected by the teardown
+        session.connect();
+        FakeTelnetServer.Connection first = server.accept();
+        session.setCallback(callback);
+
+        overlapping.overlap = true;
+        session.connect();
+        overlapping.overlap = false;
+        FakeTelnetServer.Connection second = server.accept();
+        assertTrue(first.isClosedByPeer(), "the first connection was not closed");
+        second.send("login: ");
+        assertNull(callback.responses.poll(1500, TimeUnit.MILLISECONDS),
+                "the prompt went to the login of the first connection");
+
+        RecordingCallback next = new RecordingCallback();
+        session.setCallback(next);
+        assertEquals("login", next.next());
+        assertTrue(callback.exceptions.isEmpty(), "replacing the connection was reported as a failure");
+    }
+
     @Test
     public void reconnectReplacesTheConnection() throws Exception {
         session.setCallback(callback);
