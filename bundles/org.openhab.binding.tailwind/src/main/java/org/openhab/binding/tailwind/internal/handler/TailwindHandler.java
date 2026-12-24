@@ -69,6 +69,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Dave J. Schoepel - Initial contribution
  * @author Christopher Smith - Reworked lifecycle, channels and status handling
+ * @author Leo Siepel - Guard notification registration across reinitialization
  */
 @NonNullByDefault
 public class TailwindHandler extends BaseThingHandler {
@@ -86,7 +87,7 @@ public class TailwindHandler extends BaseThingHandler {
     private volatile @Nullable TailwindApi api;
     private volatile @Nullable TailwindStatus lastStatus;
     private volatile Set<InetAddress> controllerAddresses = Set.of();
-    private volatile @Nullable String notifyAddress;
+    private @Nullable String notifyAddress;
     // While false, the status request decides when the controller counts as reachable again
     private volatile boolean reachable;
     // Commands go out only after the controller at the address of the API proved to be this Thing's controller
@@ -132,9 +133,9 @@ public class TailwindHandler extends BaseThingHandler {
         identityVerified = false;
         updateStatus(ThingStatus.UNKNOWN);
         lastStatus = null;
-        controllerAddresses = Set.of();
-        notifyAddress = null;
         synchronized (this) {
+            controllerAddresses = Set.of();
+            notifyAddress = null;
             this.hostname = hostname;
             usingLastKnownAddress = false;
             reportsWarned = false;
@@ -147,8 +148,12 @@ public class TailwindHandler extends BaseThingHandler {
     // Only on removal, not on dispose: after a restart, the next status request registers again
     @Override
     public void handleRemoval() {
-        TailwindApi currentApi = api;
-        String registered = notifyAddress;
+        final TailwindApi currentApi;
+        final String registered;
+        synchronized (this) {
+            currentApi = api;
+            registered = notifyAddress;
+        }
         if (currentApi != null && registered != null) {
             scheduler.execute(() -> {
                 try {
@@ -168,6 +173,8 @@ public class TailwindHandler extends BaseThingHandler {
         Registration oldRegistration;
         synchronized (this) {
             api = null;
+            controllerAddresses = Set.of();
+            notifyAddress = null;
             pollGeneration++;
             ScheduledFuture<?> job = pollJob;
             if (job != null) {
@@ -181,7 +188,6 @@ public class TailwindHandler extends BaseThingHandler {
             oldRegistration.close();
         }
         lastStatus = null;
-        notifyAddress = null;
         reachable = false;
         identityVerified = false;
     }
@@ -436,10 +442,21 @@ public class TailwindHandler extends BaseThingHandler {
             currentRegistration = newRegistration;
         }
         int port = currentRegistration.getPort();
-        controllerAddresses = resolved.addresses();
         String hostAndPort = address + ":" + port;
+        synchronized (this) {
+            if (!isCurrent(currentApi) || !currentRegistration.equals(registration)) {
+                return;
+            }
+            controllerAddresses = resolved.addresses();
+        }
         currentApi.setNotifyUrl(hostAndPort);
-        notifyAddress = hostAndPort;
+        synchronized (this) {
+            // The request can finish after disposal or after another initialization has registered a new address.
+            if (!isCurrent(currentApi) || !currentRegistration.equals(registration)) {
+                return;
+            }
+            notifyAddress = hostAndPort;
+        }
         logger.debug("{} sends its status reports to {}:{}", thing.getUID(), address, port);
     }
 
