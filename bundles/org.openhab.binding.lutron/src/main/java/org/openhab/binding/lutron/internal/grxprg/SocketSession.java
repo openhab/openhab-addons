@@ -24,9 +24,6 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.concurrent.locks.Condition;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,8 +33,14 @@ import org.slf4j.LoggerFactory;
  * be sent via {@link #sendCommand(String)} and responses will be received on the {@link SocketSessionCallback}
  *
  * @author Tim Roberts - Initial contribution
+ * @author Peter J Wojciechowski - Keep the responses and worker threads of each connection apart
  */
 public class SocketSession {
+    /**
+     * How long {@link #disconnect()} waits for each worker thread to finish
+     */
+    private static final long WORKER_STOP_TIMEOUT_MS = 5_000;
+
     private final Logger logger = LoggerFactory.getLogger(SocketSession.class);
 
     /**
@@ -55,37 +58,19 @@ public class SocketSession {
     private final int port;
 
     /**
-     * The actual socket being used. Will be null if not connected
+     * The current connection. Null if not connected. The session is connected and disconnected from different threads,
+     * so a connection is only ever replaced as a whole. Guarded by {@link #stateLock}.
      */
-    private Socket client;
+    private Connection connection;
 
     /**
-     * The writer to the {@link #client}. Will be null if not connected
+     * Guards {@link #connection} and changes of {@link #callback}, so that a disconnect removes both together. Never
+     * held while waiting for a worker or calling the callback.
      */
-    private PrintStream writer;
+    private final Object stateLock = new Object();
 
     /**
-     * The reader from the {@link #client}. Will be null if not connected
-     */
-    private BufferedReader reader;
-
-    /**
-     * The {@link ResponseReader} that will be used to read from {@link #reader}
-     */
-    private final ResponseReader responseReader = new ResponseReader();
-
-    /**
-     * The responses read from the {@link #responseReader}
-     */
-    private final BlockingQueue<Object> responsesQueue = new ArrayBlockingQueue<>(50);
-
-    /**
-     * The dispatcher of responses from {@link #responsesQueue}
-     */
-    private final Dispatcher dispatcher = new Dispatcher();
-
-    /**
-     * The {@link SocketSessionCallback} that the {@link #dispatcher} will call
+     * The {@link SocketSessionCallback} that the {@link Dispatcher} will call
      */
     private AtomicReference<SocketSessionCallback> callback = new AtomicReference<>(null);
 
@@ -119,7 +104,9 @@ public class SocketSession {
         if (callback == null) {
             throw new IllegalArgumentException("callback cannot be null");
         }
-        this.callback.set(callback);
+        synchronized (stateLock) {
+            this.callback.set(callback);
+        }
     }
 
     /**
@@ -130,7 +117,9 @@ public class SocketSession {
      * @param callback a non-null {@link SocketSessionCallback} to use from now on
      */
     void replaceCallback(SocketSessionCallback expected, SocketSessionCallback callback) {
-        this.callback.compareAndSet(expected, callback);
+        synchronized (stateLock) {
+            this.callback.compareAndSet(expected, callback);
+        }
     }
 
     /**
@@ -141,63 +130,79 @@ public class SocketSession {
     }
 
     /**
+     * Returns the callback for a response that has been taken from the queue. Package-private only so that unit tests
+     * can hold up the dispatcher at this point.
+     */
+    SocketSessionCallback callbackForResponse() {
+        return callback.get();
+    }
+
+    /**
      * Will attempt to connect to the {@link #host} on port {@link #port}. If we are current connected, will
-     * {@link #disconnect()} first. Once connected, the {@link #writer} and {@link #reader} will be created, the
-     * {@link #dispatcher} and {@link #responseReader} will be started.
+     * {@link #disconnect()} first. Once connected, the {@link Dispatcher} and {@link ResponseReader} threads will be
+     * started.
      *
      * @throws java.io.IOException if an exception occurs during the connection attempt
      */
     public void connect() throws IOException {
         disconnect();
 
-        client = new Socket(host, port);
-        client.setKeepAlive(true);
-        client.setSoTimeout(1000); // allow reader to check to see if it should stop every 1 second
-
         logger.debug("Connecting to {}:{}", host, port);
-        writer = new PrintStream(client.getOutputStream());
-        reader = new BufferedReader(new InputStreamReader(client.getInputStream()));
-
-        new Thread(responseReader, "OH-binding-" + uid + "-responseReader").start();
-        new Thread(dispatcher, "OH-binding-" + uid + "-dispatcher").start();
-    }
-
-    /**
-     * Disconnects from the {@link #host} if we are {@link #isConnected()}. The {@link #writer}, {@link #reader} and
-     * {@link #client}
-     * will be closed and set to null. The {@link #dispatcher} and {@link #responseReader} will be stopped, the
-     * {@link #callback} will be nulled and the {@link #responsesQueue} will be cleared.
-     *
-     * @throws java.io.IOException if an exception occurs during the disconnect attempt
-     */
-    public void disconnect() throws IOException {
-        if (isConnected()) {
-            logger.debug("Disconnecting from {}:{}", host, port);
-
-            dispatcher.stopRunning();
-            responseReader.stopRunning();
-
-            writer.close();
-            writer = null;
-
-            reader.close();
-            reader = null;
-
+        final Socket client = new Socket(host, port);
+        final Connection newConnection;
+        try {
+            client.setKeepAlive(true);
+            client.setSoTimeout(1000); // allow reader to check to see if it should stop every 1 second
+            newConnection = new Connection(client);
+        } catch (IOException e) {
             client.close();
-            client = null;
+            throw e;
+        }
 
-            callback.set(null);
-            responsesQueue.clear();
+        final Connection previous;
+        synchronized (stateLock) {
+            previous = connection;
+            connection = newConnection;
+        }
+        newConnection.start();
+        if (previous != null) {
+            previous.close();
         }
     }
 
     /**
-     * Returns true if we are connected ({@link #client} is not null and is connected)
+     * Disconnects from the {@link #host} if we are {@link #isConnected()}. The socket will be closed, the worker
+     * threads will be stopped and the {@link #callback} will be nulled.
+     *
+     * @throws java.io.IOException if an exception occurs during the disconnect attempt
+     */
+    public void disconnect() throws IOException {
+        final Connection current;
+        synchronized (stateLock) {
+            current = connection;
+            if (current == null) {
+                return;
+            }
+            connection = null;
+            callback.set(null);
+        }
+        logger.debug("Disconnecting from {}:{}", host, port);
+        current.close();
+    }
+
+    /**
+     * Returns true if we are connected
      *
      * @return true if connected, false otherwise
      */
     public boolean isConnected() {
-        return client != null && client.isConnected();
+        return getConnection() != null;
+    }
+
+    private Connection getConnection() {
+        synchronized (stateLock) {
+            return connection;
+        }
     }
 
     /**
@@ -211,13 +216,74 @@ public class SocketSession {
             throw new IllegalArgumentException("command cannot be null");
         }
 
-        if (!isConnected()) {
+        final Connection current = getConnection();
+        if (current == null) {
             throw new IOException("Cannot send message - disconnected");
         }
 
         logger.debug("Sending Command: '{}'", command);
-        writer.println(command + "\n"); // as pre spec - each command must have a newline
-        writer.flush();
+        current.writer.println(command + "\n"); // as pre spec - each command must have a newline
+        current.writer.flush();
+    }
+
+    /**
+     * A single connection to the host with its worker threads and the responses it received. Nothing in it is shared
+     * with an earlier or later connection.
+     */
+    private class Connection {
+        private final Socket client;
+        private final PrintStream writer;
+        private final BlockingQueue<Object> responses = new ArrayBlockingQueue<>(50);
+        private final AtomicBoolean active = new AtomicBoolean(true);
+        private final Thread readerThread;
+        private final Thread dispatcherThread;
+
+        Connection(Socket client) throws IOException {
+            this.client = client;
+            writer = new PrintStream(client.getOutputStream());
+            final BufferedReader reader = new BufferedReader(new InputStreamReader(client.getInputStream()));
+            readerThread = new Thread(new ResponseReader(active, reader, responses),
+                    "OH-binding-" + uid + "-responseReader");
+            dispatcherThread = new Thread(new Dispatcher(active, responses), "OH-binding-" + uid + "-dispatcher");
+        }
+
+        void start() {
+            readerThread.start();
+            dispatcherThread.start();
+        }
+
+        /**
+         * Closes the socket and stops the worker threads. A worker that has not started yet stops as soon as it does.
+         */
+        void close() throws IOException {
+            // Stop the workers before closing the socket, so the reader does not report the close as a failure
+            active.set(false);
+            try {
+                client.close();
+            } finally {
+                stopWorker(readerThread);
+                stopWorker(dispatcherThread);
+            }
+        }
+
+        /**
+         * Interrupts a worker thread and waits a bounded time for it to finish. A worker that disconnects its own
+         * session, for example from a callback, is not waited for.
+         */
+        private void stopWorker(Thread worker) {
+            if (worker.equals(Thread.currentThread())) {
+                return;
+            }
+            worker.interrupt();
+            try {
+                worker.join(WORKER_STOP_TIMEOUT_MS);
+                if (worker.isAlive()) {
+                    logger.debug("Worker thread {} did not stop in time", worker.getName());
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
     }
 
     /**
@@ -228,62 +294,32 @@ public class SocketSession {
      *
      */
     private class ResponseReader implements Runnable {
+        private final AtomicBoolean active;
+        private final BufferedReader in;
+        private final BlockingQueue<Object> responsesQueue;
 
-        /**
-         * Whether the reader is currently rRunning
-         */
-        private final AtomicBoolean isRunning = new AtomicBoolean(false);
-
-        /**
-         * Locking to allow proper shutdown of the reader
-         */
-        private final Lock rLock = new ReentrantLock();
-        private final Condition rRunning = rLock.newCondition();
-
-        /**
-         * Stops the reader. Will wait 5 seconds for the runnable to stop (should stop within 1 second based on the
-         * setSOTimeout)
-         */
-        public void stopRunning() {
-            rLock.lock();
-            try {
-                if (isRunning.getAndSet(false)) {
-                    if (!rRunning.await(5, TimeUnit.SECONDS)) {
-                        logger.warn("Waited too long for dispatcher to finish");
-                    }
-                }
-            } catch (InterruptedException e) {
-                // shouldn't happen
-            } finally {
-                rLock.unlock();
-            }
+        ResponseReader(AtomicBoolean active, BufferedReader in, BlockingQueue<Object> responsesQueue) {
+            this.active = active;
+            this.in = in;
+            this.responsesQueue = responsesQueue;
         }
 
         /**
-         * Runs the logic to read from the socket until {@link #isRunning} is false. A 'response' is anything that ends
-         * with a carriage-return/newline combo. Additionally, the special "login" prompts are
-         * treated as responses for purposes of logging in.
+         * Runs the logic to read characters until {@link #active} is false. A response is considered a set of
+         * characters that end with a carriage return/linefeed or with "login: ".
          */
         @Override
         public void run() {
             final StringBuilder sb = new StringBuilder(100);
             int c;
 
-            isRunning.set(true);
-            responsesQueue.clear();
-
-            while (isRunning.get()) {
+            while (active.get()) {
                 try {
-                    // if reader is null, sleep and try again
-                    if (reader == null) {
-                        Thread.sleep(250);
-                        continue;
-                    }
-
-                    c = reader.read();
+                    c = in.read();
                     if (c == -1) {
-                        responsesQueue.put(new IOException("server closed connection"));
-                        isRunning.set(false);
+                        if (active.get()) {
+                            responsesQueue.put(new IOException("server closed connection"));
+                        }
                         break;
                     }
                     final char ch = (char) c;
@@ -297,26 +333,20 @@ public class SocketSession {
                             responsesQueue.put(response);
                         }
                     }
-                    // logger.debug(">>> reading: " + sb + ":" + (int) ch);
                 } catch (SocketTimeoutException e) {
-                    // do nothing - we expect this (setSOTimeout) to check the _isReading
+                    // do nothing - we expect this (setSOTimeout) to check whether we should stop
                 } catch (InterruptedException e) {
-                    // Do nothing - probably shutting down
+                    break; // stopping
                 } catch (IOException e) {
-                    try {
-                        isRunning.set(false);
-                        responsesQueue.put(e);
-                    } catch (InterruptedException e1) {
-                        // Do nothing - probably shutting down
+                    if (active.get()) {
+                        try {
+                            responsesQueue.put(e);
+                        } catch (InterruptedException e1) {
+                            // stopping
+                        }
                     }
+                    break;
                 }
-            }
-
-            rLock.lock();
-            try {
-                rRunning.signalAll();
-            } finally {
-                rLock.unlock();
             }
         }
     }
@@ -324,92 +354,61 @@ public class SocketSession {
     /**
      * The dispatcher runnable is responsible for reading the response queue and dispatching it to the current callable.
      * Since the dispatcher is ONLY started when a callable is set, responses may pile up in the queue and be dispatched
-     * when a callable is set. Unlike the socket reader, this can be assigned to another thread (no state outside of the
-     * class).
+     * when a callable is set. Unlike the socket reader, this can be assigned to another thread (no state outside of
+     * the class).
      *
      * @author Tim Roberts
      */
     private class Dispatcher implements Runnable {
+        private final AtomicBoolean active;
+        private final BlockingQueue<Object> responsesQueue;
 
-        /**
-         * Whether the dispatcher is rRunning or not
-         */
-        private final AtomicBoolean dispatcherRunning = new AtomicBoolean(false);
-
-        /**
-         * Locking to allow proper shutdown of the reader
-         */
-        private final Lock dLock = new ReentrantLock();
-        private final Condition dRunning = dLock.newCondition();
-
-        /**
-         * Stops the reader. Will wait 5 seconds for the runnable to stop (should stop within 1 second based on the poll
-         * timeout below)
-         */
-        public void stopRunning() {
-            dLock.lock();
-            try {
-                if (dispatcherRunning.getAndSet(false)) {
-                    if (!dRunning.await(5, TimeUnit.SECONDS)) {
-                        logger.warn("Waited too long for dispatcher to finish");
-                    }
-                }
-            } catch (InterruptedException e) {
-                // do nothing
-            } finally {
-                dLock.unlock();
-            }
+        Dispatcher(AtomicBoolean active, BlockingQueue<Object> responsesQueue) {
+            this.active = active;
+            this.responsesQueue = responsesQueue;
         }
 
         /**
-         * Runs the logic to dispatch any responses to the current callback until {@link #isRunning} is false.
+         * Runs the logic to dispatch any responses to the current callback until {@link #active} is false.
          */
         @Override
         public void run() {
-            dispatcherRunning.set(true);
-            while (dispatcherRunning.get()) {
+            while (active.get()) {
                 try {
-                    final SocketSessionCallback ssCallback = callback.get();
-
                     // if callback is null, we don't want to start dispatching yet.
-                    if (ssCallback == null) {
+                    if (callback.get() == null) {
                         Thread.sleep(250);
                         continue;
                     }
 
                     final Object response = responsesQueue.poll(1, TimeUnit.SECONDS);
+                    if (response == null) {
+                        continue;
+                    }
 
                     // The callback may have been replaced while waiting, for example when a login completes, so
-                    // deliver to the current one rather than to the one that was set when the wait began
-                    final SocketSessionCallback current = callback.get();
-                    if (response != null && current == null) {
+                    // deliver to the current one rather than to the one that was set when the wait began. It belongs to
+                    // this connection only if the connection is still active after reading it, because a new
+                    // connection gets its callback after this one was deactivated.
+                    final SocketSessionCallback current = callbackForResponse();
+                    if (current == null || !active.get()) {
                         logger.debug("Dropping response received after disconnect: {}", response);
-                    } else if (response != null) {
-                        if (response instanceof String str) {
-                            try {
-                                logger.debug("Dispatching response: {}", response);
-                                current.responseReceived(str);
-                            } catch (Exception e) {
-                                logger.warn("Exception occurred processing the response '{}': ", response, e);
-                            }
-                        } else if (response instanceof Exception exception) {
-                            logger.debug("Dispatching exception: {}", response);
-                            current.responseException(exception);
-                        } else {
-                            logger.error("Unknown response class: {}", response);
+                    } else if (response instanceof String str) {
+                        try {
+                            logger.debug("Dispatching response: {}", response);
+                            current.responseReceived(str);
+                        } catch (Exception e) {
+                            logger.warn("Exception occurred processing the response '{}': ", response, e);
                         }
+                    } else if (response instanceof Exception exception) {
+                        logger.debug("Dispatching exception: {}", response);
+                        current.responseException(exception);
+                    } else {
+                        logger.error("Unknown response class: {}", response);
                     }
                 } catch (InterruptedException e) {
-                    // Do nothing
+                    break; // stopping
                 }
-            }
-
-            dLock.lock();
-            try {
-                // Signal that we are done
-                dRunning.signalAll();
-            } finally {
-                dLock.unlock();
             }
         }
     }

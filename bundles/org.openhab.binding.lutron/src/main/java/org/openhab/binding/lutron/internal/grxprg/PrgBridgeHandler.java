@@ -268,8 +268,8 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
 
             response = protocolHandler.login(config.getUserName());
             if (response == null) {
-                // The login has already set the status to ONLINE. The connection may have failed since, so don't repeat
-                // it.
+                // The login has already set the status. The connection may have ended since, so don't set it to ONLINE
+                // here.
                 return;
             }
         } catch (Exception e) {

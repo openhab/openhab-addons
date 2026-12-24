@@ -16,9 +16,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.AfterEach;
@@ -82,6 +86,14 @@ public class SocketSessionTest {
     private static long sessionThreads() {
         return Thread.getAllStackTraces().keySet().stream()
                 .filter(t -> t.isAlive() && t.getName().startsWith("OH-binding-socket-session-test-")).count();
+    }
+
+    private static void awaitSessionThreads(int expected) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+        while (sessionThreads() > expected && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        assertEquals(expected, sessionThreads(), "worker threads kept running after disconnect");
     }
 
     @Test
@@ -189,11 +201,99 @@ public class SocketSessionTest {
         assertTimeoutPreemptively(Duration.ofSeconds(WAIT_SECONDS), session::disconnect);
 
         assertFalse(session.isConnected());
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
-        while (sessionThreads() > 0 && System.nanoTime() < deadline) {
-            Thread.sleep(100);
+        awaitSessionThreads(0);
+    }
+
+    @Test
+    public void immediateDisconnectLeavesNoWorkerThreads() throws Exception {
+        for (int i = 0; i < 20; i++) {
+            session.connect();
+            session.disconnect();
         }
-        assertEquals(0, sessionThreads(), "worker threads kept running after disconnect");
+
+        awaitSessionThreads(0);
+    }
+
+    @Test
+    public void disconnectWhileConnectingLeavesTheSessionUsable() throws Exception {
+        // dispose() and a connection retry can run on different threads
+        BlockingQueue<Throwable> failures = new LinkedBlockingQueue<>();
+        Thread disconnector = new Thread(() -> {
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    session.disconnect();
+                } catch (IOException | RuntimeException e) {
+                    failures.add(e);
+                }
+            }
+        }, "test-disconnector");
+        disconnector.setDaemon(true);
+        disconnector.start();
+        try {
+            for (int i = 0; i < 200; i++) {
+                session.connect();
+            }
+        } finally {
+            disconnector.interrupt();
+            disconnector.join(TimeUnit.SECONDS.toMillis(WAIT_SECONDS));
+        }
+        session.disconnect();
+
+        assertEquals(List.of(), List.copyOf(failures));
+        awaitSessionThreads(0);
+    }
+
+    /** A session whose dispatcher can be held up between taking a response and delivering it. */
+    private static class PausingSession extends SocketSession {
+        final AtomicBoolean pauseNext = new AtomicBoolean();
+        final CountDownLatch paused = new CountDownLatch(1);
+        final CountDownLatch resume = new CountDownLatch(1);
+
+        PausingSession(int port) {
+            super("socket-session-test", "127.0.0.1", port);
+        }
+
+        @Override
+        @NonNullByDefault({})
+        SocketSessionCallback callbackForResponse() {
+            if (pauseNext.getAndSet(false)) {
+                paused.countDown();
+                // The interrupt from a disconnect must not end the pause, as it wouldn't for a thread that isn't
+                // scheduled
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(WAIT_SECONDS);
+                while (resume.getCount() > 0 && System.nanoTime() < deadline) {
+                    LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
+                }
+            }
+            return super.callbackForResponse();
+        }
+    }
+
+    @Test
+    public void responseOfAnEarlierConnectionIsNotDeliveredToTheNextOne() throws Exception {
+        PausingSession pausing = new PausingSession(server.port());
+        session = pausing; // disconnected by the teardown
+        session.setCallback(callback);
+        session.connect();
+        FakeTelnetServer.Connection first = server.accept();
+        first.send("~1 OK\r\n");
+        callback.next();
+
+        pausing.pauseNext.set(true);
+        first.close();
+        assertTrue(pausing.paused.await(WAIT_SECONDS, TimeUnit.SECONDS), "the closed connection was not noticed");
+
+        // Gives up waiting for the paused dispatcher
+        session.connect();
+        RecordingCallback next = new RecordingCallback();
+        session.setCallback(next);
+        FakeTelnetServer.Connection second = server.accept();
+        pausing.resume.countDown();
+        awaitSessionThreads(2); // the workers of the second connection
+
+        second.send("~2 OK\r\n");
+        assertEquals("~2 OK", next.next());
+        assertTrue(next.exceptions.isEmpty(), "the next connection was told that the earlier one had closed");
     }
 
     @Test

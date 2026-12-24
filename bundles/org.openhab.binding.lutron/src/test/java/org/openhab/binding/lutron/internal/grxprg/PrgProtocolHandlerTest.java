@@ -191,10 +191,19 @@ public class PrgProtocolHandlerTest {
 
     /** A session that is not connected, so that a test decides exactly when each response arrives. */
     private static class ManualSession extends SocketSession {
+        private final List<Object> greeting;
         private @Nullable SocketSessionCallback loginCallback;
 
         ManualSession() {
+            this("login", "connection established");
+        }
+
+        /**
+         * @param greeting the responses and exceptions that arrive as soon as the login starts
+         */
+        ManualSession(Object... greeting) {
             super("test", "127.0.0.1", 1);
+            this.greeting = List.of(greeting);
         }
 
         @Override
@@ -203,8 +212,13 @@ public class PrgProtocolHandlerTest {
             super.setCallback(callback);
             if (loginCallback == null) {
                 loginCallback = callback;
-                callback.responseReceived("login");
-                callback.responseReceived("connection established");
+                for (Object item : greeting) {
+                    if (item instanceof Exception exception) {
+                        callback.responseException(exception);
+                    } else {
+                        callback.responseReceived(item.toString());
+                    }
+                }
             }
         }
 
@@ -318,6 +332,59 @@ public class PrgProtocolHandlerTest {
         verify(callback).statusChanged(eq(ThingStatus.OFFLINE), eq(ThingStatusDetail.DUTY_CYCLE), any());
         verify(callback, never()).stateChanged(any(), any());
         assertTrue(manualSession.isCurrentCallback(null), "the disconnected session was given a callback");
+    }
+
+    @Test
+    public void connectionAlreadyLostWhenTheLoginCompletesIsNeverOnline() {
+        ManualSession manualSession = new ManualSession("login", "connection established",
+                new IOException("server closed connection"));
+
+        assertThrows(IOException.class, () -> loginWith(manualSession));
+
+        verify(callback, never()).statusChanged(any(), any(), any());
+    }
+
+    @Test
+    public void resetAlreadyReportedWhenTheLoginCompletesIsNeverOnline() throws Exception {
+        ManualSession manualSession = new ManualSession("login", "connection established", "~:Reseting Device... 1 OK",
+                new IOException("server closed connection"));
+        doAnswer(invocation -> {
+            manualSession.dropCallback(); // as PrgBridgeHandler does when it disconnects
+            return null;
+        }).when(callback).statusChanged(eq(ThingStatus.OFFLINE), any(), any());
+
+        // Not an IOException, which would replace the reason for being offline
+        loginWith(manualSession);
+
+        verify(callback).statusChanged(eq(ThingStatus.OFFLINE), eq(ThingStatusDetail.DUTY_CYCLE), any());
+        verify(callback, never()).statusChanged(eq(ThingStatus.ONLINE), any(), any());
+    }
+
+    @Test
+    public void endlessResponsesDuringTheLoginFailIt() {
+        ManualSession manualSession = new ManualSession();
+        whenGoingOnline(manualSession, current -> {
+            for (int i = 0; i <= PrgProtocolHandler.MAX_LOGIN_RESPONSES; i++) {
+                current.responseReceived("~:rs 1 1 OK");
+            }
+        });
+
+        IOException e = assertThrows(IOException.class, () -> loginWith(manualSession));
+        assertTrue(String.valueOf(e.getMessage()).contains("Too many responses"), e.toString());
+    }
+
+    @Test
+    public void responsesAfterAFailedLoginAreNotKept() throws Exception {
+        // The session keeps the login callback until the next connection attempt
+        ManualSession manualSession = new ManualSession("login", "~ERROR # 101 OK", "~:rs 1 1 OK");
+        assertEquals("login failed", new PrgProtocolHandler(manualSession, callback).login("lutron"));
+
+        manualSession.loginCallback().responseReceived("~:rs 2 1 OK");
+        manualSession.loginCallback().responseException(new IOException("server closed connection"));
+
+        assertEquals(0, assertInstanceOf(PrgProtocolHandler.NoDispatchingCallback.class, manualSession.loginCallback())
+                .cachedResponses());
+        verifyNoInteractions(callback);
     }
 
     @Test
