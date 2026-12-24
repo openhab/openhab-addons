@@ -74,7 +74,7 @@ sudo python3 shade_emulator.py -v
 | Distro | Packages                                                                   |
 |--------|----------------------------------------------------------------------------|
 | Fedora | `sudo dnf install bluez python3-dbus python3-gobject python3-cryptography` |
-| Arch	 | `sudo pacman -S bluez python-dbus python-gobject python-cryptography`      |
+| Arch   | `sudo pacman -S bluez python-dbus python-gobject python-cryptography`      |
 
 Requires BlueZ ≥ 5.50 with bluetoothd running.
 
