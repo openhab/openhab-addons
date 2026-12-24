@@ -276,4 +276,16 @@ public class ShellyThingTableTest {
         InetSocketAddress addr = new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), 50000);
         assertThat(table.findThing(addr), is(gateway));
     }
+
+    @Test
+    void addressWithPortRoutedToThingConfiguredWithPort() throws UnknownHostException {
+        ShellyThingInterface client = configuredThing(CLIENT_PORT);
+
+        ShellyThingTable table = new ShellyThingTable();
+        table.addThing("1", configuredThing(0));
+        table.addThing("2", client);
+
+        InetSocketAddress addr = new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), CLIENT_PORT);
+        assertThat(table.findThing(addr), is(client));
+    }
 }
