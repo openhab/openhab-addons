@@ -492,7 +492,9 @@ class HomekitAccessoryHandlerMultiServiceTest {
             assertTrue(characteristics.stream().allMatch(c -> Long.valueOf(1L).equals(c.aid)));
             Characteristic hue = characteristics.stream().filter(c -> Long.valueOf(12L).equals(c.iid)).findFirst()
                     .orElseThrow();
-            assertEquals(240.0, Objects.requireNonNull(hue.value).getAsDouble(), 0.0001);
+            var hueValue = Objects.requireNonNull(hue.value);
+            assertTrue(hueValue.isNumber());
+            assertEquals(240.0, hueValue.getAsDouble(), 0.0001);
         } finally {
             handler.dispose();
         }
