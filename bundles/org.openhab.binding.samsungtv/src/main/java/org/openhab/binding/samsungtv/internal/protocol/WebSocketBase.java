@@ -50,6 +50,7 @@ public class WebSocketBase {
     final RemoteControllerWebSocket remoteControllerWebSocket;
     final int bufferSize = 1048576; // 1 Mb
     static final int UPGRADE_TIMEOUT_SECONDS = 20;
+    static final int UPGRADE_RETRY_DELAY_SECONDS = 2;
 
     protected @Nullable Session session;
 
@@ -154,8 +155,8 @@ public class WebSocketBase {
                 upgrade.whenComplete((s, e) -> {
                     if (e != null && !(e instanceof CancellationException)) {
                         logger.debug("{}: {} connection failed: {}", host, className, e.getMessage());
-                        remoteControllerWebSocket.callback.handler.getScheduler()
-                                .execute(() -> retryUpgrade(upgrade, uri));
+                        remoteControllerWebSocket.callback.handler.getScheduler().schedule(
+                                () -> retryUpgrade(upgrade, uri), UPGRADE_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
                     }
                 });
             } catch (IOException | IllegalStateException e) {
