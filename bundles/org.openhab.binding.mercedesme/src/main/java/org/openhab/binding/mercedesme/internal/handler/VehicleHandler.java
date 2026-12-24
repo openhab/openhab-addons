@@ -1123,6 +1123,9 @@ public class VehicleHandler extends BaseThingHandler {
                 // full update without temperature points: no zone is known any more
                 temperaturePointsStorage = zones;
                 activeTemperaturePoint = -1;
+                ChannelUID zoneUID = new ChannelUID(thing.getUID(), GROUP_HVAC, OH_CHANNEL_ZONE);
+                mmcop.setCommandOptions(zoneUID, List.of());
+                mmsop.setStateOptions(zoneUID, List.of());
                 ChannelStateMap zoneMap = new ChannelStateMap(OH_CHANNEL_ZONE, Constants.GROUP_HVAC, UnDefType.UNDEF);
                 updateChannel(zoneMap);
                 QuantityType<Temperature> tempState = QuantityType.valueOf(-1, Mapper.defaultTemperatureUnit);

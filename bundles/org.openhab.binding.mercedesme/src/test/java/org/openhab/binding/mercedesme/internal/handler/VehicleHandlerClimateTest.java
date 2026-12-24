@@ -13,6 +13,7 @@
 package org.openhab.binding.mercedesme.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.verify;
 import static org.openhab.binding.mercedesme.internal.Constants.*;
 import static org.openhab.binding.mercedesme.internal.handler.VehicleFixture.*;
 
@@ -99,6 +100,11 @@ class VehicleHandlerClimateTest {
         assertTrue(f.sent().isEmpty());
     }
 
+    private void assertNoZoneIsOffered() {
+        verify(f.commandOptions).setCommandOptions(hvac("zone"), List.of());
+        verify(f.stateOptions).setStateOptions(hvac("zone"), List.of());
+    }
+
     private void assertNoZoneIsUsed() {
         assertEquals("UNDEF", hvacState(OH_CHANNEL_TEMPERATURE_FRONT_LEFT));
         assertFalse(f.handler.setTemperatures(22, 22, null, null));
@@ -114,6 +120,7 @@ class VehicleHandlerClimateTest {
         f.handler.handleUpdate(temperatureUpdate(true));
 
         assertNoZoneIsUsed();
+        assertNoZoneIsOffered();
     }
 
     @Test
@@ -123,6 +130,7 @@ class VehicleHandlerClimateTest {
         f.handler.handleUpdate(emptyTemperaturePointList());
 
         assertNoZoneIsUsed();
+        assertNoZoneIsOffered();
     }
 
     @Test

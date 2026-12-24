@@ -100,14 +100,15 @@ class VehicleFixture {
     final RecordingListener listener = new RecordingListener();
     final ManualScheduler scheduler = new ManualScheduler();
     final ThingUID thingUid = new ThingUID("test", Constants.BEV);
+    final MercedesMeCommandOptionProvider commandOptions = mock(MercedesMeCommandOptionProvider.class);
+    final MercedesMeStateOptionProvider stateOptions = mock(MercedesMeStateOptionProvider.class);
 
     VehicleFixture(Map<String, String> properties) {
         Thing thing = mock(Thing.class);
         when(thing.getThingTypeUID()).thenReturn(Constants.THING_TYPE_BEV);
         when(thing.getUID()).thenReturn(thingUid);
         when(thing.getProperties()).thenReturn(properties);
-        handler = new VehicleHandler(thing, new LocationProviderMock(), mock(MercedesMeCommandOptionProvider.class),
-                mock(MercedesMeStateOptionProvider.class));
+        handler = new VehicleHandler(thing, new LocationProviderMock(), commandOptions, stateOptions);
         handler.accountHandler = account;
         handler.config = new VehicleConfiguration();
         handler.setCallback(listener);
