@@ -49,7 +49,22 @@
 				<label>Cumulative Energy</label>
 				<description>Cumulative energy reported by the air conditioner.</description>
 			</channel>
+			<channel id="beep" typeId="switch-advanced">
+				<label>Beep</label>
+				<description>Whether the air conditioner acknowledges operations with a beep.</description>
+			</channel>
+			<channel id="display" typeId="switch-advanced">
+				<label>Display</label>
+				<description>Switch the display of the air conditioner on or off.</description>
+			</channel>
+			<channel id="auto-clean" typeId="switch-advanced">
+				<label>Automatic Cleaning</label>
+				<description>Whether the air conditioner cleans itself automatically after it has been switched off.</description>
+			</channel>
 		</channels>
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 		<representation-property>deviceId</representation-property>
 		<config-description-ref uri="thing-type:smartthings:device"/>
 	</thing-type>

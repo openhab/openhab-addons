@@ -762,6 +762,113 @@ class ResourcesTest {
     }
 
     @Test
+    void airConditionerBeepMapsToVolumeOption() throws IOException {
+        String field = "x.com.samsung.da.options";
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
+        resources.update("/mode/vs/0", json("""
+                {"x.com.samsung.da.modes":["Auto"],"x.com.samsung.da.supportedModes":["Cool","Auto"],
+                 "x.com.samsung.da.options":["Sleep_0","Light_Off","Volume_Mute","OptionCode_35880"]}
+                """));
+        Point beep = point("/mode/vs/0", field + ".Volume");
+        assertEquals("beep", beep.id());
+        assertEquals("Switch", beep.itemType());
+        assertTrue(beep.writable());
+        assertTrue(beep.advanced());
+        assertEquals(List.of(beep), resources.points(Set.of("beep")));
+        assertEquals("mode", point("/mode/vs/0", "x.com.samsung.da.modes").id());
+        assertEquals(OnOffType.OFF, resources.state(beep));
+        assertEquals(json("{\"x.com.samsung.da.options\":[\"Volume_100\"]}"), resources.command(beep, OnOffType.ON));
+        assertEquals(json("{\"x.com.samsung.da.options\":[\"Volume_Mute\"]}"), resources.command(beep, OnOffType.OFF));
+        assertThrows(IllegalArgumentException.class, () -> resources.command(beep, new StringType("Volume_Mute")));
+
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Volume_100\"]}"));
+        assertEquals(OnOffType.ON, resources.state(beep));
+        resources.updatePartially("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Sleep_1\",\"Light_On\"]}"));
+        assertEquals(OnOffType.ON, resources.state(beep));
+        assertEquals(json("[\"Sleep_1\",\"Light_On\",\"Volume_100\"]"),
+                resources.snapshot().get("/mode/vs/0").get(field));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Volume_Unknown\"]}"));
+        assertEquals(UnDefType.UNDEF, resources.state(beep));
+
+        resources.update("/remotectrl/0", json("{\"value\":false}"));
+        assertThrows(IllegalArgumentException.class, () -> resources.command(beep, OnOffType.OFF));
+    }
+
+    @Test
+    void airConditionerDisplayMapsToInvertedLightOption() throws IOException {
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_Off\",\"Volume_Mute\"]}"));
+        Point display = point("/mode/vs/0", "x.com.samsung.da.options.Light");
+        assertEquals("display", display.id());
+        assertTrue(display.writable());
+        assertTrue(display.advanced());
+        assertEquals(List.of("beep", "display"), resources.points().stream().map(Point::id).toList());
+        assertEquals(OnOffType.ON, resources.state(display));
+        assertEquals(json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"), resources.command(display, OnOffType.OFF));
+        assertEquals(json("{\"x.com.samsung.da.options\":[\"Light_Off\"]}"), resources.command(display, OnOffType.ON));
+
+        resources.updatePartially("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"));
+        assertEquals(OnOffType.OFF, resources.state(display));
+        assertEquals(OnOffType.OFF, resources.state(point("/mode/vs/0", "x.com.samsung.da.options.Volume")));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_50\"]}"));
+        assertEquals(UnDefType.UNDEF, resources.state(display));
+    }
+
+    @Test
+    void airConditionerAutoCleanUsesSettingStatus() throws IOException {
+        String field = "x.com.samsung.da.settingStatus";
+        resources.update("/option/autoclean/vs/0", json("""
+                {"x.com.samsung.da.status":"Stop","x.com.samsung.da.settingStatus":"On","x.com.samsung.da.progress":"0",
+                 "x.com.samsung.da.supportedStatus":["Start","Stop"],
+                 "x.com.samsung.da.supportedSettingStatus":["On","Off"]}
+                """));
+        assertFalse(point("/option/autoclean/vs/0", field).writable());
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
+        Point autoClean = point("/option/autoclean/vs/0", field);
+        assertEquals("auto-clean", autoClean.id());
+        assertTrue(autoClean.writable());
+        assertTrue(autoClean.advanced());
+        assertEquals(List.of(autoClean), resources.points(Set.of("auto-clean")));
+        assertEquals(OnOffType.ON, resources.state(autoClean));
+        assertEquals(json("{\"x.com.samsung.da.settingStatus\":\"Off\"}"), resources.command(autoClean, OnOffType.OFF));
+        assertThrows(IllegalArgumentException.class, () -> resources.command(autoClean, new StringType("Start")));
+
+        resources.update("/option/autoclean/vs/0", json("{\"x.com.samsung.da.settingStatus\":\"Off\"}"));
+        assertEquals(OnOffType.OFF, resources.state(autoClean));
+        assertEquals(json("{\"x.com.samsung.da.settingStatus\":\"On\"}"), resources.command(autoClean, OnOffType.ON));
+        resources.update("/remotectrl/0", json("{\"value\":false}"));
+        assertThrows(IllegalArgumentException.class, () -> resources.command(autoClean, OnOffType.ON));
+    }
+
+    @Test
+    void authoritativeReadWithdrawsOptionsItDoesNotContain() throws IOException {
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_Off\",\"Volume_Mute\"]}"));
+        Point beep = point("/mode/vs/0", "x.com.samsung.da.options.Volume");
+        resources.updatePartially("/mode/vs/0", json("{\"x.com.samsung.da.options\":[]}"));
+        assertEquals(OnOffType.OFF, resources.state(beep));
+
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_Off\"]}"));
+        assertEquals(List.of("display"), resources.points().stream().map(Point::id).toList());
+        assertEquals(UnDefType.UNDEF, resources.state(beep));
+        assertThrows(IllegalArgumentException.class, () -> resources.command(beep, OnOffType.OFF));
+
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[]}"));
+        assertTrue(resources.points().isEmpty());
+    }
+
+    @Test
+    void optionChannelsRequireAnAirConditionerThatReportsTheOption() throws IOException {
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airconditioner\"]}"));
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Sleep_0\",{\"unknown\":1}]}"));
+        assertTrue(resources.points().isEmpty());
+        resources.update("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Volume_Mute\"]}"));
+        assertEquals(1, resources.points().size());
+        resources.update("/oic/d", json("{\"rt\":[\"oic.d.airpurifier\"]}"));
+        assertTrue(resources.points().isEmpty());
+    }
+
+    @Test
     void unsupportedAndCompositeModesAreReadOnly() throws IOException {
         resources.update("/wind/strength/vs/0", json("""
                 {"x.com.samsung.da.modes":"0","x.com.samsung.da.supportedModes":["0","1"]}

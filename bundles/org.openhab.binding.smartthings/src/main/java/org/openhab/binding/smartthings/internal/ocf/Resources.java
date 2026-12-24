@@ -76,6 +76,7 @@ public class Resources {
     private static final String DOOR_COOLER = "/door/cooler/0";
     private static final String DOOR_FREEZER = "/door/freezer/0";
     private static final String REFRIGERATION = "/refrigeration/vs/0";
+    private static final String AUTO_CLEAN_FIELD = VENDOR + "settingStatus";
     private static final String RAPID_COOL_FIELD = VENDOR + "rapidFridge";
     private static final String RAPID_FREEZE_FIELD = VENDOR + "rapidFreezing";
     private static final String TEMPERATURE_CONTROL = "/temperature/control/vs/0";
@@ -85,6 +86,7 @@ public class Resources {
     private static final String WIND_STRENGTH = "/wind/strength/vs/0";
     private static final String WIND_DIRECTION = "/wind/direction/vs/0";
     private static final String CONVENIENT = "/mode/convenient/vs/0";
+    private static final String AUTO_CLEAN = "/option/autoclean/vs/0";
     private static final String ENERGY = "/energy/consumption/vs/0";
     private static final String OPERATIONAL_STATE = "/operational/state/0";
     private static final String DRYER_OPERATIONAL_STATE = "/operational/state/vs/0";
@@ -99,6 +101,13 @@ public class Resources {
     private static final String WRINKLE_PREVENT_FIELD = VENDOR + "wrinklePrevent";
     private static final String DELAY_END_FIELD = VENDOR + "delayEndTime";
     private static final String CYCLE_STATE_FIELD = VENDOR + "state";
+    private static final String OPTIONS_FIELD = VENDOR + "options";
+    private static final ApplianceOption BEEP = new ApplianceOption("Volume", "beep", "Beep",
+            "Enable or disable the beep that acknowledges operations.", "100", "Mute");
+    // Samsung's values are inverted: Light_On switches the display off and Light_Off switches it on.
+    private static final ApplianceOption DISPLAY = new ApplianceOption("Light", "display", "Display",
+            "Switch the display of the appliance on or off.", "Off", "On");
+    private static final List<ApplianceOption> APPLIANCE_OPTIONS = List.of(BEEP, DISPLAY);
     private static final BigDecimal MAX_DELAY_END_SECONDS = BigDecimal.valueOf(24 * 60 * 60);
     private static final BigDecimal DELAY_END_STEP_SECONDS = BigDecimal.valueOf(30 * 60);
     private static final Map<String, String> DRYER_COURSES = Map.ofEntries(Map.entry("16", "Cotton"),
@@ -123,6 +132,7 @@ public class Resources {
             new ResourceHandler(REFRIGERATION, ResourceKind.REFRIGERATION, Set.of("rapid-cool", "rapid-freeze")),
             new ResourceHandler(TEMPERATURES_VS, ResourceKind.VENDOR_TEMPERATURES,
                     Set.of("current-temperature", "target-temperature")),
+            new ResourceHandler(AUTO_CLEAN, ResourceKind.AUTO_CLEAN, Set.of("auto-clean")),
             new ResourceHandler(ENERGY, ResourceKind.ENERGY, Set.of("power-consumption", "cumulative-energy")),
             new ResourceHandler(OPERATIONAL_STATE, ResourceKind.OPERATIONAL_STATE,
                     Set.of("machine-state", "job-state", "remaining-time", "progress")),
@@ -177,6 +187,7 @@ public class Resources {
         VENDOR_REMOTE,
         TEMPERATURE,
         VENDOR_TEMPERATURES,
+        AUTO_CLEAN,
         ENERGY,
         OPERATIONAL_STATE,
         DRYER_OPERATIONAL_STATE,
@@ -203,6 +214,17 @@ public class Resources {
     private record RefrigerationField(String field, String channelId, String label) {
     }
 
+    /**
+     * A switchable entry of the options list, which holds "name_value" strings. The entry name is appended to the
+     * field, so that every option has its own point identity.
+     */
+    private record ApplianceOption(String name, String channelId, String label, String description, String on,
+            String off) {
+        String field() {
+            return OPTIONS_FIELD + "." + name;
+        }
+    }
+
     private record ModeResource(String suffix, String channelId, String label, Set<String> writableDeviceTypes) {
     }
 
@@ -210,12 +232,27 @@ public class Resources {
     }
 
     /**
-     * Applies a single representation, collection links, or a complete OCF batch envelope.
+     * Applies an authoritative read: a single representation, collection links, or a complete OCF batch envelope.
      * Missing fields in partial representations retain their previous values; explicit nulls invalidate them.
+     * A reported options list is the current list, so options it does not contain are withdrawn.
      *
      * @throws IOException if the envelope or a resource path is malformed; the cache is not modified on failure
      */
     public synchronized void update(String href, JsonElement payload) throws IOException {
+        update(href, payload, false);
+    }
+
+    /**
+     * Applies a notification or command readback, which may list only some of the options. In contrast to
+     * {@link #update(String, JsonElement)}, options that are not mentioned retain their previous values.
+     *
+     * @throws IOException if the envelope or a resource path is malformed; the cache is not modified on failure
+     */
+    public synchronized void updatePartially(String href, JsonElement payload) throws IOException {
+        update(href, payload, true);
+    }
+
+    private void update(String href, JsonElement payload, boolean retainOptions) throws IOException {
         validateHref(href);
         Map<String, JsonObject> updates = new LinkedHashMap<>();
         if (payload.isJsonArray()) {
@@ -243,7 +280,7 @@ public class Resources {
         } else {
             throw new IOException("An OCF representation must be an object or batch array");
         }
-        updates.forEach((path, representation) -> merge(path, representation, resources));
+        updates.forEach((path, representation) -> merge(path, representation, resources, retainOptions));
     }
 
     /** Returns independent copies, including discovered but not yet populated href-only stubs. */
@@ -290,6 +327,7 @@ public class Resources {
                     case TEMPERATURE -> addTemperaturePoint(result, channelIds, href, rep);
                     case VENDOR_TEMPERATURES ->
                         addVendorTemperaturePoints(result, channelIds, href, rep, logIgnoredChannels);
+                    case AUTO_CLEAN -> addAutoCleanPoint(result, channelIds, href, rep);
                     case ENERGY -> addEnergyPoints(result, channelIds, href, rep);
                     case OPERATIONAL_STATE -> addOperationalStatePoints(result, channelIds, href, rep);
                     case DRYER_OPERATIONAL_STATE -> addDryerOperationalStatePoints(result, channelIds, href, rep);
@@ -309,6 +347,9 @@ public class Resources {
                     boolean writable = mode.writableDeviceTypes().stream().anyMatch(type -> deviceType(base, type))
                             && currentMode != null && supportedModes(rep).contains(currentMode);
                     add(result, channelIds, href, VENDOR + "modes", "String", mode.label(), writable);
+                }
+                if (mode != null && MODE.equals(mode.suffix())) {
+                    addOptionPoints(result, channelIds, href, rep);
                 }
             }
         });
@@ -573,6 +614,29 @@ public class Resources {
         }
     }
 
+    private void addAutoCleanPoint(List<Point> points, @Nullable Set<String> channelIds, String href, JsonObject rep) {
+        if (rep.has(AUTO_CLEAN_FIELD)) {
+            add(points, channelIds,
+                    new Point("auto-clean", href, AUTO_CLEAN_FIELD, "Switch", "Automatic Cleaning",
+                            "Enable or disable automatic cleaning.",
+                            deviceType(prefix(href, AUTO_CLEAN), "oic.d.airconditioner")
+                                    && onOff(rep.get(AUTO_CLEAN_FIELD)) != null,
+                            true));
+        }
+    }
+
+    private void addOptionPoints(List<Point> points, @Nullable Set<String> channelIds, String href, JsonObject rep) {
+        if (!deviceType(prefix(href, MODE), "oic.d.airconditioner")) {
+            return;
+        }
+        for (ApplianceOption option : APPLIANCE_OPTIONS) {
+            if (optionValue(rep, option) != null) {
+                add(points, channelIds, new Point(option.channelId(), href, option.field(), "Switch", option.label(),
+                        option.description(), true, true));
+            }
+        }
+    }
+
     /** Describes the same choices and limits used to validate commands, without guessing device capabilities. */
     synchronized StateDescriptionFragment stateDescription(Point point) {
         StateDescriptionFragmentBuilder builder = StateDescriptionFragmentBuilder.create()
@@ -640,8 +704,11 @@ public class Resources {
         JsonObject temperatureRep = point.href().endsWith(TEMPERATURES_VS) ? temperatureItem(rep) : rep;
         JsonElement value = temperatureRep == null ? null : temperatureRep.get(point.field());
         if ("Switch".equals(point.itemType())) {
-            Boolean enabled = point.href().endsWith(POWER_VS) || point.href().endsWith(REFRIGERATION) ? onOff(value)
-                    : point.href().endsWith(REMOTE_VS) ? vendorBoolean(value) : booleanValue(value);
+            ApplianceOption option = applianceOption(point);
+            Boolean enabled = option != null ? optionEnabled(rep, option)
+                    : point.href().endsWith(POWER_VS) || point.href().endsWith(REFRIGERATION)
+                            || point.href().endsWith(AUTO_CLEAN) ? onOff(value)
+                                    : point.href().endsWith(REMOTE_VS) ? vendorBoolean(value) : booleanValue(value);
             return enabled == null ? UnDefType.UNDEF : OnOffType.from(enabled);
         }
         if ("Contact".equals(point.itemType())) {
@@ -710,13 +777,23 @@ public class Resources {
         ModeResource mode = modeResource(href);
         String modesSuffix = mode == null ? null : mode.suffix();
         String suffix = List
-                .of(POWER, POWER_VS, DESIRED, DESIRED_COOLER, DESIRED_FREEZER, TEMPERATURES_VS, AIRFLOW, REFRIGERATION)
+                .of(POWER, POWER_VS, DESIRED, DESIRED_COOLER, DESIRED_FREEZER, TEMPERATURES_VS, AIRFLOW, REFRIGERATION,
+                        AUTO_CLEAN)
                 .stream().filter(href::endsWith).findFirst().orElseGet(() -> modesSuffix == null ? MODE : modesSuffix);
         if (!remoteEnabled(prefix(href, suffix))) {
             throw new IllegalArgumentException("Remote Control is not explicitly enabled");
         }
         JsonObject result = new JsonObject();
-        if ((POWER.equals(suffix) || POWER_VS.equals(suffix)) && command instanceof OnOffType onOff) {
+        ApplianceOption option = applianceOption(current);
+        if (option != null) {
+            if (!(command instanceof OnOffType onOff)) {
+                throw new IllegalArgumentException("Expected an ON or OFF command");
+            }
+            // Send only the option to be changed, not the complete list.
+            JsonArray options = new JsonArray();
+            options.add(option.name() + "_" + (onOff == OnOffType.ON ? option.on() : option.off()));
+            result.add(OPTIONS_FIELD, options);
+        } else if ((POWER.equals(suffix) || POWER_VS.equals(suffix)) && command instanceof OnOffType onOff) {
             if (POWER.equals(suffix)) {
                 result.addProperty("value", onOff == OnOffType.ON);
             } else {
@@ -768,7 +845,7 @@ public class Resources {
         } else if (AIRFLOW.equals(suffix) && command instanceof DecimalType decimal
                 && !(command instanceof QuantityType<?>) && validSpeed(decimal.toBigDecimal())) {
             result.addProperty("speed", decimal.intValue());
-        } else if (REFRIGERATION.equals(suffix) && command instanceof OnOffType onOff) {
+        } else if ((REFRIGERATION.equals(suffix) || AUTO_CLEAN.equals(suffix)) && command instanceof OnOffType onOff) {
             result.addProperty(current.field(), onOff == OnOffType.ON ? "On" : "Off");
         } else if (modesSuffix != null && command instanceof StringType text) {
             JsonObject rep = resources.get(href);
@@ -902,29 +979,88 @@ public class Resources {
             }
         }
         if (!href.contains("/sec/")) {
-            merge(href, rep, updates);
+            merge(href, rep, updates, true);
         }
     }
 
-    private static void merge(String href, JsonObject rep, Map<String, JsonObject> target) {
+    private static void merge(String href, JsonObject rep, Map<String, JsonObject> target, boolean retainOptions) {
         JsonObject existing = target.get(href);
         if (existing == null || isStub(existing)) {
             target.put(href, rep.deepCopy());
         } else if (!isStub(rep)) {
-            mergeObject(existing, rep);
+            mergeObject(existing, rep, retainOptions);
         }
     }
 
-    private static void mergeObject(JsonObject existing, JsonObject update) {
+    private static void mergeObject(JsonObject existing, JsonObject update, boolean retainOptions) {
         update.entrySet().forEach(entry -> {
             JsonElement old = existing.get(entry.getKey());
             JsonElement value = entry.getValue();
             if (old != null && old.isJsonObject() && value.isJsonObject()) {
-                mergeObject(old.getAsJsonObject(), value.getAsJsonObject());
+                mergeObject(old.getAsJsonObject(), value.getAsJsonObject(), retainOptions);
+            } else if (retainOptions && OPTIONS_FIELD.equals(entry.getKey()) && old != null && old.isJsonArray()
+                    && value.isJsonArray()) {
+                existing.add(entry.getKey(), mergeOptions(old.getAsJsonArray(), value.getAsJsonArray()));
             } else {
                 existing.add(entry.getKey(), value.deepCopy());
             }
         });
+    }
+
+    /** Options are "name_value" strings; a partial list must not discard the options it does not mention. */
+    private static JsonArray mergeOptions(JsonArray existing, JsonArray update) {
+        JsonArray merged = update.deepCopy();
+        Set<String> updated = new HashSet<>();
+        update.forEach(option -> {
+            String name = optionName(option);
+            if (name != null) {
+                updated.add(name);
+            }
+        });
+        existing.forEach(option -> {
+            String name = optionName(option);
+            if (name != null && !updated.contains(name)) {
+                merged.add(option.deepCopy());
+            }
+        });
+        return merged;
+    }
+
+    private static @Nullable String optionName(JsonElement option) {
+        String text = string(option);
+        int separator = text == null ? -1 : text.lastIndexOf('_');
+        return text == null || separator < 0 ? null : text.substring(0, separator);
+    }
+
+    private static @Nullable ApplianceOption applianceOption(Point point) {
+        return APPLIANCE_OPTIONS.stream().filter(option -> option.field().equals(point.field())).findFirst()
+                .orElse(null);
+    }
+
+    private static @Nullable String optionValue(JsonObject rep, ApplianceOption option) {
+        JsonElement options = rep.get(OPTIONS_FIELD);
+        if (options != null && options.isJsonArray()) {
+            for (JsonElement candidate : options.getAsJsonArray()) {
+                String text = string(candidate);
+                if (text != null && option.name().equals(optionName(candidate))) {
+                    return text.substring(option.name().length() + 1);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable Boolean optionEnabled(JsonObject rep, ApplianceOption option) {
+        String value = optionValue(rep, option);
+        if (option.on().equals(value)) {
+            return Boolean.TRUE;
+        }
+        if (option.off().equals(value)) {
+            return Boolean.FALSE;
+        }
+        // The beep may be reported with another volume than the one used to enable it.
+        BigDecimal volume = value != null && BEEP.equals(option) ? number(new JsonPrimitive(value)) : null;
+        return volume == null ? null : volume.signum() > 0;
     }
 
     private static boolean isStub(JsonObject rep) {
@@ -940,7 +1076,8 @@ public class Resources {
             return handler.channelIds().stream().anyMatch(channelIds::contains);
         }
         ModeResource mode = modeResource(href);
-        return mode != null && channelIds.contains(mode.channelId());
+        return mode != null && (channelIds.contains(mode.channelId()) || MODE.equals(mode.suffix())
+                && APPLIANCE_OPTIONS.stream().map(ApplianceOption::channelId).anyMatch(channelIds::contains));
     }
 
     private static @Nullable ResourceHandler resourceHandler(String href) {
