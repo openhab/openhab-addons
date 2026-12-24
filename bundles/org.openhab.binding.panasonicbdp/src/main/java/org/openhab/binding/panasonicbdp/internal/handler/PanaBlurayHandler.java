@@ -273,8 +273,7 @@ public class PanaBlurayHandler extends BaseThingHandler {
                 logger.debug("Unsupported refresh command: {}", command);
             } else if (POWER.equals(channelUID.getId()) || CONTROL.equals(channelUID.getId())
                     || BUTTON.equals(channelUID.getId())) {
-
-                if (command == OnOffType.OFF || "POWEROFF".equals(command.toString())) {
+                if (isWakeOnLan && (command == OnOffType.OFF || "POWEROFF".equals(command.toString()))) {
                     isWakeOnLan = false;
                 }
 
