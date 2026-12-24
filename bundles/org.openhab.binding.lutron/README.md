@@ -32,6 +32,7 @@ This binding currently supports the following Thing types:
 - **dimmer** - Light dimmer
 - **switch** - Switch or relay module
 - **fan** - Fan controller
+- **tunablelight** - Ketra lamp or Lumaris tape light with color or white tuning (leapbridge on a processor only)
 - **occupancysensor** - Occupancy/vacancy sensor
 - **ogroup** - Occupancy group
 - **keypad** - Lutron seeTouch or Hybrid seeTouch Keypad
@@ -39,6 +40,7 @@ This binding currently supports the following Thing types:
 - **intlkeypad** - International seeTouch Keypad (HomeWorks QS only)
 - **palladiomkeypad** - Palladiom Keypad (HomeWorks QS only)
 - **pico** - Pico Keypad
+- **leapkeypad** - Keypad of a RadioRA 3, HomeWorks QSX or Athena processor (leapbridge only)
 - **grafikeyekeypad** - GRAFIK Eye QS Keypad (RadioRA 2/HomeWorks QS only)
 - **virtualkeypad** - Repeater/processor integration buttons or Caseta Smart Bridge scene buttons
 - **vcrx** - Visor control receiver module (VCRX)
@@ -156,6 +158,8 @@ It uses the LEAP protocol over SSL, which is an undocumented protocol supported 
 If you need this useful feature, you should use ipbridge instead.
 You can use both ipbridge and leapbridge at the same time, but each device should only be configured through one bridge.
 You should also be aware that LEAP and LIP integration IDs for the same device can be different.
+On RadioRA 3, HomeWorks QSX and Athena processors, discovery also reads the zones of each area.
+A zone that belongs to no device of its own, such as a panel load, is discovered with its zone ID as the integration ID.
 
 For instructions on configuring authentication for leapbridge, see the [Leap Notes](doc/leapnotes.md) document.
 
@@ -176,6 +180,10 @@ It also defaults to 5.
 After detecting a dropped connection, the binding attempts to reconnect immediately and uses this interval between subsequent attempts.
 The optional advanced parameter `delay` can be used to set a delay (in milliseconds) between transmission of LEAP commands to the bridge device.
 It should not normally need to be changed.
+
+On a Caseta Smart Bridge, the `smartAway` channel shows and sets Smart Away mode.
+While Smart Away is on, the bridge turns lights on and off at random so that the home looks occupied.
+On processor-based systems, the binding does not read or set Smart Away, so the channel stays undefined and ignores commands.
 
 Thing configuration file example:
 
@@ -250,6 +258,31 @@ Thing configuration file example:
 Thing fan porchfan [ integrationId=12 ]
 ```
 
+#### Tunable Lights
+
+Ketra lamps and Lumaris tape lights on RadioRA 3, HomeWorks QSX and Athena processors are interfaced with using the **tunablelight** Thing.
+It works only with a **leapbridge** on a processor.
+On a Caseta or RA2 Select bridge, it goes offline with a configuration error.
+Besides `integrationId`, which is the zone ID, it accepts a `controlType` parameter that discovery sets from the zone:
+
+- "SpectrumTune" for Ketra lamps (the default);
+- "ColorTune" for Lumaris RGB and tunable white tape light;
+- "WhiteTune" for Lumaris tunable white tape light.
+
+A **tunablelight** Thing has the channels _lightlevel_, _color_, _colortemperature_ and _warmdim_.
+A WhiteTune light has no _color_ channel.
+The _colortemperature_ channel accepts a temperature in Kelvin or mired.
+The _warmdim_ channel turns warm dim on or off, which makes the light warmer as it dims.
+
+**Note:** Support for tunable lights follows pylutron-caseta and has not been tested with real hardware.
+Please comment on your use of it in the openHAB community forum.
+
+Thing configuration file example:
+
+```java
+Thing tunablelight kitchenketra [ integrationId=985, controlType="SpectrumTune" ]
+```
+
 #### Occupancy Sensors
 
 An **occupancysensor** Thing interfaces to Lutron Radio Powr Savr wireless occupancy/vacancy sensors on RadioRA 2 and HomeWorks QS systems.
@@ -275,6 +308,8 @@ A **ogroup** Thing interfaces to an occupancy group, which shows occcupancy/vaca
 On RadioRA2 and HomeWorks QS systems, you should generally choose to interface to either an occupancy group or individual occupancy sensors for a given area.
 On Caseta systems, you cannot interface to individual sensors and must use the _ogroup_ Thing.
 The `integrationId` parameter must be set to the occupancy group ID.
+On a leapbridge with a RadioRA 3, HomeWorks QSX or Athena processor, an area takes the place of an occupancy group, so `integrationId` is the area ID.
+Discovery proposes an **ogroup** Thing for each area that contains an occupancy sensor.
 
 The binding creates one read-only _groupstate_ channel, item type String, category Motion.
 The value can be "OCCUPIED", "UNOCCUPIED", or "UNKNOWN".
@@ -396,6 +431,12 @@ The only difference is that no LED channels will be created, since Pico keypads 
 Note that Pico keypads only report `PRESSED` and `RELEASED` events; they do not support hold or double-tap reporting.
 See the discussion above for a full discussion of configuration and use.
 
+On a Caseta Smart Bridge, a pico Thing also has a `lowBattery` channel.
+It is ON when the bridge reports a low battery, OFF when it reports a good battery, and undefined when the bridge does not know the battery level.
+The binding reads the levels when it connects, and again once a day.
+The channel appears once the leapbridge has connected and found a Caseta Smart Bridge.
+A pico Thing on a processor-based system or on an ipbridge has no `lowBattery` channel, because the binding does not read battery levels from those systems.
+
 Component numbering: For button layouts and numbering, see the Lutron Integration Protocol Guide (rev. AA) p.113 (<https://www.lutron.com/TechnicalDocumentLibrary/040249.pdf>).
 If you are having problems determining which channels have been created for a given keypad model, select the appropriate pico Thing under Settings/Things in the Administration UI and click on the Channels tab.
 You can also run the command `things show <thingUID>` (e.g. `things show lutron:pico:radiora2:hallpico`) from the openHAB CLI to list the channels.
@@ -406,6 +447,26 @@ Thing configuration file example:
 
 ```java
 Thing pico hallpico [ integrationId=12, model="3BRL" ]
+```
+
+On RadioRA 3, HomeWorks QSX and Athena processors, a leapbridge reads the buttons of each Pico from the processor, so pico Things report button presses there too.
+
+#### Processor Keypads (leapbridge)
+
+Keypads of RadioRA 3, HomeWorks QSX and Athena processors, such as Sunnata, seeTouch, Palladiom and Alisse keypads, use the **leapkeypad** Thing.
+It accepts only the `integrationId` parameter, which is the device ID of the keypad.
+On a Caseta or RA2 Select bridge, it goes offline with a configuration error, because those bridges report no keypad buttons.
+The binding reads the keypad's buttons from the processor and creates a `buttonN` trigger channel for each button, labeled with the button's engraving.
+For each button with an indicator LED, it also creates a `ledN` switch channel.
+N counts from 1 in the order of the processor's button numbers.
+
+**Note:** Support for processor keypads follows pylutron-caseta and has not been tested with real hardware.
+Please comment on your use of it in the openHAB community forum.
+
+Thing configuration file example:
+
+```java
+Thing leapkeypad entrykeypad [ integrationId=1409 ]
 ```
 
 #### GRAFIK Eye QS Keypads (in RadioRA 2/HomeWorks QS systems)
@@ -448,6 +509,7 @@ The **virtualkeypad** Thing can also be used to interface to the Smart Bridge sc
 This allows you to trigger your defined scenes via the virtual keypad buttons.
 For this to work, the optional `model` parameter must be set to `Caseta`.
 When used with Caseta, no virtual indicator LED channels are created.
+On a leapbridge, the channel of each programmed scene button is labeled with the name of its scene.
 
 Unlike the physical keypad Things, the button channels of the **virtualkeypad** Thing are Switch state channels rather than trigger channels, because their primary use is sending ON/OFF commands from openHAB to activate the programming assigned to the integration buttons.
 
@@ -548,6 +610,9 @@ Therefore, the channel state will only transition OFF->ON->OFF when you send an 
 
 For maintained CCOs, sending ON and OFF commands works as expected, and the channel state updates as expected when either openHAB commands or external events change the CCO device state.
 
+On a leapbridge, CCO zones of a processor are discovered as maintained outputs, because LEAP reports their state.
+LEAP has no pulse command, so for a pulsed CCO on a leapbridge the binding closes the output and opens it again after the pulse length.
+
 Thing configuration file example:
 
 ```java
@@ -596,6 +661,9 @@ It is specified as a percentage, where 0% = closed and 100% = fully open. Moveme
 
 **Note:** While a blind is moving to a specific level because of a Percent command, the Lutron system will report the target position for the blind rather than the actual current position.
 While a blind is moving because of an Up or Down command, it will report the previous level until it stops moving.
+
+On a leapbridge, the _blindtiltlevel_ channel accepts only Percent and Refresh commands, because LEAP has no commands to raise, lower or stop the tilt.
+Tilt-only wood blinds and processor zones with tilt control are discovered as venetian blinds.
 
 **Note:** Support for Sivoia QS blinds is new and has been through very limited testing.
 Please comment on your use of it in the openHAB community forum.
@@ -696,30 +764,37 @@ Thing sysvar qsstate [ integrationId=80 ]
 
 The following is a summary of channels for all RadioRA 2 binding things:
 
-| Thing               | Channel           | Item Type     | Description                                  |
-|---------------------|-------------------|---------------|--------------------------------------------- |
-| dimmer              | lightlevel        | Dimmer        | Increase/decrease the light level            |
-| switch              | switchstatus      | Switch        | On/off status of the switch                  |
-| fan                 | fanspeed          | String        | Set/get fan speed using string options       |
-| fan                 | fanlevel          | Dimmer        | Set/get fan speed using a dimmer channel     |
-| occupancysensor     | occupancystatus   | Switch        | Occupancy sensor status                      |
-| ogroup              | groupstate        | String        | Occupancy group status                       |
-| cco                 | switchstatus      | Switch        | On/off status of the CCO                     |
-| keypads (physical)  | button*           | Trigger       | Keypad button events (PRESSED/RELEASED/LONG_PRESSED/DOUBLE_PRESSED) |
-| virtualkeypad       | button*           | Switch        | Virtual keypad button                        |
-| keypads(except pico)| led*              | Switch        | LED indicator for the associated button      |
-| vcrx                | cci*              | Contact       | Contact closure input on/off status          |
-| shade               | shadelevel        | Rollershutter | Level of the shade (100% = full open)        |
-| blind               | blindliftlevel    | Rollershutter | Level of the blind (100% = full open)        |
-| blind               | blindtiltlevel    | Rollershutter | Tilt of the blind slats                      |
-| greenmode           | step              | Number        | Get/set active green mode step number        |
-| timeclock           | clockmode         | Number        | Get/set active clock mode index number       |
-| timeclock           | sunrise           | DateTime      | Get the timeclock's sunrise time             |
-| timeclock           | sunset            | DateTime      | Get the timeclock's sunset time              |
-| timeclock           | execevent         | Number        | Execute event or monitor events executed     |
-| timeclock           | enableevent       | Number        | Enable event or monitor events enabled       |
-| timeclock           | disableevent      | Number        | Disable event or monitor events disabled     |
-| sysvar              | varstate          | Number        | Get/set system state variable value          |
+| Thing                | Channel          | Item Type          | Description                                                         |
+|----------------------|------------------|--------------------|---------------------------------------------------------------------|
+| dimmer               | lightlevel       | Dimmer             | Increase/decrease the light level                                   |
+| switch               | switchstatus     | Switch             | On/off status of the switch                                         |
+| fan                  | fanspeed         | String             | Set/get fan speed using string options                              |
+| fan                  | fanlevel         | Dimmer             | Set/get fan speed using a dimmer channel                            |
+| tunablelight         | lightlevel       | Dimmer             | Increase/decrease the light level                                   |
+| tunablelight         | color            | Color              | Color of the light (not for WhiteTune)                              |
+| tunablelight         | colortemperature | Number:Temperature | Color temperature of the light                                      |
+| tunablelight         | warmdim          | Switch             | Warm dim on/off                                                     |
+| occupancysensor      | occupancystatus  | Switch             | Occupancy sensor status                                             |
+| ogroup               | groupstate       | String             | Occupancy group status                                              |
+| cco                  | switchstatus     | Switch             | On/off status of the CCO                                            |
+| keypads (physical)   | button*          | Trigger            | Keypad button events (PRESSED/RELEASED/LONG_PRESSED/DOUBLE_PRESSED) |
+| leapkeypad           | led*             | Switch             | LED indicator for the associated button                             |
+| virtualkeypad        | button*          | Switch             | Virtual keypad button                                               |
+| pico (Caseta)        | lowBattery       | Switch             | ON when the battery is low                                          |
+| keypads(except pico) | led*             | Switch             | LED indicator for the associated button                             |
+| vcrx                 | cci*             | Contact            | Contact closure input on/off status                                 |
+| shade                | shadelevel       | Rollershutter      | Level of the shade (100% = full open)                               |
+| blind                | blindliftlevel   | Rollershutter      | Level of the blind (100% = full open)                               |
+| blind                | blindtiltlevel   | Rollershutter      | Tilt of the blind slats                                             |
+| greenmode            | step             | Number             | Get/set active green mode step number                               |
+| timeclock            | clockmode        | Number             | Get/set active clock mode index number                              |
+| timeclock            | sunrise          | DateTime           | Get the timeclock's sunrise time                                    |
+| timeclock            | sunset           | DateTime           | Get the timeclock's sunset time                                     |
+| timeclock            | execevent        | Number             | Execute event or monitor events executed                            |
+| timeclock            | enableevent      | Number             | Enable event or monitor events enabled                              |
+| timeclock            | disableevent     | Number             | Disable event or monitor events disabled                            |
+| sysvar               | varstate         | Number             | Get/set system state variable value                                 |
+| leapbridge           | smartAway        | Switch             | Smart Away mode (Caseta Smart Bridge only)                          |
 
 The channels available on each keypad device (i.e. keypad, ttkeypad, intlkeypad, grafikeyekeypad, pico, vcrx, and virtualkeypad) will vary with keypad type and model.
 Appropriate channels will be created automatically by the keypad, ttkeypad, intlkeypad, grafikeyekeypad, and pico Thing handlers based on the setting of the `model` parameter for those Thing types.
@@ -732,11 +807,16 @@ Appropriate channels will be created automatically by the keypad, ttkeypad, intl
 |switch     |switchstatus   |OnOffType     |OnOffType                                              |
 |fan        |fanspeed       |StringType    |"OFF","LOW","MEDIUM","MEDIUMHIGH","HIGH"               |
 |fan        |fanlevel       |PercentType   |OnOffType, PercentType                                 |
+|tunablelight|lightlevel    |PercentType   |OnOffType, PercentType, RefreshType                    |
+|           |color          |HSBType       |HSBType, OnOffType, PercentType, RefreshType           |
+|           |colortemperature|QuantityType |QuantityType (K or mired), DecimalType (K), RefreshType|
+|           |warmdim        |OnOffType     |OnOffType, RefreshType                                 |
 |occ. sensor|occupancystatus|OnOffType     |(_readonly_)                                           |
 |ogroup     |groupstate     |StringType    |"OCCUPIED","UNOCCUPIED","UNKNOWN" (_readonly_)         |
 |cco        |switchstatus   |OnOffType     |OnOffType, RefreshType                                 |
 |keypads (physical)|button* |n/a           |(_none - trigger channels do not accept commands_)     |
 |virtualkeypad|button*      |OnOffType     |OnOffType                                              |
+|pico       |lowBattery     |OnOffType     |RefreshType (_readonly_)                               |
 |keypads    |led*           |OnOffType     |OnOffType, RefreshType                                 |
 |           |cci*           |OpenClosedType|(_readonly_)                                           |
 |shade      |shadelevel     |PercentType   |PercentType, UpDownType, StopMoveType.STOP, RefreshType|
@@ -750,6 +830,7 @@ Appropriate channels will be created automatically by the keypad, ttkeypad, intl
 |           |enableevent    |DecimalType   |DecimalType                                            |
 |           |disableevent   |DecimalType   |DecimalType                                            |
 |sysvar     |varstate       |DecimalType   |DecimalType (rounded/truncated to integer)             |
+|leapbridge |smartAway      |OnOffType     |OnOffType, RefreshType                                 |
 
 Most channels receive immediate notifications of device state changes from the Lutron control system.
 The only exceptions are **greenmode** _step_, which is periodically polled and accepts REFRESH commands to initiate immediate polling, and **timeclock** _sunrise_ and _sunset_, which must be polled daily using REFRESH commands to retrieve current values.
