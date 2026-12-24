@@ -69,6 +69,7 @@ public enum TPLinkSmartHomeThingType {
     // Switch Thing Type UIDs
     HS200("hs200", DeviceType.SWITCH),
     HS210("hs210", DeviceType.SWITCH),
+    KS200M("ks200m", DeviceType.SWITCH),
 
     // Dimmer Thing Type UIDs
     ES20M("es20m", DeviceType.DIMMER),
