@@ -124,7 +124,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
 
     private final Map<ForecastSubscription, Integer> activeForecastSubscriptions = new ConcurrentHashMap<>();
     private final Map<Integer, ForecastSubscription> forecastSubscriptionsById = new ConcurrentHashMap<>();
-    private final Map<Integer, BaseCommand> commandsById = new ConcurrentHashMap<>();
+    private final Map<Integer, String> commandsById = new ConcurrentHashMap<>();
     private static final java.lang.reflect.Type FORECAST_LIST_TYPE = new TypeToken<List<Map<String, Object>>>() {
     }.getType();
 
@@ -269,13 +269,18 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         String json = gson.toJson(command);
         Integer commandId = command.id;
         if (commandId != null) {
-            commandsById.put(commandId, command);
+            commandsById.put(commandId, describeCommand(command));
         }
         if (logger.isTraceEnabled()) {
             logger.trace("SEND | {}", redactToken(json));
         }
         localSession.sendText(json, Callback.from(() -> {
-        }, e -> logger.warn("Failed to send '{}' command: {}", command.type, e.getMessage())));
+        }, e -> {
+            if (commandId != null) {
+                commandsById.remove(commandId);
+            }
+            logger.warn("Failed to send '{}' command: {}", command.type, e.getMessage());
+        }));
     }
 
     /**
@@ -533,7 +538,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         if (id == null) {
             return;
         }
-        BaseCommand command = commandsById.remove(id);
+        String commandDescription = commandsById.remove(id);
         if (id == pendingGetConfigId) {
             handleGetConfigResult(result);
             return;
@@ -592,7 +597,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         }
         if (!result.success) {
             logger.warn("Received error result for {} (message id {}): {}",
-                    command != null ? describeCommand(command) : "unknown command", id,
+                    commandDescription != null ? commandDescription : "unknown command", id,
                     error != null ? error.message : "unknown error");
         }
     }

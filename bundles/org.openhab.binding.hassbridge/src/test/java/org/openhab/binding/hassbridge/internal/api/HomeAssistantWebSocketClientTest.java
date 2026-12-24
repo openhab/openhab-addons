@@ -29,6 +29,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.lang.reflect.Field;
 import java.util.AbstractMap;
 import java.util.List;
 import java.util.Map;
@@ -40,6 +41,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
@@ -125,6 +127,33 @@ class HomeAssistantWebSocketClientTest {
         assertEquals(ThingStatus.OFFLINE, status.getStatus());
         assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, status.getStatusDetail());
         assertEquals(message, status.getDescription());
+    }
+
+    @Test
+    void sendFailureRemovesPendingCommand() throws Exception {
+        WebSocketClient wsClient = mock(WebSocketClient.class);
+        HomeAssistantConnectionListener listener = mock(HomeAssistantConnectionListener.class);
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        HomeAssistantWebSocketClient client = new HomeAssistantWebSocketClient(wsClient, "token", listener, scheduler);
+        Session session = mock(Session.class);
+        when(session.isOpen()).thenReturn(true);
+        client.onWebSocketOpen(session);
+
+        AtomicReference<Callback> sendCallback = new AtomicReference<>();
+        doAnswer(invocation -> {
+            sendCallback.set(invocation.getArgument(1));
+            return null;
+        }).when(session).sendText(anyString(), any(Callback.class));
+
+        client.callService("test", "turn_on", null, Map.of());
+        Callback callback = sendCallback.get();
+        assertNotNull(callback);
+        callback.fail(new RuntimeException("send failed"));
+
+        Field commandsByIdField = HomeAssistantWebSocketClient.class.getDeclaredField("commandsById");
+        commandsByIdField.setAccessible(true);
+        Map<?, ?> commandsById = (Map<?, ?>) commandsByIdField.get(client);
+        assertTrue(commandsById.isEmpty());
     }
 
     @Test
