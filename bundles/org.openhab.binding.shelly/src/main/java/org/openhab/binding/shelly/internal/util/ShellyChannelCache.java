@@ -85,8 +85,12 @@ public class ShellyChannelCache {
                 current = channelData.get(channelId);
             }
             if (!enabled || forceUpdate || (current == null) || !current.equals(newValue)) {
-                if (!forceUpdate && (current != null) && current.getClass().isEnum() && (current.equals(newValue))) {
-                    return false; // special case for OnOffType, unless the caller explicitly forces a republish
+                if (enabled && !forceUpdate && (current != null) && current.getClass().isEnum()
+                        && (current.equals(newValue))) {
+                    // special case for OnOffType, unless the caller explicitly forces a republish. While the cache is
+                    // still disabled every value passes through, so a state that could not be delivered during
+                    // initialization (e.g. the channel was not created or linked yet) is published again.
+                    return false;
                 }
                 // For channels that support multiple types (like brightness) a suffix is added
                 // this gets removed to get the channelId for updateState
