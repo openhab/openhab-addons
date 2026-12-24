@@ -122,8 +122,11 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
             return;
         }
         this.reconnectionCount = 0;
+        final EmbyBridgeConfiguration cfg;
+        final EmbyHTTPUtils http;
         try {
-            this.config = checkConfiguration();
+            cfg = checkConfiguration();
+            http = new EmbyHTTPUtils(httpClient, 30, cfg.api, cfg.ipAddress, cfg.port, cfg.useHttps);
         } catch (ConfigValidationException cve) {
             if (isCurrentInitialization(id)) {
                 updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
@@ -136,13 +139,12 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
         }
         final EmbyConnection conn = new EmbyConnection(this, this.webSocketClient);
         try {
-            if (!installConnection(id, conn)) {
+            if (!installConnection(id, conn, cfg, http)) {
                 conn.dispose();
                 return;
             }
 
             final ScheduledExecutorService exec = requireNonNull(scheduler, "scheduler must not be null");
-            final EmbyBridgeConfiguration cfg = requireNonNull(this.config, "config must not be null");
             final String ipAddress = requireNonNull(cfg.ipAddress, "config.ipAddress must not be null");
             final String apiKey = requireNonNull(cfg.api, "config.api must not be null");
             final Integer refreshInterval = requireNonNull(cfg.refreshInterval,
@@ -182,11 +184,12 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
     }
 
     /**
-     * Publishes {@code conn} only while {@code id} is still the current generation.
-     * A superseded initialization must not overwrite a replacement installed by a
-     * later configure/dispose cycle.
+     * Publishes the connection, REST settings, and HTTP client only while
+     * {@code id} is still the current generation. A superseded initializer must
+     * not retarget commands or overwrite a replacement from a later
+     * configure/dispose cycle.
      */
-    private boolean installConnection(int id, EmbyConnection conn) {
+    boolean installConnection(int id, EmbyConnection conn, EmbyBridgeConfiguration cfg, EmbyHTTPUtils http) {
         EmbyConnection previous;
         synchronized (connectionLock) {
             if (!isCurrentInitialization(id)) {
@@ -195,6 +198,8 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
             previous = this.connection;
             this.connection = conn;
             this.connectionGeneration = id;
+            this.config = cfg;
+            this.httputils = http;
         }
         if (previous != null) {
             previous.dispose();
@@ -318,8 +323,6 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Missing server address");
             throwValidationError("ipAddress", "@text/thing.status.bridge.missingIP");
         }
-        this.httputils = new EmbyHTTPUtils(httpClient, 30, embyConfig.api, embyConfig.ipAddress, embyConfig.port,
-                embyConfig.useHttps);
         return embyConfig;
     }
 
@@ -375,6 +378,16 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
     @Nullable
     EmbyConnection connectionForTesting() {
         return connection;
+    }
+
+    @Nullable
+    EmbyBridgeConfiguration configForTesting() {
+        return config;
+    }
+
+    @Nullable
+    EmbyHTTPUtils httpUtilsForTesting() {
+        return httputils;
     }
 
     @Nullable

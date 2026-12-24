@@ -12,8 +12,10 @@
  */
 package org.openhab.binding.emby.internal.handler;
 
+import static java.util.Objects.requireNonNull;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.nullValue;
 import static org.openhab.binding.emby.internal.EmbyBindingConstants.THING_TYPE_EMBY_CONTROLLER;
 
@@ -24,6 +26,9 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.emby.internal.EmbyBridgeConfiguration;
+import org.openhab.binding.emby.internal.protocol.EmbyConnection;
+import org.openhab.binding.emby.internal.protocol.EmbyHTTPUtils;
 import org.openhab.core.config.core.ConfigDescription;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.TranslationProvider;
@@ -66,6 +71,43 @@ public class EmbyBridgeHandlerTest {
 
         assertThat(handler.connectionForTesting(), is(nullValue()));
         assertThat(handler.connectionCheckerForTesting(), is(nullValue()));
+    }
+
+    @Test
+    public void supersededInitializerDoesNotPublishStaleRestSettings() throws Exception {
+        Bridge bridge = BridgeBuilder.create(THING_TYPE_EMBY_CONTROLLER, "test").withConfiguration(new Configuration(
+                Map.of("api", "secret-key", "ipAddress", "192.168.1.50", "port", 8096, "refreshInterval", 10000)))
+                .build();
+        EmbyBridgeHandler handler = new EmbyBridgeHandler(bridge, new WebSocketClient(), new HttpClient(),
+                silentI18n());
+        handler.setCallback(new NoopCallback());
+
+        handler.initialize();
+
+        EmbyBridgeConfiguration published = new EmbyBridgeConfiguration();
+        published.api = "secret-key";
+        published.ipAddress = "192.168.1.50";
+        EmbyHTTPUtils publishedHttp = new EmbyHTTPUtils(new HttpClient(), 30, "secret-key", "192.168.1.50", 8096,
+                false);
+        EmbyConnection publishedConn = new EmbyConnection(handler, new WebSocketClient());
+        assertThat(handler.installConnection(1, publishedConn, published, publishedHttp), is(true));
+
+        handler.initialize();
+
+        EmbyBridgeConfiguration stale = new EmbyBridgeConfiguration();
+        stale.api = "old-key";
+        stale.ipAddress = "10.0.0.1";
+        EmbyHTTPUtils staleHttp = new EmbyHTTPUtils(new HttpClient(), 30, "old-key", "10.0.0.1", 8096, false);
+        EmbyConnection staleConn = new EmbyConnection(handler, new WebSocketClient());
+        assertThat(handler.installConnection(1, staleConn, stale, staleHttp), is(false));
+
+        EmbyBridgeConfiguration cfg = requireNonNull(handler.configForTesting());
+        EmbyHTTPUtils http = requireNonNull(handler.httpUtilsForTesting());
+        assertThat(cfg.ipAddress, is("192.168.1.50"));
+        assertThat(http, is(not(staleHttp)));
+        handler.dispose();
+        publishedConn.dispose();
+        staleConn.dispose();
     }
 
     private static TranslationProvider silentI18n() {

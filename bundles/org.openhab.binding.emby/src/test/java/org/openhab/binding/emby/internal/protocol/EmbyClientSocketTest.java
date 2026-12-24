@@ -161,6 +161,56 @@ public class EmbyClientSocketTest {
         socket.close();
     }
 
+    @Test
+    @Timeout(5)
+    public void closeAndErrorFromAbandonedSessionDoNotDropReplacement() throws Exception {
+        AtomicBoolean closedCallback = new AtomicBoolean();
+        RecordingListener listener = new RecordingListener(new CountDownLatch(1), closedCallback);
+        Session abandoned = openSession(new AtomicBoolean(true), new AtomicInteger());
+        Session replacement = openSession(new AtomicBoolean(true), new AtomicInteger());
+        DelayedSessionFuture first = new DelayedSessionFuture();
+        AtomicInteger connects = new AtomicInteger();
+        EmbyClientSocket socket = new EmbyClientSocket(listener, URI.create("ws://127.0.0.1:8096"), requireScheduler(),
+                (websocket, uri, request) -> {
+                    if (connects.incrementAndGet() == 1) {
+                        return first;
+                    }
+                    return CompletableFuture.completedFuture(replacement);
+                }, 50);
+
+        assertThrows(TimeoutException.class, socket::open);
+        socket.open();
+        assertThat(socket.isConnected(), is(true));
+
+        first.complete(abandoned);
+        EmbyClientSocket.EmbyWebSocketListener callbacks = socket.new EmbyWebSocketListener();
+        callbacks.onClose(abandoned, 1006, "abandoned");
+        callbacks.onError(abandoned, new IOException("stale session"));
+
+        assertThat(socket.isConnected(), is(true));
+        assertThat(closedCallback.get(), is(false));
+        socket.close();
+    }
+
+    @Test
+    @Timeout(5)
+    public void closeOfCurrentSessionClearsConnection() throws Exception {
+        AtomicBoolean closedCallback = new AtomicBoolean();
+        RecordingListener listener = new RecordingListener(new CountDownLatch(1), closedCallback);
+        Session current = openSession(new AtomicBoolean(true), new AtomicInteger());
+        EmbyClientSocket socket = new EmbyClientSocket(listener, URI.create("ws://127.0.0.1:8096"), requireScheduler(),
+                (websocket, uri, request) -> CompletableFuture.completedFuture(current));
+
+        socket.open();
+        assertThat(socket.isConnected(), is(true));
+
+        socket.new EmbyWebSocketListener().onClose(current, 1000, "normal");
+
+        assertThat(closedCallback.get(), is(true));
+        socket.close();
+        assertThat(socket.isConnected(), is(false));
+    }
+
     private ScheduledExecutorService requireScheduler() {
         ScheduledExecutorService local = scheduler;
         if (local == null) {
@@ -196,6 +246,12 @@ public class EmbyClientSocketTest {
                     }
                     if ("toString".equals(name)) {
                         return "stub-session";
+                    }
+                    if ("equals".equals(name)) {
+                        return proxy == args[0];
+                    }
+                    if ("hashCode".equals(name)) {
+                        return System.identityHashCode(proxy);
                     }
                     if (method.getReturnType() == void.class) {
                         return null;

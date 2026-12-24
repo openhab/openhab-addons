@@ -307,9 +307,13 @@ public class EmbyClientSocket {
         }
 
         @OnWebSocketClose
-        public void onClose(int statusCode, @Nullable String reason) {
+        public void onClose(Session closed, int statusCode, @Nullable String reason) {
             logger.debug("WebSocket closed ({}): {}", statusCode, reason);
             synchronized (EmbyClientSocket.this) {
+                if (!Objects.equals(session, closed)) {
+                    logger.debug("Ignoring close from superseded websocket session");
+                    return;
+                }
                 session = null;
                 if (closing) {
                     return;
@@ -320,19 +324,22 @@ public class EmbyClientSocket {
         }
 
         @OnWebSocketError
-        public void onError(@Nullable Throwable error) {
+        public void onError(Session errored, @Nullable Throwable error) {
             if (closing || error instanceof ClosedChannelException) {
                 logger.debug("WebSocket closed: {}", error != null ? error.toString() : "unknown");
                 return;
             }
             logger.debug("WebSocket error", error);
-            Session current = session;
-            if (current != null) {
-                try {
-                    current.disconnect();
-                } catch (Exception e) {
-                    logger.debug("Failed to cleanly disconnect WebSocket session: {}", e.getMessage());
+            synchronized (EmbyClientSocket.this) {
+                if (!Objects.equals(session, errored)) {
+                    logger.debug("Ignoring error from superseded websocket session");
+                    return;
                 }
+            }
+            try {
+                errored.disconnect();
+            } catch (Exception e) {
+                logger.debug("Failed to cleanly disconnect WebSocket session: {}", e.getMessage());
             }
             // onClose performs reconnect; do not schedule a second timer here
         }
