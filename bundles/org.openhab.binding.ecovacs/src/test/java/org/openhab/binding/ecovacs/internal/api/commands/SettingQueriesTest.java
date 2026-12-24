@@ -25,6 +25,7 @@ import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalI
 import org.openhab.binding.ecovacs.internal.api.model.CleaningIntensity;
 import org.openhab.binding.ecovacs.internal.api.model.SavedMap;
 import org.openhab.binding.ecovacs.internal.api.model.WorkMode;
+import org.openhab.binding.ecovacs.internal.api.util.DataParsingException;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonParser;
@@ -52,6 +53,14 @@ public class SettingQueriesTest {
                 new GetSavedMapsCommand().convertResponse(response(
                         "{\"code\":0,\"data\":{\"info\":[{\"built\":1,\"mid\":\"303436921\",\"name\":\"Ground floor\",\"using\":1}]}}"),
                         ProtocolVersion.JSON_V2, gson));
+    }
+
+    @Test
+    void rejectsSavedMapsWithoutMapInfo() throws Exception {
+        assertThrows(DataParsingException.class, () -> new GetSavedMapsCommand()
+                .convertResponse(response("{\"code\":0,\"data\":{}}"), ProtocolVersion.JSON_V2, gson));
+        assertEquals(Optional.of(List.of()), new GetSavedMapsCommand()
+                .convertResponse(response("{\"code\":0,\"data\":{\"info\":[]}}"), ProtocolVersion.JSON_V2, gson));
     }
 
     @Test
