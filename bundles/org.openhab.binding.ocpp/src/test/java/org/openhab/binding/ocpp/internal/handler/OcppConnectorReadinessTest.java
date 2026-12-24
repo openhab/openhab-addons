@@ -26,6 +26,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -66,6 +67,7 @@ import eu.chargetime.ocpp.model.core.ChargingRateUnitType;
 import eu.chargetime.ocpp.model.core.ChargingSchedule;
 import eu.chargetime.ocpp.model.core.GetConfigurationConfirmation;
 import eu.chargetime.ocpp.model.core.KeyValueType;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest;
 import eu.chargetime.ocpp.model.core.StartTransactionRequest;
 import eu.chargetime.ocpp.model.core.StatusNotificationRequest;
 import eu.chargetime.ocpp.model.core.UnlockConnectorRequest;
@@ -876,5 +878,108 @@ class OcppConnectorReadinessTest {
         handler.onCapabilitiesRead();
 
         org.junit.jupiter.api.Assertions.assertTrue(sent.isEmpty());
+    }
+
+    private void startTransaction(int id) {
+        handler.onTransactionStarted(
+                new StartTransactionRequest(1, "tag", 0, ZonedDateTime.parse("2026-12-24T10:00:00Z")), id);
+    }
+
+    private void verifyStops(int times, int transactionId) {
+        verify(parent, times(times)).send(argThat(request -> request instanceof RemoteStopTransactionRequest stop
+                && stop.getTransactionId() == transactionId));
+    }
+
+    @Test
+    void aStopGivenWhileTheChargerIsOfflineGoesOutOnceItIsBack() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(0, 7);
+
+        ready.set(true);
+        handler.onChargePointReady();
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWaitsDoesNotStopALaterTransaction() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        startTransaction(8);
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verify(parent, never()).send(argThat(RemoteStopTransactionRequest.class::isInstance));
+    }
+
+    @Test
+    void aStartGivenAfterwardsWithdrawsAStopThatWaits() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.ON);
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(0, 7);
+    }
+
+    @Test
+    void aStopLostWithTheConnectionIsSentAgain() {
+        failStops(new IllegalStateException("Charger charger disconnected"));
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(1, 7);
+
+        handler.onChargePointReady();
+
+        verifyStops(2, 7);
+    }
+
+    @Test
+    void aStopLostLongAgoIsNotSentAgain() {
+        failStops(new IllegalStateException("Charger charger disconnected"));
+        handler.unansweredStopMillis = -1;
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopTheChargerAnsweredWithAnErrorIsNotRepeated() {
+        failStops(new CallErrorException("InternalError", "busy", null));
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWaitsOutlivesAThingEdit() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        when(parent.recoverTransactionId(1)).thenReturn(7);
+        handler.thingUpdated(handler.getThing());
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    private void failStops(Exception cause) {
+        when(parent.send(argThat(RemoteStopTransactionRequest.class::isInstance)))
+                .thenReturn(CompletableFuture.failedFuture(cause));
     }
 }
