@@ -16,7 +16,6 @@ import java.util.Collection;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -208,29 +207,27 @@ public class MieleBridgeHandler extends BaseBridgeHandler
 
     private void stopWebservice() {
         final MieleWebservice webService = this.webService;
+        final CompletableFuture<@Nullable Void> logoutFuture = this.logoutFuture;
         this.webService = null;
+        this.logoutFuture = null;
         if (webService == null) {
             return;
         }
 
-        scheduler.submit(() -> {
-            CompletableFuture<@Nullable Void> logoutFuture = this.logoutFuture;
-            if (logoutFuture != null) {
-                try {
-                    logoutFuture.get();
-                } catch (InterruptedException e) {
-                    logger.warn("Interrupted while waiting for logout!");
-                } catch (ExecutionException e) {
-                    logger.warn("Failed to wait for logout.", e);
-                }
-            }
+        if (logoutFuture == null) {
+            scheduler.execute(() -> closeWebservice(webService));
+        } else {
+            // Chained instead of waited for, because the logout may need the same scheduler thread.
+            logoutFuture.thenRunAsync(() -> closeWebservice(webService), scheduler);
+        }
+    }
 
-            try {
-                webService.close();
-            } catch (Exception e) {
-                logger.warn("Failed to close webservice.", e);
-            }
-        });
+    private void closeWebservice(MieleWebservice webservice) {
+        try {
+            webservice.close();
+        } catch (Exception e) {
+            logger.warn("Failed to close webservice.", e);
+        }
     }
 
     @Override
@@ -250,17 +247,27 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     }
 
     private void performLogout() {
-        // The handler may be disposed before the logout runs, so the webservice must be captured now.
-        MieleWebservice webservice = getWebservice();
-        CompletableFuture<@Nullable Void> logoutFuture = new CompletableFuture<>();
-        this.logoutFuture = logoutFuture;
+        final MieleWebservice webservice;
+        final CompletableFuture<@Nullable Void> logoutFuture = new CompletableFuture<>();
+        synchronized (this) {
+            // The handler may be disposed before the logout runs, so the webservice must be captured now.
+            webservice = this.webService;
+            // The framework may request the removal repeatedly. A second logout would finish immediately and let the
+            // webservice be closed while the first one is still running.
+            if (webservice == null || this.logoutFuture != null) {
+                logger.debug("Skipping logout, there is no webservice or its logout was already requested.");
+                return;
+            }
+            this.logoutFuture = logoutFuture;
+        }
         scheduler.execute(() -> {
             try {
                 webservice.logout();
             } catch (Exception e) {
                 logger.warn("Failed to logout from Miele cloud.", e);
+            } finally {
+                logoutFuture.complete(null);
             }
-            logoutFuture.complete(null);
         });
     }
 
