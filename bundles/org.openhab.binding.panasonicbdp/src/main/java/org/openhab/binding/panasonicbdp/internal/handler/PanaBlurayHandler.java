@@ -151,103 +151,99 @@ public class PanaBlurayHandler extends BaseThingHandler {
      * Sends commands to the player to get status information and updates the channels
      */
     private void refreshPlayerStatus() {
-        synchronized (sequenceLock) {
-            final String[] playerStatusRespArr = sendCommand(REVIEW_POST_CMD, urlStr, false).split(CRLF);
+        final String[] playerStatusRespArr = sendCommand(REVIEW_POST_CMD, urlStr, false).split(CRLF);
 
-            if (playerStatusRespArr.length == 1 && playerStatusRespArr[0].isBlank()) {
-                return;
-            } else if (playerStatusRespArr.length >= 2) {
-                // CMD_REVIEW response second line, 4th group is the status:
-                // F,,,07,00,,8,,,,1,000:00,,05:10,F,FF:FF,0000,0000,0000,0000
-                final String playerStatusArr[] = playerStatusRespArr[1].split(COMMA);
+        if (playerStatusRespArr.length == 1 && playerStatusRespArr[0].isBlank()) {
+            return;
+        } else if (playerStatusRespArr.length >= 2) {
+            // CMD_REVIEW response second line, 4th group is the status:
+            // F,,,07,00,,8,,,,1,000:00,,05:10,F,FF:FF,0000,0000,0000,0000
+            final String playerStatusArr[] = playerStatusRespArr[1].split(COMMA);
 
-                if (playerStatusArr.length >= 4) {
-                    if (getThing().getStatus() != ThingStatus.ONLINE) {
-                        updateStatus(ThingStatus.ONLINE);
-                        // the Thing is in standby mode when it comes online from WakeOnLan, now send ON command
-                        if (isWakeOnLan) {
-                            logger.debug("WakeOnLan was succesful, sending ON command");
-                            final String response = sendCommand(new Fields(POWER_ON_CMD), urlStr, true);
-                            if (!response.isBlank()) {
-                                debounce = false;
-                            }
+            if (playerStatusArr.length >= 4) {
+                if (getThing().getStatus() != ThingStatus.ONLINE) {
+                    updateStatus(ThingStatus.ONLINE);
+                    // the Thing is in standby mode when it comes online from WakeOnLan, now send ON command
+                    if (isWakeOnLan) {
+                        logger.debug("WakeOnLan was succesful, sending ON command");
+                        final String response = sendCommand(new Fields(POWER_ON_CMD), urlStr, true);
+                        if (!response.isBlank()) {
+                            debounce = false;
                         }
                     }
-
-                    // update playerMode if different
-                    if (!playerMode.equals(playerStatusArr[3])) {
-                        playerMode = playerStatusArr[3];
-                        final String i18nKey = STATUS_MAP.getOrDefault(playerMode, "unknown-" + playerMode);
-                        updateState(PLAYER_STATUS, new StringType(translationProvider.getText(bundle,
-                                "status." + i18nKey, i18nKey, localeProvider.getLocale())));
-                        updateState(CONTROL, PLAY_STATUS.equals(playerMode) ? PlayPauseType.PLAY : PlayPauseType.PAUSE);
-
-                        // playback stopped, tray open, or power switched off, null out time and chapters
-                        if (!isPlayingMode()) {
-                            updateState(TIME_ELAPSED, UnDefType.UNDEF);
-                            updateState(TIME_TOTAL, UnDefType.UNDEF);
-                            updateState(CHAPTER_CURRENT, UnDefType.UNDEF);
-                            updateState(CHAPTER_TOTAL, UnDefType.UNDEF);
-                        }
-                    }
-
-                    // reset isWakeOnLan flag if commanded power ON was successful
-                    if (isWakeOnLan && !OFF_STATUS.equals(playerMode)) {
-                        isWakeOnLan = false;
-                        cancelWakeOnLanJob();
-                    }
-
-                    if (debounce) {
-                        updateState(POWER, OnOffType.from(!OFF_STATUS.equals(playerMode)));
-                    }
-                    debounce = true;
-                } else {
-                    updateStatus(ThingStatus.ONLINE, "@text/error.polling");
-                    return;
                 }
+
+                // update playerMode if different
+                if (!playerMode.equals(playerStatusArr[3])) {
+                    playerMode = playerStatusArr[3];
+                    final String i18nKey = STATUS_MAP.getOrDefault(playerMode, "unknown-" + playerMode);
+                    updateState(PLAYER_STATUS, new StringType(translationProvider.getText(bundle, "status." + i18nKey,
+                            i18nKey, localeProvider.getLocale())));
+                    updateState(CONTROL, PLAY_STATUS.equals(playerMode) ? PlayPauseType.PLAY : PlayPauseType.PAUSE);
+
+                    // playback stopped, tray open, or power switched off, null out time and chapters
+                    if (!isPlayingMode()) {
+                        updateState(TIME_ELAPSED, UnDefType.UNDEF);
+                        updateState(TIME_TOTAL, UnDefType.UNDEF);
+                        updateState(CHAPTER_CURRENT, UnDefType.UNDEF);
+                        updateState(CHAPTER_TOTAL, UnDefType.UNDEF);
+                    }
+                }
+
+                // reset isWakeOnLan flag if commanded power ON was successful
+                if (isWakeOnLan && !OFF_STATUS.equals(playerMode)) {
+                    isWakeOnLan = false;
+                    cancelWakeOnLanJob();
+                }
+
+                if (debounce) {
+                    updateState(POWER, OnOffType.from(!OFF_STATUS.equals(playerMode)));
+                }
+                debounce = true;
             } else {
                 updateStatus(ThingStatus.ONLINE, "@text/error.polling");
                 return;
             }
+        } else {
+            updateStatus(ThingStatus.ONLINE, "@text/error.polling");
+            return;
+        }
 
-            // if time/chapter channels are not linked or player is stopped or paused, no need to make extra calls below
-            if (isAnyStatusChannelsLinked() && isPlayingMode() && !PAUSE_STATUS.equals(playerMode)) {
-                final String[] pstRespArr = sendCommand(PST_POST_CMD, urlStr, false).split(CRLF);
+        // if time/chapter channels are not linked or player is stopped or paused, no need to make extra calls below
+        if (isAnyStatusChannelsLinked() && isPlayingMode() && !PAUSE_STATUS.equals(playerMode)) {
+            final String[] pstRespArr = sendCommand(PST_POST_CMD, urlStr, false).split(CRLF);
 
-                if (pstRespArr.length >= 2) {
-                    // CMD_PST response second line: 1,1543,0,00000000 (play mode, current time, ?, ?)
-                    final String pstArr[] = pstRespArr[1].split(COMMA);
+            if (pstRespArr.length >= 2) {
+                // CMD_PST response second line: 1,1543,0,00000000 (play mode, current time, ?, ?)
+                final String pstArr[] = pstRespArr[1].split(COMMA);
 
-                    if (pstArr.length >= 2) {
-                        try {
-                            updateState(TIME_ELAPSED,
-                                    new QuantityType<>(Integer.parseInt(pstArr[1]), API_SECONDS_UNIT));
-                        } catch (NumberFormatException nfe) {
-                            logger.debug("Error parsing time elapsed integer in CMD_PST message: {}", pstRespArr[1]);
-                        }
+                if (pstArr.length >= 2) {
+                    try {
+                        updateState(TIME_ELAPSED, new QuantityType<>(Integer.parseInt(pstArr[1]), API_SECONDS_UNIT));
+                    } catch (NumberFormatException nfe) {
+                        logger.debug("Error parsing time elapsed integer in CMD_PST message: {}", pstRespArr[1]);
                     }
                 }
+            }
 
-                // only BD players support the CMD_GET_STATUS command, it returns a 404 error on UHD models
-                if (THING_TYPE_BD_PLAYER.equals(thingTypeUID)
-                        && (isLinked(TIME_TOTAL) || isLinked(CHAPTER_CURRENT) || isLinked(CHAPTER_TOTAL))) {
-                    final String[] getStatusRespArr = sendCommand(GET_STATUS_POST_CMD, urlStr, false).split(CRLF);
+            // only BD players support the CMD_GET_STATUS command, it returns a 404 error on UHD models
+            if (THING_TYPE_BD_PLAYER.equals(thingTypeUID)
+                    && (isLinked(TIME_TOTAL) || isLinked(CHAPTER_CURRENT) || isLinked(CHAPTER_TOTAL))) {
+                final String[] getStatusRespArr = sendCommand(GET_STATUS_POST_CMD, urlStr, false).split(CRLF);
 
-                    if (getStatusRespArr.length >= 2) {
-                        // CMD_GET_STATUS response second line: 1,0,0,1,5999,61440,500,1,16,00000000
-                        // (?, ?, ?, cur time, total time, title#?, ?, chapter #, total chapter, ?)
-                        final String getStatusArr[] = getStatusRespArr[1].split(COMMA);
+                if (getStatusRespArr.length >= 2) {
+                    // CMD_GET_STATUS response second line: 1,0,0,1,5999,61440,500,1,16,00000000
+                    // (?, ?, ?, cur time, total time, title#?, ?, chapter #, total chapter, ?)
+                    final String getStatusArr[] = getStatusRespArr[1].split(COMMA);
 
-                        if (getStatusArr.length >= 10) {
-                            try {
-                                updateState(TIME_TOTAL,
-                                        new QuantityType<>(Integer.parseInt(getStatusArr[4]), API_SECONDS_UNIT));
-                                updateState(CHAPTER_CURRENT, new DecimalType(Integer.parseInt(getStatusArr[7])));
-                                updateState(CHAPTER_TOTAL, new DecimalType(Integer.parseInt(getStatusArr[8])));
-                            } catch (NumberFormatException nfe) {
-                                logger.debug("Error parsing integer in CMD_GET_STATUS message: {}",
-                                        getStatusRespArr[1]);
-                            }
+                    if (getStatusArr.length >= 10) {
+                        try {
+                            updateState(TIME_TOTAL,
+                                    new QuantityType<>(Integer.parseInt(getStatusArr[4]), API_SECONDS_UNIT));
+                            updateState(CHAPTER_CURRENT, new DecimalType(Integer.parseInt(getStatusArr[7])));
+                            updateState(CHAPTER_TOTAL, new DecimalType(Integer.parseInt(getStatusArr[8])));
+                        } catch (NumberFormatException nfe) {
+                            logger.debug("Error parsing integer in CMD_GET_STATUS message: {}", getStatusRespArr[1]);
                         }
                     }
                 }
@@ -286,6 +282,7 @@ public class PanaBlurayHandler extends BaseThingHandler {
                     || BUTTON.equals(channelUID.getId())) {
                 if (isWakeOnLan && (command == OnOffType.OFF || "POWEROFF".equals(command.toString()))) {
                     isWakeOnLan = false;
+                    cancelWakeOnLanJob();
                 }
 
                 final String commandStr;
