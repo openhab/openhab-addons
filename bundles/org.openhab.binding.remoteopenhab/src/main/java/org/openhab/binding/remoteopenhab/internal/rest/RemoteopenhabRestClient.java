@@ -612,8 +612,16 @@ public class RemoteopenhabRestClient {
                 if (statusCode == HttpStatus.MOVED_PERMANENTLY_301 || statusCode == HttpStatus.FOUND_302) {
                     String locationHeader = response.getHeaders().get(HttpHeaders.LOCATION);
                     if (locationHeader != null && !locationHeader.isBlank()) {
-                        logger.debug("The remopte server redirected the request to this URL: {}", locationHeader);
-                        return executeUrl(httpMethod, locationHeader, acceptHeader, content, contentType,
+                        logger.debug("The remote server redirected the request to this URL: {}", locationHeader);
+                        // The location can be relative: openHAB 5.3 and later redirect /rest to /rest/ that way
+                        String redirectUrl;
+                        try {
+                            redirectUrl = request.getURI().resolve(locationHeader).toString();
+                        } catch (IllegalArgumentException e) {
+                            String statusLine = statusCode + " " + response.getReason();
+                            throw new RemoteopenhabException("@text/exception.http-call-failed", e, statusLine);
+                        }
+                        return executeUrl(httpMethod, redirectUrl, acceptHeader, content, contentType,
                                 provideAccessToken, asyncReading, retryIfEOF);
                     } else {
                         String statusLine = statusCode + " " + response.getReason();
