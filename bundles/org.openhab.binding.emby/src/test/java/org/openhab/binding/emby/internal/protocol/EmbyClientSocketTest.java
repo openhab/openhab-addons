@@ -248,7 +248,10 @@ public class EmbyClientSocketTest {
                         return "stub-session";
                     }
                     if ("equals".equals(name)) {
-                        return proxy == args[0];
+                        Object other = args[0];
+                        return Boolean.valueOf(
+                                other != null && System.identityHashCode(proxy) == System.identityHashCode(other)
+                                        && proxy.getClass().equals(other.getClass()));
                     }
                     if ("hashCode".equals(name)) {
                         return System.identityHashCode(proxy);
