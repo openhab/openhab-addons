@@ -100,7 +100,7 @@ public class LockEntity implements EntityType {
                         case "lock", "locked" -> "lock";
                         case "unlock", "unlocked" -> "unlock";
                         case "open" -> "open";
-                        default -> null;
+                        default -> action;
                     };
                 });
             case "locked" -> CommandMapper.onOffCustom(command, getType(), "lock", "unlock", entityId);
