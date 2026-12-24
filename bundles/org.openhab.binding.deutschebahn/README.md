@@ -111,29 +111,29 @@ Basically most information are available as planned and changed value. This allo
 
 ### Channels for arrival / departure
 
-| channel  | type   | description                  |
-|----------|--------|------------------------------|
-| planned-path  | String | Provides the planned path of a train. |
-| changed-path  | String | Provides the changed path of a train. |
-| planned-platform  | String | Provides the planned platform of a train.  |
-| changed-platform | String | Provides the changed platform of a train. |
-| planned-time | DateTime | Provides the planned time of a train. |
-| changed-time | DateTime | Provides the changed time of a train. |
-| planned-status | String | Provides the planned status (planned, added, cancelled) of a train. |
-| changed-status | String | Provides the changed status (planned, added, cancelled) of a train. |
-| cancellation-time | DateTime | Time when the cancellation of this stop was created. |
-| line | String | The line of the train.  |
-| messages | String | Messages for this train. Contains all translated codes from the messages of the selected train stop. Multiple messages will be separated with a single dash. |
-| hidden | Switch | On if the event should not be shown because travellers are not supposed to enter or exit the train at this stop. |
-| wings | String | A sequence of trip id separated by pipe symbols. |
-| transition | String | Trip id of the next or previous train of a shared train. At the start stop this references the previous trip, at the last stop it references the next trip. |
-| planned-distant-endpoint | String | Planned distant endpoint of a train. |
-| changed-distant-endpoint | String | Changed distant endpoint of a train. |
-| distant-change | Number | Distant change |
-| planned-final-station | String | Planned final station of the train. For arrivals the starting station is returned, for departures the target station is returned. |
-| planned-intermediate-stations | String | Returns the planned stations this train came from (for arrivals) or the stations this train will go to (for departures). Stations will be separated by single dash. |
-| changed-final-station | String | Changed final station of the train. For arrivals the starting station is returned, for departures the target station is returned.  |
-| changed-intermediate-stations | String | Returns the changed stations this train came from (for arrivals) or the stations this train will go to (for departures). Stations will be separated by single dash. |
+| channel                       | type     | description                                                                                                                                                                                                                                        |
+| ----------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| planned-path                  | String   | Provides the planned path of a train.                                                                                                                                                                                                              |
+| changed-path                  | String   | Provides the changed path of a train.                                                                                                                                                                                                              |
+| planned-platform              | String   | Provides the planned platform of a train.                                                                                                                                                                                                          |
+| changed-platform              | String   | Provides the changed platform of a train.                                                                                                                                                                                                          |
+| planned-time                  | DateTime | Provides the planned time of a train.                                                                                                                                                                                                              |
+| changed-time                  | DateTime | Provides the changed time of a train.                                                                                                                                                                                                              |
+| planned-status                | String   | Provides the planned status (planned, added, cancelled) of a train.                                                                                                                                                                                |
+| changed-status                | String   | Provides the changed status (planned, added, cancelled) of a train.                                                                                                                                                                                |
+| cancellation-time             | DateTime | Time when the cancellation of this stop was created.                                                                                                                                                                                               |
+| line                          | String   | The line of the train.                                                                                                                                                                                                                             |
+| messages                      | String   | Messages for this train. Contains all translated codes from the messages of the selected train stop. Multiple messages will be separated with a single dash. The text "keine Verspätungsbegründung" is omitted if there is an actual delay reason. |
+| hidden                        | Switch   | On if the event should not be shown because travellers are not supposed to enter or exit the train at this stop.                                                                                                                                   |
+| wings                         | String   | A sequence of trip id separated by pipe symbols.                                                                                                                                                                                                   |
+| transition                    | String   | Trip id of the next or previous train of a shared train. At the start stop this references the previous trip, at the last stop it references the next trip.                                                                                        |
+| planned-distant-endpoint      | String   | Planned distant endpoint of a train.                                                                                                                                                                                                               |
+| changed-distant-endpoint      | String   | Changed distant endpoint of a train.                                                                                                                                                                                                               |
+| distant-change                | Number   | Distant change                                                                                                                                                                                                                                     |
+| planned-final-station         | String   | Planned final station of the train. For arrivals the starting station is returned, for departures the target station is returned.                                                                                                                  |
+| planned-intermediate-stations | String   | Returns the planned stations this train came from (for arrivals) or the stations this train will go to (for departures). Stations will be separated by single dash.                                                                                |
+| changed-final-station         | String   | Changed final station of the train. For arrivals the starting station is returned, for departures the target station is returned.                                                                                                                  |
+| changed-intermediate-stations | String   | Returns the changed stations this train came from (for arrivals) or the stations this train will go to (for departures). Stations will be separated by single dash.                                                                                |
 
 ## Full Example
 
