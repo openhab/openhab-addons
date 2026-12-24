@@ -439,6 +439,9 @@ On these revisions:
   So over TPAP, the binding tries only the account password.
   After the device rejects it, the binding waits 10 minutes before it tries again.
   To try again sooner, for example after you correct the password, disable and enable the device Thing.
+- While "Third-Party Compatibility" is on in the Kasa app, an HS200 on firmware 1.4.0 announces an AES login but rejects it.
+  The device Thing then shows the error "Unexpected AES handshake response, device error 1003".
+  Switch the setting off, and the binding can log in over TPAP.
 
 The binding doesn't support other Kasa models on the SMART protocol, such as the KP125M.
 Discovery leaves them out, and a Thing for such a device goes OFFLINE with a configuration error.
