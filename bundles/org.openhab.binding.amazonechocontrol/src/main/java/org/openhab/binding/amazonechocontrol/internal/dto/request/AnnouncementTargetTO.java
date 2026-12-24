@@ -24,7 +24,7 @@ import org.openhab.binding.amazonechocontrol.internal.dto.DeviceIdTO;
  */
 public class AnnouncementTargetTO {
     public String customerId;
-    public List<DeviceIdTO> devices = List.of();
+    public List<@NonNull DeviceIdTO> devices = List.of();
 
     @Override
     public @NonNull String toString() {

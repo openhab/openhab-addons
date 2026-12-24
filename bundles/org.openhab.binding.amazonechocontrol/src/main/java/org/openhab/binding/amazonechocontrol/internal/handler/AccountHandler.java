@@ -68,7 +68,6 @@ import org.openhab.binding.amazonechocontrol.internal.dto.response.MusicProvider
 import org.openhab.binding.amazonechocontrol.internal.dto.response.SmartHomeTO;
 import org.openhab.binding.amazonechocontrol.internal.dto.response.WakeWordTO;
 import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeDevice;
-import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeGroups;
 import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.SmartHomeBaseDevice;
 import org.openhab.binding.amazonechocontrol.internal.push.PushConnection;
 import org.openhab.binding.amazonechocontrol.internal.smarthome.SmartHomeDeviceStateGroupUpdateCalculator;
@@ -91,8 +90,6 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonParseException;
 import com.google.gson.JsonSyntaxException;
 
 /**
@@ -978,9 +975,7 @@ public class AccountHandler extends BaseBridgeHandler implements PushConnection.
                         .post(connection.getAlexaServer() + "/nexus/v1/graphql").withContent(jsonQuery).withJson(true)
                         .syncSend(SmartHomeTO.class);
 
-                List<JsonSmartHomeDevice> smartHomeDevices = (networkDetails != null)
-                        ? networkDetails.getLegacySmartHomeDevices()
-                        : List.of();
+                List<JsonSmartHomeDevice> smartHomeDevices = networkDetails.getLegacySmartHomeDevices();
                 connection.setSmartHomeEndpointIds(networkDetails.getEndpointIdsByEntityId());
                 Map<String, SmartHomeBaseDevice> newJsonIdSmartHomeDeviceMapping = new HashMap<>();
                 for (JsonSmartHomeDevice smartHomeDevice : smartHomeDevices) {
@@ -1006,41 +1001,6 @@ public class AccountHandler extends BaseBridgeHandler implements PushConnection.
         }
 
         return List.of();
-    }
-
-    private void searchSmartHomeDevicesRecursive(@Nullable Object jsonNode, List<SmartHomeBaseDevice> devices) {
-        if (jsonNode instanceof Map) {
-            @SuppressWarnings({ "rawtypes", "unchecked" })
-            Map<String, Object> map = (Map) jsonNode;
-            if (map.containsKey("entityId") && map.containsKey("friendlyName") && map.containsKey("actions")) {
-                // device node found, create type element and add it to the results
-                JsonElement element = gson.toJsonTree(jsonNode);
-                JsonSmartHomeDevice shd = parseJson(element.toString(), JsonSmartHomeDevice.class);
-                if (shd != null) {
-                    devices.add(shd);
-                }
-            } else if (map.containsKey("applianceGroupName")) {
-                JsonElement element = gson.toJsonTree(jsonNode);
-                JsonSmartHomeGroups.SmartHomeGroup shg = parseJson(element.toString(),
-                        JsonSmartHomeGroups.SmartHomeGroup.class);
-                if (shg != null) {
-                    devices.add(shg);
-                }
-            } else {
-                map.values().forEach(value -> searchSmartHomeDevicesRecursive(value, devices));
-            }
-        }
-    }
-
-    // parser
-    private <T> @Nullable T parseJson(String json, Class<T> type) throws JsonSyntaxException, IllegalStateException {
-        try {
-            // gson.fromJson is non-null if json is non-null and not empty
-            return gson.fromJson(json, type);
-        } catch (JsonParseException | IllegalStateException e) {
-            logger.warn("Parsing json failed: {}", json, e);
-            throw e;
-        }
     }
 
     public void forceDelayedSmartHomeStateUpdate(String deviceId) {

@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.amazonechocontrol.internal.types;
 
+import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
@@ -21,6 +22,7 @@ import org.eclipse.jdt.annotation.Nullable;
  *
  * @author Jan N. Klug - Initial contribution
  */
+@NonNullByDefault
 public class Announcement {
     public @Nullable Boolean sound;
     public @Nullable String title;
