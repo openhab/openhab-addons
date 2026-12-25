@@ -167,6 +167,7 @@ public class UnifiProtectBindingConstants {
     public static final String CHANNEL_SMART_DETECT_LINE_START_LABEL = "@text/channel-type.unifiprotect.smart-detect-line-start.label";
     public static final String CHANNEL_SMART_DETECT_LINE_UPDATE = "smart-detect-line-update";
     public static final String CHANNEL_SMART_DETECT_LINE_UPDATE_LABEL = "@text/channel-type.unifiprotect.smart-detect-line-update.label";
+    public static final String CHANNEL_SMART_DETECT_LINE_CROSSING = "smart-detect-line-crossing";
     public static final String CHANNEL_SMART_DETECT_LINE_CONTACT = "smart-detect-line-contact";
     public static final String CHANNEL_SMART_DETECT_LINE_SNAPSHOT = "smart-detect-line-snapshot";
     public static final String CHANNEL_SMART_DETECT_LINE_SNAPSHOT_LABEL = "@text/channel-type.unifiprotect.smart-detect-line-snapshot.label";
@@ -262,6 +263,8 @@ public class UnifiProtectBindingConstants {
     public static final String CHANNEL_MOTION_HEATMAP = "motion-heatmap";
     public static final String CHANNEL_MOTION_SCORE = "motion-score";
     public static final String CHANNEL_SMART_DETECT_THUMBNAIL = "smart-detect-thumbnail";
+    public static final String CHANNEL_LICENSE_PLATE = "license-plate";
+    public static final String CHANNEL_RECOGNIZED_FACE = "recognized-face";
     public static final String CHANNEL_SMART_DETECT_SCORE = "smart-detect-score";
     public static final String CHANNEL_SMART_DETECT_TYPES = "smart-detect-types";
     public static final String CHANNEL_SMART_DETECT_LAST_TYPE = "smart-detect-last-type";

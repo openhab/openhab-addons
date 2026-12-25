@@ -35,6 +35,11 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.unifi.internal.protect.api.hybrid.UniFiProtectHybridClient;
 import org.openhab.binding.unifi.internal.protect.api.priv.dto.devices.Camera;
 import org.openhab.binding.unifi.internal.protect.api.priv.dto.system.Event;
+import org.openhab.binding.unifi.internal.protect.api.priv.dto.system.Event.EventDetectedThumbnail;
+import org.openhab.binding.unifi.internal.protect.api.priv.dto.system.Event.EventLineCrossings;
+import org.openhab.binding.unifi.internal.protect.api.priv.dto.system.Event.EventLineStatus;
+import org.openhab.binding.unifi.internal.protect.api.priv.dto.system.Event.EventMetadata;
+import org.openhab.binding.unifi.internal.protect.api.priv.dto.system.Event.EventThumbnailAttributes;
 import org.openhab.binding.unifi.internal.protect.api.priv.dto.types.SmartDetectObjectType;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.ApiValueEnum;
 import org.openhab.binding.unifi.internal.protect.api.pub.dto.ChannelQuality;
@@ -80,11 +85,14 @@ import com.google.gson.JsonNull;
 @NonNullByDefault
 public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler<Camera> {
 
+    private static final int MAX_PUBLISHED_DETAILS = 100;
     private final UnifiMediaService media;
     private boolean enableWebRTC = true;
     private @Nullable TalkbackRelay talkbackRelay;
     // set by dispose(), so that a late refresh does not open a new relay
     private volatile boolean disposed;
+    // Results already published by handleEventDetails, oldest first
+    private final Map<String, Integer> publishedDetails = new LinkedHashMap<>();
     private final String baseSourceId;
     private final TranslationService translationService;
     // Channel types must be resolved in the thing's own namespace: a legacy unifiprotect:* thing needs
@@ -957,11 +965,19 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
                     CHANNEL_SMART_DETECT_ZONE_SNAPSHOT_LABEL);
             addChannel(CHANNEL_SMART_DETECT_THUMBNAIL, IMAGE, CHANNEL_SMART_DETECT_THUMBNAIL, channelAdd,
                     activeChannelIds);
+            if (flags.smartDetectTypes.contains(SmartDetectObjectType.LICENSE_PLATE)) {
+                addChannel(CHANNEL_LICENSE_PLATE, STRING, CHANNEL_LICENSE_PLATE, channelAdd, activeChannelIds);
+            }
+            if (flags.smartDetectTypes.contains(SmartDetectObjectType.FACE)) {
+                addChannel(CHANNEL_RECOGNIZED_FACE, STRING, CHANNEL_RECOGNIZED_FACE, channelAdd, activeChannelIds);
+            }
 
             addTriggerChannel(CHANNEL_SMART_DETECT_LINE_START, CHANNEL_SMART_DETECT_LINE, channelAdd, activeChannelIds,
                     CHANNEL_SMART_DETECT_LINE_START_LABEL);
             addTriggerChannel(CHANNEL_SMART_DETECT_LINE_UPDATE, CHANNEL_SMART_DETECT_LINE, channelAdd, activeChannelIds,
                     CHANNEL_SMART_DETECT_LINE_UPDATE_LABEL);
+            addTriggerChannel(CHANNEL_SMART_DETECT_LINE_CROSSING, CHANNEL_SMART_DETECT_LINE_CROSSING, channelAdd,
+                    activeChannelIds, null);
             addChannel(CHANNEL_SMART_DETECT_LINE_CONTACT, CONTACT, CHANNEL_SMART_DETECT_LINE_CONTACT, channelAdd,
                     activeChannelIds);
             addChannel(CHANNEL_SMART_DETECT_LINE_SNAPSHOT, IMAGE, CHANNEL_SNAPSHOT, channelAdd, activeChannelIds,
@@ -1241,6 +1257,79 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
                     updateState(channel, new RawType(bytes, "image/png"));
                 }
             });
+        }
+    }
+
+    /**
+     * Publish the recognition results of a smart detection: license plates, faces and line crossings.
+     *
+     * Protect adds them to the event while it is running or when it ends, and repeats them in every later update of the
+     * event. The same vehicle is also reported by zone and line events in parallel, so each result is only published
+     * once.
+     *
+     * @param eventId the id of the event
+     * @param event the event with all data received so far
+     */
+    public synchronized void handleEventDetails(String eventId, Event event) {
+        EventMetadata metadata = event.metadata;
+        if (metadata == null) {
+            return;
+        }
+        List<EventDetectedThumbnail> thumbnails = metadata.detectedThumbnails;
+        if (thumbnails != null) {
+            for (EventDetectedThumbnail thumbnail : thumbnails) {
+                EventThumbnailAttributes attributes = thumbnail.attributes;
+                String name = attributes != null ? attributes.matchedName : null;
+                String channelId = "vehicle".equals(thumbnail.type) ? CHANNEL_LICENSE_PLATE
+                        : "face".equals(thumbnail.type) ? CHANNEL_RECOGNIZED_FACE : null;
+                if (channelId != null && hasChannel(channelId) && name != null && !name.isBlank()
+                        && rememberDetail(String.join("|", channelId, name, String.valueOf(thumbnail.clockBestWall)),
+                                1) == 0) {
+                    updateStringChannel(channelId, name);
+                }
+            }
+        }
+        Map<String, EventLineStatus> lines = metadata.linesStatus;
+        if (lines != null) {
+            lines.forEach((lineId, line) -> {
+                handleLineCrossings(eventId, lineId, "person", line.person);
+                handleLineCrossings(eventId, lineId, "vehicle", line.vehicle);
+                handleLineCrossings(eventId, lineId, "animal", line.animal);
+            });
+        }
+    }
+
+    /**
+     * Remember a published result, forgetting the oldest ones.
+     *
+     * @return the previous value of the result or 0 if it is new
+     */
+    private int rememberDetail(String key, int value) {
+        Integer previous = publishedDetails.remove(key);
+        publishedDetails.put(key, value);
+        if (publishedDetails.size() > MAX_PUBLISHED_DETAILS) {
+            publishedDetails.remove(publishedDetails.keySet().iterator().next());
+        }
+        return previous == null ? 0 : previous;
+    }
+
+    private void handleLineCrossings(String eventId, String lineId, String type,
+            @Nullable EventLineCrossings crossings) {
+        if (crossings != null) {
+            handleLineCrossing(eventId, lineId, type, "A2B", crossings.crosslineA2B);
+            handleLineCrossing(eventId, lineId, type, "B2A", crossings.crosslineB2A);
+        }
+    }
+
+    private void handleLineCrossing(String eventId, String lineId, String type, String direction,
+            @Nullable Integer count) {
+        if (count == null || count <= 0) {
+            return;
+        }
+        int previous = rememberDetail(String.join("|", "line", eventId, lineId, type, direction), count);
+        if (previous < count && hasChannel(CHANNEL_SMART_DETECT_LINE_CROSSING)) {
+            triggerChannel(new ChannelUID(thing.getUID(), CHANNEL_SMART_DETECT_LINE_CROSSING),
+                    String.join(",", type, direction, lineId));
         }
     }
 
