@@ -15,6 +15,7 @@ package org.openhab.binding.knx.internal.client;
 import static org.openhab.binding.knx.internal.dpt.DPTUtil.NORMALIZED_DPT;
 
 import java.time.Duration;
+import java.time.InstantSource;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CopyOnWriteArraySet;
@@ -230,7 +231,8 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
             // Protected ctor using given TransportLayerImpl is available (custom class to be inherited)
             // which also copies the relevant content of the supplied SAL to a new SAL instance created
             // by SecureManagement ctor.
-            CustomSecureManagement sal = new CustomSecureManagement(tl, openhabSecurity, tunnelAddress(link));
+            CustomSecureManagement sal = new CustomSecureManagement(tl, openhabSecurity, tunnelAddress(link),
+                    InstantSource.system());
 
             logger.debug("GAs: {}  Send: {}, S={}", sal.security().groupKeys().size(),
                     sal.security().groupSenders().size(),
@@ -655,7 +657,7 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
                     throw e;
                 }
             } catch (KnxSecureException e) {
-                // no individual address to send with is a configuration error, retrying does not help
+                // no individual address to send with or a system time before 2018, retrying does not help
                 throw new KNXException(e.getMessage(), e);
             } catch (IllegalStateException e) {
                 // a teardown on another thread detached it after it was taken above, the lock waits for its end

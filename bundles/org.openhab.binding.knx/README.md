@@ -493,6 +493,7 @@ Before exporting the keyring, link every secure group address openHAB uses to th
 In tunnel mode leave `localSourceAddr` at `0.0.0`, openHAB then sends with the address of the tunnel.
 In router mode with `localSourceAddr` at `0.0.0` and with a serial bridge openHAB has no address to send with: it logs a warning and does not send to secure group addresses.
 Outgoing secure telegrams are numbered from the system clock, so the openHAB host needs the correct time.
+With a system time before 2018 nothing is sent to secure group addresses.
 
 ## Examples
 

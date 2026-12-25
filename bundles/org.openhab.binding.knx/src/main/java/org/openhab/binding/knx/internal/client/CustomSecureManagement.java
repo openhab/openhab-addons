@@ -14,6 +14,7 @@ package org.openhab.binding.knx.internal.client;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -43,16 +44,27 @@ public class CustomSecureManagement extends SecureManagement {
     private static final Instant SEQUENCE_NUMBER_EPOCH = Instant.parse("2018-01-05T00:00:00Z");
 
     private final @Nullable IndividualAddress tunnelAddress;
+    private final InstantSource clock;
+    // Calimero has no getter for the number it uses next
+    private long nextSequenceNumber;
 
     /**
      * @param tunnelAddress the address the KNX interface gave this connection, null if it gave none
+     * @param clock the time outgoing secure telegrams are numbered from
      */
     public CustomSecureManagement(final TransportLayer transportLayer, final Security security,
-            final @Nullable IndividualAddress tunnelAddress) throws KNXLinkClosedException {
+            final @Nullable IndividualAddress tunnelAddress, final InstantSource clock) throws KNXLinkClosedException {
+        this(transportLayer, security, tunnelAddress, clock, initialSequenceNumber(clock.instant()));
+    }
+
+    private CustomSecureManagement(final TransportLayer transportLayer, final Security security,
+            final @Nullable IndividualAddress tunnelAddress, final InstantSource clock, final long sequenceNumber)
+            throws KNXLinkClosedException {
         // super(link, secureManagement) is not yet available in Calimero 2.5.1
-        super((TransportLayerImpl) transportLayer, SerialNumber.Zero, initialSequenceNumber(Instant.now()),
-                security.deviceToolKeys());
+        super((TransportLayerImpl) transportLayer, SerialNumber.Zero, sequenceNumber, security.deviceToolKeys());
         this.tunnelAddress = tunnelAddress;
+        this.clock = clock;
+        nextSequenceNumber = sequenceNumber;
 
         // instance of Security has been created in ctor of SecureManagement, but only using deviceToolKeys
         // no need to clear, just copy (otherwise SAL would lack the group keys)
@@ -65,8 +77,8 @@ public class CustomSecureManagement extends SecureManagement {
         return super.security();
     }
 
-    // Calimero reads and advances the sequence number without a lock, and commands, reads and read responses are
-    // sent from different threads; two telegrams with the same number would make the receiver drop the second one.
+    // Calimero reads and advances the sequence number without a lock; two telegrams with the same number would
+    // make the receiver drop the second one.
     @Override
     @NonNullByDefault({})
     public synchronized Optional<byte[]> secureGroupObject(final IndividualAddress src, final GroupAddress dst,
@@ -74,7 +86,17 @@ public class CustomSecureManagement extends SecureManagement {
         if (groupObjectSecurity(dst) == 0) {
             return super.secureGroupObject(src, dst, apdu);
         }
-        return super.secureGroupObject(sender(src, dst), dst, apdu);
+        final IndividualAddress sender = sender(src, dst);
+        followClock();
+        return super.secureGroupObject(sender, dst, apdu);
+    }
+
+    @Override
+    protected synchronized void updateSequenceNumber(final boolean toolAccess, final long seqNo) {
+        super.updateSequenceNumber(toolAccess, seqNo);
+        if (!toolAccess) {
+            nextSequenceNumber = seqNo;
+        }
     }
 
     // The sender is part of what the receiver checks. A KNX interface puts its own address on a telegram that
@@ -91,9 +113,20 @@ public class CustomSecureManagement extends SecureManagement {
         return assigned;
     }
 
+    // A clock that was behind when the connection was made, or a second sender with the same address, would
+    // otherwise keep the numbers below what the receivers last accepted until the next reconnect.
+    private void followClock() {
+        final long now = Duration.between(SEQUENCE_NUMBER_EPOCH, clock.instant()).toMillis();
+        if (now > nextSequenceNumber) {
+            updateSequenceNumber(false, now);
+        } else if (nextSequenceNumber <= 1) {
+            // with 1 Calimero first asks a device for its number, and fails without the key of that device
+            throw new KnxSecureException("system time is before 2018, secure telegrams cannot be numbered");
+        }
+    }
+
     /**
-     * Calimero treats 0 as tool access, and a value of 1 makes it sync with the receiver first; a clock before the
-     * epoch falls back to that.
+     * Calimero treats 0 as tool access, so a clock before the epoch gives 1.
      */
     static long initialSequenceNumber(final Instant now) {
         return Math.max(1, Duration.between(SEQUENCE_NUMBER_EPOCH, now).toMillis());

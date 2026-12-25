@@ -18,6 +18,7 @@ import static org.mockito.Mockito.*;
 import java.io.File;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -29,6 +30,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -178,9 +180,9 @@ class DataSecureTest {
         long before = CustomSecureManagement.initialSequenceNumber(Instant.now());
         ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link, newSal(link),
                 new ReentrantLock());
-        long after = CustomSecureManagement.initialSequenceNumber(Instant.now());
 
         communicator.write(SECURE_GROUP, true);
+        long after = CustomSecureManagement.initialSequenceNumber(Instant.now());
 
         long sequenceNumber = sequenceNumber(link.lastApdu());
         assertTrue(sequenceNumber >= before && sequenceNumber <= after,
@@ -188,12 +190,48 @@ class DataSecureTest {
     }
 
     @Test
-    void concurrentSendsGetDistinctSequenceNumbers() throws Exception {
+    void sequenceNumberCatchesUpWithAClockThatWasBehind() throws Exception {
+        TestClock clock = new TestClock(Instant.parse("2026-01-01T00:00:00Z"));
         CapturingLink link = new CapturingLink(OPENHAB);
-        ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link, newSal(link),
+        ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link, newSal(link, null, clock),
                 new ReentrantLock());
+
+        communicator.write(SECURE_GROUP, true);
+        long first = sequenceNumber(link.lastApdu());
+        assertEquals(CustomSecureManagement.initialSequenceNumber(clock.instant()), first);
+
+        clock.now = clock.now.plus(Duration.ofHours(1));
+        communicator.write(SECURE_GROUP, true);
+        long afterStepForward = sequenceNumber(link.lastApdu());
+        assertEquals(first + Duration.ofHours(1).toMillis(), afterStepForward);
+
+        clock.now = clock.now.minus(Duration.ofHours(3));
+        communicator.write(SECURE_GROUP, true);
+        assertEquals(afterStepForward + 1, sequenceNumber(link.lastApdu()));
+    }
+
+    @Test
+    void systemTimeBefore2018IsRefusedUntilItIsCorrected() throws Exception {
+        TestClock clock = new TestClock(Instant.parse("2000-01-01T00:00:00Z"));
+        CapturingLink link = new CapturingLink(OPENHAB);
+        ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link, newSal(link, null, clock),
+                new ReentrantLock());
+
+        assertThrows(KnxSecureException.class, () -> communicator.write(SECURE_GROUP, true));
+        assertTrue(link.allApdus().isEmpty());
+
+        clock.now = Instant.parse("2026-01-01T00:00:00Z");
+        communicator.write(SECURE_GROUP, true);
+        assertEquals(CustomSecureManagement.initialSequenceNumber(clock.now), sequenceNumber(link.lastApdu()));
+    }
+
+    @Test
+    void concurrentSendsGetDistinctSequenceNumbers() throws Exception {
+        CustomSecureManagement sal = newSal(new CapturingLink(OPENHAB));
+        byte[] plain = DataUnitBuilder.createLengthOptimizedAPDU(GROUP_WRITE, (byte) 1);
         int threads = 8;
-        int writesPerThread = 100;
+        int telegramsPerThread = 100;
+        Set<Long> sequenceNumbers = Collections.synchronizedSet(new HashSet<>());
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(threads);
         try {
@@ -201,25 +239,21 @@ class DataSecureTest {
             for (int t = 0; t < threads; t++) {
                 futures.add(executor.submit(() -> {
                     start.await();
-                    for (int i = 0; i < writesPerThread; i++) {
-                        communicator.write(SECURE_GROUP, true);
+                    for (int i = 0; i < telegramsPerThread; i++) {
+                        sequenceNumbers.add(sequenceNumber(sal.secureGroupObject(OPENHAB, SECURE_GROUP, plain).get()));
                     }
                     return null;
                 }));
             }
             start.countDown();
             for (Future<?> future : futures) {
-                future.get();
+                future.get(30, TimeUnit.SECONDS);
             }
         } finally {
             executor.shutdownNow();
         }
 
-        Set<Long> sequenceNumbers = new HashSet<>();
-        for (byte[] apdu : link.allApdus()) {
-            sequenceNumbers.add(sequenceNumber(apdu));
-        }
-        assertEquals(threads * writesPerThread, sequenceNumbers.size());
+        assertEquals(threads * telegramsPerThread, sequenceNumbers.size());
     }
 
     @Test
@@ -254,7 +288,7 @@ class DataSecureTest {
             }
             start.countDown();
             for (Future<?> future : futures) {
-                future.get();
+                future.get(30, TimeUnit.SECONDS);
             }
         } finally {
             executor.shutdownNow();
@@ -283,7 +317,12 @@ class DataSecureTest {
 
     private static CustomSecureManagement newSal(CapturingLink link, @Nullable IndividualAddress tunnelAddress)
             throws Exception {
-        return new CustomSecureManagement(new TransportLayerImpl(link), keyringSecurity(), tunnelAddress);
+        return newSal(link, tunnelAddress, InstantSource.system());
+    }
+
+    private static CustomSecureManagement newSal(CapturingLink link, @Nullable IndividualAddress tunnelAddress,
+            InstantSource clock) throws Exception {
+        return new CustomSecureManagement(new TransportLayerImpl(link), keyringSecurity(), tunnelAddress, clock);
     }
 
     private static byte[] decrypt(byte[] securedApdu) throws Exception {
@@ -317,6 +356,19 @@ class DataSecureTest {
         Security security = Security.newSecurity();
         security.useKeyring(Keyring.load(keyringFile), "habopen".toCharArray());
         return security;
+    }
+
+    private static class TestClock implements InstantSource {
+        volatile Instant now;
+
+        TestClock(Instant now) {
+            this.now = now;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
     }
 
     /** Records outgoing telegrams instead of looping them back. */
