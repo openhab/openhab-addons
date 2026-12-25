@@ -13,11 +13,13 @@
 package org.openhab.binding.solarman.internal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.JarURLConnection;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.nio.file.Files;
@@ -29,9 +31,6 @@ import java.util.Enumeration;
 import java.util.List;
 import java.util.Objects;
 import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -52,11 +51,15 @@ public class DefinitionParserTest {
     private final DefinitionParser definitionParser = new DefinitionParser();
 
     @Test
-    void testInverterDefinitionsCanBeLoaded() throws IOException {
+    void testInverterDefinitionsCanBeLoaded() throws IOException, URISyntaxException {
         List<String> yamlFiles = scanForYamlFiles(DIRECTORY_PREFIX);
         List<String> definitionIds = extractDefinitionIdFromYamlFiles(yamlFiles);
 
-        assertFalse(definitionIds.isEmpty(), "No YAML files found in directory: " + DIRECTORY_PREFIX);
+        assertTrue(definitionIds.contains("test-profile"), "Synthetic profile was not discovered");
+        assertTrue(definitionIds.stream().anyMatch(id -> !"test-profile".equals(id)),
+                "No bundled device definitions were discovered");
+        assertEquals(definitionIds.size(), definitionIds.stream().distinct().count(),
+                "Duplicate device definition resources");
 
         definitionIds.forEach(definitionId -> {
             @Nullable
@@ -66,65 +69,85 @@ public class DefinitionParserTest {
     }
 
     @Test
-    void testFractionalValidationBoundIsKept() {
-        InverterDefinition inverterDefinition = Objects.requireNonNull(definitionParser.parseDefinition("deye_2mppt"));
-        ParameterItem totalProduction = inverterDefinition.getParameters().stream()
-                .flatMap(parameter -> parameter.getItems().stream())
-                .filter(item -> "Total Production".equals(item.getName())).findFirst().orElseThrow();
-        Validation validation = Objects.requireNonNull(totalProduction.getValidation());
+    void testDefinitionFields() {
+        InverterDefinition definition = Objects.requireNonNull(definitionParser.parseDefinition("test-profile"));
+        assertEquals("test-profile", definition.getInverterDefinitionId());
+        assertEquals(List.of(List.of(4, 32, 40), List.of(3, 100, 250)), definition.getRequests().stream()
+                .map(request -> List.of(request.getMbFunctioncode(), request.getStart(), request.getEnd())).toList());
 
-        assertEquals(0, new BigDecimal("0.1").compareTo(Objects.requireNonNull(validation.getMin())));
-        assertEquals(null, validation.getMax());
+        var battery = definition.getParameters().getFirst();
+        assertEquals("Battery", battery.getGroup());
+        assertEquals(4, battery.getItems().size());
+        ParameterItem energy = battery.getItems().getFirst();
+        assertEquals("Total Energy", energy.getName());
+        assertEquals("kWh", energy.getUom());
+        assertEquals(new BigDecimal("0.1"), energy.getScale());
+        assertEquals(new BigDecimal("-2"), energy.getOffset());
+        assertEquals(3, energy.getRule());
+        assertEquals(List.of(225, 224), energy.getRegisters());
+        Validation validation = Objects.requireNonNull(energy.getValidation());
+        assertEquals(new BigDecimal("0.1"), validation.getMin());
+        assertEquals(new BigDecimal("100.5"), validation.getMax());
+
+        ParameterItem time = battery.getItems().get(1);
+        assertEquals("h", time.getUom());
+        assertEquals(1, time.getRule());
+        assertNull(time.getIsReadOnly());
+        assertEquals(new BigDecimal("0.1"), Objects.requireNonNull(time.getValidation()).getMin());
+        assertNull(Objects.requireNonNull(time.getValidation()).getMax());
+
+        assertEquals(Boolean.FALSE, battery.getItems().get(2).getIsReadOnly());
+        ParameterItem mode = battery.getItems().get(3);
+        assertTrue(mode.hasLookup());
+        assertEquals(List.of(0, 1, 2), mode.getLookup().stream().map(lookup -> lookup.getKey()).toList());
+        assertEquals(List.of("Disabled", "Enabled", "Enabled"),
+                mode.getLookup().stream().map(lookup -> lookup.getValue()).toList());
+
+        var device = definition.getParameters().get(1);
+        assertEquals("Device", device.getGroup());
+        assertEquals(Boolean.TRUE, device.getItems().getFirst().getIsstr());
+        assertEquals(Boolean.TRUE, device.getItems().getFirst().getIsReadOnly());
+        assertEquals(List.of(1, 8, 2, 4, 5, 6, 7, 9), device.getItems().stream().map(ParameterItem::getRule).toList());
     }
 
-    public static List<String> extractDefinitionIdFromYamlFiles(List<String> yamlFiles) {
-        Pattern pattern = Pattern.compile("definitions/(.*)\\" + YAML_EXTENSION);
-
-        return yamlFiles.stream().map(file -> {
-            Matcher matcher = pattern.matcher(file);
-            return matcher.matches() ? matcher.group(1) : file;
-        }).toList();
+    @Test
+    void missingDefinitionIsRejected() {
+        assertNull(definitionParser.parseDefinition("nonexistent-test-profile"));
     }
 
-    public List<String> scanForYamlFiles(String directoryPath) throws IOException {
+    @Test
+    void malformedDefinitionIsRejected() {
+        assertNotNull(getClass().getResource("/definitions/invalid/malformed.yaml"));
+        assertNull(definitionParser.parseDefinition("invalid/malformed"));
+    }
+
+    private static List<String> extractDefinitionIdFromYamlFiles(List<String> yamlFiles) {
+        return yamlFiles.stream()
+                .map(file -> file.substring(DIRECTORY_PREFIX.length(), file.length() - YAML_EXTENSION.length()))
+                .toList();
+    }
+
+    public List<String> scanForYamlFiles(String directoryPath) throws IOException, URISyntaxException {
         List<String> yamlFiles = new ArrayList<>();
         ClassLoader classLoader = Objects.requireNonNull(DefinitionParserTest.class.getClassLoader());
         Enumeration<URL> resources = classLoader.getResources(directoryPath);
-
-        Collections.list(resources).stream().flatMap(resource -> {
-            try {
-                if ("jar".equals(resource.getProtocol())) {
-                    String path = resource.getPath();
-                    String jarPath = path.substring(path.indexOf("file:") + 5, path.indexOf("!"));
-                    try (JarFile jarFile = new JarFile(jarPath)) {
-                        return jarFile.stream().filter(
-                                e -> e.getName().startsWith(directoryPath) && e.getName().endsWith(YAML_EXTENSION))
-                                .map(JarEntry::getName);
-                    }
-                } else if ("file".equals(resource.getProtocol())) {
-                    return scanDirectory(directoryPath).stream();
+        for (URL resource : Collections.list(resources)) {
+            if ("file".equals(resource.getProtocol())) {
+                try (Stream<Path> files = Files.list(Paths.get(resource.toURI()))) {
+                    files.filter(Files::isRegularFile).map(path -> path.getFileName().toString())
+                            .filter(name -> name.endsWith(YAML_EXTENSION)).map(name -> directoryPath + name)
+                            .forEach(yamlFiles::add);
                 }
-            } catch (IOException | URISyntaxException e) {
-                throw new IllegalStateException("Error processing resource: " + resource, e);
+            } else if (resource.openConnection() instanceof JarURLConnection connection) {
+                connection.setUseCaches(false);
+                try (var jar = connection.getJarFile()) {
+                    jar.stream().filter(entry -> !entry.isDirectory()).map(JarEntry::getName)
+                            .filter(name -> name.startsWith(directoryPath) && name.endsWith(YAML_EXTENSION))
+                            .filter(name -> !name.substring(directoryPath.length()).contains("/"))
+                            .forEach(yamlFiles::add);
+                }
             }
-            return Stream.empty();
-        }).forEach(yamlFiles::add);
-
+        }
         return yamlFiles;
-    }
-
-    private static List<String> scanDirectory(String directoryPath) throws IOException, URISyntaxException {
-        URL url = Objects.requireNonNull(
-                Objects.requireNonNull(DefinitionParserTest.class.getClassLoader()).getResource(directoryPath));
-        Path directory = Paths.get(url.toURI());
-
-        if (!Files.isDirectory(directory)) {
-            throw new IllegalArgumentException("Invalid directory path: " + directoryPath);
-        }
-
-        try (Stream<Path> stream = Files.list(directory)) {
-            return stream.filter(file -> file.getFileName().toString().endsWith(YAML_EXTENSION))
-                    .map(file -> directoryPath + "/" + file.getFileName()).toList();
-        }
     }
 }

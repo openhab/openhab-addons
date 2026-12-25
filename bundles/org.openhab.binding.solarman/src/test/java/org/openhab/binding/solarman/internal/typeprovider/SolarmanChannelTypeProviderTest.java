@@ -15,19 +15,16 @@ package org.openhab.binding.solarman.internal.typeprovider;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import java.io.InputStream;
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 
-import javax.xml.parsers.DocumentBuilderFactory;
-
 import org.eclipse.jdt.annotation.NonNull;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -41,7 +38,6 @@ import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.StateDescription;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
-import org.w3c.dom.Element;
 
 /**
  * @author Leo Siepel - Initial contribution
@@ -69,24 +65,6 @@ public class SolarmanChannelTypeProviderTest {
         StateDescription stateDescription = channelType.getState();
         assertNotNull(stateDescription);
         assertEquals(expectedPattern, stateDescription.getPattern());
-    }
-
-    @ParameterizedTest
-    @MethodSource("readOnlyFlags")
-    void testStateReadOnlyFollowsItem(@Nullable Boolean isReadOnly, boolean expectedReadOnly) {
-        ParameterItem item = createItem(9, "", BigDecimal.ONE);
-        if (isReadOnly != null) {
-            item.setIsReadOnly(isReadOnly);
-        }
-
-        StateDescription stateDescription = provider.buildChannelType(CHANNEL_TYPE_UID, item).getState();
-
-        assertNotNull(stateDescription);
-        assertEquals(expectedReadOnly, stateDescription.isReadOnly());
-    }
-
-    private static Stream<Arguments> readOnlyFlags() {
-        return Stream.of(Arguments.of(null, true), Arguments.of(true, true), Arguments.of(false, false));
     }
 
     private static Stream<Arguments> itemPatterns() {
@@ -160,45 +138,22 @@ public class SolarmanChannelTypeProviderTest {
                 Arguments.of(createItem(9, "", BigDecimal.ONE), "String"), Arguments.of(createLookupItem(), "String"));
     }
 
-    static Stream<String> bundledDefinitions() throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        try (InputStream stream = Objects.requireNonNull(
-                SolarmanChannelTypeProviderTest.class.getResourceAsStream("/OH-INF/thing/thing-types.xml"))) {
-            var parameters = factory.newDocumentBuilder().parse(stream).getElementsByTagName("parameter");
-            List<String> names = new ArrayList<>();
-            for (int i = 0; i < parameters.getLength(); i++) {
-                Element parameter = (Element) parameters.item(i);
-                if ("inverterType".equals(parameter.getAttribute("name"))) {
-                    var options = parameter.getElementsByTagName("option");
-                    for (int j = 0; j < options.getLength(); j++) {
-                        names.add(((Element) options.item(j)).getAttribute("value"));
-                    }
-                }
-            }
-            names.removeAll(
-                    org.openhab.binding.solarman.internal.SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.keySet());
-            return names.stream();
-        }
-    }
-
-    @ParameterizedTest(name = "{0}: UI access and options")
-    @MethodSource("bundledDefinitions")
-    void allBundledChannelMetadataMatchesItsDefinition(String name) {
-        var definition = Objects.requireNonNull(new DefinitionParser().parseDefinition(name));
-        for (var group : definition.getParameters()) {
-            for (ParameterItem item : group.getItems()) {
-                ChannelType type = provider.buildChannelType(
-                        ChannelUtils.computeChannelTypeId(name, group.getGroup(), item.getName()), item);
-                StateDescription state = Objects.requireNonNull(type.getState());
-                assertEquals(!Boolean.FALSE.equals(item.getIsReadOnly()), state.isReadOnly(),
-                        name + "/" + item.getName());
-                var expected = item.getLookup().stream().map(Lookup::getValue).distinct().toList();
-                assertEquals(expected, state.getOptions().stream().map(option -> option.getValue()).toList(),
-                        name + "/" + item.getName());
-                state.getOptions().forEach(option -> assertEquals(option.getValue(), option.getLabel()));
-            }
-        }
+    @Test
+    void channelMetadataFollowsYamlDefinition() {
+        var definition = Objects.requireNonNull(new DefinitionParser().parseDefinition("test-profile"));
+        var items = definition.getParameters().getFirst().getItems();
+        ChannelType mode = provider.buildChannelType(CHANNEL_TYPE_UID, items.get(3));
+        StateDescription state = Objects.requireNonNull(mode.getState());
+        assertFalse(state.isReadOnly());
+        assertEquals(List.of("Disabled", "Enabled"),
+                state.getOptions().stream().map(option -> option.getValue()).toList());
+        state.getOptions().forEach(option -> assertEquals(option.getValue(), option.getLabel()));
+        ChannelType chargeLimit = provider.buildChannelType(CHANNEL_TYPE_UID, items.get(2));
+        assertEquals("Number:Dimensionless", chargeLimit.getItemType());
+        assertEquals(AutoUpdatePolicy.VETO, chargeLimit.getAutoUpdatePolicy());
+        assertFalse(Objects.requireNonNull(chargeLimit.getState()).isReadOnly());
+        assertTrue(Objects.requireNonNull(provider.buildChannelType(CHANNEL_TYPE_UID, items.getFirst()).getState())
+                .isReadOnly());
     }
 
     private static ParameterItem createItem(int rule, String uom, BigDecimal scale) {

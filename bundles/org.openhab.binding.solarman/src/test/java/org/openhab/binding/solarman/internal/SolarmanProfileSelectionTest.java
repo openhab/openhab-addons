@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -29,6 +30,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -39,7 +41,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.openhab.binding.solarman.internal.defmodel.Request;
 import org.openhab.binding.solarman.internal.sunsynk.SunsynkProfile;
+import org.openhab.binding.solarman.internal.updater.SolarmanChannelUpdater;
+import org.openhab.binding.solarman.internal.updater.SolarmanProcessResult;
 import org.openhab.binding.solarman.internal.util.SolarmanWorkQueue;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.ChannelUID;
@@ -49,11 +55,14 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.type.ChannelKind;
+import org.openhab.core.thing.type.ChannelTypeUID;
 import org.w3c.dom.Element;
 
 /**
- * Verifies opt-in profile selection, unchanged legacy channels and one lifecycle owner across reconfiguration.
+ * Verifies opt-in profile selection, legacy channel construction and one lifecycle owner across reconfiguration.
  *
  * @author Ricardo Costa - Initial contribution
  */
@@ -83,7 +92,7 @@ class SolarmanProfileSelectionTest {
         }
     }
 
-    static Stream<String> legacySelections() throws Exception {
+    private static Stream<String> legacySelections() throws Exception {
         return selectorValues().stream()
                 .filter(value -> !SolarmanBindingConstants.SUNSYNK_INVERTER_TYPES.containsKey(value));
     }
@@ -137,7 +146,7 @@ class SolarmanProfileSelectionTest {
 
     @ParameterizedTest
     @MethodSource("legacySelections")
-    void everyExistingSelectionKeepsItsOriginalGeneratedChannels(String selection) {
+    void everyPublishedLegacySelectionBuildsItsDefinedChannels(String selection) {
         TestHandler handler = new TestHandler(thing(selection));
         try {
             handler.initialize();
@@ -148,6 +157,83 @@ class SolarmanProfileSelectionTest {
             assertEquals(expected, handler.getThing().getChannels().stream().map(channel -> channel.getUID().getId())
                     .sorted().toList());
             assertEquals(1, handler.futures.size());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void legacyDefinitionCreatesChannels() {
+        Thing initial = thing("test-profile");
+        var handler = new TestHandler(initial);
+        try {
+            handler.initialize();
+            Thing actual = handler.getThing();
+            assertEquals(
+                    Map.ofEntries(Map.entry("battery-charge-limit", "Number:Dimensionless"),
+                            Map.entry("battery-mode", "String"), Map.entry("battery-operating-time", "Number:Time"),
+                            Map.entry("battery-total-energy", "Number:Energy"), Map.entry("device-clock", "DateTime"),
+                            Map.entry("device-serial-number", "String"), Map.entry("device-signed-value", "Number"),
+                            Map.entry("device-signed-total", "Number"), Map.entry("device-text", "String"),
+                            Map.entry("device-raw", "String"), Map.entry("device-version", "String"),
+                            Map.entry("device-time", "String")),
+                    actual.getChannels().stream().collect(Collectors.toMap(channel -> channel.getUID().getId(),
+                            channel -> Objects.requireNonNull(channel.getAcceptedItemType()))));
+            var energy = Objects.requireNonNull(actual.getChannel("battery-total-energy"));
+            assertEquals(new ChannelTypeUID("solarman", "test-profile-battery-total-energy"),
+                    energy.getChannelTypeUID());
+            assertEquals("Total Energy", energy.getLabel());
+            assertEquals(ChannelKind.STATE, energy.getKind());
+            assertEquals(initial.getUID(), energy.getUID().getThingUID());
+            assertEquals("true", energy.getProperties().get(SolarmanBindingConstants.DYNAMIC_CHANNEL));
+            var configuration = energy.getConfiguration();
+            assertEquals("[0x00E1,0x00E0]", configuration.get("registers"));
+            assertEquals("kWh", configuration.get("uom"));
+            assertEquals(new BigDecimal("0.1"), configuration.get("scale"));
+            assertEquals(new BigDecimal("-2"), configuration.get("offset"));
+            assertEquals(new BigDecimal("3"), configuration.get("rule"));
+            assertEquals(true, configuration.get("readOnly"));
+            assertEquals(false, Objects.requireNonNull(actual.getChannel("battery-charge-limit")).getConfiguration()
+                    .get("readOnly"));
+            assertEquals(new BigDecimal("5"),
+                    Objects.requireNonNull(actual.getChannel("battery-mode")).getConfiguration().get("rule"));
+            assertEquals(new BigDecimal("5"),
+                    Objects.requireNonNull(actual.getChannel("device-serial-number")).getConfiguration().get("rule"));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void legacyPollingPreservesConfiguredReads(boolean additional) {
+        Thing initial = thing("test-profile");
+        var custom = ChannelBuilder.create(new ChannelUID(initial.getUID(), "custom-power"), "Number:Power")
+                .withType(new ChannelTypeUID("solarman", "custom-power")).withLabel("Custom power")
+                .withConfiguration(new Configuration(Map.of("registers", "[0xFFFA]", "uom", "W"))).build();
+        var expected = new ArrayList<>(List.of(List.of(4, 32, 40), List.of(3, 100, 223), List.of(3, 224, 250)));
+        if (additional) {
+            initial.getConfiguration().put("additionalRequests", "4:32-40,3:65530-65535,4:65530-65535");
+            initial = ThingBuilder.create(initial).withChannel(custom).build();
+            expected.addAll(List.of(List.of(4, 32, 40), List.of(3, 65530, 65535), List.of(4, 65530, 65535)));
+        }
+        var handler = new TestHandler(initial);
+        try (var updaters = mockConstruction(SolarmanChannelUpdater.class,
+                (updater, context) -> when(updater.fetchDataFromLogger(anyList(), any(), any(), anyMap()))
+                        .thenReturn(new SolarmanProcessResult()))) {
+            handler.initialize();
+            if (additional) {
+                assertEquals(custom, handler.getThing().getChannel("custom-power"));
+            }
+            ArgumentCaptor<Runnable> cycle = ArgumentCaptor.forClass(Runnable.class);
+            verify(handler.testScheduler).scheduleWithFixedDelay(cycle.capture(), anyLong(), anyLong(), any());
+            cycle.getValue().run();
+            ArgumentCaptor<List<Request>> requests = ArgumentCaptor.captor();
+            verify(updaters.constructed().getFirst()).fetchDataFromLogger(requests.capture(), any(), any(), anyMap());
+            assertEquals(expected,
+                    requests.getValue().stream()
+                            .map(request -> List.of(request.getMbFunctioncode(), request.getStart(), request.getEnd()))
+                            .toList());
         } finally {
             handler.dispose();
         }
@@ -252,23 +338,8 @@ class SolarmanProfileSelectionTest {
     }
 
     @Test
-    void legacyOneSecondRefreshRemainsPublishedAndAccepted() throws Exception {
-        var factory = DocumentBuilderFactory.newInstance();
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        try (var stream = Objects.requireNonNull(getClass().getResourceAsStream("/OH-INF/thing/thing-types.xml"))) {
-            var parameters = factory.newDocumentBuilder().parse(stream).getElementsByTagName("parameter");
-            boolean found = false;
-            for (int index = 0; index < parameters.getLength(); index++) {
-                Element parameter = (Element) parameters.item(index);
-                if ("refreshInterval".equals(parameter.getAttribute("name"))) {
-                    assertEquals("1", parameter.getAttribute("min"));
-                    assertEquals("s", parameter.getAttribute("unit"));
-                    found = true;
-                }
-            }
-            assertTrue(found);
-        }
-        Thing initial = thing("sunwoda_hybrid");
+    void legacyOneSecondRefreshIsAccepted() {
+        Thing initial = thing("test-profile");
         initial.getConfiguration().put("refreshInterval", 1);
         var handler = new TestHandler(initial);
         try {

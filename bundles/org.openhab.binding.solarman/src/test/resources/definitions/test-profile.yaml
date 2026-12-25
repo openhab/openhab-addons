@@ -1,0 +1,67 @@
+# Synthetic device definition for parser and handler tests.
+requests:
+  - start: 0x20
+    end: 0x28
+    mb_functioncode: 0x04
+  - start: 100
+    end: 250
+parameters:
+  - group: Battery
+    items:
+      - name: Total Energy
+        class: energy
+        state_class: total_increasing
+        uom: kWh
+        scale: 0.1
+        offset: -2
+        rule: 3
+        registers: [225, 224]
+        validation:
+          min: 0.1
+          max: 100.5
+      - name: Operating Time
+        uom: h
+        registers: [32]
+        validation:
+          min: 0.1
+      - name: Charge Limit
+        uom: "%"
+        isReadOnly: false
+        registers: [33]
+      - name: Mode
+        registers: [34]
+        isReadOnly: false
+        lookup:
+          - key: 0
+            value: Disabled
+          - key: 1
+            value: Enabled
+          - key: 2
+            value: Enabled
+  - group: Device
+    items:
+      - name: Serial Number
+        isstr: true
+        isReadOnly: true
+        registers: [35, 36]
+      - name: Clock
+        rule: 8
+        registers: [37, 38, 39]
+      - name: Signed Value
+        rule: 2
+        registers: [100]
+      - name: Signed Total
+        rule: 4
+        registers: [101, 102]
+      - name: Text
+        rule: 5
+        registers: [103, 104]
+      - name: Raw
+        rule: 6
+        registers: [105, 106]
+      - name: Version
+        rule: 7
+        registers: [107]
+      - name: Time
+        rule: 9
+        registers: [108]
