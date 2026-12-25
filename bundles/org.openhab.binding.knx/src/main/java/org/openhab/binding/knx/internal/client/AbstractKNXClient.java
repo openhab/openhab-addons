@@ -230,7 +230,7 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
             // Protected ctor using given TransportLayerImpl is available (custom class to be inherited)
             // which also copies the relevant content of the supplied SAL to a new SAL instance created
             // by SecureManagement ctor.
-            CustomSecureManagement sal = new CustomSecureManagement(tl, openhabSecurity);
+            CustomSecureManagement sal = new CustomSecureManagement(tl, openhabSecurity, tunnelAddress(link));
 
             logger.debug("GAs: {}  Send: {}, S={}", sal.security().groupKeys().size(),
                     sal.security().groupSenders().size(),
@@ -414,6 +414,16 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
                 logger.warn("Error reading datapoint {}: {}", datapoint.getDatapoint().getMainAddress(),
                         e.getMessage());
             }
+        }
+    }
+
+    /** {@return the address the KNX interface gave this connection, null if it gave none} */
+    static @Nullable IndividualAddress tunnelAddress(KNXNetworkLink link) {
+        try {
+            return link.getKNXMedium().assignedAddress().orElse(null);
+        } catch (RuntimeException e) {
+            // Calimero throws when the connect response of the interface carried no tunnel address
+            return null;
         }
     }
 
@@ -645,7 +655,7 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
                     throw e;
                 }
             } catch (KnxSecureException e) {
-                // a missing key or sender is a configuration error, retrying does not help
+                // no individual address to send with is a configuration error, retrying does not help
                 throw new KNXException(e.getMessage(), e);
             } catch (IllegalStateException e) {
                 // a teardown on another thread detached it after it was taken above, the lock waits for its end

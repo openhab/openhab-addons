@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 import io.calimero.GroupAddress;
 import io.calimero.IndividualAddress;
@@ -25,6 +26,7 @@ import io.calimero.link.KNXLinkClosedException;
 import io.calimero.mgmt.SecureManagement;
 import io.calimero.mgmt.TransportLayer;
 import io.calimero.mgmt.TransportLayerImpl;
+import io.calimero.secure.KnxSecureException;
 import io.calimero.secure.Security;
 
 /**
@@ -40,11 +42,17 @@ public class CustomSecureManagement extends SecureManagement {
     // sender, so it has to keep growing across restarts. KNX Falcon and xknx count milliseconds since this date.
     private static final Instant SEQUENCE_NUMBER_EPOCH = Instant.parse("2018-01-05T00:00:00Z");
 
-    public CustomSecureManagement(final TransportLayer transportLayer, final Security security)
-            throws KNXLinkClosedException {
+    private final @Nullable IndividualAddress tunnelAddress;
+
+    /**
+     * @param tunnelAddress the address the KNX interface gave this connection, null if it gave none
+     */
+    public CustomSecureManagement(final TransportLayer transportLayer, final Security security,
+            final @Nullable IndividualAddress tunnelAddress) throws KNXLinkClosedException {
         // super(link, secureManagement) is not yet available in Calimero 2.5.1
         super((TransportLayerImpl) transportLayer, SerialNumber.Zero, initialSequenceNumber(Instant.now()),
                 security.deviceToolKeys());
+        this.tunnelAddress = tunnelAddress;
 
         // instance of Security has been created in ctor of SecureManagement, but only using deviceToolKeys
         // no need to clear, just copy (otherwise SAL would lack the group keys)
@@ -63,7 +71,24 @@ public class CustomSecureManagement extends SecureManagement {
     @NonNullByDefault({})
     public synchronized Optional<byte[]> secureGroupObject(final IndividualAddress src, final GroupAddress dst,
             final byte[] apdu) throws InterruptedException {
-        return super.secureGroupObject(src, dst, apdu);
+        if (groupObjectSecurity(dst) == 0) {
+            return super.secureGroupObject(src, dst, apdu);
+        }
+        return super.secureGroupObject(sender(src, dst), dst, apdu);
+    }
+
+    // The sender is part of what the receiver checks. A KNX interface puts its own address on a telegram that
+    // carries 0.0.0, so on a tunnel that address has to be used here as well.
+    private IndividualAddress sender(final IndividualAddress configured, final GroupAddress dst) {
+        if (configured.getRawAddress() != 0) {
+            return configured;
+        }
+        final IndividualAddress assigned = tunnelAddress;
+        if (assigned == null || assigned.getRawAddress() == 0) {
+            throw new KnxSecureException("no individual address to send to the secure group address " + dst
+                    + " with: in router mode set localSourceAddr, a serial bridge cannot send to these addresses");
+        }
+        return assigned;
     }
 
     /**

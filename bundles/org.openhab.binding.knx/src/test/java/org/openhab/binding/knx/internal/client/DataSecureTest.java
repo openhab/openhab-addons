@@ -13,6 +13,7 @@
 package org.openhab.binding.knx.internal.client;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
 
 import java.io.File;
 import java.time.Duration;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -44,10 +46,12 @@ import io.calimero.cemi.CEMILData;
 import io.calimero.datapoint.CommandDP;
 import io.calimero.datapoint.Datapoint;
 import io.calimero.device.ProcessCommunicationResponder;
+import io.calimero.link.KNXNetworkLink;
 import io.calimero.link.medium.KNXMediumSettings;
 import io.calimero.mgmt.TransportLayerImpl;
 import io.calimero.process.ProcessCommunicator;
 import io.calimero.secure.Keyring;
+import io.calimero.secure.KnxSecureException;
 import io.calimero.secure.SecureApplicationLayer;
 import io.calimero.secure.Security;
 
@@ -62,6 +66,8 @@ class DataSecureTest {
     private static final GroupAddress PLAIN_GROUP = new GroupAddress(1, 0, 0);
     private static final IndividualAddress OPENHAB = new IndividualAddress(1, 2, 3);
     private static final IndividualAddress RECEIVER = new IndividualAddress(1, 1, 42);
+    private static final IndividualAddress TUNNEL = new IndividualAddress(1, 1, 250);
+    private static final IndividualAddress NO_ADDRESS = new IndividualAddress(0, 0, 0);
 
     private static final int GROUP_READ = 0x00;
     private static final int GROUP_RESPONSE = 0x40;
@@ -115,6 +121,55 @@ class DataSecureTest {
         communicator.write(PLAIN_GROUP, true);
 
         assertEquals(GROUP_WRITE, DataUnitBuilder.getAPDUService(link.lastApdu()));
+    }
+
+    @Test
+    void tunnelAddressIsTheSenderWhenNoSourceAddressIsSet() throws Exception {
+        CapturingLink link = new CapturingLink(NO_ADDRESS);
+        ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link, newSal(link, TUNNEL),
+                new ReentrantLock());
+
+        communicator.write(SECURE_GROUP, true);
+
+        assertEquals(GROUP_WRITE, DataUnitBuilder.getAPDUService(decrypt(link.lastApdu(), TUNNEL)));
+    }
+
+    @Test
+    void sourceAddressThatIsSetIsTheSenderOnATunnel() throws Exception {
+        CapturingLink link = new CapturingLink(OPENHAB);
+        ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link, newSal(link, TUNNEL),
+                new ReentrantLock());
+
+        communicator.write(SECURE_GROUP, true);
+
+        assertEquals(GROUP_WRITE, DataUnitBuilder.getAPDUService(decrypt(link.lastApdu(), OPENHAB)));
+    }
+
+    @Test
+    void secureTelegramWithoutSenderAddressIsNotSent() throws Exception {
+        CapturingLink link = new CapturingLink(NO_ADDRESS);
+        ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link, newSal(link),
+                new ReentrantLock());
+
+        assertThrows(KnxSecureException.class, () -> communicator.write(SECURE_GROUP, true));
+        assertTrue(link.allApdus().isEmpty());
+
+        communicator.write(PLAIN_GROUP, true);
+        assertEquals(GROUP_WRITE, DataUnitBuilder.getAPDUService(link.lastApdu()));
+    }
+
+    @Test
+    void connectResponseWithoutTunnelAddressGivesNoTunnelAddress() {
+        KNXMediumSettings settings = mock(KNXMediumSettings.class);
+        KNXNetworkLink link = mock(KNXNetworkLink.class);
+        when(link.getKNXMedium()).thenReturn(settings);
+
+        when(settings.assignedAddress()).thenReturn(Optional.of(TUNNEL));
+        assertEquals(TUNNEL, AbstractKNXClient.tunnelAddress(link));
+
+        // what Calimero's tunnel link does then
+        when(settings.assignedAddress()).thenThrow(new NullPointerException());
+        assertNull(AbstractKNXClient.tunnelAddress(link));
     }
 
     @Test
@@ -223,16 +278,24 @@ class DataSecureTest {
     }
 
     private static CustomSecureManagement newSal(CapturingLink link) throws Exception {
-        return new CustomSecureManagement(new TransportLayerImpl(link), keyringSecurity());
+        return newSal(link, null);
     }
 
-    /** Decrypts like a device whose ETS configuration lists openHAB as a sender of the group. */
+    private static CustomSecureManagement newSal(CapturingLink link, @Nullable IndividualAddress tunnelAddress)
+            throws Exception {
+        return new CustomSecureManagement(new TransportLayerImpl(link), keyringSecurity(), tunnelAddress);
+    }
+
     private static byte[] decrypt(byte[] securedApdu) throws Exception {
+        return decrypt(securedApdu, OPENHAB);
+    }
+
+    /** Decrypts like a device that gets the telegram from this sender and has it linked to the group in ETS. */
+    private static byte[] decrypt(byte[] securedApdu, IndividualAddress sender) throws Exception {
         Security security = keyringSecurity();
-        security.groupSenders(RECEIVER).put(SECURE_GROUP, Set.of(OPENHAB));
+        security.groupSenders(RECEIVER).put(SECURE_GROUP, Set.of(sender));
         try (SecureApplicationLayer receiver = new SecureApplicationLayer(new CapturingLink(RECEIVER), security)) {
-            CEMILData received = new CEMILData(CEMILData.MC_LDATA_IND, OPENHAB, SECURE_GROUP, securedApdu,
-                    Priority.LOW);
+            CEMILData received = new CEMILData(CEMILData.MC_LDATA_IND, sender, SECURE_GROUP, securedApdu, Priority.LOW);
             byte[] plain = receiver.extract(received).apdu();
             assertNotEquals(0, plain.length, "receiver dropped the telegram");
             return plain;
