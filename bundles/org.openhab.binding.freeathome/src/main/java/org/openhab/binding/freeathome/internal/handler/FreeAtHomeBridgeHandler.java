@@ -97,7 +97,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     // Clients for the network communication
     private final HttpClient httpClient;
     private @Nullable WebSocketClient websocketClient = null;
-    private volatile @Nullable FreeAtHomeWebsocketMonitorThread socketMonitor = null;
+    volatile @Nullable FreeAtHomeWebsocketMonitorThread socketMonitor = null;
     private boolean disposed = false;
     private Object currentInitialization = new Object();
     private volatile @Nullable Session websocketSession = null;
@@ -110,8 +110,6 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     private boolean sendKeepAliveMessage = true;
 
     private String baseUrl = "";
-
-    private String authField = "";
 
     private String sysapVersion = "";
 
@@ -626,9 +624,10 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      * Method to connect the WebSocket session.
      * Attempts to establish a WebSocket connection to the SysAP and handles authentication.
      *
+     * @param monitor the monitor thread that requests the connection, the attempt is dropped if it was replaced
      * @return true if the connection attempt is initiated successfully, false otherwise
      */
-    public boolean connectWebsocketSession() {
+    boolean connectWebsocketSession(FreeAtHomeWebsocketMonitorThread monitor) {
         boolean ret = false;
 
         // Create the WebSocket URI using the configured IP address
@@ -644,65 +643,52 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
         String authStringEnc = bas64Encoder.encodeToString(authString.getBytes(StandardCharsets.UTF_8));
 
         // Set the Authorization header value
-        authField = "Basic " + authStringEnc;
+        String authField = "Basic " + authStringEnc;
 
-        WebSocketClient localWebsocketClient = websocketClient;
+        WebSocketClient localWebsocketClient = monitor.client;
 
         try {
-            // Start the WebSocket client if it exists
-            if (localWebsocketClient != null) {
-                // Set the connection timeout for the WebSocket client.
-                // This defines how long the client should wait before considering the connection attempt as failed.
-                // Like the idle timeout, the value is converted from seconds to milliseconds.
-                localWebsocketClient.setConnectTimeout(BRIDGE_WEBSOCKET_TIMEOUT * 1000); // milliseconds
-                localWebsocketClient.start();
+            // Set the connection timeout for the WebSocket client.
+            // This defines how long the client should wait before considering the connection attempt as failed.
+            // Like the idle timeout, the value is converted from seconds to milliseconds.
+            localWebsocketClient.setConnectTimeout(BRIDGE_WEBSOCKET_TIMEOUT * 1000); // milliseconds
+            localWebsocketClient.start();
 
-                FreeAtHomeWebsocketListener listener = new FreeAtHomeWebsocketListener();
+            FreeAtHomeWebsocketListener listener = new FreeAtHomeWebsocketListener();
 
-                boolean isCurrentClient;
-                synchronized (this) {
-                    isCurrentClient = localWebsocketClient.equals(websocketClient);
-                    if (isCurrentClient) {
-                        replaceWebsocketListener(listener);
-                    }
+            boolean isCurrentConnection;
+            synchronized (this) {
+                isCurrentConnection = monitor.equals(socketMonitor) && localWebsocketClient.equals(websocketClient);
+                if (isCurrentConnection) {
+                    replaceWebsocketListener(listener);
                 }
-
-                if (!isCurrentClient) {
-                    localWebsocketClient.stop();
-                    return false;
-                }
-
-                ClientUpgradeRequest request = new ClientUpgradeRequest();
-                request.setHeader("Authorization", authField);
-
-                // Set the timeout for the WebSocket upgrade process (i.e., the time allowed for the handshake to
-                // complete).
-                // Unlike `setConnectTimeout()`, which applies to the lower-level network connection, this timeout
-                // applies specifically to the WebSocket upgrade request.
-                // The timeout is specified in SECONDS, using `TimeUnit.SECONDS`.
-                request.setTimeout(BRIDGE_WEBSOCKET_TIMEOUT, TimeUnit.SECONDS);
-                localWebsocketClient.connect(listener, uri, request);
-
-                logger.debug("WebSocket connection attempt initiated, timeout: {} seconds", BRIDGE_WEBSOCKET_TIMEOUT);
-                ret = true;
-            } else {
-                ret = false;
             }
+
+            if (!isCurrentConnection) {
+                localWebsocketClient.stop();
+                return false;
+            }
+
+            ClientUpgradeRequest request = new ClientUpgradeRequest();
+            request.setHeader("Authorization", authField);
+
+            // Set the timeout for the WebSocket upgrade process (i.e., the time allowed for the handshake to
+            // complete).
+            // Unlike `setConnectTimeout()`, which applies to the lower-level network connection, this timeout
+            // applies specifically to the WebSocket upgrade request.
+            // The timeout is specified in SECONDS, using `TimeUnit.SECONDS`.
+            request.setTimeout(BRIDGE_WEBSOCKET_TIMEOUT, TimeUnit.SECONDS);
+            localWebsocketClient.connect(listener, uri, request);
+
+            logger.debug("WebSocket connection attempt initiated, timeout: {} seconds", BRIDGE_WEBSOCKET_TIMEOUT);
+            ret = true;
         } catch (Exception e) {
             logger.debug("Error by opening Websocket connection [{}]", e.getMessage());
 
-            if (localWebsocketClient != null) {
-                try {
-                    localWebsocketClient.stop();
-
-                    ret = false;
-                } catch (Exception e1) {
-                    logger.debug("Error by opening Websocket connection [{}]", e1.getMessage());
-
-                    ret = false;
-                }
-            } else {
-                ret = false;
+            try {
+                localWebsocketClient.stop();
+            } catch (Exception e1) {
+                logger.debug("Error by opening Websocket connection [{}]", e1.getMessage());
             }
         }
 
@@ -765,18 +751,22 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                 return false;
             }
 
-            if (websocketClient == null) {
+            WebSocketClient localWebsocketClient = websocketClient;
+
+            if (localWebsocketClient == null) {
                 // A client built on an HttpClient runs on that client's executor. Handing it one of its
                 // own would replace the executor of a client that has already been started.
                 logger.debug("Creating new WebSocketClient with Jetty version {}",
                         org.eclipse.jetty.util.Jetty.VERSION);
-                websocketClient = new WebSocketClient(httpClient);
+                localWebsocketClient = new WebSocketClient(httpClient);
+                websocketClient = localWebsocketClient;
                 // Do not start the client here; let connectWebsocketSession() handle it, see
                 // localWebsocketClient.start() there
             }
 
             if (socketMonitor == null) {
-                FreeAtHomeWebsocketMonitorThread localSocketMonitor = new FreeAtHomeWebsocketMonitorThread();
+                FreeAtHomeWebsocketMonitorThread localSocketMonitor = new FreeAtHomeWebsocketMonitorThread(
+                        localWebsocketClient);
                 socketMonitor = localSocketMonitor;
                 localSocketMonitor.start();
             }
@@ -884,20 +874,22 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      * Inner class implementing the WebSocket monitor thread.
      * This thread continuously monitors the WebSocket connection and attempts to reconnect if it fails.
      */
-    private class FreeAtHomeWebsocketMonitorThread extends Thread {
+    class FreeAtHomeWebsocketMonitorThread extends Thread {
+
+        private final WebSocketClient client;
 
         // AtomicInteger to manage the delay (in seconds) before attempting to reconnect the WebSocket.
         // This ensures thread-safe updates to the reconnect delay value across multiple threads.
         private final AtomicInteger reconnectDelay = new AtomicInteger();
 
         /**
-         * Default constructor for the FreeAtHomeWebsocketMonitorThread.
-         * Initializes a new instance of the monitor thread without any specific configuration.
+         * Constructor for the FreeAtHomeWebsocketMonitorThread.
          * The reconnectDelay is implicitly initialized to 0 by AtomicInteger's default constructor.
+         *
+         * @param client the client that this monitor connects
          */
-        public FreeAtHomeWebsocketMonitorThread() {
-            // No additional initialization required at this point.
-            // The reconnectDelay is already set to 0 by default via AtomicInteger.
+        FreeAtHomeWebsocketMonitorThread(WebSocketClient client) {
+            this.client = client;
         }
 
         /**
@@ -994,37 +986,40 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
             logger.debug("Server connecting to websocket");
 
-            if (!connectWebsocketSession()) {
-                if (!equals(socketMonitor)) {
-                    return false;
-                }
-
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.general-websocket-issue");
-
-                reconnectDelay.set(BRIDGE_WEBSOCKET_RECONNECT_DELAY);
-
+            if (!connectWebsocketSession(this)) {
+                reportConnectionFailure();
                 return false;
             }
 
             // Wait for connection to be established or fail with a timeout
+            boolean connected;
             lock.lock();
             try {
-                if (websocketSession == null) {
-                    boolean established = websocketSessionEstablished.await(BRIDGE_WEBSOCKET_TIMEOUT, TimeUnit.SECONDS);
-                    if (!established || websocketSession == null) {
-                        logger.trace("WebSocket connection timed out or failed during establishment");
-                        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.general-websocket-issue");
-                        reconnectDelay.set(BRIDGE_WEBSOCKET_RECONNECT_DELAY);
-                        return false;
-                    }
-                }
+                connected = websocketSession != null
+                        || websocketSessionEstablished.await(BRIDGE_WEBSOCKET_TIMEOUT, TimeUnit.SECONDS)
+                                && websocketSession != null;
             } finally {
                 lock.unlock();
+            }
+
+            if (!connected) {
+                logger.trace("WebSocket connection timed out or failed during establishment");
+                reportConnectionFailure();
+                return false;
             }
 
             logger.debug("WebSocket session successfully established");
             reconnectDelay.set(0); // Reset delay on successful connection
             return true;
+        }
+
+        private void reportConnectionFailure() {
+            synchronized (FreeAtHomeBridgeHandler.this) {
+                if (equals(socketMonitor)) {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.general-websocket-issue");
+                }
+            }
+            reconnectDelay.set(BRIDGE_WEBSOCKET_RECONNECT_DELAY);
         }
     }
 
@@ -1189,24 +1184,13 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      */
     void onWebSocketText(@Nullable String message) {
         if (message != null) {
-            lastReceivedTime = System.currentTimeMillis();
-            if (message.toLowerCase(Locale.US).contains("bye")) {
-                Session localSession = websocketSession;
+            logger.debug("Received websocket text: {} ", message);
 
-                if (localSession != null) {
-                    localSession.close(StatusCode.NORMAL, "Thanks", Callback.NOOP);
-                }
+            setDatapointOnWebsocketFeedback(message);
 
-                logger.debug("Websocket connection closed: {} ", message);
-            } else {
-                logger.debug("Received websocket text: {} ", message);
+            markDeviceRemovedOnWebsocketFeedback(message);
 
-                setDatapointOnWebsocketFeedback(message);
-
-                markDeviceRemovedOnWebsocketFeedback(message);
-
-                applyScenesOnWebsocketFeedback(message);
-            }
+            applyScenesOnWebsocketFeedback(message);
         } else {
             logger.debug("Invalid message string");
         }
@@ -1215,8 +1199,11 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     @WebSocket
     public class FreeAtHomeWebsocketListener {
 
+        private volatile @Nullable Session session = null;
+
         @OnWebSocketOpen
         public void onOpen(@Nullable Session session) {
+            this.session = session;
             onWebSocketConnect(this, session);
         }
 
@@ -1245,14 +1232,33 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
         @OnWebSocketPong
         public void onPongReceived(ByteBuffer payload) {
-            if (equals(websocketListener)) {
-                onPong(payload);
+            synchronized (FreeAtHomeBridgeHandler.this) {
+                if (equals(websocketListener)) {
+                    onPong(payload);
+                }
             }
         }
 
         @OnWebSocketMessage
         public void onText(@Nullable String message) {
-            if (equals(websocketListener)) {
+            synchronized (FreeAtHomeBridgeHandler.this) {
+                if (!equals(websocketListener)) {
+                    return;
+                }
+                if (message != null) {
+                    lastReceivedTime = System.currentTimeMillis();
+                }
+            }
+
+            if (message != null && message.toLowerCase(Locale.US).contains("bye")) {
+                Session localSession = session;
+
+                if (localSession != null) {
+                    localSession.close(StatusCode.NORMAL, "Thanks", Callback.NOOP);
+                }
+
+                logger.debug("Websocket connection closed: {} ", message);
+            } else {
                 onWebSocketText(message);
             }
         }

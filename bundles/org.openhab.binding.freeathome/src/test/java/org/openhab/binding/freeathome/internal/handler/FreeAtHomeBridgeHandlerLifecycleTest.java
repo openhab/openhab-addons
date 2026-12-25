@@ -20,6 +20,7 @@ import java.lang.reflect.Method;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -40,6 +41,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
+import org.openhab.binding.freeathome.internal.handler.FreeAtHomeBridgeHandler.FreeAtHomeWebsocketMonitorThread;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
@@ -155,6 +157,62 @@ public class FreeAtHomeBridgeHandlerLifecycleTest {
     }
 
     @Test
+    public void replacedMonitorDoesNotReplaceCurrentConnection() throws Exception {
+        try (MockedConstruction<WebSocketClient> clients = mockConstruction(WebSocketClient.class)) {
+            connect(clients);
+            FreeAtHomeWebsocketMonitorThread replaced = currentMonitor();
+            Session current = reconnect(clients);
+
+            assertFalse(handler.connectWebsocketSession(replaced));
+
+            for (WebSocketClient client : clients.constructed()) {
+                verify(client).connect(any(), any(URI.class), any(ClientUpgradeRequest.class));
+            }
+            verify(clients.constructed().get(1), never()).stop();
+            assertCurrentSessionUntouched(current);
+        }
+    }
+
+    @Test
+    public void connectionReplacedDuringMessageLeavesCurrentSessionAlone() throws Exception {
+        try (MockedConstruction<WebSocketClient> clients = mockConstruction(WebSocketClient.class)) {
+            Object replaced = connect(clients);
+            fire(replaced, OnWebSocketOpen.class, openSession());
+
+            Thread message = new Thread(
+                    () -> assertDoesNotThrow(() -> fire(replaced, OnWebSocketMessage.class, "bye")));
+            message.setDaemon(true);
+            Session current;
+            synchronized (handler) {
+                message.start();
+                assertTimeoutPreemptively(Duration.ofSeconds(10), () -> {
+                    while (message.getState() != Thread.State.BLOCKED) {
+                        Thread.onSpinWait();
+                    }
+                });
+                current = reconnect(clients);
+            }
+            message.join(10_000);
+
+            assertFalse(message.isAlive());
+            assertCurrentSessionUntouched(current);
+        }
+    }
+
+    @Test
+    public void byeClosesTheSessionThatReceivedIt() throws Exception {
+        try (MockedConstruction<WebSocketClient> clients = mockConstruction(WebSocketClient.class)) {
+            Object endpoint = connect(clients);
+            Session session = openSession();
+            fire(endpoint, OnWebSocketOpen.class, session);
+
+            fire(endpoint, OnWebSocketMessage.class, "bye");
+
+            verify(session).close(eq(StatusCode.NORMAL), eq("Thanks"), any());
+        }
+    }
+
+    @Test
     public void disposeDuringSessionErrorDoesNotDeadlock() throws Exception {
         try (MockedConstruction<WebSocketClient> clients = mockConstruction(WebSocketClient.class)) {
             Object endpoint = connect(clients);
@@ -207,12 +265,16 @@ public class FreeAtHomeBridgeHandlerLifecycleTest {
     private Object connect(MockedConstruction<WebSocketClient> clients) throws Exception {
         handler.initialize();
         assertTrue(handler.openWebSocketConnection());
-        assertTrue(handler.connectWebsocketSession());
+        assertTrue(handler.connectWebsocketSession(currentMonitor()));
 
         ArgumentCaptor<Object> endpoint = ArgumentCaptor.forClass(Object.class);
         verify(clients.constructed().get(clients.constructed().size() - 1)).connect(endpoint.capture(), any(URI.class),
                 any(ClientUpgradeRequest.class));
         return endpoint.getValue();
+    }
+
+    private FreeAtHomeWebsocketMonitorThread currentMonitor() {
+        return Objects.requireNonNull(handler.socketMonitor);
     }
 
     private Session reconnect(MockedConstruction<WebSocketClient> clients) throws Exception {
