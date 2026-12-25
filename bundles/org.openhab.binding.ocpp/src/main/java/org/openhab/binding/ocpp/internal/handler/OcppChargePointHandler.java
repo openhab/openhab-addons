@@ -970,8 +970,9 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
     private void runBootConfigStep(List<BootConfigStep> steps, int index, String fingerprint, BootConfigRun run,
             AtomicBoolean allSucceeded) {
         if (!isCurrent(run)) {
-            // A charger that drops the connection on every burst must not be offered it forever.
-            if (!run.session().equals(session)) {
+            // A charger that drops the connection on every burst, or boots again out of one that is failing, must not
+            // be offered it forever.
+            if (!run.session().equals(session) || !allSucceeded.get()) {
                 bootConfigAttempts.incrementAndGet();
             }
             logger.debug("Boot config sequence for {} abandoned — a newer session or boot replaced it", chargePointId);

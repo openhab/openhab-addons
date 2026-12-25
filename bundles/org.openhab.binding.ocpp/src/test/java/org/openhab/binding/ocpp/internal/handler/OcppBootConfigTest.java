@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -527,7 +528,7 @@ class OcppBootConfigTest {
         verify(transport, timeout(3000)).send(any(),
                 eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
-        firstStep.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected));
+        firstStep.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
         verify(connector, timeout(3000).times(1)).requestStatus();
 
         for (int boot = 2; boot <= 4; boot++) {
@@ -539,6 +540,34 @@ class OcppBootConfigTest {
         verify(transport, after(500).times(4)).send(any(),
                 eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
         verify(connector, times(4)).requestStatus();
+    }
+
+    @Test
+    void aBurstThatFailsAndIsOvertakenEveryTimeIsGivenUp() {
+        ChangeConfigurationRequest step = new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false");
+        List<CompletableFuture<Confirmation>> answers = new CopyOnWriteArrayList<>();
+        when(transport.send(any(), any())).thenAnswer(invocation -> {
+            Request request = invocation.getArgument(1);
+            record(request);
+            if (request instanceof GetConfigurationRequest) {
+                return CompletableFuture.completedFuture(configurationAnswer(Map.of()));
+            }
+            CompletableFuture<Confirmation> answer = new CompletableFuture<>();
+            answers.add(answer);
+            return answer;
+        });
+
+        for (int boot = 1; boot <= 5; boot++) {
+            handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+            answers.forEach(
+                    answer -> answer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected)));
+            if (boot <= 3) {
+                verify(transport, timeout(3000).times(boot)).send(any(), eq(step));
+            }
+        }
+
+        // The fourth may have started before the third was counted.
+        verify(transport, after(500).atMost(4)).send(any(), eq(step));
     }
 
     @Test
