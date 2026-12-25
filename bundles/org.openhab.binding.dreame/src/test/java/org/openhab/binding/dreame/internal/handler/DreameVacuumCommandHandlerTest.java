@@ -25,6 +25,7 @@ import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.dreame.internal.DreameStateDescriptionProvider;
 import org.openhab.binding.dreame.internal.api.DreameCloudException;
 import org.openhab.binding.dreame.internal.model.DreameDevice;
 import org.openhab.binding.dreame.internal.model.DreameVacuumAction;
@@ -95,6 +96,26 @@ class DreameVacuumCommandHandlerTest {
         f.command("DOCK");
         verify(f.account, never()).executeVacuumAction(any(), any(), any());
         assertTrue(f.work.isEmpty());
+    }
+
+    @Test
+    void rejectsMoppingAfterSweepingDuringOtherRunningTask() throws Exception {
+        Fixture f = new Fixture();
+        DreameDevice x50 = new DreameDevice("test", "", "dreame.vacuum.r2538a", "4.3.9_2199", "", "", "");
+        when(f.account.getVacuumDevices()).thenReturn(List.of(x50));
+        ChannelUID cleaningMode = new ChannelUID(f.uid, "cleaning-mode");
+        // Auto cleaning is running in mopping mode (mode bits 1).
+        f.handler.receiveProperties(1, 1, Map.of("4/7", 1, "4/23", 5121));
+
+        f.handler.handleCommand(cleaningMode, new StringType("MOPPING_AFTER_SWEEPING"));
+        f.work.removeFirst().run();
+        verify(f.account, never()).setVacuumSetting(any(), any(), anyInt(), any());
+
+        f.handler.receiveProperties(1, 1, Map.of("4/7", 0));
+        f.handler.handleCommand(cleaningMode, new StringType("MOPPING_AFTER_SWEEPING"));
+        f.work.removeFirst().run();
+        verify(f.account).setVacuumSetting(eq(x50), eq(DreameVacuumSetting.CLEANING_MODE), eq(3), any());
+        f.handler.dispose();
     }
 
     @Test
@@ -186,7 +207,8 @@ class DreameVacuumCommandHandlerTest {
             when(bridge.getHandler()).thenReturn(account);
             when(bridge.getStatus()).thenReturn(ThingStatus.OFFLINE);
             when(account.getVacuumDevices()).thenReturn(List.of(device));
-            handler = new DreameVacuumHandler(thing, work::addLast);
+            handler = new DreameVacuumHandler(thing, Objects.requireNonNull(mock(DreameStateDescriptionProvider.class)),
+                    work::addLast);
             handler.setCallback(callback);
             // Initialize offline to keep this command test independent of MQTT scheduling.
             handler.initialize();

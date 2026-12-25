@@ -71,6 +71,8 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
             { 12, 4, 40 }, { 13, 4, 50 }, { 14, 9, 1 }, { 15, 9, 2 }, { 16, 10, 1 }, { 17, 10, 2 }, { 18, 11, 1 },
             { 19, 11, 2 }, { 20, 12, 2 }, { 21, 12, 3 }, { 22, 12, 4 }, { 23, 16, 1 }, { 24, 16, 2 }, { 25, 18, 1 },
             { 26, 18, 2 }, { 27, 20, 1 }, { 28, 20, 2 }, { 29, 15, 3 } };
+    // Cleaning mode with mop settings (4/23) and the self-wash base marker (4/25) that decides the mode encoding.
+    private static final int[][] CLEANING_MODE_PROPERTIES = { { 0, 4, 23 }, { 1, 4, 25 } };
     private static final List<VacuumPropertyGroup> VACUUM_OPTIONAL_PROPERTY_GROUPS = List.of(new VacuumPropertyGroup(
             List.of("relocation-status", "low-water-warning", "task-type", "drainage-status", "cleaning-progress",
                     "drying-progress", "tank-filter-left", "tank-filter-time-left", "silver-ion-time-left",
@@ -109,7 +111,6 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
     private final DreameApiResponseParser responseParser = new DreameApiResponseParser();
     private final Gson gson = new Gson();
     private final AtomicInteger requestId = new AtomicInteger(1);
-    private final Map<String, Integer> vacuumCleaningModes = new HashMap<>();
     private final Set<String> vacuumSelfWashBases = new HashSet<>();
 
     public DreameApiClient(HttpClient httpClient) {
@@ -272,10 +273,6 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
             if (!isCurrent.getAsBoolean()) {
                 throw new DreameCloudException("Vacuum status query cancelled");
             }
-            Integer cleaningMode = propertiesByAddress.get("4/23");
-            if (cleaningMode != null) {
-                vacuumCleaningModes.put(device.id(), cleaningMode);
-            }
             if (propertiesByAddress.containsKey("4/25")) {
                 vacuumSelfWashBases.add(device.id());
             } else {
@@ -405,13 +402,35 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
             throw new DreameCloudException("Vacuum setting cancelled before dispatch");
         }
         if (setting == DreameVacuumSetting.CLEANING_MODE) {
-            int current = vacuumCleaningModes.getOrDefault(device.id(), 0x1400);
+            if (value < 0 || value > 3) {
+                throw new DreameCloudException("Unsupported vacuum cleaning mode");
+            }
+            if (value == 3 && !DreameVacuumCapabilities.supportsMoppingAfterSweeping(device)) {
+                throw new DreameCloudException("Mopping after sweeping is not supported for this model or firmware");
+            }
+            // 4/23 packs the mop settings into the bits above the mode. Read the value the device reports right before
+            // the write: a cached poll result can be missing (MQTT made the channel writable first) or outdated.
+            Map<String, Integer> reported = new HashMap<>();
+            readVacuumPropertyGroup(device, -1, CLEANING_MODE_PROPERTIES, isCurrent, reported, new HashMap<>());
+            Integer current = reported.get("4/23");
+            if (current == null) {
+                throw new DreameCloudException("Vacuum did not report its current cleaning mode");
+            }
+            if (reported.containsKey("4/25")) {
+                vacuumSelfWashBases.add(device.id());
+            } else {
+                vacuumSelfWashBases.remove(device.id());
+            }
+            if (!isCurrent.getAsBoolean()) {
+                throw new DreameCloudException("Vacuum setting cancelled before dispatch");
+            }
             boolean reversed = DreameVacuumCapabilities.usesReversedCleaningMode(device,
                     vacuumSelfWashBases.contains(device.id()));
             int deviceMode = switch (value) {
                 case 0 -> reversed ? 2 : 0;
                 case 1 -> 1;
                 case 2 -> reversed ? 0 : 2;
+                case 3 -> 3;
                 default -> throw new DreameCloudException("Unsupported vacuum cleaning mode");
             };
             value = current & ~0x03 | deviceMode;
@@ -437,9 +456,6 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
                 || !(response.get("code") instanceof JsonPrimitive code) || !code.isNumber()
                 || !isExactInteger(code, 0)) {
             throw new DreameCloudException("Vacuum setting was not acknowledged");
-        }
-        if (setting == DreameVacuumSetting.CLEANING_MODE) {
-            vacuumCleaningModes.put(device.id(), value);
         }
     }
 

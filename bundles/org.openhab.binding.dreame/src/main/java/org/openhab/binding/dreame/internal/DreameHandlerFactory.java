@@ -47,10 +47,13 @@ public class DreameHandlerFactory extends BaseThingHandlerFactory {
     private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES = Set.of(THING_TYPE_ACCOUNT, THING_TYPE_MOWER,
             THING_TYPE_VACUUM);
     private final HttpClientFactory httpClientFactory;
+    private final DreameStateDescriptionProvider stateDescriptionProvider;
 
     @Activate
-    public DreameHandlerFactory(@Reference HttpClientFactory httpClientFactory) {
+    public DreameHandlerFactory(@Reference HttpClientFactory httpClientFactory,
+            @Reference DreameStateDescriptionProvider stateDescriptionProvider) {
         this.httpClientFactory = httpClientFactory;
+        this.stateDescriptionProvider = stateDescriptionProvider;
     }
 
     @Override
@@ -67,7 +70,7 @@ public class DreameHandlerFactory extends BaseThingHandlerFactory {
             return new DreameMowerHandler(thing);
         }
         if (THING_TYPE_VACUUM.equals(thing.getThingTypeUID())) {
-            return new DreameVacuumHandler(thing);
+            return new DreameVacuumHandler(thing, stateDescriptionProvider);
         }
         return null;
     }

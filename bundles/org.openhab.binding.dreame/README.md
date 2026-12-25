@@ -92,7 +92,7 @@ Explicit control commands and setting changes also use the cloud HTTP API; MQTT 
 | `suction-level`                                                        | String                             | RW     | Suction level: `QUIET`, `STANDARD`, `STRONG`, `TURBO`                                           |
 | `water-volume`                                                         | String                             | RW     | Water volume: `LOW`, `MEDIUM`, `HIGH`                                                           |
 | `task-status`                                                          | String                             | R      | Current task, including automatic, room and zone cleaning and their paused variants             |
-| `cleaning-mode`                                                        | String                             | RW     | Cleaning mode: `SWEEPING`, `MOPPING`, `SWEEPING_AND_MOPPING`                                    |
+| `cleaning-mode`                                                        | String                             | RW     | Cleaning mode: `SWEEPING`, `MOPPING`, `SWEEPING_AND_MOPPING`, `MOPPING_AFTER_SWEEPING`          |
 | `clean-genius`                                                         | String                             | RW     | CleanGenius mode: `OFF`, `ROUTINE`, `DEEP`                                                      |
 | `cleaning-route`                                                       | String                             | RW     | Cleaning route: `STANDARD`, `INTENSIVE`, `DEEP`, `QUICK`                                        |
 | `drying-time`                                                          | String                             | RW     | Mop drying time: `2H`, `3H`, `4H`                                                               |
@@ -145,6 +145,8 @@ Explicit control commands and setting changes also use the cloud HTTP API; MQTT 
 | `room-cleaning`                                                        | String                             | RW     | Comma-separated room IDs, for example `3,7`; retains the last acknowledged selection            |
 | `map-png`                                                              | Image                              | R      | Rendered PNG map for Basic UI and clients without reliable SVG support                          |
 | `map-svg`                                                              | Image                              | R      | Rendered vector SVG map                                                                         |
+
+`MOPPING_AFTER_SWEEPING` is only offered on models and firmware that support it.
 
 Unknown values for mapped states remain visible as `UNKNOWN_<code>`. Roller cover, washboard and onboard water-tank
 status remain numeric until their code meanings are confirmed.
