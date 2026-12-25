@@ -236,6 +236,11 @@ public class ShellyRelayHandler extends ShellyBaseHandler {
             throws ShellyApiException {
         int position = -1;
 
+        // The command already changed the state of the linked Items. If the roller ends up at its previous position
+        // (e.g. reversed while moving), the cache would suppress the update and the Items would keep the wrong state.
+        resetChannelValue(groupName, CHANNEL_ROL_CONTROL_CONTROL);
+        resetChannelValue(groupName, CHANNEL_ROL_CONTROL_POS);
+
         if ((command instanceof UpDownType) || (command instanceof OnOffType)) {
             ShellyRollerStatus rstatus = api.getRollerStatus(index);
 
