@@ -145,13 +145,12 @@ public class VehicleHandler extends BaseThingHandler {
     // True once a chargePrograms list was received; false means max-soc must be read/written
     // via the flat maxSoc / ChargingConfigure fallback (e.g. MB-BEV-CLA)
     private boolean hasChargePrograms = false;
-    // the selected zone and the reported zones change together under zoneLock, so a command cannot select a zone
-    // that a full update removed
+    // guards the selected zone and the reported zones: every read and write of both runs under zoneLock, so a
+    // command cannot use or select a zone that a full update removed
     private final Object zoneLock = new Object();
     private int activeTemperaturePoint = -1;
-    // read by command threads while websocket updates write it
-    // replaced as a whole by a full update, read by commands on other threads
-    private volatile Map<Integer, QuantityType<Temperature>> temperaturePointsStorage = new ConcurrentHashMap<>();
+    // replaced as a whole by a full update, a partial update adds or changes zones
+    private Map<Integer, QuantityType<Temperature>> temperaturePointsStorage = new ConcurrentHashMap<>();
     private JSONObject chargeGroupValueStorage = new JSONObject();
     private Map<String, State> hvacGroupValueStorage = new HashMap<>();
     private String vehicleType = NOT_SET;
@@ -409,11 +408,15 @@ public class VehicleHandler extends BaseThingHandler {
                             logger.trace("Air Conditioning Temperature Setting not supported");
                             return;
                         }
-                        // one read: a full update can change the selection while the command is built
-                        int selectedZone = activeTemperaturePoint;
-                        if (!temperaturePointsStorage.containsKey(selectedZone)) {
-                            logger.trace("Selected temperature zone {} not reported by the vehicle", selectedZone);
-                            return;
+                        // read and checked under zoneLock, the request uses this value while a full update
+                        // can change the selection
+                        int selectedZone;
+                        synchronized (zoneLock) {
+                            selectedZone = activeTemperaturePoint;
+                            if (!temperaturePointsStorage.containsKey(selectedZone)) {
+                                logger.trace("Selected temperature zone {} not reported by the vehicle", selectedZone);
+                                return;
+                            }
                         }
                         Double targetCelsius = roundToHalfDegreeCelsius(command);
                         if (targetCelsius != null) {
@@ -433,7 +436,7 @@ public class VehicleHandler extends BaseThingHandler {
                         Double vehicleCelsius = roundToHalfDegreeCelsius(command);
                         if (vehicleCelsius != null) {
                             // one snapshot per command, a full update can replace the zones meanwhile
-                            List<Integer> reportedZones = List.copyOf(temperaturePointsStorage.keySet());
+                            List<Integer> reportedZones = reportedZones();
                             SortedMap<Integer, Double> celsiusByZone = new TreeMap<>();
                             for (int zoneNumber = Zone.frontLeft_VALUE; zoneNumber <= Zone.rear2Center_VALUE; zoneNumber++) {
                                 if (reportedZones.contains(zoneNumber)) {
@@ -733,7 +736,7 @@ public class VehicleHandler extends BaseThingHandler {
             given.put(Zone.rearRight_VALUE, rearRight);
         }
         // Convert all values first: one unusable value stops the whole call, even for a zone the vehicle lacks
-        List<Integer> reportedZones = List.copyOf(temperaturePointsStorage.keySet());
+        List<Integer> reportedZones = reportedZones();
         SortedMap<Integer, Double> celsiusByZone = new TreeMap<>();
         for (Map.Entry<Integer, Number> entry : given.entrySet()) {
             Double celsius = toHalfDegreeCelsius(entry.getValue());
@@ -1274,6 +1277,13 @@ public class VehicleHandler extends BaseThingHandler {
         AccountHandler localAccountHandler = accountHandler;
         if (localAccountHandler != null) {
             localAccountHandler.keepAlive(config.vin, ignitionState == 4 || chargingState);
+        }
+    }
+
+    /** @return snapshot of the zones the vehicle reports, taken under zoneLock */
+    private List<Integer> reportedZones() {
+        synchronized (zoneLock) {
+            return List.copyOf(temperaturePointsStorage.keySet());
         }
     }
 
