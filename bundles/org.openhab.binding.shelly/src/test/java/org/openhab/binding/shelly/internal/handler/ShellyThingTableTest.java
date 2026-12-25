@@ -50,6 +50,7 @@ public class ShellyThingTableTest {
     // Mockito's default for unmatched boolean calls is false, which is correct here.
     private static ShellyThingInterface stubThing(String... keys) {
         ShellyThingInterface thing = mock(ShellyThingInterface.class);
+        when(thing.getApiConfig()).thenReturn(mock(ShellyApiConfiguration.class));
         for (String key : keys) {
             when(thing.isIdentifiedBy(key)).thenReturn(true);
         }
@@ -232,5 +233,59 @@ public class ShellyThingTableTest {
 
         assertThat(table.getThing(new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), 80)), is(gateway));
         assertThat(table.getThing(new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), CLIENT_PORT)), is(gateway));
+    }
+
+    /**
+     * Creates a Thing configured with the gateway IP and the given port, {@code 0} meaning no port. Like a real
+     * handler, it is also identified by the bare IP.
+     */
+    private static ShellyThingInterface configuredThing(int port) throws UnknownHostException {
+        ShellyThingInterface thing = stubThing(GATEWAY_IP);
+        ShellyApiConfiguration apiConfig = mock(ShellyApiConfiguration.class);
+        when(apiConfig.getDeviceSocketAddress())
+                .thenReturn(new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), port));
+        when(thing.getApiConfig()).thenReturn(apiConfig);
+        return thing;
+    }
+
+    /**
+     * Registers the client under the key which the table checks first, so that a lookup ignoring the configured port
+     * returns the wrong Thing.
+     */
+    private static ShellyThingTable tableWithClientFirst(ShellyThingInterface client, ShellyThingInterface gateway) {
+        ShellyThingTable table = new ShellyThingTable();
+        table.addThing("1", client);
+        table.addThing("2", gateway);
+        return table;
+    }
+
+    @Test
+    void addressWithoutPortRoutedToThingConfiguredWithoutPort() throws UnknownHostException {
+        ShellyThingInterface gateway = configuredThing(0);
+        ShellyThingTable table = tableWithClientFirst(configuredThing(CLIENT_PORT), gateway);
+
+        InetSocketAddress addr = new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), 0);
+        assertThat(table.findThing(addr), is(gateway));
+    }
+
+    @Test
+    void unknownSourcePortRoutedToThingConfiguredWithoutPort() throws UnknownHostException {
+        ShellyThingInterface gateway = configuredThing(0);
+        ShellyThingTable table = tableWithClientFirst(configuredThing(CLIENT_PORT), gateway);
+
+        InetSocketAddress addr = new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), 50000);
+        assertThat(table.findThing(addr), is(gateway));
+    }
+
+    @Test
+    void addressWithPortRoutedToThingConfiguredWithPort() throws UnknownHostException {
+        ShellyThingInterface client = configuredThing(CLIENT_PORT);
+
+        ShellyThingTable table = new ShellyThingTable();
+        table.addThing("1", configuredThing(0));
+        table.addThing("2", client);
+
+        InetSocketAddress addr = new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), CLIENT_PORT);
+        assertThat(table.findThing(addr), is(client));
     }
 }
