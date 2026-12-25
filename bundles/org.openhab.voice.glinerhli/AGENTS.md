@@ -20,6 +20,7 @@ Throw an `InterpretationException` for ambiguous, out-of-domain, or location-onl
 - The embedded item document text and the tuned thresholds depend on each other; any change to the document requires re-running the real-model E2E tests.
 - Only the language of the system locale is supported, as the items' option labels are indexed in it; utterances in other languages are rejected, and English is used if the system locale is not supported through `LanguageSupport` implementations.
 - "All" requests control the matched items, never a common parent group, which may contain items elsewhere.
+- Responses name Items through `SpokenNames`, which adds the equipment label; do not change `ItemSupport.displayName` for that, as the embedded item document uses it.
 - Language-specific words and patterns belong to the `language` package only; use English examples elsewhere.
 - Only edit `OH-INF/i18n/glinerhli.properties`; never edit the `glinerhli_xx.properties` files.
 

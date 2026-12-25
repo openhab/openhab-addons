@@ -18,11 +18,13 @@ import java.util.List;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.semantics.Equipment;
 import org.openhab.core.semantics.Location;
+import org.openhab.core.semantics.Property;
 import org.openhab.core.semantics.SemanticTagRegistry;
 import org.openhab.core.semantics.Tag;
 
@@ -32,7 +34,7 @@ import org.openhab.core.semantics.Tag;
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-final class SemanticHierarchy {
+public final class SemanticHierarchy {
 
     /** The number of parent group levels that describe an item. */
     static final int MAX_GROUP_DEPTH = 3;
@@ -49,7 +51,7 @@ final class SemanticHierarchy {
     record Placement(List<Item> locations, List<Item> equipment) {
     }
 
-    SemanticHierarchy(ItemRegistry itemRegistry, SemanticTagRegistry semanticTagRegistry) {
+    public SemanticHierarchy(ItemRegistry itemRegistry, SemanticTagRegistry semanticTagRegistry) {
         this.itemRegistry = itemRegistry;
         this.semanticTagRegistry = semanticTagRegistry;
     }
@@ -107,13 +109,46 @@ final class SemanticHierarchy {
      * Returns the name of the equipment the item is a point of, or the item's own name if it is none.
      */
     String equipmentOf(Item item) {
+        Item equipment = directEquipment(item);
+        return equipment != null ? equipment.getName() : item.getName();
+    }
+
+    /**
+     * Returns the equipment the item is a point of, or {@code null} if there is none or the item is equipment itself.
+     */
+    public @Nullable Item parentEquipment(Item item) {
+        return isEquipment(item) ? null : directEquipment(item);
+    }
+
+    /**
+     * Returns whether the item controls its equipment as a whole, not a specific function such as the heating of an
+     * HVAC. Of the properties, only "Power" and "Light" stand for the whole equipment.
+     */
+    public boolean isMainSwitch(Item item) {
+        Class<? extends Tag> control = semanticTagRegistry.getTagClassById("Control");
+        if (control == null || !hasSemanticTag(item, control)) {
+            return false;
+        }
+        Class<? extends Tag> power = semanticTagRegistry.getTagClassById("Power");
+        Class<? extends Tag> light = semanticTagRegistry.getTagClassById("Light");
+        for (String tag : item.getTags()) {
+            Class<? extends Tag> tagClass = semanticTagRegistry.getTagClassById(tag);
+            if (tagClass != null && Property.class.isAssignableFrom(tagClass) && !tagClass.equals(power)
+                    && !tagClass.equals(light)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private @Nullable Item directEquipment(Item item) {
         for (String groupName : item.getGroupNames()) {
             Item group = itemRegistry.get(groupName);
             if (group != null && isEquipment(group)) {
-                return groupName;
+                return group;
             }
         }
-        return item.getName();
+        return null;
     }
 
     private void traverseParentGroups(List<String> groupNames, int depth, List<Item> locations, List<Item> equipment,

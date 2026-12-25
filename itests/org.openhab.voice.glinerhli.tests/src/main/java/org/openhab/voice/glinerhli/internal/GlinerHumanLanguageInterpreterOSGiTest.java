@@ -217,6 +217,33 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         assertEquals(EVENT_SOURCE, event.getSource());
     }
 
+    @Test
+    public void namesTheEquipmentInResponses() throws InterpretationException {
+        GroupItem lamp = new GroupItem("IT_Hallway_Lamp");
+        lamp.setLabel("Hallway Lamp");
+        lamp.addTag("Lightbulb");
+
+        SwitchItem lampSwitch = new SwitchItem("IT_Hallway_Lamp_Switch");
+        lampSwitch.setLabel("On/Off");
+        lampSwitch.addTag("Switch");
+        lampSwitch.addTag("Light");
+        lampSwitch.addGroupName(lamp.getName());
+        lampSwitch.setState(OnOffType.ON);
+
+        registerItems(new TestItemProvider().add(lamp).add(lampSwitch));
+
+        GlinerHumanLanguageInterpreter turnOn = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.TURN_ON, 0.92f, "hallway lamp", null, null, false)),
+                uniformEmbedder(), new GlinerHliConfiguration());
+        assertEquals("Turned on Hallway Lamp.", turnOn.interpret(Locale.ENGLISH, "Turn on the hallway lamp"));
+        assertEquals(lampSwitch.getName(), singleCommandEvent().getItemName());
+
+        GlinerHumanLanguageInterpreter query = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.QUERY_STATE, 0.92f, "hallway lamp", null, null, false)),
+                uniformEmbedder(), new GlinerHliConfiguration());
+        assertEquals("Hallway Lamp is on", query.interpret(Locale.ENGLISH, "Is the hallway lamp on?"));
+    }
+
     private void registerFrontDoorLock() {
         SwitchItem lock = new SwitchItem(FRONT_DOOR_LOCK);
         lock.setLabel("Front Door Lock");
@@ -613,7 +640,7 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
                 stubExtractor(new ParsedUtterance(Intent.PLAY, 0.92f, null, "kitchen", null, false)), uniformEmbedder(),
                 new GlinerHliConfiguration());
 
-        assertEquals("Set Favorite to Top Hits.",
+        assertEquals("Set Kitchen Speaker Favorite to Top Hits.",
                 interpreter.interpret(Locale.ENGLISH, "Play Top Hits in the kitchen"));
         ItemCommandEvent event = singleCommandEvent();
         assertEquals(favorite.getName(), event.getItemName());
@@ -879,7 +906,7 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         // Lights that are off are set too. The lamp temperature and the switch are left out.
         interpretIn(interpreter, "Lights 30%", "IT_Lounge");
         assertCommands(Map.of("IT_Lounge_Ceiling_Light", new PercentType(30), "IT_Lounge_Lamp", new PercentType(30)));
-        assertEquals("Set Volume to 50%.", interpretIn(interpreter, "Volume fifty percent", "IT_Lounge"));
+        assertEquals("Set Receiver Volume to 50%.", interpretIn(interpreter, "Volume fifty percent", "IT_Lounge"));
         assertCommands(Map.of("IT_Lounge_Receiver_Volume", new PercentType(50)));
 
         InterpretationException e = assertThrows(InterpretationException.class,

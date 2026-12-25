@@ -15,7 +15,6 @@ package org.openhab.voice.glinerhli.internal.mapping;
 import static org.openhab.core.items.ItemUtil.getMainItemType;
 import static org.openhab.voice.glinerhli.internal.item.ItemCapabilities.isReadOnly;
 import static org.openhab.voice.glinerhli.internal.item.ItemCapabilities.supports;
-import static org.openhab.voice.glinerhli.internal.item.ItemSupport.displayName;
 import static org.openhab.voice.glinerhli.internal.item.ItemSupport.effectiveItem;
 import static org.openhab.voice.glinerhli.internal.item.ValueParser.extractNumber;
 import static org.openhab.voice.glinerhli.internal.item.ValueParser.parseNumber;
@@ -68,7 +67,6 @@ import org.openhab.core.voice.text.UnrecoverableInterpretationException;
 import org.openhab.voice.glinerhli.internal.I18nSupport;
 import org.openhab.voice.glinerhli.internal.Intent;
 import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
-import org.openhab.voice.glinerhli.internal.item.ItemSupport;
 import org.openhab.voice.glinerhli.internal.item.ValueParser.NumberWithUnit;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
 import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
@@ -90,9 +88,11 @@ public class CommandMapper {
     private static final Pattern SEPARATE_NUMBER = Pattern.compile("\\b\\d");
 
     private final I18nSupport i18n;
+    private final SpokenNames spokenNames;
 
-    public CommandMapper(I18nSupport i18n) {
+    public CommandMapper(I18nSupport i18n, SpokenNames spokenNames) {
         this.i18n = i18n;
+        this.spokenNames = spokenNames;
     }
 
     /**
@@ -108,7 +108,7 @@ public class CommandMapper {
         Item effective = effectiveItem(item);
         if (effective == null) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.cannot_accept_commands",
-                    "Item ''{0}'' cannot accept commands.", displayName(item)));
+                    "Item ''{0}'' cannot accept commands.", spokenNames.nameOf(item)));
         }
         Intent intent = parsed.intent();
         if (intent == null) {
@@ -117,7 +117,7 @@ public class CommandMapper {
         }
         if (intent != Intent.QUERY_STATE && isReadOnly(effective)) {
             throw new UnrecoverableInterpretationException(i18n.getText(locale, "glinerhli.error.read_only",
-                    "{0} is read-only and cannot be controlled.", displayName(item)));
+                    "{0} is read-only and cannot be controlled.", spokenNames.nameOf(item)));
         }
         String baseType = getMainItemType(effective.getType());
 
@@ -148,7 +148,7 @@ public class CommandMapper {
         Command optionCommand = matchOnOffOption(targetItem, command, locale);
         if (optionCommand == null) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.on_off_unsupported",
-                    "{0} does not support switching on or off.", displayName(targetItem)));
+                    "{0} does not support switching on or off.", spokenNames.nameOf(targetItem)));
         }
         return optionCommand;
     }
@@ -170,7 +170,7 @@ public class CommandMapper {
         Command command = lockCommand(targetItem, intent, locale);
         if (command == null) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.lock_unsupported",
-                    "{0} cannot be locked or unlocked.", displayName(targetItem)));
+                    "{0} cannot be locked or unlocked.", spokenNames.nameOf(targetItem)));
         }
         return command;
     }
@@ -228,7 +228,7 @@ public class CommandMapper {
 
         if (!supports(Intent.SET_VALUE, targetItem)) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.set_value_unsupported",
-                    "{0} cannot be set to a value.", displayName(targetItem)));
+                    "{0} cannot be set to a value.", spokenNames.nameOf(targetItem)));
         }
         String trimmed = rawValue.trim();
 
@@ -274,7 +274,7 @@ public class CommandMapper {
             return genericCommand;
         }
         throw new InterpretationException(i18n.getText(locale, "glinerhli.error.unparsed_command",
-                "Could not parse command ''{0}'' for {1}.", trimmed, displayName(targetItem)));
+                "Could not parse command ''{0}'' for {1}.", trimmed, spokenNames.nameOf(targetItem)));
     }
 
     /**
@@ -293,7 +293,7 @@ public class CommandMapper {
         if ((!unit.isEmpty() && !"%".equals(unit)) || numeric.signum() < 0
                 || numeric.compareTo(BigDecimal.valueOf(100)) > 0) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.percentage_out_of_range",
-                    "{0} cannot be set to {1}, it accepts percentages from 0 to 100.", displayName(targetItem),
+                    "{0} cannot be set to {1}, it accepts percentages from 0 to 100.", spokenNames.nameOf(targetItem),
                     rawValue));
         }
         return new PercentType(numeric.setScale(0, RoundingMode.HALF_UP));
@@ -387,12 +387,12 @@ public class CommandMapper {
                     return new DecimalType(decimalState.toBigDecimal().add(increase ? delta : delta.negate()));
                 }
                 throw new InterpretationException(i18n.getText(locale, "glinerhli.error.adjust_unknown_state",
-                        "Cannot adjust {0} because its current value is unknown.", displayName(targetItem)));
+                        "Cannot adjust {0} because its current value is unknown.", spokenNames.nameOf(targetItem)));
             }
         }
 
         throw new InterpretationException(i18n.getText(locale, "glinerhli.error.adjust_unsupported",
-                "{0} cannot be increased or decreased.", displayName(targetItem)));
+                "{0} cannot be increased or decreased.", spokenNames.nameOf(targetItem)));
     }
 
     /**
@@ -412,7 +412,7 @@ public class CommandMapper {
             Locale locale) throws InterpretationException {
         if (current == null) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.adjust_unknown_state",
-                    "Cannot adjust {0} because its current value is unknown.", displayName(targetItem)));
+                    "Cannot adjust {0} because its current value is unknown.", spokenNames.nameOf(targetItem)));
         }
         BigDecimal next = current.toBigDecimal().add(add ? amount : amount.negate());
         return new PercentType(
@@ -442,20 +442,20 @@ public class CommandMapper {
 
     private InterpretationException invalidAmount(Item targetItem, String rawValue, Locale locale) {
         return new InterpretationException(i18n.getText(locale, "glinerhli.error.adjust_invalid_amount",
-                "{0} cannot be adjusted by {1}.", displayName(targetItem), rawValue.trim()));
+                "{0} cannot be adjusted by {1}.", spokenNames.nameOf(targetItem), rawValue.trim()));
     }
 
     private Command mapOpenClose(Item targetItem, String baseType, boolean open, Locale locale)
             throws InterpretationException {
         if (CoreItemFactory.CONTACT.equals(baseType)) {
             throw new UnrecoverableInterpretationException(i18n.getText(locale, "glinerhli.error.contact_read_only",
-                    "{0} is a read-only contact sensor and cannot be controlled.", displayName(targetItem)));
+                    "{0} is a read-only contact sensor and cannot be controlled.", spokenNames.nameOf(targetItem)));
         }
         if (supports(Intent.OPEN, targetItem)) {
             return open ? UpDownType.UP : UpDownType.DOWN;
         }
         throw new InterpretationException(i18n.getText(locale, "glinerhli.error.open_close_unsupported",
-                "{0} cannot be opened or closed.", displayName(targetItem)));
+                "{0} cannot be opened or closed.", spokenNames.nameOf(targetItem)));
     }
 
     private Command mapStop(Item targetItem, String baseType, Locale locale) throws InterpretationException {
@@ -467,7 +467,7 @@ public class CommandMapper {
             return PlayPauseType.PAUSE;
         }
         throw new InterpretationException(i18n.getText(locale, "glinerhli.error.stop_unsupported",
-                "{0} cannot be stopped.", displayName(targetItem)));
+                "{0} cannot be stopped.", spokenNames.nameOf(targetItem)));
     }
 
     private Command mapToggle(Item targetItem, Locale locale) throws InterpretationException {
@@ -477,7 +477,7 @@ public class CommandMapper {
                 return current == OnOffType.ON ? OnOffType.OFF : OnOffType.ON;
             }
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.toggle_unknown_state",
-                    "Cannot toggle {0} because its current state is unknown.", displayName(targetItem)));
+                    "Cannot toggle {0} because its current state is unknown.", spokenNames.nameOf(targetItem)));
         }
         if (supports(Intent.PLAY, targetItem)) {
             State state = targetItem.getState();
@@ -485,16 +485,16 @@ public class CommandMapper {
                 return playPause == PlayPauseType.PLAY ? PlayPauseType.PAUSE : PlayPauseType.PLAY;
             }
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.toggle_unknown_state",
-                    "Cannot toggle {0} because its current state is unknown.", displayName(targetItem)));
+                    "Cannot toggle {0} because its current state is unknown.", spokenNames.nameOf(targetItem)));
         }
         throw new InterpretationException(i18n.getText(locale, "glinerhli.error.toggle_unsupported",
-                "{0} cannot be toggled.", displayName(targetItem)));
+                "{0} cannot be toggled.", spokenNames.nameOf(targetItem)));
     }
 
     private Command mapPlayPause(Item targetItem, PlayPauseType command, Locale locale) throws InterpretationException {
         if (!supports(Intent.PLAY, targetItem)) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.play_pause_unsupported",
-                    "{0} does not support play or pause.", displayName(targetItem)));
+                    "{0} does not support play or pause.", spokenNames.nameOf(targetItem)));
         }
         return command;
     }
@@ -503,7 +503,7 @@ public class CommandMapper {
             throws InterpretationException {
         if (!supports(Intent.NEXT, targetItem)) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.next_prev_unsupported",
-                    "{0} does not support skipping tracks.", displayName(targetItem)));
+                    "{0} does not support skipping tracks.", spokenNames.nameOf(targetItem)));
         }
         return command;
     }
@@ -570,8 +570,8 @@ public class CommandMapper {
      * @return spoken response sentence
      */
     public String formatStateResponse(Item item, Locale locale, ZoneId zoneId) {
-        String name = displayName(item);
         State state = item.getState();
+        String name = state instanceof OnOffType ? spokenNames.nameOfSwitched(item) : spokenNames.nameOf(item);
 
         if (state instanceof UnDefType) {
             return i18n.getText(locale, "glinerhli.state.unavailable", "{0} is currently unavailable.", name);
@@ -725,7 +725,9 @@ public class CommandMapper {
      * same way as its state, e.g. "30%".
      */
     public String formatCommandConfirmation(List<Item> items, Command command, Locale locale, ZoneId zoneId) {
-        String names = items.stream().map(ItemSupport::displayName).reduce((a, b) -> a + ", " + b).orElse("");
+        String names = items.stream()
+                .map(command instanceof OnOffType ? spokenNames::nameOfSwitched : spokenNames::nameOf)
+                .collect(Collectors.joining(", "));
         return switch (command) {
             case OnOffType onOff ->
                 onOff == OnOffType.ON ? i18n.getText(locale, "glinerhli.confirm.turned_on", "Turned on {0}.", names)
@@ -756,7 +758,7 @@ public class CommandMapper {
      * Formats the spoken confirmation after locking or unlocking the items.
      */
     public String formatLockConfirmation(Collection<Item> items, Intent intent, Locale locale) {
-        String names = items.stream().map(ItemSupport::displayName).collect(Collectors.joining(", "));
+        String names = items.stream().map(spokenNames::nameOf).collect(Collectors.joining(", "));
         return intent == Intent.LOCK ? i18n.getText(locale, "glinerhli.confirm.locked", "Locked {0}.", names)
                 : i18n.getText(locale, "glinerhli.confirm.unlocked", "Unlocked {0}.", names);
     }
