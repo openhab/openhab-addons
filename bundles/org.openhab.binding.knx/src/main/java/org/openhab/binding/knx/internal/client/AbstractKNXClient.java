@@ -23,6 +23,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -111,6 +112,8 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
     // A Data Secure receiver drops a telegram whose sequence number is not above the last one it accepted, so
     // commands, reads and read responses must reach the link in the order their numbers were taken.
     private final Lock sendLock = new ReentrantLock();
+    // outlives the connection: a reconnect must not number secure telegrams below the ones already sent
+    private final AtomicLong leastSequenceNumber = new AtomicLong();
     private @Nullable ManagementProcedures managementProcedures;
     private @Nullable ManagementClient managementClient;
     private @Nullable KNXNetworkLink link;
@@ -232,7 +235,7 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
             // which also copies the relevant content of the supplied SAL to a new SAL instance created
             // by SecureManagement ctor.
             CustomSecureManagement sal = new CustomSecureManagement(tl, openhabSecurity, tunnelAddress(link),
-                    InstantSource.system());
+                    InstantSource.system(), leastSequenceNumber);
 
             logger.debug("GAs: {}  Send: {}, S={}", sal.security().groupKeys().size(),
                     sal.security().groupSenders().size(),

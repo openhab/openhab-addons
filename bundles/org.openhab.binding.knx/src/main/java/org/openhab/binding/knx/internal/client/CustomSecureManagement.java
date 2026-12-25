@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -45,26 +46,22 @@ public class CustomSecureManagement extends SecureManagement {
 
     private final @Nullable IndividualAddress tunnelAddress;
     private final InstantSource clock;
-    // Calimero has no getter for the number it uses next
-    private long nextSequenceNumber;
+    private final AtomicLong leastSequenceNumber;
 
     /**
      * @param tunnelAddress the address the KNX interface gave this connection, null if it gave none
      * @param clock the time outgoing secure telegrams are numbered from
+     * @param leastSequenceNumber the lowest number the next telegram may get, shared by all connections of a bridge
      */
     public CustomSecureManagement(final TransportLayer transportLayer, final Security security,
-            final @Nullable IndividualAddress tunnelAddress, final InstantSource clock) throws KNXLinkClosedException {
-        this(transportLayer, security, tunnelAddress, clock, initialSequenceNumber(clock.instant()));
-    }
-
-    private CustomSecureManagement(final TransportLayer transportLayer, final Security security,
-            final @Nullable IndividualAddress tunnelAddress, final InstantSource clock, final long sequenceNumber)
-            throws KNXLinkClosedException {
+            final @Nullable IndividualAddress tunnelAddress, final InstantSource clock,
+            final AtomicLong leastSequenceNumber) throws KNXLinkClosedException {
         // super(link, secureManagement) is not yet available in Calimero 2.5.1
-        super((TransportLayerImpl) transportLayer, SerialNumber.Zero, sequenceNumber, security.deviceToolKeys());
+        super((TransportLayerImpl) transportLayer, SerialNumber.Zero, initialSequenceNumber(clock.instant()),
+                security.deviceToolKeys());
         this.tunnelAddress = tunnelAddress;
         this.clock = clock;
-        nextSequenceNumber = sequenceNumber;
+        this.leastSequenceNumber = leastSequenceNumber;
 
         // instance of Security has been created in ctor of SecureManagement, but only using deviceToolKeys
         // no need to clear, just copy (otherwise SAL would lack the group keys)
@@ -95,7 +92,7 @@ public class CustomSecureManagement extends SecureManagement {
     protected synchronized void updateSequenceNumber(final boolean toolAccess, final long seqNo) {
         super.updateSequenceNumber(toolAccess, seqNo);
         if (!toolAccess) {
-            nextSequenceNumber = seqNo;
+            leastSequenceNumber.accumulateAndGet(seqNo, Math::max);
         }
     }
 
@@ -114,15 +111,16 @@ public class CustomSecureManagement extends SecureManagement {
     }
 
     // A clock that was behind when the connection was made, or a second sender with the same address, would
-    // otherwise keep the numbers below what the receivers last accepted until the next reconnect.
+    // otherwise keep the numbers below what the receivers last accepted. A clock that was set back, or a telegram
+    // of that second sender, must not bring back a number that was used before.
     private void followClock() {
         final long now = Duration.between(SEQUENCE_NUMBER_EPOCH, clock.instant()).toMillis();
-        if (now > nextSequenceNumber) {
-            updateSequenceNumber(false, now);
-        } else if (nextSequenceNumber <= 1) {
+        final long next = Math.max(now, leastSequenceNumber.get());
+        if (next <= 1) {
             // with 1 Calimero first asks a device for its number, and fails without the key of that device
             throw new KnxSecureException("system time is before 2018, secure telegrams cannot be numbered");
         }
+        updateSequenceNumber(false, next);
     }
 
     /**

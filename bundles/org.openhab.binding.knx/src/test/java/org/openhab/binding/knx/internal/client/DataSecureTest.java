@@ -34,6 +34,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -263,6 +264,47 @@ class DataSecureTest {
     }
 
     @Test
+    void sequenceNumberKeepsGrowingOverAReconnectWhenTheClockWasSetBack() throws Exception {
+        TestClock clock = new TestClock(Instant.parse("2026-01-01T00:00:00Z"));
+        AtomicLong leastSequenceNumber = new AtomicLong();
+        CapturingLink link = new CapturingLink(OPENHAB);
+        ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link,
+                newSal(link, null, clock, leastSequenceNumber), new ReentrantLock());
+        communicator.write(SECURE_GROUP, true);
+        long beforeReconnect = sequenceNumber(link.lastApdu());
+
+        clock.now = clock.now.minus(Duration.ofMinutes(20));
+        CapturingLink newLink = new CapturingLink(OPENHAB);
+        ProcessCommunicator reconnected = AbstractKNXClient.newProcessCommunicator(newLink,
+                newSal(newLink, null, clock, leastSequenceNumber), new ReentrantLock());
+        reconnected.write(SECURE_GROUP, true);
+
+        assertEquals(beforeReconnect + 1, sequenceNumber(newLink.lastApdu()));
+    }
+
+    @Test
+    void lowerNumberOfASecondSenderWithTheSameAddressDoesNotBringAUsedNumberBack() throws Exception {
+        TestClock clock = new TestClock(Instant.parse("2026-01-01T00:00:00Z"));
+        CapturingLink link = new CapturingLink(OPENHAB);
+        CustomSecureManagement sal = newSal(link, null, clock);
+        ProcessCommunicator communicator = AbstractKNXClient.newProcessCommunicator(link, sal, new ReentrantLock());
+        communicator.write(SECURE_GROUP, true);
+        long sent = sequenceNumber(link.lastApdu());
+
+        TestClock dayBehind = new TestClock(clock.now.minus(Duration.ofDays(1)));
+        CapturingLink otherLink = new CapturingLink(OPENHAB);
+        ProcessCommunicator secondSender = AbstractKNXClient.newProcessCommunicator(otherLink,
+                newSal(otherLink, null, dayBehind), new ReentrantLock());
+        secondSender.write(SECURE_GROUP, true);
+        CEMILData lower = new CEMILData(CEMILData.MC_LDATA_IND, OPENHAB, SECURE_GROUP, otherLink.lastApdu(),
+                Priority.LOW);
+        assertNotEquals(0, sal.extract(lower).apdu().length, "telegram of the second sender was dropped");
+
+        communicator.write(SECURE_GROUP, true);
+        assertEquals(sent + 1, sequenceNumber(link.lastApdu()));
+    }
+
+    @Test
     void concurrentSendsGetDistinctSequenceNumbers() throws Exception {
         CustomSecureManagement sal = newSal(new CapturingLink(OPENHAB));
         byte[] plain = DataUnitBuilder.createLengthOptimizedAPDU(GROUP_WRITE, (byte) 1);
@@ -359,7 +401,13 @@ class DataSecureTest {
 
     private static CustomSecureManagement newSal(CapturingLink link, @Nullable IndividualAddress tunnelAddress,
             InstantSource clock) throws Exception {
-        return new CustomSecureManagement(new TransportLayerImpl(link), keyringSecurity(), tunnelAddress, clock);
+        return newSal(link, tunnelAddress, clock, new AtomicLong());
+    }
+
+    private static CustomSecureManagement newSal(CapturingLink link, @Nullable IndividualAddress tunnelAddress,
+            InstantSource clock, AtomicLong leastSequenceNumber) throws Exception {
+        return new CustomSecureManagement(new TransportLayerImpl(link), keyringSecurity(), tunnelAddress, clock,
+                leastSequenceNumber);
     }
 
     private static byte[] decrypt(byte[] securedApdu) throws Exception {
