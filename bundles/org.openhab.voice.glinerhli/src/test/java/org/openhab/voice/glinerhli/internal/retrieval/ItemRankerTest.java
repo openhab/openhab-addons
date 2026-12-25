@@ -55,6 +55,15 @@ import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
 @NonNullByDefault
 class ItemRankerTest {
 
+    private interface Outdoor extends Location {
+    }
+
+    private interface Garden extends Outdoor {
+    }
+
+    private interface WeatherService extends Equipment {
+    }
+
     private static final float[] EMBEDDING = { 1.0f };
 
     private final Map<String, Item> items = new HashMap<>();
@@ -70,8 +79,21 @@ class ItemRankerTest {
         SemanticTagRegistry tagRegistry = mock(SemanticTagRegistry.class);
         doReturn(Location.class).when(tagRegistry).getTagClassById("Room");
         doReturn(Equipment.class).when(tagRegistry).getTagClassById("Lightbulb");
+        doReturn(Outdoor.class).when(tagRegistry).getTagClassById("Outdoor");
+        doReturn(Garden.class).when(tagRegistry).getTagClassById("Garden");
+        doReturn(Equipment.class).when(tagRegistry).getTagClassById("WebService");
+        doReturn(WeatherService.class).when(tagRegistry).getTagClassById("WeatherService");
+        SemanticsService semanticsService = mock(SemanticsService.class);
+        when(semanticsService.getLabelAndSynonyms(Outdoor.class, Locale.ENGLISH)).thenReturn(List.of("outdoor"));
+        when(semanticsService.getLabelAndSynonyms(Outdoor.class, Locale.GERMAN)).thenReturn(List.of("außen"));
+        when(semanticsService.getLabelAndSynonyms(Garden.class, Locale.ENGLISH)).thenReturn(List.of("garden"));
+        when(semanticsService.getLabelAndSynonyms(Garden.class, Locale.GERMAN)).thenReturn(List.of("garten"));
+        when(semanticsService.getLabelAndSynonyms(WeatherService.class, Locale.ENGLISH))
+                .thenReturn(List.of("weather service", "weather services"));
+        when(semanticsService.getLabelAndSynonyms(WeatherService.class, Locale.GERMAN))
+                .thenReturn(List.of("wetterdienst", "wetterdienste"));
         hierarchy = new SemanticHierarchy(itemRegistry, tagRegistry);
-        names = new ItemNames(mock(MetadataRegistry.class), tagRegistry, mock(SemanticsService.class));
+        names = new ItemNames(mock(MetadataRegistry.class), tagRegistry, semanticsService);
         Predicate<Item> accessible = item -> !inaccessible.contains(item.getName());
         ranker = new ItemRanker(itemRegistry, hierarchy, names, accessible);
 
@@ -127,6 +149,93 @@ class ItemRankerTest {
             assertNotNull(query);
             assertEquals(expected.getValue(), ranker.rank(query, EMBEDDING, indexed, 5).size(), expected.getKey());
         }
+    }
+
+    private List<String> rankOutdoorTemperature(Locale locale) {
+        boolean german = Locale.GERMAN.equals(locale);
+        String utterance = german ? "Wie warm ist es draußen?" : "How warm is it outside?";
+        String outside = german ? "draußen" : "outside";
+        List<IndexedItem> indexed = items.values().stream().filter(item -> !(item instanceof GroupItem)).map(item -> {
+            ItemDocument document = ItemDocument.describe(item, hierarchy, names, locale);
+            return new IndexedItem(item.getName(), document.text(), EMBEDDING, document.tokens());
+        }).toList();
+        List<List<String>> results = new ArrayList<>();
+        // The model may take "outside" for the location, or miss it
+        for (String location : new @Nullable String[] { outside, null }) {
+            SearchQuery query = SearchQuery.of(
+                    new ParsedUtterance(Intent.QUERY_STATE, 0.9f, null, location, null, false), utterance,
+                    LanguageRegistry.forLocale(locale), "Kitchen");
+            assertNotNull(query);
+            results.add(
+                    ranker.rank(query, EMBEDDING, indexed, 1).stream().map(match -> match.item().getName()).toList());
+        }
+        assertEquals(results.getFirst(), results.getLast());
+        return results.getFirst();
+    }
+
+    private void addWeatherService(String label) {
+        add(new GroupItem("Forecast"), label, null, "WeatherService");
+        add(new NumberItem("Forecast_Value"), "Temperature", "Forecast", "Measurement", "Temperature");
+    }
+
+    @Test
+    void findsOutdoorSensorsByLabel() {
+        add(new NumberItem("Sensor"), "Outdoor Temperature", null, "Measurement", "Temperature");
+        assertEquals(List.of("Sensor"), rankOutdoorTemperature(Locale.ENGLISH));
+        add(new NumberItem("Sensor"), "Außentemperatur", null, "Measurement", "Temperature");
+        assertEquals(List.of("Sensor"), rankOutdoorTemperature(Locale.GERMAN));
+    }
+
+    @Test
+    void findsOutdoorSensorsByTheTagOfTheirLocation() {
+        for (String tag : List.of("Outdoor", "Garden")) {
+            add(new GroupItem("Behind"), "Behind the House", null, tag);
+            add(new NumberItem("Sensor"), "Temperature", "Behind", "Measurement", "Temperature");
+            assertEquals(List.of("Sensor"), rankOutdoorTemperature(Locale.ENGLISH), tag);
+            assertEquals(List.of("Sensor"), rankOutdoorTemperature(Locale.GERMAN), tag);
+        }
+    }
+
+    @Test
+    void usesTheWeatherServiceWithoutAnOutdoorSensor() {
+        assertEquals(List.of(), rankOutdoorTemperature(Locale.ENGLISH));
+        for (String label : List.of("Weather", "OpenWeatherMap", "Forecast")) {
+            addWeatherService(label);
+            assertEquals(List.of("Forecast_Value"), rankOutdoorTemperature(Locale.ENGLISH), label);
+            assertEquals(List.of("Forecast_Value"), rankOutdoorTemperature(Locale.GERMAN), label);
+        }
+        add(new GroupItem("Forecast"), "Wetter", null, "WebService");
+        assertEquals(List.of("Forecast_Value"), rankOutdoorTemperature(Locale.GERMAN));
+    }
+
+    @Test
+    void prefersOutdoorSensorsOverTheWeatherService() {
+        addWeatherService("Weather");
+        add(new GroupItem("Yard"), "Yard", null, "Garden");
+        add(new NumberItem("Heater"), "Temperature", "Yard", "Setpoint", "Temperature");
+        // A setpoint does not tell how warm it is
+        assertEquals(List.of("Forecast_Value"), rankOutdoorTemperature(Locale.ENGLISH));
+
+        add(new NumberItem("Sensor"), "Temperature", "Yard", "Measurement", "Temperature");
+        assertEquals(List.of("Sensor"), rankOutdoorTemperature(Locale.ENGLISH));
+        assertEquals(List.of("Sensor"), rankOutdoorTemperature(Locale.GERMAN));
+    }
+
+    @Test
+    void prefersALabelNamingOutdoorOverAnOutdoorLocation() {
+        add(new GroupItem("Yard"), "Yard", null, "Garden");
+        add(new NumberItem("YardSensor"), "Temperature", "Yard", "Measurement", "Temperature");
+        add(new NumberItem("Sensor"), "Outdoor Temperature", null, "Measurement", "Temperature");
+        assertEquals(List.of("Sensor"), rankOutdoorTemperature(Locale.ENGLISH));
+    }
+
+    @Test
+    void controlsOutdoorItems() {
+        add(new SwitchItem("PorchLight"), "Outdoor Light", null, "Control", "Light");
+        assertEquals("PorchLight",
+                rank(turnOn("light", "outside", false), "turn on the outside light", null).getFirst());
+        assertEquals("PorchLight",
+                rank(turnOn("outside light", null, false), "turn on the outside light", null).getFirst());
     }
 
     private static @Nullable SearchQuery query(ParsedUtterance parsed, String utterance,

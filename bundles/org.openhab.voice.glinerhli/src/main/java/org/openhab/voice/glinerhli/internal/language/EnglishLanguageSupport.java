@@ -202,10 +202,9 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             Map.entry("sound", Set.of("volume")), //
             Map.entry("television", Set.of("television", "tv")), //
             Map.entry("locked", Set.of("lock")), //
-            // Outdoor values come from weather services rather than a location
-            Map.entry("outside", Set.of("weather")), //
-            Map.entry("outdoor", Set.of("weather")), //
-            Map.entry("outdoors", Set.of("weather")), //
+            Map.entry("outside", Set.of("outdoor")), //
+            Map.entry("outdoor", Set.of("outside")), //
+            Map.entry("outdoors", Set.of("outdoor", "outside")), //
             Map.entry("unlocked", Set.of("lock")), //
             // Comparatives name the property they change, e.g. "make it warmer" targets a temperature setpoint
             Map.entry("warmer", Set.of("temperature", "setpoint")), //
@@ -217,6 +216,11 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             Map.entry("darker", Set.of("light")), //
             Map.entry("louder", Set.of("volume")), //
             Map.entry("quieter", Set.of("volume")));
+
+    // Outdoor values come from outdoor sensors or, without any, from a weather station or service
+    private static final Set<String> WEATHER = Set.of("weather", "weather station", "weather service");
+    private static final Map<String, Set<String>> FALLBACK_SYNONYMS = Map.of("outside", WEATHER, "outdoor", WEATHER,
+            "outdoors", WEATHER);
 
     private static final Map<String, Set<String>> QUERY_PROPERTY_SYNONYMS = Map.ofEntries( //
             Map.entry("warm", Set.of("temperature")), //
@@ -298,6 +302,11 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     @Override
     protected Map<String, Set<String>> semanticTokenSynonyms() {
         return SEMANTIC_SYNONYMS;
+    }
+
+    @Override
+    protected Map<String, Set<String>> fallbackTokenSynonyms() {
+        return FALLBACK_SYNONYMS;
     }
 
     @Override

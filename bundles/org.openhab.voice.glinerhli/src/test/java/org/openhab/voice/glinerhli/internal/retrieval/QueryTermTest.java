@@ -63,8 +63,19 @@ class QueryTermTest {
     }
 
     @Test
+    void fallbacksOnlyMatchAsAWhole() {
+        QueryTerm outside = extract(Intent.QUERY_STATE, "outside").get("outside");
+        assertNotNull(outside);
+        assertTrue(outside.hitsAny(Set.of("weather")));
+        assertFalse(outside.hitsAny(Set.of("charging", "station")));
+        assertEquals(0.5f, outside.match(Set.of("weather"), false));
+        assertFalse(outside.withoutFallbacks().hitsAny(Set.of("weather")));
+    }
+
+    @Test
     void scoresExactHitsAboveHitsOfAlternatives() {
-        QueryTerm term = new QueryTerm("cellar", Set.of(List.of("basement"), List.of("lower", "floor")), false);
+        QueryTerm term = new QueryTerm("cellar", Set.of(List.of("basement"), List.of("lower", "floor")), Set.of(),
+                false);
         assertEquals(1.0f, term.match(Set.of("cellar"), false));
         assertEquals(0.5f, term.match(Set.of("basement"), false));
         assertEquals(0.25f, term.match(Set.of("lower"), false));

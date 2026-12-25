@@ -127,7 +127,13 @@ public interface LanguageSupport {
     Set<List<String>> synonyms(String word, boolean stateQuery);
 
     /**
-     * Adds the words of all synonyms of the given words to them.
+     * Returns phrases a lowercase word may refer to if no item matches the word or its {@link #synonyms}, each as a
+     * list of words. E.g. "outside" refers to the "weather" if there is no outdoor sensor.
+     */
+    Set<List<String>> fallbackSynonyms(String word);
+
+    /**
+     * Adds the words of all synonyms of the given words to them, and the fallback synonyms of a single word.
      */
     Set<String> expandSemanticTokens(Set<String> words);
 
