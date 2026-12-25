@@ -57,7 +57,10 @@ public class TiVoHandler extends BaseThingHandler {
     private TivoConfigData tivoConfigData = new TivoConfigData();
     private ConnectionStatus lastConnectionStatus = ConnectionStatus.UNKNOWN;
     private Optional<TivoStatusProvider> tivoConnection = Optional.empty();
+    private final Object refreshLock = new Object();
+    private boolean disposed;
     private @Nullable ScheduledFuture<?> refreshJob;
+    private @Nullable ScheduledFuture<?> reconnectJob;
 
     /**
      * Instantiates a new TiVo handler.
@@ -203,6 +206,7 @@ public class TiVoHandler extends BaseThingHandler {
     public void initialize() {
         logger.debug("Initializing a TiVo '{}' with config options", getThing().getUID());
 
+        disposed = false;
         tivoConfigData = getConfigAs(TivoConfigData.class);
 
         tivoConfigData.setCfgIdentifier(getThing().getUID().getAsString());
@@ -213,6 +217,7 @@ public class TiVoHandler extends BaseThingHandler {
         logger.debug("Initializing a TiVo handler for thing '{}' - finished!", getThing().getUID());
 
         startPollStatus();
+        reconnectJob = scheduler.scheduleWithFixedDelay(() -> refreshStatus(true), 1, 1, TimeUnit.MINUTES);
     }
 
     @Override
@@ -221,17 +226,26 @@ public class TiVoHandler extends BaseThingHandler {
 
         ScheduledFuture<?> refreshJob = this.refreshJob;
         if (refreshJob != null) {
-            refreshJob.cancel(false);
+            refreshJob.cancel(true);
             this.refreshJob = null;
         }
 
-        if (tivoConnection.isPresent()) {
-            try {
-                tivoConnection.get().connTivoDisconnect();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+        ScheduledFuture<?> reconnectJob = this.reconnectJob;
+        if (reconnectJob != null) {
+            reconnectJob.cancel(true);
+            this.reconnectJob = null;
+        }
+
+        synchronized (refreshLock) {
+            disposed = true;
+            if (tivoConnection.isPresent()) {
+                try {
+                    tivoConnection.get().connTivoDisconnect();
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                tivoConnection = Optional.empty();
             }
-            tivoConnection = Optional.empty();
         }
     }
 
@@ -239,17 +253,7 @@ public class TiVoHandler extends BaseThingHandler {
      * {@link startPollStatus} scheduled job to poll for changes in state.
      */
     private void startPollStatus() {
-        Runnable runnable = () -> {
-            logger.debug("startPollStatus '{}' @ rate of '{}' seconds", getThing().getUID(),
-                    tivoConfigData.getPollInterval());
-            tivoConnection.ifPresent(connection -> {
-                try {
-                    connection.statusRefresh();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-            });
-        };
+        Runnable runnable = () -> refreshStatus(false);
 
         if (tivoConfigData.isKeepConnActive()) {
             // Run once every 12 hours to keep the connection from going stale
@@ -264,6 +268,24 @@ public class TiVoHandler extends BaseThingHandler {
             logger.debug("Status polling '{}' will start in '{}' seconds.", getThing().getUID(), INIT_POLLING_DELAY_S);
         } else {
             // Just update the status now
+            refreshStatus(false);
+        }
+    }
+
+    /**
+     * Refreshes the TiVo status, optionally only to reconnect an offline Thing whose connection should remain open.
+     * Refreshes are serialized to prevent overlapping connection attempts.
+     *
+     * @param onlyWhenOffline whether to refresh only when the Thing is offline and configured to keep connection open
+     */
+    private void refreshStatus(boolean onlyWhenOffline) {
+        synchronized (refreshLock) {
+            if (disposed || Thread.currentThread().isInterrupted()
+                    || (onlyWhenOffline && (!tivoConfigData.isKeepConnActive()
+                            || getThing().getStatus() != ThingStatus.OFFLINE
+                            || getThing().getStatusInfo().getStatusDetail() == ThingStatusDetail.BRIDGE_OFFLINE))) {
+                return;
+            }
             tivoConnection.ifPresent(connection -> {
                 try {
                     connection.statusRefresh();
