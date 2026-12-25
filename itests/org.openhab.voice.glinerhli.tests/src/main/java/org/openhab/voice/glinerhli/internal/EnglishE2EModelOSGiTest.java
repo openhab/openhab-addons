@@ -299,6 +299,8 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 query("Is the kitchen window closed?", "Kitchen Window is closed"), //
                 query("Is the front door open?", "Front Door is closed"), //
                 query("Is the garage door open?", "Garage Door is open"), //
+                query("I wonder if the garage door is open", "Garage Door is open"), //
+                query("Could you tell me whether the kitchen window is closed", "Kitchen Window is closed"), //
                 query("Is the front door locked?", "Front Door Lock is unlocked"), //
                 query("What is the garage door lock state?", "Garage Door Lock is unlocked"), //
                 query("Is the living room window open?", "Living Room Window is closed"), //
@@ -370,6 +372,12 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Unlock the neighbor's front door"), //
                 // Statements about a condition instead of a request
                 reject("It is too dark in the kitchen"), //
+                reject("The kitchen shutter is open"), //
+                // Requests that are negated, restricted, deferred or conditional
+                reject("Don't turn off the kitchen light"), //
+                reject("Turn off all lights except the kitchen"), //
+                reject("Turn off the kitchen light in ten minutes"), //
+                reject("Turn on the kitchen light when it gets dark"), //
                 reject("It's too cold in the living room"), //
                 reject("It is too warm in the kitchen"), //
                 reject("Is it too dark in the kitchen?"), //

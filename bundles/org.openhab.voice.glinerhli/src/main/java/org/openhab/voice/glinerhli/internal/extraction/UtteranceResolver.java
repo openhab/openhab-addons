@@ -31,7 +31,8 @@ import org.slf4j.LoggerFactory;
 /**
  * Resolves the {@link ParsedUtterance} from the GLiNER outputs with deterministic language rules: recovers command
  * values the entity extractor missed, detects all-scope quantifiers, and resolves the intent from keywords when the
- * classifier is absent, not confident, or contradicted by an explicit keyword.
+ * classifier is absent, not confident, or contradicted by an explicit keyword. Utterances that name an action but are
+ * not a command to execute right away, e.g. negated ones or statements, get no intent.
  *
  * @author Florian Hotze - Initial contribution
  */
@@ -105,6 +106,9 @@ class UtteranceResolver {
         if (language.asksForState(text)) {
             intent = Intent.QUERY_STATE;
             intentScore = Math.max(intentScore, confidenceThreshold);
+        } else if (intent != null && intent != Intent.QUERY_STATE && language.excludesCommand(text)) {
+            logger.debug("Ignoring intent '{}' as the utterance is not a command to execute right away", intent);
+            intent = null;
         }
         return new ParsedUtterance(intent, intentScore, target.device(), location, target.value(), isAllScope);
     }

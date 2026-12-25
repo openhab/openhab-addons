@@ -71,6 +71,21 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     private static final String NO_PLACE = "(?!\\s+(?:der|die|das|dem|den|des|ein|eine|einem|einen|einer|eines"
             + "|mein\\w*|unser\\w*|dies\\w*|jede\\w*)\\b)";
 
+    private static final String DURATION = "(?:sekunden?|minuten?|stunden?|tag|tagen)";
+    private static final Pattern COMMAND_EXCLUSIONS = keywords( //
+            // Negations
+            "nicht|kein\\w*|nie|niemals"
+                    // Exceptions
+                    + "|außer|ausser|ausgenommen|ohne|bis\\s+auf"
+                    // Conditions
+                    + "|wenn|falls|sobald|solange|bevor|nachdem"
+                    // Times, e.g. "in zehn Minuten" or "um 8 Uhr". Not "um 5 Grad", nor "Guten Morgen".
+                    + "|(?:in|für|fuer|nach)\\s+(?:\\S+\\s+){1,3}?" + DURATION
+                    + "|um\\s+\\d{1,2}:\\d{2}|(?:\\d{1,2}|um\\s+\\S+)\\s+uhr|(?<!guten\\s{1,2})morgen|übermorgen|uebermorgen"
+                    + "|später|spaeter|nachher|heute\\s+(?:abend|nacht)"
+                    // Statements
+                    + "|ist|sind|war|waren|bleibt|bleiben");
+
     public GermanLanguageSupport() {
         super(Locale.GERMAN, Map.ofEntries( //
                 entry(Intent.QUERY_STATE, keywords(QUERY_HOW + "|" + QUERY_STATUS + "|ob|welche|welcher|welches")), //
@@ -362,7 +377,7 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             "aktuell", "jetzt", "heute", "noch", "mal", "denn", "eigentlich", "hoch", "viel", "sag", "zeig", "ob",
             "offen", "geschlossen", "schalte", "dimme", "stell", "alle", "in", "es", "ich", "mir", "mich", "von",
             "bitte", "hier", "dieser", "diese", "dieses", "diesem", "diesen", "etwas", "ab", "wieder", "mein", "meine",
-            "meinen", "du", "kannst", "könntest", "koenntest", "spielen");
+            "meinen", "du", "kannst", "könntest", "koenntest", "spielen", "sagen", "weißt", "weisst");
 
     private static final Set<String> SPEAKER_ROOM_PHRASES = Set.of("hier", "hier drin", "hier drinnen", "dieser raum",
             "diesem raum", "in diesem raum", "dieses zimmer", "diesem zimmer", "in diesem zimmer");
@@ -511,6 +526,11 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     @Override
     protected Set<String> queryStopWords() {
         return STOP_WORDS;
+    }
+
+    @Override
+    protected Pattern commandExclusions() {
+        return COMMAND_EXCLUSIONS;
     }
 
     @Override

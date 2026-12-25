@@ -46,7 +46,7 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             "there", "here", "this", "that", "these", "those", "turn", "switch", "set", "dim", "stop", "toggle", "all",
             "every", "both", "state", "status", "playing", "current", "currently", "right", "now", "still", "today",
             "it", "its", "my", "our", "me", "us", "you", "your", "please", "tell", "show", "give", "get", "make",
-            "some", "again");
+            "some", "again", "if", "whether", "wonder", "know");
 
     private static final Set<String> SPEAKER_ROOM_PHRASES = Set.of("here", "in here", "right here", "this room",
             "in this room");
@@ -68,9 +68,28 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     // "Status" asks for a state at the start or end and in "the status of", but not in a name, e.g. "status light"
     private static final String QUERY_STATUS = "^status|status(?=\\s+(?:of|for)\\b|[\\s.!?]*$)";
 
+    // "If" asks for a state after e.g. "tell me" or "I wonder". Elsewhere it names a condition.
+    private static final String QUERY_IF = "(?<=\\b(?:me|wonder|know|check|see)\\s{1,2})if";
+
+    private static final String DURATION = "(?:seconds?|minutes?|hours?|days?)";
+    private static final Pattern COMMAND_EXCLUSIONS = keywords( //
+            // Negations
+            "\\w+n['’]t|dont|not|never"
+                    // Exceptions
+                    + "|except|excluding|but|besides|without|apart\\s+from|other\\s+than"
+                    // Conditions
+                    + "|if|unless|when|while|once|until|before|after"
+                    // Times, e.g. "in ten minutes" or "at 8 pm"
+                    + "|(?:in|for)\\s+(?:\\S+\\s+){1,3}?" + DURATION
+                    + "|at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|a\\.m|p\\.m|o['’]?clock)"
+                    + "|at\\s+(?:noon|midnight|night|sunrise|sunset)|tomorrow|tonight|later"
+                    // Statements
+                    + "|is|are|was|were|it['’]s|that['’]s|there['’]s|i['’]m");
+
     public EnglishLanguageSupport() {
         super(Locale.ENGLISH, Map.ofEntries( //
-                entry(Intent.QUERY_STATE, keywords(QUERY_STATUS + "|what|how|check|how\\s+much")), //
+                entry(Intent.QUERY_STATE,
+                        keywords(QUERY_STATUS + "|" + QUERY_IF + "|whether|what|how|check|how\\s+much")), //
                 entry(Intent.SET_VALUE, keywords("set|change")), //
                 entry(Intent.INCREASE,
                         keywords("increase|brighter|brighten|warmer|hotter|louder|turn\\s+up|raise\\s+temp\\w*")), //
@@ -365,6 +384,11 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     @Override
     protected Set<String> queryStopWords() {
         return STOP_WORDS;
+    }
+
+    @Override
+    protected Pattern commandExclusions() {
+        return COMMAND_EXCLUSIONS;
     }
 
     @Override

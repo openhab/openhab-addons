@@ -137,6 +137,12 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     protected abstract Set<String> speakerRoomPhrases();
 
     /**
+     * Words that keep an utterance from being a command to execute right away: negations, exceptions, times,
+     * conditions, and the verbs of statements, e.g. "is". See {@link #excludesCommand}.
+     */
+    protected abstract Pattern commandExclusions();
+
+    /**
      * Linking elements that may join the parts of compound nouns, tried in order when resolving the qualifier of a
      * compound. Defaults to direct concatenation only.
      */
@@ -202,6 +208,11 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     public boolean asksForState(String utterance) {
         String trimmed = utterance.trim();
         return matches(Intent.QUERY_STATE, trimmed) || questionStart.matcher(trimmed).find();
+    }
+
+    @Override
+    public boolean excludesCommand(String utterance) {
+        return commandExclusions().matcher(utterance).find();
     }
 
     @Override
@@ -366,7 +377,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     @Override
     public @Nullable ShortCommand openCloseCommand(String utterance) {
         // "Sind die Rollläden zu?" asks whether they are closed
-        if (isQuestion(utterance)) {
+        if (isQuestion(utterance) || excludesCommand(utterance)) {
             return null;
         }
         String words = shortCommandWords(utterance);

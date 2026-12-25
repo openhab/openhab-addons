@@ -67,6 +67,35 @@ class EnglishLanguageSupportTest {
     }
 
     @Test
+    void recognizesIndirectQuestions() {
+        assertTrue(english.asksForState("Could you tell me whether the kitchen light is on"));
+        assertTrue(english.asksForState("I wonder if the garage door is open"));
+        assertTrue(english.asksForState("Do you know if the window is closed"));
+        assertFalse(english.asksForState("Turn on the light if the garage door is open"));
+        assertFalse(english.isQueryStopWord("garage"));
+        assertTrue(english.isQueryStopWord("wonder"));
+    }
+
+    @Test
+    void excludesUtterancesThatAreNoImmediateCommand() {
+        for (String utterance : List.of("Don't turn off the kitchen light", "Do not turn off the kitchen light",
+                "Never open the garage door", "Turn off all lights except the kitchen",
+                "Turn off everything but the kitchen light", "Turn off the kitchen light in ten minutes",
+                "Turn on the heater for 30 minutes", "Open the blinds at 8 am", "Close the blinds at sunset",
+                "Turn on the light tomorrow", "Turn on the light when it gets dark",
+                "Turn on the light if the garage door is open", "The garage door is open", "It's too dark in here")) {
+            assertTrue(english.excludesCommand(utterance), utterance);
+        }
+        for (String utterance : List.of("Turn off the kitchen light", "Can you turn on the light in the kitchen?",
+                "Set the timer to 10 minutes", "Set the thermostat to 21 degrees", "Dim the light in the hallway",
+                "Make it warmer by 2 degrees", "Turn on the night light", "Play the next song")) {
+            assertFalse(english.excludesCommand(utterance), utterance);
+        }
+        assertNull(english.openCloseCommand("Close the blinds in ten minutes"));
+        assertNull(english.openCloseCommand("Never open the blinds"));
+    }
+
+    @Test
     void recognizesTheSpeakerRoom() {
         assertTrue(english.namesSpeakerRoom("room", "Turn off the heating in this room"));
         assertTrue(english.namesSpeakerRoom("This  Room", "Turn off the heating in this room"));

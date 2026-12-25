@@ -67,6 +67,25 @@ class GermanLanguageSupportTest {
     }
 
     @Test
+    void excludesUtterancesThatAreNoImmediateCommand() {
+        for (String utterance : List.of("Mach das Garagentor nicht auf", "Schalte kein Licht ein",
+                "Schalte alle Lichter außer dem in der Küche aus", "Schalte alle Lichter bis auf die Küche aus",
+                "Schalte das Licht in zehn Minuten aus", "Schalte die Heizung für 2 Stunden ein",
+                "Öffne den Rollladen um 8 Uhr", "Öffne den Rollladen um acht Uhr", "Schalte das Licht morgen ein",
+                "Schalte das Licht später aus", "Schalte das Licht ein, wenn es dunkel wird",
+                "Das Garagentor ist offen", "Die Rollläden sind zu")) {
+            assertTrue(german.excludesCommand(utterance), utterance);
+        }
+        for (String utterance : List.of("Schalte das Licht in der Küche aus", "Kannst du das Licht einschalten?",
+                "Stell den Timer auf 10 Minuten", "Mach es um 2 Grad wärmer", "Guten Morgen, mach das Licht an",
+                "Schalte die Uhr ein", "Stell die Heizung im Wohnzimmer auf 21,5 Grad")) {
+            assertFalse(german.excludesCommand(utterance), utterance);
+        }
+        assertNull(german.openCloseCommand("Mach das Garagentor nicht auf"));
+        assertTrue(german.isQueryStopWord("sagen"));
+    }
+
+    @Test
     void recognizesTheSpeakerRoom() {
         assertTrue(german.namesSpeakerRoom("hier", "Schalte die Heizung hier aus"));
         assertTrue(german.namesSpeakerRoom("Zimmer", "Schalte die Heizung in diesem Zimmer aus"));

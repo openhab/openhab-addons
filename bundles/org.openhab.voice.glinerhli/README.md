@@ -80,7 +80,9 @@ Numbers can also be written out, e.g. "twenty one point five degrees" or "thirty
 A wrong action is worse than none, so the interpreter rather declines a request than guessing.
 A request is not executed when:
 
-- it is a statement rather than a request or question, e.g. "It is too dark in the kitchen";
+- it is a statement rather than a request or question, e.g. "It is too dark in the kitchen" or "The garage door is open";
+- it says what not to do, e.g. "Don't turn off the kitchen light" or "Turn off all lights except the kitchen";
+- it is to be done later or under a condition, e.g. "Turn off the kitchen light in ten minutes" or "Turn on the light when it gets dark";
 - it only names a room but no device, e.g. "Turn it off";
 - it only names a device but no action, e.g. "Lights", unless it is one of the [short commands](#short-commands);
 - the named room or device does not exist, e.g. "Turn on the lights in the attic" when you have no attic;

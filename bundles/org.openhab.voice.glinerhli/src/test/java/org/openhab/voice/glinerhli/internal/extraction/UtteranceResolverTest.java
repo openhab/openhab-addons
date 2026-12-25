@@ -373,6 +373,36 @@ class UtteranceResolverTest {
     }
 
     @Test
+    void ignoresActionsOfNegatedRestrictedAndDeferredRequests() {
+        assertNull(resolve("Don't turn off the kitchen light",
+                Map.of(EntityType.ACTION_PHRASE, "turn off", EntityType.DEVICE_OR_PROPERTY, "kitchen light"),
+                new ClassificationScore(Intent.TURN_OFF, 0.95f), true).intent());
+        assertNull(resolve("Turn off all lights except the kitchen", Map.of(),
+                new ClassificationScore(Intent.TURN_OFF, 0.95f), true).intent());
+        assertNull(resolve("Turn off the kitchen light in ten minutes", Map.of(), null, false).intent());
+        assertNull(
+                resolveGerman("Mach das Garagentor nicht auf", new ClassificationScore(Intent.OPEN, 0.95f)).intent());
+    }
+
+    @Test
+    void ignoresActionsOfStatementsButAnswersIndirectQuestions() {
+        assertNull(resolve("The garage door is open", Map.of(), null, false).intent());
+        assertNull(resolve("The garage door is open", Map.of(), new ClassificationScore(Intent.OPEN, 0.95f), true)
+                .intent());
+        assertNull(resolveGerman("Das Garagentor ist offen", new ClassificationScore(Intent.OPEN, 0.95f)).intent());
+
+        assertEquals(Intent.QUERY_STATE,
+                resolve("I wonder if the garage door is open", Map.of(), null, false).intent());
+        assertEquals(Intent.QUERY_STATE, resolve("Could you tell me whether the kitchen light is on", Map.of(),
+                new ClassificationScore(Intent.TURN_ON, 0.95f), true).intent());
+        assertEquals(Intent.QUERY_STATE, resolveGerman("Kannst du mir sagen, ob das Licht in der Küche an ist",
+                new ClassificationScore(Intent.TURN_ON, 0.95f)).intent());
+        // Questions keep their intent
+        assertEquals(Intent.QUERY_STATE, resolve("Is the garage door not closed?", Map.of(),
+                new ClassificationScore(Intent.QUERY_STATE, 0.95f), true).intent());
+    }
+
+    @Test
     void turnsIncreaseToAbsoluteTargetIntoSetValue() {
         ParsedUtterance parsed = resolve(
                 "Increase the kitchen light to 40%", Map.of(EntityType.ACTION_PHRASE, "Increase",
@@ -419,6 +449,11 @@ class UtteranceResolverTest {
                 Map.of(EntityType.ACTION_PHRASE, "Turn off", EntityType.DEVICE_OR_PROPERTY, "kitchen light"), null,
                 false);
         assertFalse(single.isAllScope());
+    }
+
+    private static ParsedUtterance resolveGerman(String text, ClassificationScore classified) {
+        return new UtteranceResolver(true).resolve(Locale.GERMAN, text, GlinerPromptBuilder.splitWords(text), Map.of(),
+                classified, 0.5f);
     }
 
     private static ParsedUtterance resolve(String text, Map<EntityType, String> slots,

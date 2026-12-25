@@ -282,6 +282,7 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Windows and doors
                 query("Ist das Fenster im Gästezimmer offen?", "Guestroom Window is open"), //
                 query("Ist das Fenster im Büro offen?", "Office Window is open"), //
+                query("Kannst du mir sagen, ob das Fenster im Büro offen ist", "Office Window is open"), //
                 query("Ist das Küchenfenster geschlossen?", "Kitchen Window is closed"), //
                 query("Ist die Haustür geschlossen?", "Front Door is closed"), //
                 query("Ist die Garagentür offen?", "Garage Door is open"), //
@@ -342,6 +343,12 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Hast du die Haustür aufgeschlossen?"), //
                 // Statements about a condition instead of a request
                 reject("Es ist zu dunkel in der Küche"), //
+                reject("Der Rollladen in der Küche ist offen"), //
+                // Requests that are negated, restricted, deferred or conditional
+                reject("Mach den Rollladen in der Küche nicht auf"), //
+                reject("Schalte das Licht in der Küche nicht aus"), //
+                reject("Schalte alle Lichter außer dem in der Küche aus"), //
+                reject("Schalte das Licht in der Küche in zehn Minuten aus"), //
                 reject("Mir ist kalt im Wohnzimmer"), //
                 reject("Das Licht in der Küche ist kaputt"), //
                 reject("Die Musik ist zu laut"), //

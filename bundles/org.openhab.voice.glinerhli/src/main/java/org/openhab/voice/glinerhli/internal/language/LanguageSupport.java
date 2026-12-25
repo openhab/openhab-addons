@@ -58,6 +58,13 @@ public interface LanguageSupport {
     boolean asksForState(String utterance);
 
     /**
+     * Returns {@code true} if the utterance must not be executed as a command, although it may name an action: it is
+     * negated ("don't turn off the light"), restricted ("all lights except the kitchen"), deferred or conditional ("in
+     * ten minutes", "if it is dark"), or it states something ("the garage door is open").
+     */
+    boolean excludesCommand(String utterance);
+
+    /**
      * Returns {@code true} if the single lowercase token is an action, query, or scope keyword rather than a word
      * naming a device or property.
      */
