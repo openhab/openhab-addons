@@ -490,7 +490,7 @@ public class FroniusBatteryControl {
         Range range = ranges == null ? null : ranges.defaultRange();
         Integer lowerBound = range == null ? null : range.lowerBound();
         Integer upperBound = range == null ? null : range.upperBound();
-        if (lowerBound == null || upperBound == null) {
+        if (lowerBound == null || upperBound == null || lowerBound < 0 || upperBound > 100 || lowerBound > upperBound) {
             return;
         }
         CapacityBounds bounds = new CapacityBounds(lowerBound, upperBound);

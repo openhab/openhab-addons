@@ -34,6 +34,7 @@ import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.core.thing.firmware.types.SemverVersion;
 
@@ -110,6 +111,29 @@ public class FroniusBackupReservedCapacityTest {
     public void rejectsValuesOutsideDefaultBounds(int percent) throws Exception {
         givenBatteriesResponse("{}");
         assertRejected(percent);
+    }
+
+    private static List<String> invalidBounds() {
+        return List.of(batteriesResponseWithBounds(95, 8), batteriesResponseWithBounds(-1, 100),
+                batteriesResponseWithBounds(5, 101));
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidBounds")
+    public void acceptsDefaultBoundsWhenPublishedBoundsAreInvalid(String response) throws Exception {
+        List<FroniusBatteryControl.CapacityBounds> notified = new ArrayList<>();
+        control.setBackupReservedCapacityBoundsListener(notified::add);
+        givenBatteriesResponse(response);
+        assertWritten(5);
+        assertWritten(100);
+        assertRejected(4, 2);
+        assertEquals(List.of(), notified);
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidBounds")
+    public void keepsBoundsAfterInvalidBoundsInALaterRead(String response) throws Exception {
+        keepsBoundsAfterAnUnusableLaterRead(response);
     }
 
     private void verifyReads(int count) throws Exception {
