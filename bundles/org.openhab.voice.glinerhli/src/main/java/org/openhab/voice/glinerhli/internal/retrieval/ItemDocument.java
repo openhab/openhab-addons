@@ -35,7 +35,8 @@ import org.openhab.voice.glinerhli.internal.item.ItemSupport;
  *
  * @param locations labels of the parent Location groups, nearest first
  * @param locationSynonyms synonyms of the parent Location groups
- * @param locationTagNames labels and synonyms of the semantic tags of the parent Location groups
+ * @param locationTagNames labels and synonyms of the semantic tags of the parent Location groups, see
+ *            {@link ItemNames#locationTagNamesOf}
  * @param equipment labels of the parent Equipment groups, nearest first
  * @param equipmentSynonyms synonyms of the parent Equipment groups
  * @param equipmentTagNames labels and synonyms of the semantic tags of the parent Equipment groups
@@ -77,9 +78,10 @@ record ItemDocument(String itemName, List<String> locations, List<String> locati
         String point = ItemSupport.displayName(item);
         List<String> tags = item.getTags().stream().sorted().toList();
         return new ItemDocument(item.getName(), ItemNames.displayNames(locations), names.synonymsOf(locations),
-                names.tagNamesOf(locations, locale), ItemNames.displayNames(equipment), names.synonymsOf(equipment),
-                names.tagNamesOf(equipment, locale), point, names.synonymsOf(List.of(item)), item.getType(), tags,
-                names.tagNamesOf(List.of(item), locale), List.copyOf(optionLabels(item, locale)));
+                names.locationTagNamesOf(locations, locale), ItemNames.displayNames(equipment),
+                names.synonymsOf(equipment), names.tagNamesOf(equipment, locale), point,
+                names.synonymsOf(List.of(item)), item.getType(), tags, names.tagNamesOf(List.of(item), locale),
+                List.copyOf(optionLabels(item, locale)));
     }
 
     /**

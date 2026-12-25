@@ -65,6 +65,16 @@ class GermanLanguageSupportTest {
     }
 
     @Test
+    void outdoorWordsMeanTheWeatherOnlyAsAFallback() {
+        assertTrue(german.synonyms("draußen", false).containsAll(Set.of(List.of("außen"), List.of("outdoor"))));
+        assertFalse(german.synonyms("draußen", true).contains(List.of("wetter")));
+        assertTrue(german.synonyms("draußen", true).contains(List.of("außentemperatur")));
+        // Must not make an outdoor light match an outdoor temperature
+        assertFalse(german.synonyms("außenlicht", true).contains(List.of("außentemperatur")));
+        assertTrue(german.fallbackSynonyms("draußen").contains(List.of("wetter")));
+    }
+
+    @Test
     void resolvesSynonymPhrasesAndCompoundNouns() {
         assertTrue(german.synonyms("wohnzimmer", false).contains(List.of("living", "room")));
         assertTrue(german.synonyms("deckenlicht", false).contains(List.of("ceiling", "light")));

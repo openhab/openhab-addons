@@ -196,6 +196,8 @@ final class ItemRanker {
                     && unexplainedByOption.containsAll(unexplainedTerms(query.queryTerms(), other.itemTokens())));
         });
 
+        resolveFallbacks(candidates, query.queryTerms());
+
         candidates.sort(Comparator.comparingDouble((Candidate c) -> c.scored().score()).reversed());
         if (candidates.isEmpty()) {
             return List.of();
@@ -295,6 +297,36 @@ final class ItemRanker {
         boolean dominates(Candidate other) {
             return matchesAtLeastAsWellAs(other) && !other.matchesAtLeastAsWellAs(this);
         }
+    }
+
+    /**
+     * Keeps either the items explaining the request by its own meaning or the ones that need a fallback, e.g. an
+     * outdoor sensor or a weather service for "outside". The former are preferred, unless only the latter have the
+     * right type of point: the setpoint of a patio heater does not tell how warm it is outside.
+     */
+    private static void resolveFallbacks(List<Candidate> candidates, List<QueryTerm> queryTerms) {
+        if (queryTerms.stream().allMatch(term -> term.fallbacks().isEmpty())) {
+            return;
+        }
+        List<QueryTerm> ownTerms = queryTerms.stream().map(QueryTerm::withoutFallbacks).toList();
+        List<Candidate> direct = new ArrayList<>();
+        List<Candidate> throughFallback = new ArrayList<>();
+        for (Candidate candidate : candidates) {
+            if (unexplainedTerms(ownTerms, candidate.itemTokens()).isEmpty()) {
+                direct.add(candidate);
+            } else if (unexplainedTerms(queryTerms, candidate.itemTokens()).isEmpty()) {
+                throughFallback.add(candidate);
+            }
+        }
+        if (direct.isEmpty() || throughFallback.isEmpty()) {
+            return;
+        }
+        candidates.removeAll(
+                bestPointPreference(direct) >= bestPointPreference(throughFallback) ? throughFallback : direct);
+    }
+
+    private static int bestPointPreference(List<Candidate> candidates) {
+        return candidates.stream().mapToInt(Candidate::pointPreference).max().orElseThrow();
     }
 
     /**

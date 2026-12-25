@@ -72,6 +72,13 @@ class EnglishLanguageSupportTest {
     }
 
     @Test
+    void outdoorWordsMeanTheWeatherOnlyAsAFallback() {
+        assertEquals(Set.of(List.of("outdoor")), english.synonyms("outside", true));
+        assertTrue(english.fallbackSynonyms("outside").contains(List.of("weather")));
+        assertTrue(english.fallbackSynonyms("kitchen").isEmpty());
+    }
+
+    @Test
     void resolvesSynonymsComparativesAndCompoundNouns() {
         assertTrue(english.synonyms("music", false).contains(List.of("playback")));
         assertTrue(english.synonyms("warmer", false).contains(List.of("temperature")));

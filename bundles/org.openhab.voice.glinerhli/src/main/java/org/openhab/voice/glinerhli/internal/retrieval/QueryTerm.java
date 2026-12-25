@@ -28,13 +28,20 @@ import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
  * query, and scope keywords never name a target themselves, but their synonyms may (e.g. "warmer" names a
  * temperature).
  *
+ * @param fallbacks phrases the word refers to if no item matches it or its alternatives, see
+ *            {@link LanguageSupport#fallbackSynonyms}
+ *
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWord) {
+record QueryTerm(String token, Set<List<String>> alternatives, Set<List<String>> fallbacks, boolean actionWord) {
 
     /** How much a match on a tag name counts, compared with one on the item's own words. Many items share a tag. */
     static final float TAG_WEIGHT = 0.25f;
+
+    QueryTerm withoutFallbacks() {
+        return fallbacks.isEmpty() ? this : new QueryTerm(token, alternatives, Set.of(), actionWord);
+    }
 
     boolean names() {
         return !actionWord || !alternatives.isEmpty();
@@ -45,7 +52,16 @@ record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWor
     }
 
     boolean hitsAny(Set<String> itemTokens) {
-        return hitsExactly(itemTokens) || alternatives.stream().flatMap(List::stream).anyMatch(itemTokens::contains);
+        return hitsExactly(itemTokens) || alternatives.stream().flatMap(List::stream).anyMatch(itemTokens::contains)
+                || hitsFallback(itemTokens);
+    }
+
+    /**
+     * Returns {@code true} if all words of a fallback are in the item tokens. "Station" alone does not name a weather
+     * station.
+     */
+    private boolean hitsFallback(Set<String> itemTokens) {
+        return fallbacks.stream().anyMatch(itemTokens::containsAll);
     }
 
     /**
@@ -77,8 +93,8 @@ record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWor
         if (hitsExactly(itemTokens)) {
             return 1.0f;
         }
-        float best = 0.0f;
-        float sum = 0.0f;
+        float best = hitsFallback(itemTokens) ? 1.0f : 0.0f;
+        float sum = best;
         for (List<String> alternative : alternatives) {
             float fraction = (float) alternative.stream().filter(itemTokens::contains).count() / alternative.size();
             best = Math.max(best, fraction);
@@ -96,6 +112,7 @@ record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWor
         for (QueryTerm term : terms) {
             words.add(term.token());
             term.alternatives().forEach(words::addAll);
+            term.fallbacks().forEach(words::addAll);
         }
         return words;
     }
@@ -120,7 +137,8 @@ record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWor
         for (String token : rawTokens) {
             Set<List<String>> alternatives = new HashSet<>(language.synonyms(token, intent == Intent.QUERY_STATE));
             alternatives.remove(List.of(token));
-            terms.add(new QueryTerm(token, Set.copyOf(alternatives), language.isActionWord(token)));
+            terms.add(new QueryTerm(token, Set.copyOf(alternatives), language.fallbackSynonyms(token),
+                    language.isActionWord(token)));
         }
         return terms;
     }

@@ -280,11 +280,10 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("haustuer", Set.of("front door")), //
             Map.entry("schloss", Set.of("lock")), //
             Map.entry("abgeschlossen", Set.of("lock")), //
-            // Outdoor values come from weather services rather than a location
-            Map.entry("draußen", Set.of("weather")), //
-            Map.entry("draussen", Set.of("weather")), //
-            Map.entry("außen", Set.of("weather")), //
-            Map.entry("aussen", Set.of("weather")), //
+            Map.entry("draußen", Set.of("draussen", "außen", "aussen", "outdoor", "outside")), //
+            Map.entry("draussen", Set.of("draußen", "außen", "aussen", "outdoor", "outside")), //
+            Map.entry("außen", Set.of("draußen", "draussen", "aussen", "outdoor", "outside")), //
+            Map.entry("aussen", Set.of("draußen", "draussen", "außen", "outdoor", "outside")), //
             Map.entry("verschlossen", Set.of("lock")), //
             Map.entry("lautsprecher", Set.of("speaker")), //
             Map.entry("lautstärke", Set.of("volume")), //
@@ -323,7 +322,18 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("lauter", Set.of("volume")), //
             Map.entry("leiser", Set.of("volume")));
 
+    // Outdoor values come from outdoor sensors or, without any, from a weather station or service
+    private static final Set<String> WEATHER = Set.of("wetter", "wetterstation", "wetterdienst", "weather",
+            "weather station", "weather service");
+    private static final Map<String, Set<String>> FALLBACK_SYNONYMS = Map.of("draußen", WEATHER, "draussen", WEATHER,
+            "außen", WEATHER, "aussen", WEATHER);
+
     private static final Map<String, Set<String>> QUERY_PROPERTY_SYNONYMS = Map.ofEntries( //
+            // Item labels are not split into the parts of a compound noun
+            Map.entry("draußen", Set.of("außentemperatur", "aussentemperatur")), //
+            Map.entry("draussen", Set.of("außentemperatur", "aussentemperatur")), //
+            Map.entry("außen", Set.of("außentemperatur", "aussentemperatur")), //
+            Map.entry("aussen", Set.of("außentemperatur", "aussentemperatur")), //
             Map.entry("warm", Set.of("temperature")), //
             Map.entry("heiß", Set.of("temperature")), //
             Map.entry("heiss", Set.of("temperature")), //
@@ -428,6 +438,11 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     @Override
     protected Map<String, Set<String>> semanticTokenSynonyms() {
         return SEMANTIC_SYNONYMS;
+    }
+
+    @Override
+    protected Map<String, Set<String>> fallbackTokenSynonyms() {
+        return FALLBACK_SYNONYMS;
     }
 
     @Override

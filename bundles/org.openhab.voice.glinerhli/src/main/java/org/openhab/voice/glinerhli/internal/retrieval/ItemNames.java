@@ -89,6 +89,21 @@ final class ItemNames {
     }
 
     /**
+     * Returns the labels and synonyms of the semantic tags of the locations. Locations of a kind of "Outdoor", e.g. a
+     * garden, are named "Outdoor" too.
+     */
+    List<String> locationTagNamesOf(List<Item> locations, Locale locale) {
+        List<String> names = new ArrayList<>(tagNamesOf(locations, locale));
+        Class<? extends Tag> outdoor = semanticTagRegistry.getTagClassById("Outdoor");
+        if (outdoor != null && locations.stream().flatMap(location -> location.getTags().stream())
+                .map(semanticTagRegistry::getTagClassById)
+                .anyMatch(tagClass -> tagClass != null && outdoor.isAssignableFrom(tagClass))) {
+            names.addAll(semanticsService.getLabelAndSynonyms(outdoor, locale));
+        }
+        return names.stream().distinct().toList();
+    }
+
+    /**
      * Returns the labels, synonyms and tag names of the items.
      */
     List<String> allNamesOf(List<Item> items, Locale locale) {

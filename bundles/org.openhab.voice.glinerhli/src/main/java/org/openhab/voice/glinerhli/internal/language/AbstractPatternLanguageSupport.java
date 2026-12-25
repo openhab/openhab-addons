@@ -107,6 +107,14 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     /**
+     * Optional mapping from lowercase words to the phrases of {@link #fallbackSynonyms}, in the format of
+     * {@link #semanticTokenSynonyms()}.
+     */
+    protected Map<String, Set<String>> fallbackTokenSynonyms() {
+        return Map.of();
+    }
+
+    /**
      * Optional mapping from lowercase property adjectives (e.g. {@code warm}, {@code humid}) to the phrases of the
      * property they ask about. Only applied to state queries: in commands or statements such adjectives describe a
      * condition ("it is too warm") rather than name a target, and grounding on them could pick the wrong direction.
@@ -310,6 +318,12 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     @Override
+    public Set<List<String>> fallbackSynonyms(String word) {
+        return fallbackTokenSynonyms().getOrDefault(word, Set.of()).stream().map(phrase -> List.of(phrase.split(" ")))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Override
     public boolean hasCompleteSynonyms(String word) {
         // The synonyms of an unlisted word are those of its parts
         return semanticTokenSynonyms().containsKey(word) || synonyms(word, false).isEmpty();
@@ -320,6 +334,8 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         Set<String> expanded = new HashSet<>(words);
         for (String word : words) {
             synonyms(word, false).forEach(expanded::addAll);
+            // The words of longer phrases, e.g. "station", mean something else on their own
+            fallbackSynonyms(word).stream().filter(phrase -> phrase.size() == 1).forEach(expanded::addAll);
         }
         return Set.copyOf(expanded);
     }
