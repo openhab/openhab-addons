@@ -134,6 +134,7 @@ public class ReolinkHandler extends ChannelDuplexHandler {
                     String previousAuth = ipCameraHandler.reolinkAuth;
                     ipCameraHandler.reolinkAuth = "&token=" + Helper.searchString(content, "\"name\" : \"");
                     if (ipCameraHandler.reolinkAuth.length() > 7) {
+                        ipCameraHandler.reolinkLoginSucceeded();
                         if (!previousAuth.equals(ipCameraHandler.reolinkAuth)) {
                             ipCameraHandler.logoutReolinkToken(previousAuth);
                         }
@@ -148,8 +149,7 @@ public class ReolinkHandler extends ChannelDuplexHandler {
                         ipCameraHandler.sendHttpPOST("/api.cgi?cmd=GetAbility" + ipCameraHandler.reolinkAuth,
                                 "[{ \"cmd\":\"GetAbility\", \"param\":{ \"User\":{ \"userName\":\"admin\" }}}]");
                     } else {
-                        ipCameraHandler.cameraConfigError(
-                                "Check your user and password are correct as the Reolink camera gave a bad login response");
+                        ipCameraHandler.reolinkLoginFailed();
                     }
                     break;
                 case "/api.cgi?cmd=GetAbility": // Used to check what channels the camera supports
