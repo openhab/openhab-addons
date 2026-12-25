@@ -178,36 +178,6 @@ Import-Package: \
     </dependencies>
   </dependencyManagement>
 
-  <repositories>
-    <!-- Required for Karaf ${karaf.version} while the release vote is running. Remove once it is released. -->
-    <repository>
-      <releases>
-        <enabled>true</enabled>
-      </releases>
-      <snapshots>
-        <enabled>false</enabled>
-      </snapshots>
-      <id>apache-karaf-staging-1225</id>
-      <name>Apache Karaf Staging Repository</name>
-      <url>https://repository.apache.org/content/repositories/orgapachekaraf-1225/</url>
-    </repository>
-  </repositories>
-
-  <pluginRepositories>
-    <!-- Required for karaf-maven-plugin ${karaf.version}, see the repository comment above. -->
-    <pluginRepository>
-      <releases>
-        <enabled>true</enabled>
-      </releases>
-      <snapshots>
-        <enabled>false</enabled>
-      </snapshots>
-      <id>apache-karaf-staging-1225</id>
-      <name>Apache Karaf Staging Repository</name>
-      <url>https://repository.apache.org/content/repositories/orgapachekaraf-1225/</url>
-    </pluginRepository>
-  </pluginRepositories>
-
   <build>
     <pluginManagement>
       <plugins>
