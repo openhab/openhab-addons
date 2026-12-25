@@ -13,6 +13,7 @@
 package org.openhab.binding.knx.internal.client;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.File;
@@ -25,10 +26,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
@@ -37,11 +40,18 @@ import java.util.concurrent.locks.ReentrantLock;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.mockito.ArgumentCaptor;
+import org.openhab.binding.knx.internal.handler.KNXBridgeBaseThingHandler.CommandExtensionData;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.types.Type;
 
 import io.calimero.DataUnitBuilder;
 import io.calimero.GroupAddress;
 import io.calimero.IndividualAddress;
 import io.calimero.KNXAddress;
+import io.calimero.KNXException;
 import io.calimero.KNXTimeoutException;
 import io.calimero.Priority;
 import io.calimero.cemi.CEMILData;
@@ -107,11 +117,38 @@ class DataSecureTest {
     @Test
     void readResponseIsEncryptedWithTheGroupKey() throws Exception {
         CapturingLink link = new CapturingLink(OPENHAB);
-        try (ProcessCommunicationResponder responder = new ProcessCommunicationResponder(link, newSal(link))) {
-            responder.write(SECURE_GROUP, true);
+        try (ProcessCommunicationResponder responder = AbstractKNXClient.newResponseCommunicator(link, newSal(link),
+                new ReentrantLock())) {
+            responder.write(new CommandDP(SECURE_GROUP, "test", 0, "1.001"), "on");
         }
 
         assertEquals(GROUP_RESPONSE, DataUnitBuilder.getAPDUService(decrypt(link.lastApdu())));
+    }
+
+    @Test
+    @Timeout(30)
+    void clientSendsCommandsResponsesAndReadsSecured() throws Exception {
+        SecureClient client = new SecureClient(OPENHAB);
+
+        client.writeToKNX(SWITCH_ON);
+        assertEquals(GROUP_WRITE, DataUnitBuilder.getAPDUService(decrypt(client.link.lastApdu())));
+
+        client.respondToKNX(SWITCH_ON);
+        assertEquals(GROUP_RESPONSE, DataUnitBuilder.getAPDUService(decrypt(client.link.lastApdu())));
+
+        client.readDatapoint(new CommandDP(SECURE_GROUP, "test", 0, "1.001"));
+        client.readJob.run();
+        assertEquals(GROUP_READ, DataUnitBuilder.getAPDUService(decrypt(client.link.lastApdu())));
+    }
+
+    @Test
+    @Timeout(30)
+    void clientReportsSecureTelegramItCannotSend() {
+        SecureClient client = new SecureClient(NO_ADDRESS);
+
+        KNXException e = assertThrows(KNXException.class, () -> client.writeToKNX(SWITCH_ON));
+        assertInstanceOf(KnxSecureException.class, e.getCause());
+        assertTrue(client.link.allApdus().isEmpty());
     }
 
     @Test
@@ -356,6 +393,54 @@ class DataSecureTest {
         Security security = Security.newSecurity();
         security.useKeyring(Keyring.load(keyringFile), "habopen".toCharArray());
         return security;
+    }
+
+    private static final OutboundSpec SWITCH_ON = new OutboundSpec() {
+        @Override
+        public String getDPT() {
+            return "1.001";
+        }
+
+        @Override
+        public GroupAddress getGroupAddress() {
+            return SECURE_GROUP;
+        }
+
+        @Override
+        public Type getValue() {
+            return OnOffType.ON;
+        }
+
+        @Override
+        public boolean matchesDestination(GroupAddress groupAddress) {
+            return SECURE_GROUP.equals(groupAddress);
+        }
+    };
+
+    /** A connected client with the keyring, on a link that records what it is asked to send. */
+    private static class SecureClient extends AbstractKNXClient {
+        final CapturingLink link;
+        final Runnable readJob;
+
+        SecureClient(IndividualAddress address) {
+            this(address, mock(ScheduledExecutorService.class));
+        }
+
+        private SecureClient(IndividualAddress address, ScheduledExecutorService scheduler) {
+            super(60, new ThingUID("knx:ip:test"), 1, 50, 1, scheduler, new CommandExtensionData(new TreeMap<>()),
+                    keyringSecurity(), mock(StatusUpdateCallback.class));
+            link = new CapturingLink(address);
+            initialize();
+            assertTrue(isConnected());
+            ArgumentCaptor<Runnable> job = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).scheduleWithFixedDelay(job.capture(), anyLong(), anyLong(), any());
+            readJob = job.getValue();
+        }
+
+        @Override
+        protected KNXNetworkLink establishConnection() {
+            return link;
+        }
     }
 
     private static class TestClock implements InstantSource {
