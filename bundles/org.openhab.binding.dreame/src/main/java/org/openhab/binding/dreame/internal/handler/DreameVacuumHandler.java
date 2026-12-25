@@ -78,6 +78,10 @@ public class DreameVacuumHandler extends BaseThingHandler {
     }
 
     private int connectionGeneration;
+    // Device states (4/1) in which the upstream integration considers a task running.
+    private static final Set<String> RUNNING_OPERATING_STATUSES = Set.of("CLEANING", "PARTIAL_CLEANING",
+            "ROOM_CLEANING", "ZONE_CLEANING", "SPOT_CLEANING", "FAST_MAPPING", "CRUISING_PATH", "CRUISING_POINT",
+            "SHORTCUT");
     private final Map<String, State> states = new HashMap<>();
     private final Set<String> availableProperties = new HashSet<>();
     private final DreameVacuumMapState mapState = new DreameVacuumMapState();
@@ -260,6 +264,7 @@ public class DreameVacuumHandler extends BaseThingHandler {
                 });
                 consecutiveStatusFailures = 0;
                 updateStatus(ThingStatus.ONLINE);
+                updateCleaningModeOptions(device);
             }
         } catch (DreameCloudException | IllegalArgumentException e) {
             synchronized (this) {
@@ -357,24 +362,45 @@ public class DreameVacuumHandler extends BaseThingHandler {
     }
 
     /**
-     * Sets the cleaning-mode options of this Thing, with "mopping after sweeping" only when model and firmware
-     * support it. The labels are localized from the channel type's option keys.
+     * Sets the cleaning-mode options of this Thing, with "mopping after sweeping" only when model and firmware support
+     * it and the current task allows it. The labels are localized from the channel type's option keys.
      */
     private void updateCleaningModeOptions(DreameDevice device) {
-        boolean supported = DreameVacuumCapabilities.supportsMoppingAfterSweeping(device);
-        if (Boolean.valueOf(supported).equals(moppingAfterSweepingOffered)) {
+        boolean offered = moppingAfterSweepingAllowed(device);
+        if (Boolean.valueOf(offered).equals(moppingAfterSweepingOffered)) {
             return;
         }
-        moppingAfterSweepingOffered = supported;
+        moppingAfterSweepingOffered = offered;
         stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), "cleaning-mode"),
-                cleaningModeOptions(device));
+                cleaningModeOptions(offered));
     }
 
-    static List<StateOption> cleaningModeOptions(DreameDevice device) {
+    private boolean moppingAfterSweepingAllowed(DreameDevice device) {
+        return moppingAfterSweepingAllowed(device, states.get("task-status"), states.get("operating-status"),
+                states.get("cleaning-mode"));
+    }
+
+    /**
+     * Like the upstream integration, a running clean cannot switch to mopping after sweeping; the mode stays available
+     * while it is the active one. Unknown task values count as running, a task state not reported yet does not.
+     */
+    static boolean moppingAfterSweepingAllowed(DreameDevice device, @Nullable State taskStatus,
+            @Nullable State operatingStatus, @Nullable State cleaningMode) {
+        if (!DreameVacuumCapabilities.supportsMoppingAfterSweeping(device)) {
+            return false;
+        }
+        boolean running = taskStatus instanceof StringType task && !"COMPLETED".equals(task.toString())
+                && !"DOCKING_PAUSED".equals(task.toString())
+                || operatingStatus instanceof StringType operating
+                        && RUNNING_OPERATING_STATUSES.contains(operating.toString());
+        return !running || cleaningMode instanceof StringType mode && "MOPPING_AFTER_SWEEPING".equals(mode.toString());
+    }
+
+    static List<StateOption> cleaningModeOptions(boolean withMoppingAfterSweeping) {
         List<StateOption> options = new ArrayList<>(
                 List.of(new StateOption("SWEEPING", "Sweeping"), new StateOption("MOPPING", "Mopping"),
                         new StateOption("SWEEPING_AND_MOPPING", "Sweeping and Mopping")));
-        if (DreameVacuumCapabilities.supportsMoppingAfterSweeping(device)) {
+        if (withMoppingAfterSweeping) {
             options.add(new StateOption("MOPPING_AFTER_SWEEPING", "Mopping after Sweeping"));
         }
         return options;
@@ -541,6 +567,12 @@ public class DreameVacuumHandler extends BaseThingHandler {
                         logger.debug("Vacuum setting {} is unavailable for model {}", setting, device.model());
                         return;
                     }
+                    if (setting == DreameVacuumSetting.CLEANING_MODE && value == 3
+                            && !moppingAfterSweepingAllowed(device)) {
+                        logger.debug("Mopping after sweeping is not available for model {} in its current task state",
+                                device.model());
+                        return;
+                    }
                 }
                 try {
                     account.setVacuumSetting(device, setting, value,
@@ -616,6 +648,9 @@ public class DreameVacuumHandler extends BaseThingHandler {
         if (!updates.isEmpty()) {
             updates.forEach(this::publishState);
             updateStatus(ThingStatus.ONLINE);
+            if (device != null) {
+                updateCleaningModeOptions(device);
+            }
         }
     }
 
