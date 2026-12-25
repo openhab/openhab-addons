@@ -57,6 +57,7 @@ class EnglishLanguageSupportTest {
     void recognizesRequestsForInformation() {
         assertTrue(english.asksForState("What is the electricity tariff"));
         assertTrue(english.asksForState("Is the kitchen window closed"));
+        assertTrue(english.asksForState("Did you unlock the front door?"));
         assertFalse(english.asksForState("Can you turn on the light?"));
     }
 

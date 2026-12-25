@@ -81,7 +81,10 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
                 entry(Intent.OPEN, keywords("open\\w*|raise")), //
                 entry(Intent.CLOSE, keywords("clos\\w*|shut")), //
                 entry(Intent.TURN_OFF, keywords("off|turn\\s+off|switch\\s+off")), //
-                entry(Intent.TURN_ON, keywords("on|start\\w*|turn\\s+on|switch\\s+on"))), //
+                entry(Intent.TURN_ON, keywords("on|start\\w*|turn\\s+on|switch\\s+on")), //
+                entry(Intent.LOCK, keywords("lock\\s+(?:the|all|every|both|my|our|it|this|that|up)"
+                        + "|^(?:(?:please|can|could|would|will|you|so|ok|okay|and)[\\s,]+)*lock\\s+(?!.*\\b(?:on|off|open)\\b)\\p{L}+")), //
+                entry(Intent.UNLOCK, keywords("unlock|unlocking"))), //
                 keywords("all|every|both"), //
                 Pattern.compile(
                         "(?iu)^\\s*(is|are|was|were|does|do|did|has|have|which|who|where|when|why|tell\\s+me|show\\s+me)\\b"), //
@@ -335,6 +338,11 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     @Override
     public Set<String> onOffWords(OnOffType state) {
         return state == OnOffType.ON ? Set.of("on") : Set.of("off");
+    }
+
+    @Override
+    public List<String> lockWords(boolean lock) {
+        return lock ? List.of("lock", "locked") : List.of("unlock", "unlocked");
     }
 
     @Override

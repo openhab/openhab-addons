@@ -84,7 +84,7 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
     /**
      * @param speakerLocation name of the location group the utterance is spoken in, if any
      */
-    protected record CommandCase(String utterance, @Nullable String speakerLocation, String expectedItem,
+    protected record CommandCase(String utterance, @Nullable String speakerLocation, Set<String> expectedItems,
             Command expectedCommand) {
     }
 
@@ -101,12 +101,16 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
     }
 
     protected static CommandCase command(String utterance, String expectedItem, Command expectedCommand) {
-        return new CommandCase(utterance, null, expectedItem, expectedCommand);
+        return command(utterance, Set.of(expectedItem), expectedCommand);
+    }
+
+    protected static CommandCase command(String utterance, Set<String> expectedItems, Command expectedCommand) {
+        return new CommandCase(utterance, null, expectedItems, expectedCommand);
     }
 
     protected static CommandCase commandIn(String speakerLocation, String utterance, String expectedItem,
             Command expectedCommand) {
-        return new CommandCase(utterance, speakerLocation, expectedItem, expectedCommand);
+        return new CommandCase(utterance, speakerLocation, Set.of(expectedItem), expectedCommand);
     }
 
     protected static QueryCase query(String utterance, String expectedSubstring) {
@@ -224,6 +228,7 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
         Hashtable<String, Object> properties = new Hashtable<>();
         properties.put("modelBasePath", modelsDir.toAbsolutePath().toString());
         properties.put("autoDownloadModels", false);
+        properties.put("enableLockCommands", true);
         properties.put("glinerRepoId", glinerRepoId);
         String variant = System.getProperty("glinerhli.test.variant", "");
         if (!variant.isBlank()) {
@@ -322,9 +327,9 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
             report.append(String.format("FAIL [%s] rejected: %s%n", utterance, e.getMessage()));
             return false;
         }
-        boolean received = waitFor(() -> commandEvents.stream().anyMatch(e -> isExpected(e, tc)),
-                COMMAND_EVENT_TIMEOUT_MS, 50);
-        Set<String> allowedItems = allowedTargets(tc.expectedItem());
+        boolean received = waitFor(() -> receivedExpectedCommands(tc), COMMAND_EVENT_TIMEOUT_MS, 50);
+        Set<String> allowedItems = tc.expectedItems().stream().flatMap(item -> allowedTargets(item).stream())
+                .collect(Collectors.toSet());
         // The runtime forwards a group command to the members asynchronously; wait for all of them, otherwise they
         // arrive during the next case and are counted as its unexpected commands
         received = received && waitFor(() -> commandEvents.stream().map(ItemCommandEvent::getItemName)
@@ -332,12 +337,12 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
         List<String> unexpected = commandEvents.stream().filter(e -> !allowedItems.contains(e.getItemName()))
                 .map(e -> e.getItemName() + "=" + e.getItemCommand()).toList();
         if (!received || !unexpected.isEmpty()) {
-            report.append(String.format("FAIL [%s] expected (%s, %s), got %s%n", utterance, tc.expectedItem(),
+            report.append(String.format("FAIL [%s] expected (%s, %s), got %s%n", utterance, tc.expectedItems(),
                     tc.expectedCommand(), commandEvents.stream().map(e -> e.getItemName() + "=" + e.getItemCommand())
                             .collect(Collectors.joining(", "))));
             return false;
         }
-        report.append(String.format("PASS [%s] -> (%s, %s) '%s'%n", utterance, tc.expectedItem(), tc.expectedCommand(),
+        report.append(String.format("PASS [%s] -> (%s, %s) '%s'%n", utterance, tc.expectedItems(), tc.expectedCommand(),
                 response));
         return true;
     }
@@ -369,8 +374,9 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
         }
     }
 
-    private static boolean isExpected(ItemCommandEvent event, CommandCase tc) {
-        return tc.expectedItem().equals(event.getItemName()) && tc.expectedCommand().equals(event.getItemCommand());
+    private boolean receivedExpectedCommands(CommandCase tc) {
+        return commandEvents.stream().filter(e -> tc.expectedCommand().equals(e.getItemCommand()))
+                .map(ItemCommandEvent::getItemName).collect(Collectors.toSet()).containsAll(tc.expectedItems());
     }
 
     /**

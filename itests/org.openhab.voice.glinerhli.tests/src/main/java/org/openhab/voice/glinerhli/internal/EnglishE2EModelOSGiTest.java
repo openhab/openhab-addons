@@ -15,6 +15,7 @@ package org.openhab.voice.glinerhli.internal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.library.types.HSBType;
@@ -197,10 +198,29 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 command("Set the kitchen speaker input to Radio", "Kitchen_Speaker_Input", new StringType("FM")), //
                 command("Set the living room receiver input to Media Server", "LivingRoom_Receiver_Input",
                         new StringType("Server")), //
-                // Locks
+                // Switching a lock
                 command("Turn on the garage door lock", "Garage_BackDoor_Lock", OnOffType.ON), //
                 command("Turn off the garage door lock", "Garage_BackDoor_Lock", OnOffType.OFF), //
                 command("Turn on the front door lock", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.ON), //
+                // Locking and unlocking
+                command("Lock the front door", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.ON), //
+                command("Lock front door", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.ON), //
+                command("Can you lock garage back door?", "Garage_BackDoor_Lock", OnOffType.ON), //
+                command("Unlock the front door", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.OFF), //
+                command("Can you unlock the front door please?", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.OFF), //
+                command("Lock the garage back door", "Garage_BackDoor_Lock", OnOffType.ON), //
+                command("Unlock the garage back door", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Unlock the garage back door.", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Unlock the back door", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Lock the garage door", "Garage_BackDoor_Lock", OnOffType.ON), //
+                command("Unlock the garage door", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Unlock the garage door lock", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Unlock the door in the garage", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Unlock all doors", Set.of("Garage_BackDoor_Lock", "GroundFloor_Corridor_FrontDoor_Lock"),
+                        OnOffType.OFF), //
+                command("Lock all doors", Set.of("Garage_BackDoor_Lock", "GroundFloor_Corridor_FrontDoor_Lock"),
+                        OnOffType.ON), //
+                commandIn("gGarage", "Unlock the door", "Garage_BackDoor_Lock", OnOffType.OFF), //
                 // Synonyms of an item, a location and an equipment, see itemSynonyms()
                 command("Turn off the reading lamp", "Office_DeskLight", OnOffType.OFF), //
                 command("Turn on the ceiling light in the lounge", "LivingRoom_CeilingLight", OnOffType.ON), //
@@ -326,6 +346,28 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
     @Override
     protected List<RejectCase> rejectCases() {
         return List.of( //
+                // Requests to lock or unlock that do not name exactly one lock, or say more
+                reject("Lock the car"), //
+                reject("Turn off the car door lock"), //
+                reject("Turn off the lock"), //
+                reject("Lock car"), //
+                reject("Lock door"), //
+                reject("Don't lock front door"), //
+                reject("Unlock the car door"), //
+                reject("Unlock the door"), //
+                reject("Lock it"), //
+                reject("Unlock it"), //
+                reject("Garage door lock"), //
+                reject("Lock the garage door light"), //
+                reject("Lock the living room window"), //
+                reject("Don't unlock the front door"), //
+                reject("Do not unlock the front door"), //
+                reject("Never unlock the front door"), //
+                reject("I forgot to unlock the front door"), //
+                reject("Unlock the front door at 8"), //
+                reject("Unlock the front door in ten minutes"), //
+                reject("Unlock the front door and turn on the light"), //
+                reject("Unlock the neighbor's front door"), //
                 // Statements about a condition instead of a request
                 reject("It is too dark in the kitchen"), //
                 reject("It's too cold in the living room"), //
@@ -376,9 +418,6 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Navigate to the nearest gas station"), //
                 reject("Start the car"), //
                 reject("Check my email"), //
-                reject("Lock the car"), //
-                // Lock verbs are not mapped to commands, so security-relevant requests escalate
-                reject("Lock the front door"), //
                 // General knowledge questions about people, buildings, places, and nature
                 reject("How tall is the Eiffel Tower?"), //
                 reject("When was the Berlin Wall built?"), //

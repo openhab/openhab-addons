@@ -8,7 +8,7 @@
 	<config-description uri="voice:glinerhli">
 		<parameter-group name="interpretation">
 			<label>Interpretation</label>
-			<description>Thresholds deciding when an utterance is rejected instead of being interpreted.</description>
+			<description>Settings deciding when an utterance is rejected instead of being interpreted.</description>
 		</parameter-group>
 		<parameter-group name="response">
 			<label>Response</label>
@@ -42,6 +42,12 @@
 			<description>Minimum retrieval score required to match an openHAB Item: embedding cosine similarity plus bonuses for
 				matching names and locations, so scores may exceed 1.</description>
 			<default>0.55</default>
+		</parameter>
+		<parameter name="enableLockCommands" type="boolean" groupName="interpretation">
+			<label>Enable Lock Commands</label>
+			<description>Allow to lock and unlock doors, e.g. with "Unlock the front door". There is no confirmation, so a
+				misheard request can unlock a door.</description>
+			<default>false</default>
 		</parameter>
 
 		<parameter name="shortResponse" type="text" groupName="response">

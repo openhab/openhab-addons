@@ -63,6 +63,7 @@ Some examples:
 | Make it warmer or cooler | "Make it warmer in the bedroom"               | "Mach es kühler im Keller"                         |
 | Control media            | "Pause the music in the kitchen"              | "Nächster Titel im Büro"                           |
 | Change the volume        | "Turn up the volume in the kitchen"           | "Stell die Lautstärke in der Küche auf 40 Prozent" |
+| Lock a door              | "Lock the front door" (see [Locks](#locks))   | "Schließe die Haustür ab"                          |
 | Select an option         | "Set the office speaker input to Radio"       | "Stell den Eingang des Receivers auf TV"           |
 | Play a favorite          | "Play Morning Jazz in the kitchen"            | "Spiel Morning Jazz in der Küche"                  |
 | Control several Items    | "Close all shutters"                          | "Schalte alle Lichter aus"                         |
@@ -89,7 +90,32 @@ A request is not executed when:
 - the value does not fit the Item, e.g. "150 %";
 - the value is not one number, e.g. "twenty one point" when speech-to-text stopped early, or "twenty two and a half".
 
-To lock or unlock doors, use another interpreter or a rule: words such as "lock" are deliberately not mapped to commands.
+### Locks
+
+The interpreter can lock and unlock doors, e.g. "Unlock the front door", if you set `enableLockCommands` to `true`.
+It does so right away, without asking for a confirmation, so a misheard request can unlock your doors.
+
+By default, every request that would operate a lock is declined, e.g. also "Turn off the front door lock", or switching a group that contains a lock.
+
+These Items can be locked and unlocked:
+
+- Switch Items tagged `Lock` or `LockState`;
+- Items with one option to lock and one to unlock, labeled e.g. "Locked" and "Unlocked", or "Verriegelt" and "Entriegelt" on a German system.
+
+If the options are labeled like this, the labels decide which command is sent.
+Otherwise, `ON` locks and `OFF` unlocks.
+
+Switching a lock counts as locking or unlocking: "Turn on the front door lock" locks the door, "Turn off the front door lock" unlocks it.
+
+Lock requests are matched more strictly than others: a request with a word that does not fit the lock is declined, e.g. "Unlock the car door" when you only have a front door.
+If a lock is not found by the name you use, e.g. "Kellertür" for an Item labeled "Cellar Door", add that name as a [synonym](#preparing-your-items).
+If several locks match, e.g. "Unlock the door" with two doors, the request is declined unless only one of them is in the room you are in.
+The answer always names the locks, even if `shortResponse` is set.
+
+Questions such as "Is the front door locked?" are always answered.
+If lock commands are enabled, anyone who can talk to the interpreter can unlock your doors.
+To keep single locks out of voice control, hide them with openHAB's voice permission settings.
+If you combine interpreters, the next one may execute a lock request that this add-on declines.
 
 ### Location-Aware Requests
 
@@ -181,6 +207,7 @@ Its settings are available in _Settings → Add-on Settings → GLiNER Semantic 
 | ----------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `confidenceThreshold`   | `0.45`                                               | How sure the interpreter must be about what you want to do. Raise it to decline more uncertain requests, lower it to accept more phrasings. |
 | `similarityThreshold`   | `0.55`                                               | How well an Item must match the request. Raise it if wrong Items are controlled, lower it if Items are not found.                           |
+| `enableLockCommands`    | `false`                                              | Allow locking and unlocking doors. See [Locks](#locks).                                                                                     |
 | `shortResponse`         |                                                      | Answer for simple commands instead of a full sentence, e.g. "OK.". See [Usage](#usage).                                                     |
 | `autoDownloadModels`    | `true`                                               | Download missing models automatically. Disable it to provide the model files yourself.                                                      |
 | `modelBasePath`         | `${openhab.userdata}/gliner-hli`                     | _Advanced:_ Folder in which the models are stored.                                                                                          |

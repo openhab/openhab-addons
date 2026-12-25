@@ -21,6 +21,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -90,9 +91,52 @@ class ItemRankerTest {
         items.put(item.getName(), item);
     }
 
+    @Test
+    void picksALockOnlyIfItIsTheOnlyMatch() {
+        add(new SwitchItem("CellarDoorLock"), "Door 1", "Kitchen", "Lock");
+        ParsedUtterance unlock = new ParsedUtterance(Intent.UNLOCK, 0.9f, "door", null, null, false);
+
+        assertEquals(List.of("CellarDoorLock"), rank(unlock, "Unlock the door", null));
+        assertEquals(List.of("CellarDoorLock"), rank(unlock, "Unlock door 1", null));
+        assertEquals(List.of(), rank(unlock, "Unlock door 2", null));
+        assertEquals(List.of(), rank(unlock, "Unlock the door at 8", null));
+        assertEquals(List.of(), rank(unlock, "Unlock the car door", null));
+
+        add(new SwitchItem("PatioLock"), "Patio Sliding Door", "LivingRoom", "Lock");
+        assertEquals(List.of(), rank(unlock, "Unlock the door", null));
+        assertEquals(List.of("PatioLock"), rank(unlock, "Unlock the door", "LivingRoom"));
+        // The model sometimes takes the door for a location
+        assertEquals(List.of("PatioLock"), rank(new ParsedUtterance(Intent.UNLOCK, 0.9f, null, "door", null, false),
+                "Unlock the door", "LivingRoom"));
+        assertEquals(List.of("PatioLock"), rank(unlock, "Unlock the patio door", null));
+        assertEquals(Set.of("CellarDoorLock", "PatioLock"), Set.copyOf(
+                rank(new ParsedUtterance(Intent.LOCK, 0.9f, "doors", null, null, true), "Lock all doors", null)));
+    }
+
+    @Test
+    void aLockExplainsWholeGermanCompounds() {
+        add(new SwitchItem("GarageDoorLock"), "Garage Door Lock", null, "Lock");
+        ParsedUtterance unlock = new ParsedUtterance(Intent.UNLOCK, 0.9f, null, null, null, false);
+        List<IndexedItem> indexed = List.of(index(Objects.requireNonNull(items.get("GarageDoorLock"))));
+
+        for (Map.Entry<String, Integer> expected : Map
+                .of("Schließe die Garagentür auf", 1, "Schließe die Haustür auf", 0, "Schließe die Autotür auf", 0)
+                .entrySet()) {
+            SearchQuery query = SearchQuery.of(unlock, expected.getKey(), LanguageRegistry.forLocale(Locale.GERMAN),
+                    null);
+            assertNotNull(query);
+            assertEquals(expected.getValue(), ranker.rank(query, EMBEDDING, indexed, 5).size(), expected.getKey());
+        }
+    }
+
     private static @Nullable SearchQuery query(ParsedUtterance parsed, String utterance,
             @Nullable String speakerLocation) {
         return SearchQuery.of(parsed, utterance, LanguageRegistry.forLocale(Locale.ENGLISH), speakerLocation);
+    }
+
+    private IndexedItem index(Item item) {
+        ItemDocument document = ItemDocument.describe(item, hierarchy, names, Locale.ENGLISH);
+        return new IndexedItem(item.getName(), document.text(), EMBEDDING, document.tokens());
     }
 
     /**
@@ -107,8 +151,7 @@ class ItemRankerTest {
         List<IndexedItem> indexed = new ArrayList<>();
         for (Item item : items.values()) {
             if (!(item instanceof GroupItem)) {
-                ItemDocument document = ItemDocument.describe(item, hierarchy, names, Locale.ENGLISH);
-                indexed.add(new IndexedItem(item.getName(), document.text(), EMBEDDING, document.tokens()));
+                indexed.add(index(item));
             }
         }
         return ranker.rank(query, EMBEDDING, indexed, 3).stream().map(ScoredItem::item).map(Item::getName).toList();

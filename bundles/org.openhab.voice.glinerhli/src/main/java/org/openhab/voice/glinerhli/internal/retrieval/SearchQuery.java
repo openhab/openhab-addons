@@ -92,7 +92,11 @@ record SearchQuery(Intent intent, boolean allScope, @Nullable String rawUtteranc
         // Embedding similarity alone cannot reject out-of-domain utterances (unrelated text still scores high cosine
         // similarity), so a candidate must share at least one word naming its device or property with the utterance.
         List<QueryTerm> queryTerms = QueryTerm.extract(language, intent, rawDevice, rawLocation, rawUtterance).stream()
-                .filter(term -> !speakerRoomTokens.contains(term.token())).toList();
+                .filter(term -> !speakerRoomTokens.contains(term.token()))
+                // "Lock it" does not name an item labeled "Lock"
+                .filter(term -> !intent.isLockAction() || !(language.lockWords(true).contains(term.token())
+                        || language.lockWords(false).contains(term.token())))
+                .toList();
         if (queryTerms.stream().noneMatch(QueryTerm::names)) {
             return null;
         }

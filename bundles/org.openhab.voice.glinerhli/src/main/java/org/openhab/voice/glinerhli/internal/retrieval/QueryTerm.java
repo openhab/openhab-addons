@@ -48,6 +48,13 @@ record QueryTerm(String token, Set<List<String>> alternatives, boolean actionWor
         return hitsExactly(itemTokens) || alternatives.stream().flatMap(List::stream).anyMatch(itemTokens::contains);
     }
 
+    /**
+     * Returns {@code true} if all words of an alternative are in the item tokens, e.g. both of "front door".
+     */
+    boolean hitsWholeAlternative(Set<String> itemTokens) {
+        return alternatives.stream().anyMatch(itemTokens::containsAll);
+    }
+
     boolean hitsAny(ItemWords.Heard itemWords) {
         return hitsAny(itemWords.own()) || hitsAny(itemWords.fromTags());
     }
