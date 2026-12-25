@@ -19,6 +19,7 @@ import org.openhab.binding.freeathome.internal.util.FreeAtHomeGeneralException;
 import org.openhab.binding.freeathome.internal.util.PidTranslationUtils;
 import org.openhab.binding.freeathome.internal.valuestateconverter.BinaryValueStateConverter;
 import org.openhab.binding.freeathome.internal.valuestateconverter.BooleanValueStateConverter;
+import org.openhab.binding.freeathome.internal.valuestateconverter.ColorTemperatureValueStateConverter;
 import org.openhab.binding.freeathome.internal.valuestateconverter.DecimalValueStateConverter;
 import org.openhab.binding.freeathome.internal.valuestateconverter.ShuttercontrolValueStateConverter;
 import org.openhab.binding.freeathome.internal.valuestateconverter.ValueStateConverter;
@@ -186,6 +187,10 @@ public class FreeAtHomeDatapointGroup {
                 .equals(PidTranslationUtils.getValueTypeForPairingId(String.format("0x%04X", pairingId)));
     }
 
+    public boolean isColorTemperature() throws FreeAtHomeGeneralException {
+        return PidTranslationUtils.PID_VALUETYPE_COLORTEMPERATURE.equals(getValueType());
+    }
+
     public boolean isReadOnly() {
         return (DatapointGroupDirection.INPUTOUTPUT == datapointGroupDirection) ? false
                 : ((DatapointGroupDirection.INPUT == datapointGroupDirection) ? false : true);
@@ -256,6 +261,9 @@ public class FreeAtHomeDatapointGroup {
             case PidTranslationUtils.PID_VALUETYPE_SHUTTERMOVEMENT:
                 valueStateConverter = new ShuttercontrolValueStateConverter();
                 break;
+            case PidTranslationUtils.PID_VALUETYPE_COLORTEMPERATURE:
+                valueStateConverter = new ColorTemperatureValueStateConverter();
+                break;
             default:
                 valueStateConverter = new DecimalValueStateConverter();
                 logger.debug("Value converter not found for PairingID {} - using default",
@@ -281,6 +289,9 @@ public class FreeAtHomeDatapointGroup {
                 break;
             case PidTranslationUtils.PID_VALUETYPE_SHUTTERMOVEMENT:
                 itemTypeString = CoreItemFactory.ROLLERSHUTTER;
+                break;
+            case PidTranslationUtils.PID_VALUETYPE_COLORTEMPERATURE:
+                itemTypeString = CoreItemFactory.DIMMER;
                 break;
             default:
                 itemTypeString = CoreItemFactory.NUMBER;

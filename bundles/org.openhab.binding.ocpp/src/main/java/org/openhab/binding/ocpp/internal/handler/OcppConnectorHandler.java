@@ -313,17 +313,20 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     private void recoverTransaction(OcppChargePointHandler parent) {
-        Integer open = parent.recoverTransactionId(connectorId);
-        if (open != null) {
-            transactionId = open;
-            Integer start = parent.recoverMeterStart(open);
-            if (start != null) {
-                meterStart = start;
-                updateState(CHANNEL_METER_START, new QuantityType<>(start, Units.WATT_HOUR));
+        // Read and taken over in one go, so a stop arriving meanwhile clears it afterwards.
+        synchronized (lock) {
+            Integer open = parent.recoverTransactionId(connectorId);
+            if (open != null) {
+                transactionId = open;
+                Integer start = parent.recoverMeterStart(open);
+                if (start != null) {
+                    meterStart = start;
+                    updateState(CHANNEL_METER_START, new QuantityType<>(start, Units.WATT_HOUR));
+                }
+                externalStartWh = parent.recoverExternalStart(open);
+                refreshTransactionId();
+                logger.debug("Recovered open transaction {} on connector {} after restart", open, connectorId);
             }
-            externalStartWh = parent.recoverExternalStart(open);
-            refreshTransactionId();
-            logger.debug("Recovered open transaction {} on connector {} after restart", open, connectorId);
         }
     }
 
@@ -440,7 +443,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 Integer phaseCount = toPhaseCount(command);
                 if (phaseCount != null) {
                     numberPhasesRequested = phaseCount;
-                    if (!paused) {
+                    // The count travels in a profile. Without a limit there is none to send, and applying "no limit"
+                    // would clear one the charger still holds from before a restart.
+                    if (!paused && hasLimit()) {
                         applyLimit(outlet);
                     }
                 }
@@ -494,6 +499,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
             default:
                 break;
         }
+    }
+
+    private boolean hasLimit() {
+        return !Double.isNaN(currentLimitAmps) || !Double.isNaN(powerLimitWatts);
     }
 
     private void applyLimit() {
@@ -1337,15 +1346,17 @@ public class OcppConnectorHandler extends BaseThingHandler {
             publishStopTimestamp(request);
             return;
         }
-        Integer start = meterStart;
-        if (meterStop != null) {
-            updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+        synchronized (lock) {
+            Integer start = meterStart;
+            if (meterStop != null) {
+                updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+            }
+            updateState(CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, start, externalStartWh));
+            meterStart = null;
+            externalStartWh = null;
+            publishStopTimestamp(request);
+            publishTransactionId(null);
         }
-        updateState(CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, start, externalStartWh));
-        meterStart = null;
-        externalStartWh = null;
-        publishStopTimestamp(request);
-        publishTransactionId(null);
         carryLimitPastTransaction();
     }
 

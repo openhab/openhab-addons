@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
@@ -71,6 +72,7 @@ import com.google.gson.Gson;
  * updating states, and providing dynamic state options via {@link HassBridgeDynamicStateDescriptionProvider}.
  *
  * @author Jimmy Tanagra - Initial contribution
+ * @author Arne Seime - Relay Home Assistant availability as Thing status
  */
 @NonNullByDefault
 public class HassBridgeDeviceHandler extends BaseThingHandler {
@@ -87,7 +89,15 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     private final HassBridgeDynamicCommandDescriptionProvider commandDescriptionProvider;
 
     // Maps entityId -> Set of channel UIDs configured for it
-    private final Map<String, Set<ChannelUID>> entityToChannelsMap = new ConcurrentHashMap<>();
+    // Replaced as a whole, never modified in place, so readers see either the previous or the new mappings
+    private volatile Map<String, Set<ChannelUID>> entityToChannelsMap = Map.of();
+    // Orders the publication of channel states: a replay of a cached state reads the cache under this lock, and the
+    // bridge caches every state before it dispatches it, so a replay cannot publish a state older than a live update
+    private final Object channelStateLock = new Object();
+    // Entity ID -> sequence number of its latest state update; asynchronous results such as fetched images are only
+    // published for the latest one
+    private final Map<String, Long> latestStateUpdates = new ConcurrentHashMap<>();
+    private final AtomicLong stateUpdateSequence = new AtomicLong();
 
     private final Object registeredBridgeHandlerLock = new Object();
     // Serializes bridge registration and unregistration with dispose so a disposed handler cannot remain registered.
@@ -126,7 +136,9 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
     @Override
     public void dispose() {
-        this.disposed = true;
+        synchronized (this) {
+            this.disposed = true;
+        }
         this.channelsInitialized = false;
 
         HassBridgeBridgeHandler handlerToUnregister = null;
@@ -136,7 +148,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                     handlerToUnregister = registeredBridgeHandler;
                     registeredBridgeHandler = null;
                     requiredEntityIds.clear();
-                    entityToChannelsMap.clear();
+                    entityToChannelsMap = Map.of();
                 }
 
                 if (handlerToUnregister != null) {
@@ -160,7 +172,11 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE && bridgeHandler != null) {
             buildChannels(false);
         } else {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+            // Under the same lock as updateAvailabilityStatus(): the bridge marks its snapshot incomplete before it
+            // goes offline, so a concurrent availability update either finished before this one or skips the update.
+            synchronized (this) {
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+            }
         }
     }
 
@@ -181,9 +197,25 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         Channel channel = getThing().getChannel(channelUID);
         String entityId = channel == null ? null : getConfiguredEntityId(channel);
         if (entityId != null) {
-            HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
-            if (bridgeHandler != null) {
-                bridgeHandler.replayCachedEntityState(entityId);
+            replayCachedEntityState(entityId);
+        }
+    }
+
+    /**
+     * Publishes the last known state of an entity again without requesting an update from Home Assistant.
+     */
+    private void replayCachedEntityState(String entityId) {
+        if (disposed || getCallback() == null) {
+            return;
+        }
+        HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
+        if (bridgeHandler == null) {
+            return;
+        }
+        synchronized (channelStateLock) {
+            EntityState cachedState = bridgeHandler.getCachedEntityState(entityId);
+            if (cachedState != null) {
+                applyEntityStateLocked(cachedState, this::refreshChannelData);
             }
         }
     }
@@ -206,6 +238,17 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
         if (getCallback() != null) {
             buildChannels(false);
         }
+    }
+
+    /**
+     * Called by {@link HassBridgeBridgeHandler} after Home Assistant removed entities of this Thing from its state
+     * machine, so the Thing status no longer counts their last states.
+     */
+    public void onEntityStatesRemoved() {
+        if (disposed || getCallback() == null) {
+            return;
+        }
+        updateAvailabilityStatus();
     }
 
     /**
@@ -235,7 +278,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     private void applyEntityState(EntityState entityState, BiConsumer<Channel, ParsedData> channelDataDispatcher) {
-        if (getCallback() == null) {
+        if (disposed || getCallback() == null) {
             return;
         }
         // Rebuild if initialization was deferred or this required entity is not mapped yet.
@@ -243,12 +286,72 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             buildChannels(false);
         }
 
-        if (!entityToChannelsMap.containsKey(entityState.entityId())) {
+        synchronized (channelStateLock) {
+            applyEntityStateLocked(entityState, channelDataDispatcher);
+        }
+    }
+
+    private void applyEntityStateLocked(EntityState entityState,
+            BiConsumer<Channel, ParsedData> channelDataDispatcher) {
+        if (disposed || !entityToChannelsMap.containsKey(entityState.entityId())) {
             return;
         }
 
-        updateStatus(ThingStatus.ONLINE);
+        updateAvailabilityStatus();
         applyStateUpdates(entityState, channelDataDispatcher);
+    }
+
+    /**
+     * Derives the Thing status from the cached states of the mapped entities. The Thing is ONLINE once any of them has
+     * a state other than {@code unavailable}, and OFFLINE when Home Assistant reports all known ones as
+     * {@code unavailable}, which happens when the integration or device providing them is down. {@code unknown} means
+     * the entity is available but has no value yet, so it counts as available. The status is only derived from a
+     * complete entity state snapshot of a connected bridge: until the bridge has received the snapshot, a
+     * Thing without a status yet waits for entity states and any other Thing keeps its status, and the bridge
+     * completing the snapshot triggers a new evaluation.
+     */
+    private void updateAvailabilityStatus() {
+        HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
+        if (bridgeHandler == null) {
+            return;
+        }
+        // Entity events can reach this handler while it is shut down: the framework marks the Thing UNINITIALIZED
+        // before calling dispose() and keeps the callback until after it returns. When other device Things are
+        // disposed first, the bridge re-subscribes and Home Assistant answers with a snapshot that lands in exactly
+        // that window. A handler that is still registered only sees UNINITIALIZED then, as the framework sets
+        // INITIALIZING before initialize(), so neither case may bring back a status for a Thing that is shutting down.
+        synchronized (this) {
+            ThingStatus status = getThing().getStatus();
+            if (disposed || status == ThingStatus.UNINITIALIZED) {
+                return;
+            }
+            if (!bridgeHandler.isEntityStateSnapshotComplete()) {
+                // The cache may be filled only partially, for example while the initial snapshot after a reconnect is
+                // being cached, or hold the last states of a disconnected bridge, whose status bridgeStatusChanged()
+                // sets.
+                if (status == ThingStatus.INITIALIZING || status == ThingStatus.UNKNOWN) {
+                    updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
+                            "Waiting for Home Assistant entity states");
+                }
+                return;
+            }
+            // Read the cache under the same lock as the status update: the bridge caches a state before dispatching
+            // it, so the thread that publishes last has also read the latest states, and a replay that read the cache
+            // earlier cannot publish an older status after a live update.
+            List<EntityState> cachedStates = entityToChannelsMap.keySet().stream() //
+                    .map(bridgeHandler::getCachedEntityState) //
+                    .filter(Objects::nonNull) //
+                    .toList();
+            if (cachedStates.stream().anyMatch(entityState -> !entityState.isUnavailable())) {
+                updateStatus(ThingStatus.ONLINE);
+            } else if (cachedStates.isEmpty()) {
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
+                        "Waiting for Home Assistant entity states");
+            } else {
+                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                        "All Home Assistant entities are unavailable");
+            }
+        }
     }
 
     @Override
@@ -427,8 +530,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             // 7. Synchronize entity handler registrations and notify bridge of mapping changes
             syncRegistrations(bridgeHandler, targetEntityIds, newEntityToChannelsMap.keySet());
 
-            this.entityToChannelsMap.clear();
-            this.entityToChannelsMap.putAll(newEntityToChannelsMap);
+            this.entityToChannelsMap = Map.copyOf(newEntityToChannelsMap);
 
             if (entityToChannelsMap.isEmpty()) {
                 if (filteredEntityIds.isEmpty()) {
@@ -461,7 +563,7 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
                     lastLoggedMissingEntities = Set.of();
                 }
 
-                updateStatus(ThingStatus.ONLINE);
+                updateAvailabilityStatus();
                 syncEntityStates(bridgeHandler);
             }
         } finally {
@@ -631,10 +733,12 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     }
 
     private void syncEntityStates(HassBridgeBridgeHandler bridgeHandler) {
-        for (String entityId : entityToChannelsMap.keySet()) {
-            EntityState state = bridgeHandler.getCachedEntityState(entityId);
-            if (state != null) {
-                applyStateUpdates(state, this::refreshChannelData);
+        synchronized (channelStateLock) {
+            for (String entityId : entityToChannelsMap.keySet()) {
+                EntityState state = bridgeHandler.getCachedEntityState(entityId);
+                if (state != null) {
+                    applyStateUpdates(state, this::refreshChannelData);
+                }
             }
         }
     }
@@ -651,11 +755,11 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
 
         HassBridgeBridgeHandler bridgeHandler = getBridgeHandler();
         EntityType entityType = bridgeHandler != null ? bridgeHandler.getEntityType(entityState) : null;
-        if (entityType == null) {
+        if (bridgeHandler == null || entityType == null) {
             return;
         }
 
-        EntityContext context = createEntityContext(bridgeHandler, channels, channelDataDispatcher);
+        EntityContext context = createEntityContext(bridgeHandler, entityState, channels, channelDataDispatcher);
 
         // Process state updates
         Map<String, ParsedData> parsedStates = entityType.parseState(entityState, context);
@@ -687,15 +791,6 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
             List<CommandOption> commandOptions = entityType.getCommandOptions(entityState, attribute, context);
             if (commandOptions != null) {
                 commandDescriptionProvider.setCommandOptions(channelUID, commandOptions);
-            }
-        }
-    }
-
-    private void dispatchToAttributeChannels(List<Channel> channels, String attribute, ParsedData data,
-            BiConsumer<Channel, ParsedData> channelDataDispatcher) {
-        for (Channel channel : channels) {
-            if (attribute.equals(getAttribute(channel))) {
-                channelDataDispatcher.accept(channel, data);
             }
         }
     }
@@ -776,12 +871,43 @@ public class HassBridgeDeviceHandler extends BaseThingHandler {
     /**
      * Constructs an {@link EntityContext} tailored for state updates on specific channels.
      */
-    private EntityContext createEntityContext(@Nullable HassBridgeBridgeHandler bridgeHandler, List<Channel> channels,
-            BiConsumer<Channel, ParsedData> channelDataDispatcher) {
+    private EntityContext createEntityContext(HassBridgeBridgeHandler bridgeHandler, EntityState entityState,
+            List<Channel> channels, BiConsumer<Channel, ParsedData> channelDataDispatcher) {
         Predicate<String> shouldProcessAttribute = attr -> channels.stream().filter(c -> attr.equals(getAttribute(c)))
                 .anyMatch(this::shouldDispatchChannel);
-        return new EntityContext(bridgeHandler, shouldProcessAttribute,
-                (attribute, data) -> dispatchToAttributeChannels(channels, attribute, data, channelDataDispatcher));
+        // Asynchronous results such as fetched images complete later on another thread. Publish them in the same
+        // order as all other channel states, and only for the latest state update of the entity while its state is
+        // still the cached one: a newer update, even one with an equal state, publishes its own result, so an older
+        // fetch finishing last must not overwrite it, and a removed entity publishes nothing.
+        String entityId = entityState.entityId();
+        long sequence = stateUpdateSequence.incrementAndGet();
+        latestStateUpdates.put(entityId, sequence);
+        return new EntityContext(bridgeHandler, shouldProcessAttribute, (attribute, data) -> {
+            synchronized (channelStateLock) {
+                if (!disposed && Objects.equals(latestStateUpdates.get(entityId), sequence)
+                        && entityState.equals(bridgeHandler.getCachedEntityState(entityId))) {
+                    dispatchToCurrentAttributeChannels(entityId, channels, attribute, data, channelDataDispatcher);
+                }
+            }
+        });
+    }
+
+    /**
+     * Dispatches an asynchronous result to those of the channels that still belong to the entity and attribute: the
+     * channels may have been remapped since the result was requested. The Thing and the mapping are updated one after
+     * the other, so both must still assign the channel to the entity.
+     */
+    private void dispatchToCurrentAttributeChannels(String entityId, List<Channel> channels, String attribute,
+            ParsedData data, BiConsumer<Channel, ParsedData> channelDataDispatcher) {
+        Set<ChannelUID> entityChannels = entityToChannelsMap.getOrDefault(entityId, Set.of());
+        for (Channel channel : channels) {
+            Channel currentChannel = getThing().getChannel(channel.getUID());
+            if (currentChannel != null && entityChannels.contains(currentChannel.getUID())
+                    && entityId.equals(getConfiguredEntityId(currentChannel))
+                    && attribute.equals(getAttribute(currentChannel))) {
+                channelDataDispatcher.accept(currentChannel, data);
+            }
+        }
     }
 
     /**

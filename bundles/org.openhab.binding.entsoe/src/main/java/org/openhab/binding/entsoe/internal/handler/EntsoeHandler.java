@@ -14,6 +14,7 @@ package org.openhab.binding.entsoe.internal.handler;
 
 import static org.openhab.binding.entsoe.internal.EntsoeBindingConstants.CRON_DAILY_AT;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -65,35 +66,53 @@ public class EntsoeHandler extends BaseThingHandler {
     private final TimeZoneProvider timeZoneProvider;
     private final EntsoeClient client;
     private final CronScheduler cron;
+    private final Clock clock;
 
     private EntsoeConfiguration config = new EntsoeConfiguration();
     private EntsoeDocumentParser parser = new EntsoeDocumentParser();
     private TreeMap<Instant, SpotPrice> priceMap = new TreeMap<>();
+    private Instant pricesEnd = Instant.MIN;
     private @Nullable ScheduledCompletableFuture<?> cronDaily;
     private @Nullable ScheduledFuture<?> retryJob;
     private @Nullable Duration targetDuration;
+    /** Identifies the time between initialize and dispose, results of a refresh from another session are discarded */
+    private @Nullable Object session;
+    private boolean refreshRunning = false;
 
     public EntsoeHandler(final Thing thing, final HttpClient httpClient, TimeZoneProvider timeZoneProvider,
             CronScheduler cron) {
+        this(thing, new EntsoeClient(httpClient), timeZoneProvider, cron, Clock.systemDefaultZone());
+    }
+
+    EntsoeHandler(final Thing thing, final EntsoeClient client, TimeZoneProvider timeZoneProvider, CronScheduler cron,
+            Clock clock) {
         super(thing);
         this.timeZoneProvider = timeZoneProvider;
-        this.client = new EntsoeClient(httpClient);
+        this.client = client;
         this.cron = cron;
+        this.clock = clock;
     }
 
     @Override
     public void dispose() {
-        ScheduledFuture<?> refreshJob = this.retryJob;
-        ScheduledFuture<?> cronDaily = this.cronDaily;
+        ScheduledFuture<?> refreshJob;
+        synchronized (this) {
+            session = null;
+            refreshRunning = false;
+            refreshJob = this.retryJob;
+            this.retryJob = null;
+            parser = new EntsoeDocumentParser();
+            priceMap = new TreeMap<>();
+            pricesEnd = Instant.MIN;
+        }
+        ScheduledCompletableFuture<?> cronDaily = this.cronDaily;
         if (cronDaily != null) {
             cronDaily.cancel(true);
             this.cronDaily = null;
         }
         if (refreshJob != null) {
             refreshJob.cancel(true);
-            this.retryJob = null;
         }
-        priceMap.clear();
         targetDuration = null;
         super.dispose();
     }
@@ -114,6 +133,9 @@ public class EntsoeHandler extends BaseThingHandler {
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
+        synchronized (this) {
+            session = new Object();
+        }
         scheduler.execute(this::refreshPrices);
         // calculate local hour for cron scheduling
         ZonedDateTime nowCET = ZonedDateTime.now(ZoneId.of("CET")).withHour(config.spotPricesAvailableCetHour);
@@ -139,59 +161,120 @@ public class EntsoeHandler extends BaseThingHandler {
     }
 
     private void refreshPrices() {
-        if (shouldFetchNewPrices()) {
-            boolean forceUpdate = priceMap.isEmpty();
-            fetchNewPrices();
-            if (!dayAheadCheck()) {
-                retryJob = scheduler.schedule(this::refreshPrices, 1, TimeUnit.MINUTES);
-                if (!forceUpdate) {
-                    return;
-                }
-            }
+        Object refreshSession = beginRefresh();
+        if (refreshSession == null) {
+            return;
+        }
+        EntsoeDocumentParser response = null;
+        Runnable statusUpdate = () -> {
+        };
+        try {
+            response = fetchNewPrices();
+            statusUpdate = () -> updateStatus(ThingStatus.ONLINE);
+        } catch (EntsoeResponseException e) {
+            statusUpdate = () -> handleResponseError(e.getMessage());
+        } catch (EntsoeConfigurationException e) {
+            statusUpdate = () -> handleConfigError(e.getMessage());
+        } finally {
+            finishRefresh(refreshSession, response, statusUpdate);
+        }
+    }
+
+    /**
+     * Claim the refresh, so that the daily cron job and a retry never run at the same time.
+     *
+     * @return the current session, or null if no refresh shall be done
+     */
+    private synchronized @Nullable Object beginRefresh() {
+        Object currentSession = session;
+        if (currentSession == null || refreshRunning || !shouldFetchNewPrices()) {
+            return null;
+        }
+        refreshRunning = true;
+        return currentSession;
+    }
+
+    /**
+     * Store the received prices, schedule a retry as long as current or day-ahead prices are missing, and publish the
+     * result. This is done under the lock also used by {@link #dispose()}, so that a refresh from a previous session
+     * cannot publish anything.
+     *
+     * @param refreshSession session in which the refresh was started
+     * @param response valid response, or null if the request failed
+     * @param statusUpdate updates the Thing status according to the result of the request
+     */
+    private synchronized void finishRefresh(Object refreshSession, @Nullable EntsoeDocumentParser response,
+            Runnable statusUpdate) {
+        if (!refreshSession.equals(session)) {
+            return;
+        }
+        refreshRunning = false;
+        boolean currentBefore = hasCurrentPrices();
+        boolean dayAheadBefore = dayAheadCheck();
+        if (response != null) {
+            String sequence = response.getSequences().firstKey();
+            parser = response;
+            priceMap = response.getPriceMap(sequence);
+            pricesEnd = response.getEndTime(sequence);
+            logger.debug("Fetched {} price entries until {}", priceMap.size(), pricesEnd);
+        }
+        // a retry can still be pending if this refresh was started by the cron job
+        ScheduledFuture<?> pendingRetry = retryJob;
+        if (pendingRetry != null) {
+            pendingRetry.cancel(false);
+            retryJob = null;
+        }
+        boolean current = hasCurrentPrices();
+        boolean dayAhead = dayAheadCheck();
+        boolean complete = current && dayAhead;
+        if (!complete) {
+            retryJob = scheduler.schedule(this::refreshPrices, 1, TimeUnit.MINUTES);
+        }
+        statusUpdate.run();
+        // while prices are incomplete only publish if the response adds current or day-ahead prices, not on every retry
+        if (response != null && (complete || (current && !currentBefore) || (dayAhead && !dayAheadBefore))) {
             updateChannels();
         }
     }
 
     private boolean shouldFetchNewPrices() {
-        logger.debug("Fetch new prices? Empty={} Hour{}<={}", priceMap.isEmpty(), config.spotPricesAvailableCetHour,
-                Instant.now().atZone(timeZoneProvider.getTimeZone()).getHour());
-        return priceMap.isEmpty()
-                || config.spotPricesAvailableCetHour <= Instant.now().atZone(timeZoneProvider.getTimeZone()).getHour();
+        boolean currentPrices = hasCurrentPrices();
+        int hour = clock.instant().atZone(timeZoneProvider.getTimeZone()).getHour();
+        logger.debug("Fetch new prices? Current={} Hour{}<={}", currentPrices, config.spotPricesAvailableCetHour, hour);
+        // keep retrying after midnight if the cached prices do not cover the current time anymore
+        return !currentPrices || config.spotPricesAvailableCetHour <= hour;
     }
 
-    private void updateChannels() {
+    private boolean hasCurrentPrices() {
+        // a lookup in the price map is not sufficient, it would find historic prices before a gap
+        return !priceMap.isEmpty() && parser.isCovered(parser.getSequences().firstKey(), clock.instant());
+    }
+
+    private synchronized void updateChannels() {
+        if (priceMap.isEmpty()) {
+            return;
+        }
         sendTimeSeries(EntsoeBindingConstants.CHANNEL_SPOT_PRICE, getTimeseries());
         if (dayAheadCheck()) {
             triggerChannel(EntsoeBindingConstants.CHANNEL_TRIGGER_PRICES_RECEIVED);
         }
     }
 
-    private void fetchNewPrices() {
+    private EntsoeDocumentParser fetchNewPrices() throws EntsoeResponseException, EntsoeConfigurationException {
         logger.debug("Fetching new prices from {} to {}", queryStartTime(), queryEndTime());
         EntsoeRequest request = new EntsoeRequest(config.securityToken, config.area, queryStartTime(), queryEndTime());
-        try {
-            String response = client.doGetRequest(request, config.requestTimeout);
-            processResponse(response);
-        } catch (EntsoeResponseException e) {
-            handleResponseError(e.getMessage());
-        } catch (EntsoeConfigurationException e) {
-            handleConfigError(e.getMessage());
+        EntsoeDocumentParser response = new EntsoeDocumentParser(client.doGetRequest(request, config.requestTimeout));
+        if (!response.isValid()) {
+            throw new EntsoeResponseException(String.valueOf(response.getFailureReason()));
         }
-    }
-
-    private void processResponse(String response) {
-        parser = new EntsoeDocumentParser(response);
-        if (parser.isValid()) {
-            updateStatus(ThingStatus.ONLINE);
-            priceMap = parser.getPriceMap(parser.getSequences().firstKey());
-            logger.debug("Fetched {} price entries", priceMap.size());
-        } else {
-            handleResponseError(parser.getFailureReason());
+        if (response.getPriceMap(response.getSequences().firstKey()).isEmpty()) {
+            throw new EntsoeResponseException("No prices found in response");
         }
+        return response;
     }
 
     private Instant calculateQueryTime(int daysOffset) {
-        return LocalDate.now().plusDays(daysOffset).atStartOfDay(timeZoneProvider.getTimeZone()).toInstant();
+        return LocalDate.now(clock).plusDays(daysOffset).atStartOfDay(timeZoneProvider.getTimeZone()).toInstant();
     }
 
     private Instant queryStartTime() {
@@ -203,7 +286,7 @@ public class EntsoeHandler extends BaseThingHandler {
     }
 
     private boolean dayAheadCheck() {
-        boolean dayAheadAvailable = priceMap.higherEntry(Instant.now().plus(1, ChronoUnit.DAYS)) != null;
+        boolean dayAheadAvailable = clock.instant().plus(1, ChronoUnit.DAYS).isBefore(pricesEnd);
         logger.debug("Day-ahead check: {}", dayAheadAvailable);
         return dayAheadAvailable;
     }

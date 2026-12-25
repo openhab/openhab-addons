@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.lutron.internal.protocol.leap;
 
+import java.util.UUID;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.lutron.internal.protocol.FanSpeedType;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.LeapRequest;
@@ -27,6 +29,7 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class Request {
     public static final String BUTTON_GROUP_URL = "/buttongroup";
+    public static final String DEVICE_STATUS_TAG_PREFIX = "openhab-device-status-";
 
     public static String goToLevel(int zone, int value) {
         String request = """
@@ -197,5 +200,40 @@ public class Request {
 
     public static String subscribeAreaStatus() {
         return request(CommuniqueType.SUBSCRIBEREQUEST, "/area/status");
+    }
+
+    public static String getAwayStatus() {
+        return request(CommuniqueType.READREQUEST, "/system/away/1/status");
+    }
+
+    public static String subscribeAwayStatus() {
+        return request(CommuniqueType.SUBSCRIBEREQUEST, "/system/away/1/status");
+    }
+
+    public static String setAwayStatus(boolean enabled) {
+        String request = """
+                {"CommuniqueType": "UpdateRequest",\
+                "Header": {"Url": "/system/away/1/status"},\
+                "Body": {"AwayStatus": {"EnabledState": "%s"}}}\
+                """;
+        return String.format(request, enabled ? "Enabled" : "Disabled");
+    }
+
+    /**
+     * Reads the status of every device. The tag marks the response as the complete list, because the bridge sends
+     * pushes for a subscription to /device/status in the same form but with only the devices that changed.
+     */
+    public static String getDeviceStatuses() {
+        LeapRequest leapRequest = new LeapRequest();
+        leapRequest.communiqueType = CommuniqueType.READREQUEST.toString();
+        leapRequest.header = new LeapRequest.Header();
+        leapRequest.header.url = "/device/status";
+        // A tag must not be used twice on a connection, so each read gets its own
+        leapRequest.header.clientTag = DEVICE_STATUS_TAG_PREFIX + UUID.randomUUID();
+        return new Gson().toJson(leapRequest);
+    }
+
+    public static String subscribeDeviceStatus() {
+        return request(CommuniqueType.SUBSCRIBEREQUEST, "/device/status");
     }
 }

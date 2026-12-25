@@ -315,6 +315,25 @@ class OcppConnectorReadinessTest {
     }
 
     @Test
+    void aPhaseCountWithoutALimitDoesNotClearTheLimitTheChargerHolds() {
+        ready.set(true);
+
+        handler.handleCommand(channel(CHANNEL_NUMBER_PHASES), new DecimalType(1));
+
+        verify(parent, never()).send(any());
+    }
+
+    @Test
+    void aPhaseCountIsSentAtOnceWhenAPowerLimitIsSet() {
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_POWER_LIMIT), new QuantityType<>(3600, Units.WATT));
+
+        handler.handleCommand(channel(CHANNEL_NUMBER_PHASES), new DecimalType(1));
+
+        verify(parent).send(argThat(OcppConnectorReadinessTest::asksForOnePhase));
+    }
+
+    @Test
     void withNoPhaseCountTheProfileKeepsTheDefault() {
         // Unset ⇒ numberPhases stays at the library schedule-period default of 3.
         ready.set(true);

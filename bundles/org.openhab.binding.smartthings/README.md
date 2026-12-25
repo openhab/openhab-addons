@@ -81,6 +81,9 @@ The tables list the channels declared by each concrete Thing. A declared channel
 | `mode-convenient` | String | n | Comfort setting. |
 | `power-consumption` | Number:Power | y | Instantaneous electrical power. |
 | `cumulative-energy` | Number:Energy | y | Cumulative energy in the unit reported by the appliance. |
+| `beep` | Switch | n | Whether the appliance acknowledges operations with a beep (advanced). |
+| `display` | Switch | n | Switch the display of the appliance on or off (advanced). |
+| `auto-clean` | Switch | n | Whether the appliance cleans itself automatically after it has been switched off (advanced). |
 
 ### Air purifier (`smartthings:airpurifier`)
 

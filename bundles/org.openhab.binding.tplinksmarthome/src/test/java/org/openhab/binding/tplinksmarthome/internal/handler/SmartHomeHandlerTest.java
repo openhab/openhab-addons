@@ -38,7 +38,8 @@ import org.mockito.quality.Strictness;
 import org.openhab.binding.tplinksmarthome.internal.ChannelUIDConstants;
 import org.openhab.binding.tplinksmarthome.internal.Commands;
 import org.openhab.binding.tplinksmarthome.internal.Connection;
-import org.openhab.binding.tplinksmarthome.internal.KlapConnection;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
+import org.openhab.binding.tplinksmarthome.internal.SecuredConnection;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeConfiguration;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeDiscoveryService;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeThingType;
@@ -166,12 +167,27 @@ public class SmartHomeHandlerTest {
     }
 
     @Test
-    public void testThingWithAccountUsesKlapConnection() {
+    public void testThingWithAccountUsesSecuredConnection() {
         TPLinkSmartHomeConfiguration config = new TPLinkSmartHomeConfiguration();
         config.ipAddress = "localhost";
         config.account = ACCOUNT_UID.getAsString();
 
-        assertInstanceOf(KlapConnection.class, newHandler().createConnection(config));
+        assertInstanceOf(SecuredConnection.class, newHandler().createConnection(config));
+    }
+
+    @Test
+    public void testOnlyTypesWithSmartRevisionsTranslateToSmart() {
+        TPLinkSmartHomeConfiguration config = new TPLinkSmartHomeConfiguration();
+        config.ipAddress = "localhost";
+        config.account = ACCOUNT_UID.getAsString();
+
+        for (TPLinkSmartHomeThingType type : List.of(TPLinkSmartHomeThingType.EP25, TPLinkSmartHomeThingType.HS200,
+                TPLinkSmartHomeThingType.HS220)) {
+            assertTrue(((SecuredConnection) newHandler(type).createConnection(config)).supportsSmartProtocol(),
+                    type.name());
+        }
+        assertFalse(((SecuredConnection) newHandler(TPLinkSmartHomeThingType.EP10).createConnection(config))
+                .supportsSmartProtocol());
     }
 
     @Test
@@ -334,6 +350,17 @@ public class SmartHomeHandlerTest {
     }
 
     @Test
+    public void testClosedConnectionIsNotRetriedAndKeepsStatus() throws IOException {
+        when(connection.sendCommand(Commands.getSysinfo())).thenThrow(new ConnectionClosedException());
+        handler.initialize();
+
+        handler.handleCommand(ChannelUIDConstants.CHANNEL_UID_RSSI, RefreshType.REFRESH);
+
+        verify(connection, times(1)).sendCommand(Commands.getSysinfo());
+        assertLastStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
+    }
+
+    @Test
     public void testSocketReadTimeoutIsRetriedAndReportsCommunicationError() throws IOException {
         when(connection.sendCommand(Commands.getSysinfo())).thenThrow(new SocketTimeoutException("Read timed out"));
         handler.initialize();
@@ -386,8 +413,12 @@ public class SmartHomeHandlerTest {
     }
 
     private SmartHomeHandler newHandler() {
-        SmartHomeHandler realHandler = new SmartHomeHandler(thing, smartHomeDevice, TPLinkSmartHomeThingType.HS100,
-                discoveryService, stateDescriptionProvider, httpClient, thingRegistry);
+        return newHandler(TPLinkSmartHomeThingType.HS100);
+    }
+
+    private SmartHomeHandler newHandler(TPLinkSmartHomeThingType type) {
+        SmartHomeHandler realHandler = new SmartHomeHandler(thing, smartHomeDevice, type, discoveryService,
+                stateDescriptionProvider, httpClient, thingRegistry);
         realHandler.setCallback(callback);
         return realHandler;
     }

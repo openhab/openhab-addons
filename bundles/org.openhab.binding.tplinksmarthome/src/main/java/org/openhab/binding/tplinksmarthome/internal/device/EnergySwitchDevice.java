@@ -14,7 +14,11 @@ package org.openhab.binding.tplinksmarthome.internal.device;
 
 import static org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeBindingConstants.*;
 
+import javax.measure.Quantity;
+import javax.measure.Unit;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.tplinksmarthome.internal.Commands;
 import org.openhab.binding.tplinksmarthome.internal.model.Realtime;
 import org.openhab.core.library.types.QuantityType;
@@ -57,25 +61,19 @@ public class EnergySwitchDevice extends SwitchDevice {
      * @return state object for the given channel
      */
     protected State updateEnergyChannel(String channelId, Realtime realtime) {
-        final State value;
+        return switch (channelId) {
+            case CHANNEL_ENERGY_CURRENT -> quantity(realtime.getCurrent(), Units.AMPERE);
+            case CHANNEL_ENERGY_TOTAL -> quantity(realtime.getTotal(), Units.KILOWATT_HOUR);
+            case CHANNEL_ENERGY_VOLTAGE -> quantity(realtime.getVoltage(), Units.VOLT);
+            case CHANNEL_ENERGY_POWER -> quantity(realtime.getPower(), Units.WATT);
+            default -> UnDefType.UNDEF;
+        };
+    }
 
-        switch (channelId) {
-            case CHANNEL_ENERGY_CURRENT:
-                value = new QuantityType<>(realtime.getCurrent(), Units.AMPERE);
-                break;
-            case CHANNEL_ENERGY_TOTAL:
-                value = new QuantityType<>(realtime.getTotal(), Units.KILOWATT_HOUR);
-                break;
-            case CHANNEL_ENERGY_VOLTAGE:
-                value = new QuantityType<>(realtime.getVoltage(), Units.VOLT);
-                break;
-            case CHANNEL_ENERGY_POWER:
-                value = new QuantityType<>(realtime.getPower(), Units.WATT);
-                break;
-            default:
-                value = UnDefType.UNDEF;
-                break;
-        }
-        return value;
+    /**
+     * @return the value, or UNDEF if the device doesn't report it
+     */
+    static <Q extends Quantity<Q>> State quantity(@Nullable Double value, Unit<Q> unit) {
+        return value == null ? UnDefType.UNDEF : new QuantityType<>(value, unit);
     }
 }

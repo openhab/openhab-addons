@@ -83,6 +83,10 @@ class ApplianceHandlerTest {
     private static final String DEVICE_ID = "51c01fcf-1b37-4f98-8d68-1e4c5c07edcc";
     private static final ThingUID UID = new ThingUID(THING_TYPE_APPLIANCE, "test");
     private static final long WAIT_SECONDS = 5;
+    private static final String BEEP_OFF_BATCH = """
+            [{"href":"/mode/vs/0","rep":{"x.com.samsung.da.options":["Light_Off","Volume_Mute"]}},
+             {"href":"/remotectrl/0","rep":{"value":true}}]
+            """;
     private final ControlledScheduler executor = new ControlledScheduler();
     private final FakeTransport transport = new FakeTransport();
     private final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
@@ -962,6 +966,67 @@ class ApplianceHandlerTest {
     }
 
     @Test
+    void directReadThatWithdrawsAnOptionPreventsTheCommand() throws Exception {
+        transport.batch = json(BEEP_OFF_BATCH);
+        ApplianceHandler handler = initialize(THING_TYPE_AIR_CONDITIONER, Map.of(), Map.of(),
+                List.of("beep", "display"));
+        awaitStatus(ThingStatus.ONLINE);
+        assertEquals(OnOffType.OFF, states.get("beep"));
+        // The collection still reports the option, but the subsequent read of the resource itself does not.
+        transport.direct.put("/mode/vs/0", json("{\"x.com.samsung.da.options\":[]}"));
+
+        handler.handleCommand(requireNonNull(handler.getThing().getChannel("beep")).getUID(), OnOffType.ON);
+        executor.awaitWorkers();
+
+        assertTrue(transport.reads.contains("/mode/vs/0"));
+        assertEquals(List.of(), transport.posts);
+    }
+
+    @Test
+    void pollWithdrawsChannelOfAnOptionThatIsNoLongerReported() throws Exception {
+        transport.batch = json(BEEP_OFF_BATCH);
+        ApplianceHandler handler = initialize(THING_TYPE_AIR_CONDITIONER, Map.of(), Map.of(),
+                List.of("beep", "display"));
+        awaitStatus(ThingStatus.ONLINE);
+        transport.batch = json("[{\"href\":\"/mode/vs/0\",\"rep\":{\"x.com.samsung.da.options\":[\"Light_Off\"]}}]");
+
+        executor.firePoll();
+        awaitStatus(ThingStatus.ONLINE);
+        executor.awaitWorkers();
+
+        assertEquals(List.of("display"),
+                handler.getThing().getChannels().stream().map(channel -> channel.getUID().getId()).toList());
+    }
+
+    @Test
+    void partialReadbackAfterCommandDoesNotRevertTheChannel() throws Exception {
+        transport.observe = true;
+        transport.batch = json(BEEP_OFF_BATCH);
+        ApplianceHandler handler = initialize(THING_TYPE_AIR_CONDITIONER, Map.of(), Map.of(),
+                List.of("beep", "display"));
+        awaitStatus(ThingStatus.ONLINE);
+        ChannelUID beep = requireNonNull(handler.getThing().getChannel("beep")).getUID();
+        assertEquals(OnOffType.OFF, states.get(beep.getId()));
+        clearInvocations(callback);
+        transport.staleWrites = true;
+        transport.readbacks.put("/mode/vs/0", json("{\"x.com.samsung.da.options\":[\"Light_On\"]}"));
+
+        handler.handleCommand(beep, OnOffType.ON);
+        awaitStatus(ThingStatus.ONLINE);
+        executor.awaitWorkers();
+        assertEquals(List.of("/mode/vs/0:{\"x.com.samsung.da.options\":[\"Volume_100\"]}"), transport.posts);
+        assertEquals("/mode/vs/0", transport.reads.getLast());
+        // The readback is applied, but the beep state it does not mention is still the one from before the command.
+        assertEquals(OnOffType.OFF, states.get("display"));
+        verify(callback, never()).stateUpdated(eq(beep), any());
+
+        transport.listener("/mode/vs/0").onUpdate(json("{\"x.com.samsung.da.options\":[\"Volume_100\"]}"));
+        awaitStatus(ThingStatus.ONLINE);
+        assertEquals(OnOffType.ON, states.get(beep.getId()));
+        assertEquals(OnOffType.OFF, states.get("display"));
+    }
+
+    @Test
     void rapidModeTurnsSetpointToUndefinedUntilItIsOffAgain() throws Exception {
         transport.observe = true;
         transport.identity = json("{\"di\":\"" + DEVICE_ID + "\",\"rt\":[\"oic.d.refrigerator\"]}");
@@ -1261,6 +1326,10 @@ class ApplianceHandlerTest {
                  {"href":"/remotectrl/0","rep":{"value":true}}]
                 """);
         volatile JsonElement batchInterface = json("[]");
+        /** Representations returned by direct reads instead of the ones contained in the batch. */
+        final Map<String, JsonElement> direct = new ConcurrentHashMap<>();
+        /** Representations returned by direct reads once a command has been sent. */
+        final Map<String, JsonElement> readbacks = new ConcurrentHashMap<>();
 
         Listener listener(String href) {
             Listener listener = listeners.get(href);
@@ -1305,6 +1374,10 @@ class ApplianceHandlerTest {
                 if (failRead || path.equals(unavailable) || failBatch && path.contains("?if=")
                         || failReadback && !posts.isEmpty()) {
                     throw new IOException("Test read failure");
+                }
+                JsonElement override = posts.isEmpty() ? direct.get(path) : readbacks.get(path);
+                if (override != null) {
+                    return override.deepCopy();
                 }
                 return switch (path) {
                     case "/oic/d" -> identity.deepCopy();

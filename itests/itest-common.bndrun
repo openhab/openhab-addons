@@ -6,6 +6,10 @@
 
 -resolve.effective: active
 
+# Write the resolved -runbundles sorted by name and version without start levels, so that a version change
+# only changes that one line instead of moving the bundle to the end of the list
+-runstartlevel: order=sortbynameversion, begin=-1
+
 -tester: biz.aQute.tester.junit-platform
 
 # Run all integration tests which are named xyzTest
@@ -14,11 +18,13 @@ Test-Cases: ${classes;CONCRETE;PUBLIC;NAMED;*Test}
 # We would like to use the following bundles to ensure deterministic bundle resolution:
 # - the Configuration Admin API exported by Apache Felix Config Admin (org.apache.felix.configadmin)
 # - the SLF4J API and implementation provided by Pax Logging (org.ops4j.pax.logging.pax-logging-api)
+# - the Servlet Whiteboard API exported by Pax Web (org.ops4j.pax.web.pax-web-api), like in the Karaf distribution
 # The Jakarta RESTful Web Services API now comes from jakarta.ws.rs-api; the previously preferred
 # Apache Aries bundle (org.apache.aries.javax.jax.rs-api) only exports the javax.ws.rs namespace.
 -runblacklist.itest-common: \
 	bnd.identity;id='org.osgi.service.cm',\
-	bnd.identity;id='slf4j.api'
+	bnd.identity;id='slf4j.api',\
+	bnd.identity;id='org.osgi.service.servlet'
 
 # Used by Objenesis/Mockito and not actually optional
 -runsystempackages: sun.reflect

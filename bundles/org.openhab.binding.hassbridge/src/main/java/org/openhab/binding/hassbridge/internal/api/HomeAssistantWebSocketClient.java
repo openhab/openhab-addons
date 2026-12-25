@@ -27,6 +27,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
@@ -116,14 +117,24 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     private @Nullable Future<?> sessionFuture;
     private @Nullable ScheduledFuture<?> reconnectFuture;
 
-    private final Set<String> subscribedEntityIds = ConcurrentHashMap.newKeySet();
     private volatile int activeSubscriptionId = -1;
+    // Guarded by lifecycleLock
+    private long latestEntitySubscriptionRequestId = -1;
+    private volatile @Nullable EntitySubscription entitySubscription;
+
+    /**
+     * The active {@code subscribe_entities} subscription: its message ID, the ID of the request it was made for, and
+     * whether its initial snapshot is still outstanding.
+     */
+    private record EntitySubscription(int id, long requestId, AtomicBoolean initialStatesPending) {
+    }
 
     private record ForecastSubscription(String entityId, String forecastType) {
     }
 
     private final Map<ForecastSubscription, Integer> activeForecastSubscriptions = new ConcurrentHashMap<>();
     private final Map<Integer, ForecastSubscription> forecastSubscriptionsById = new ConcurrentHashMap<>();
+    private final Map<Integer, String> commandsById = new ConcurrentHashMap<>();
     private static final java.lang.reflect.Type FORECAST_LIST_TYPE = new TypeToken<List<Map<String, Object>>>() {
     }.getType();
 
@@ -266,48 +277,56 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
             return;
         }
         String json = gson.toJson(command);
+        Integer commandId = command.id;
+        if (commandId != null) {
+            commandsById.put(commandId, describeCommand(command));
+        }
         if (logger.isTraceEnabled()) {
             logger.trace("SEND | {}", redactToken(json));
         }
         localSession.sendText(json, Callback.from(() -> {
-        }, e -> logger.warn("Failed to send '{}' command: {}", command.type, e.getMessage())));
+        }, e -> {
+            if (commandId != null) {
+                commandsById.remove(commandId);
+            }
+            logger.warn("Failed to send '{}' command: {}", command.type, e.getMessage());
+        }));
     }
 
     /**
      * Updates the active subscription on Home Assistant to match the supplied set of entity IDs.
+     *
+     * @param entityIds the entity IDs to subscribe to; empty to unsubscribe
+     * @param requestId identifies the request: it is passed back with the initial snapshot of the subscription. A
+     *            request with a lower ID than one already applied is ignored, and a new ID resubscribes even for the
+     *            same entity IDs, so that its initial snapshot is sent.
      */
-    public void updateEntitySubscriptions(Set<String> entityIds) {
+    public void updateEntitySubscriptions(Set<String> entityIds, long requestId) {
         synchronized (lifecycleLock) {
             if (!isConnected()) {
                 return;
             }
-
-            if (entityIds.isEmpty()) {
-                if (activeSubscriptionId != -1) {
-                    int subscriptionId = activeSubscriptionId;
-                    sendCommandWithId(id -> new UnsubscribeEventsCommand(id, subscriptionId));
-                    activeSubscriptionId = -1;
-                }
-                pendingSubscribeId = -1;
-                subscribedEntityIds.clear();
+            // Requests can come from several threads and arrive out of order: never go back to an older one.
+            if (requestId < latestEntitySubscriptionRequestId || (requestId == latestEntitySubscriptionRequestId
+                    && (entityIds.isEmpty() || activeSubscriptionId != -1))) {
                 return;
             }
-
-            if (subscribedEntityIds.equals(entityIds) && activeSubscriptionId != -1) {
-                return;
-            }
+            latestEntitySubscriptionRequestId = requestId;
 
             if (activeSubscriptionId != -1) {
                 int subscriptionId = activeSubscriptionId;
                 sendCommandWithId(id -> new UnsubscribeEventsCommand(id, subscriptionId));
                 activeSubscriptionId = -1;
+                entitySubscription = null;
+            }
+            if (entityIds.isEmpty()) {
+                return;
             }
 
             sendCommandWithId(id -> new SubscribeEntitiesCommand(id, entityIds), id -> {
                 pendingSubscribeId = id;
                 activeSubscriptionId = id;
-                subscribedEntityIds.clear();
-                subscribedEntityIds.addAll(entityIds);
+                entitySubscription = new EntitySubscription(id, requestId, new AtomicBoolean(true));
             });
         }
     }
@@ -364,6 +383,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     @Override
     public void onWebSocketClose(int statusCode, @NonNullByDefault({}) String reason) {
         logger.debug("Home Assistant WebSocket closed: {} ({})", reason, statusCode);
+        commandsById.clear();
         boolean expectedShutdown;
         synchronized (lifecycleLock) {
             expectedShutdown = shuttingDown;
@@ -381,6 +401,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
     public void onWebSocketError(@NonNullByDefault({}) Throwable cause) {
         String message = cause.getMessage();
         logger.debug("Home Assistant WebSocket error: {}", message, cause);
+        commandsById.clear();
         synchronized (lifecycleLock) {
             Session localSession = session;
             if (localSession != null) {
@@ -461,9 +482,21 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
 
         // Check for subscribe_entities compressed diff payload ("c", "a", or "r" keys)
         if (eventObj.has("c") || eventObj.has("a") || eventObj.has("r")) {
+            // Home Assistant keeps sending events of a replaced subscription until it has processed the unsubscribe,
+            // and they do not cover the entities requested now: only the active subscription's events are used.
+            EntitySubscription subscription = entitySubscription;
+            if (subscription == null || messageIdElement == null || !messageIdElement.isJsonPrimitive()
+                    || messageIdElement.getAsInt() != subscription.id()) {
+                logger.trace("Ignoring entity event of an inactive subscription");
+                return;
+            }
             EntityStateCompressedEvent compressedEvent = gson.fromJson(eventObj, EntityStateCompressedEvent.class);
             if (compressedEvent != null) {
-                listener.onCompressedEvent(compressedEvent);
+                if (compressedEvent.a != null && subscription.initialStatesPending().compareAndSet(true, false)) {
+                    listener.onInitialEntityStates(subscription.requestId(), compressedEvent);
+                } else {
+                    listener.onCompressedEvent(compressedEvent);
+                }
             }
             return;
         }
@@ -488,8 +521,8 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
 
         synchronized (lifecycleLock) {
             activeSubscriptionId = -1;
+            entitySubscription = null;
             pendingSubscribeId = -1;
-            subscribedEntityIds.clear();
         }
         activeForecastSubscriptions.clear();
         forecastSubscriptionsById.clear();
@@ -526,6 +559,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
         if (id == null) {
             return;
         }
+        String commandDescription = commandsById.remove(id);
         if (id == pendingGetConfigId) {
             handleGetConfigResult(result);
             return;
@@ -550,9 +584,7 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
                     }
                     if (!result.success && currentSubscription) {
                         activeSubscriptionId = -1;
-                        if (unsupportedVersion) {
-                            subscribedEntityIds.clear();
-                        }
+                        entitySubscription = null;
                     } else if (result.success && currentSubscription) {
                         reconnectDelaySeconds = INITIAL_RECONNECT_DELAY_SECONDS;
                     }
@@ -582,10 +614,18 @@ public class HomeAssistantWebSocketClient implements Session.Listener.AutoDemand
             }
             return;
         }
-        if (logger.isDebugEnabled() && !result.success) {
-            logger.debug("Received error result for message id {}: {}", id,
+        if (!result.success) {
+            logger.warn("Received error result for {} (message id {}): {}",
+                    commandDescription != null ? commandDescription : "unknown command", id,
                     error != null ? error.message : "unknown error");
         }
+    }
+
+    private String describeCommand(BaseCommand command) {
+        if (command instanceof CallServiceCommand callServiceCommand) {
+            return "call_service " + callServiceCommand.domain + "." + callServiceCommand.service;
+        }
+        return command.type;
     }
 
     private void reconnectAfterSubscriptionFailure() {
