@@ -34,7 +34,7 @@ public class HueSyncExecution {
     private final Logger logger = LoggerFactory.getLogger(HueSyncExecution.class);
 
     public static final List<String> KNOWN_MODES = Collections
-            .unmodifiableList(Arrays.asList("powersave", "passthrough", "video", "game", "music"));
+            .unmodifiableList(Arrays.asList("ambient", "game", "music", "powersave", "passthrough", "video"));
 
     private @Nullable String mode;
 

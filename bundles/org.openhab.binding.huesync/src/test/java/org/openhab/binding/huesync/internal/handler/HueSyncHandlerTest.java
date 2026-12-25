@@ -18,9 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentCaptor.forClass;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -30,24 +33,44 @@ import java.util.concurrent.ScheduledFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Answers;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.invocation.Invocation;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.openhab.binding.huesync.internal.HueSyncConstants;
+import org.openhab.binding.huesync.internal.api.dto.device.HueSyncDeviceDetailed;
+import org.openhab.binding.huesync.internal.api.dto.device.HueSyncDeviceDetailedWifiInfo;
+import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecution;
+import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecutionGame;
+import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecutionMusic;
+import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecutionVideo;
+import org.openhab.binding.huesync.internal.config.HueSyncConfiguration;
+import org.openhab.binding.huesync.internal.connection.HueSyncConnection;
 import org.openhab.binding.huesync.internal.connection.HueSyncDeviceConnection;
 import org.openhab.binding.huesync.internal.exceptions.HueSyncConnectionException;
 import org.openhab.binding.huesync.internal.handler.tasks.HueSyncUpdateTaskResult;
 import org.openhab.binding.huesync.internal.types.HueSyncExceptionHandler;
 import org.openhab.core.io.net.http.HttpClientFactory;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.Channel;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.Command;
 
 /**
  * Regression tests for {@link HueSyncHandler}.
@@ -139,6 +162,172 @@ public class HueSyncHandlerTest {
         ArgumentCaptor<ThingStatusInfo> captor = forClass(ThingStatusInfo.class);
         verify(Objects.requireNonNull(thing)).setStatusInfo(captor.capture());
         assertThat(captor.getValue().getStatus(), is(ThingStatus.OFFLINE));
+    }
+
+    @Test
+    @DisplayName("Device information is published to the new information channels")
+    void deviceInformationUpdatesNewChannels() throws Exception {
+        HueSyncHandler h = Objects.requireNonNull(handler);
+        var thingUID = new ThingUID("huesync", "box", "test");
+        when(Objects.requireNonNull(thing).getUID()).thenReturn(thingUID);
+
+        HueSyncDeviceDetailed device = new HueSyncDeviceDetailed();
+        device.name = "Sync Box";
+        device.deviceType = "huesyncbox";
+        device.uniqueId = "AABBCCDDEEFF";
+        device.apiLevel = 7;
+        device.wifiState = "lan";
+        device.wifi = new HueSyncDeviceDetailedWifiInfo();
+        device.wifi.ssid = "Test Network";
+        device.wifi.strength = 4;
+        device.ipAddress = "192.0.2.10";
+
+        Method update = HueSyncHandler.class.getDeclaredMethod("updateDeviceInformation", HueSyncDeviceDetailed.class);
+        update.setAccessible(true);
+        update.invoke(h, device);
+
+        var thingCallback = Objects.requireNonNull(callback);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.DEVICE.INFORMATION.NAME),
+                new StringType("Sync Box"));
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.DEVICE.INFORMATION.TYPE),
+                new StringType("huesyncbox"));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.DEVICE.INFORMATION.UNIQUEID),
+                new StringType("AABBCCDDEEFF"));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.DEVICE.INFORMATION.APILEVEL), new StringType("7"));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.DEVICE.INFORMATION.WIFISTATE),
+                new StringType("lan"));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.DEVICE.INFORMATION.WIFI.STRENGTH),
+                new DecimalType(4));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.DEVICE.INFORMATION.IPADDRESS),
+                new StringType("192.0.2.10"));
+    }
+
+    @Test
+    @DisplayName("Execution information updates new channels and preserves existing channel IDs")
+    void executionInformationUpdatesNewChannelsWithoutRenamingExistingChannels() throws Exception {
+        HueSyncHandler h = Objects.requireNonNull(handler);
+        var thingUID = new ThingUID("huesync", "box", "test");
+        when(Objects.requireNonNull(thing).getUID()).thenReturn(thingUID);
+
+        HueSyncExecution execution = new HueSyncExecution();
+        execution.setMode("game");
+        execution.syncActive = true;
+        execution.hdmiActive = true;
+        execution.brightness = 125;
+        HueSyncExecutionGame game = new HueSyncExecutionGame();
+        game.intensity = "high";
+        game.backgroundLighting = true;
+        execution.game = game;
+        HueSyncExecutionMusic music = new HueSyncExecutionMusic();
+        music.intensity = "moderate";
+        music.palette = "happyCalm";
+        execution.music = music;
+        HueSyncExecutionVideo video = new HueSyncExecutionVideo();
+        video.intensity = "subtle";
+        video.backgroundLighting = false;
+        execution.video = video;
+
+        Method update = HueSyncHandler.class.getDeclaredMethod("updateExecutionInformation", HueSyncExecution.class);
+        update.setAccessible(true);
+        update.invoke(h, execution);
+
+        var thingCallback = Objects.requireNonNull(callback);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.POWER),
+                OnOffType.ON);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY),
+                new StringType("high"));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), OnOffType.ON);
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), new PercentType(63));
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY),
+                new StringType("high"));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.GAME.BACKGROUNDLIGHTING), OnOffType.ON);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY),
+                new StringType("moderate"));
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE),
+                new StringType("happyCalm"));
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY),
+                new StringType("subtle"));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.VIDEO.BACKGROUNDLIGHTING), OnOffType.OFF);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.SYNCACTIVE),
+                OnOffType.ON);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.HDMIACTIVE),
+                OnOffType.ON);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.HDMISOURCE),
+                new StringType(execution.hdmiSource));
+
+        execution.syncActive = false;
+        update.invoke(h, execution);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY),
+                new StringType("not synching"));
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), OnOffType.OFF);
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), new PercentType(63));
+    }
+
+    @Test
+    @DisplayName("New channel commands produce the expected execution payloads")
+    void newChannelCommandsProduceExpectedExecutionPayloads() throws Exception {
+        try (var connections = mockConstruction(HueSyncConnection.class, withSettings().defaultAnswer(invocation -> {
+            if ("isRegistered".equals(invocation.getMethod().getName())) {
+                return true;
+            }
+            return Answers.RETURNS_DEFAULTS.answer(invocation);
+        }))) {
+            HueSyncDeviceConnection deviceConnection = new HueSyncDeviceConnection(mock(HttpClient.class),
+                    mock(HueSyncConfiguration.class), exception -> {
+                        throw new AssertionError(exception);
+                    });
+            HueSyncConnection connection = connections.constructed().getFirst();
+
+            verifyCommandPayload(deviceConnection, connection, "power", OnOffType.ON, "{\"mode\":\"passthrough\"}");
+            verifyCommandPayload(deviceConnection, connection, "intensity", new StringType("high"),
+                    "{\"intensity\":\"high\"}");
+            verifyCommandPayload(deviceConnection, connection, "brightness-dimmer", new PercentType(25),
+                    "{\"brightness\":50}");
+            verifyCommandPayload(deviceConnection, connection, "brightness-dimmer", OnOffType.ON,
+                    "{\"syncActive\":true}");
+            verifyCommandPayload(deviceConnection, connection, "brightness-dimmer", OnOffType.OFF,
+                    "{\"syncActive\":false}");
+            verifyCommandPayload(deviceConnection, connection, "game-intensity", new StringType("high"),
+                    "{\"game\":{\"intensity\":\"high\"}}");
+            verifyCommandPayload(deviceConnection, connection, "game-backgroundlighting", OnOffType.ON,
+                    "{\"game\":{\"backgroundLighting\":true}}");
+            verifyCommandPayload(deviceConnection, connection, "music-intensity", new StringType("moderate"),
+                    "{\"music\":{\"intensity\":\"moderate\"}}");
+            verifyCommandPayload(deviceConnection, connection, "music-palette", new StringType("happyCalm"),
+                    "{\"music\":{\"palette\":\"happyCalm\"}}");
+            verifyCommandPayload(deviceConnection, connection, "video-intensity", new StringType("subtle"),
+                    "{\"video\":{\"intensity\":\"subtle\"}}");
+            verifyCommandPayload(deviceConnection, connection, "video-backgroundlighting", OnOffType.OFF,
+                    "{\"video\":{\"backgroundLighting\":false}}");
+        }
+    }
+
+    private void verifyCommandPayload(HueSyncDeviceConnection deviceConnection, HueSyncConnection connection,
+            String channelId, Command command, String expectedPayload) {
+        Channel channel = mock(Channel.class);
+        ChannelUID channelUID = new ChannelUID(new ThingUID("huesync", "box", "test"), "device-commands#" + channelId);
+        when(channel.getUID()).thenReturn(channelUID);
+
+        deviceConnection.executeCommand(channel, command);
+
+        boolean requestSent = mockingDetails(connection).getInvocations().stream()
+                .filter(invocation -> "executeRequest".equals(invocation.getMethod().getName()))
+                .map(Invocation::getArguments)
+                .anyMatch(arguments -> HttpMethod.PUT.equals(arguments[0])
+                        && HueSyncConstants.ENDPOINTS.EXECUTION.equals(arguments[1])
+                        && expectedPayload.equals(arguments[2]));
+        assertThat(requestSent, is(true));
     }
 
     @Test
