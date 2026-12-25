@@ -1346,6 +1346,43 @@ class OcppConnectorHandlerTest {
     }
 
     @Test
+    void aClearThatFailsAfterTheMoveIsNotSentToTheNewConnector() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        CompletableFuture<Confirmation> late = new CompletableFuture<>();
+        when(chargePoint.send(any())).thenReturn(late);
+        command(CHANNEL_CLEAR_LIMIT, OnOffType.ON);
+        moveToConnector(2);
+        clearInvocations(chargePoint);
+
+        late.completeExceptionally(new IllegalStateException("Charger charger disconnected"));
+        handler.onChargePointReady();
+
+        verify(chargePoint, never()).send(any());
+    }
+
+    @Test
+    void theLimitOfThePreviousChargePointIsNotShownOnTheNewOne() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+        Bridge other = mock(Bridge.class);
+        when(other.getHandler()).thenReturn(chargePoint);
+        ThingUID otherUID = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "other");
+        when(callback.getBridge(otherUID)).thenReturn(other);
+        when(thing.getBridgeUID()).thenReturn(otherUID);
+        clearInvocations(callback);
+
+        handler.thingUpdated(thing);
+
+        assertChannel(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
+    }
+
+    @Test
     void anEditThatKeepsTheConnectorIdKeepsItsLimit() {
         OcppChargePointHandler chargePoint = attachReadyChargePoint();
         when(chargePoint.getChargePointId()).thenReturn("charger");

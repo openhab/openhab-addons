@@ -49,6 +49,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.BridgeHandler;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
@@ -154,6 +155,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private final MeterValueMapper meterValues = new MeterValueMapper();
 
     private volatile int connectorId = 1;
+    private @Nullable ThingUID chargePointUID;
     private volatile boolean configured;
     private volatile boolean forceTxDefaultProfile;
     private volatile boolean chargePointMax;
@@ -224,9 +226,11 @@ public class OcppConnectorHandler extends BaseThingHandler {
     @Override
     public void initialize() {
         OcppConnectorConfiguration config = getConfigAs(OcppConnectorConfiguration.class);
-        boolean moved = configured && config.connectorId != connectorId;
+        ThingUID bridgeUID = getThing().getBridgeUID();
+        boolean moved = configured && (config.connectorId != connectorId || !Objects.equals(bridgeUID, chargePointUID));
         configured = true;
         connectorId = config.connectorId;
+        chargePointUID = bridgeUID;
         if (moved) {
             forgetPreviousConnector();
         }
@@ -276,7 +280,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
     }
 
-    /** An edited connectorId points the Thing at another outlet, which shares neither session nor limits. */
+    /** An edited connectorId or bridge points the Thing at another outlet, which shares neither session nor limits. */
     private void forgetPreviousConnector() {
         synchronized (lock) {
             // An answer still on its way is about the previous outlet.
@@ -936,6 +940,8 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     } else if (ex == null) {
                         logger.debug("ClearChargingProfile on connector {} not accepted: {}", connectorId,
                                 confirmation);
+                    } else if (!isCurrent(claim)) {
+                        logger.debug("Stale ClearChargingProfile answer on connector {} ignored", connectorId);
                     } else {
                         limitDeferred = true;
                         retryProfileLater();
