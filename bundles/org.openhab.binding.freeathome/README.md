@@ -20,7 +20,7 @@ It requires a System Access Point with version 2.6.1 or higher.
 - Dimming Actuator 4- and 6-channel
 - Door opener actuator
 - Door ring sensor
-- Hue devices (untested)
+- Hue lamps with color temperature (on/off, brightness and color temperature, no color)
 
 ### Blinds and Windows
 
@@ -130,6 +130,14 @@ Sample for the free@home device for switch
 Switch Livingroom_Switch                    "Livingroom Switch"       <switch>  (Livingroom)  ["Light"]   { channel="freeathome:device:312095ad75:ABB700000012:ch0000#switch-on-off" }
 Switch Livingroom_Lamp                      "Livingroom Lamp"         <switch>  (Livingroom)  ["Light"]   { channel="freeathome:device:312095ad75:ABB700000012:ch0006#switch-on-off" }
 Switch Livingroom_Aux                       "Livingroom Aux Switch"   <switch>  (Livingroom)  ["Light"]   { channel="freeathome:device:312095ad75:ABB700000012:ch000b#switch-on-off" }
+```
+
+Sample for a lamp with color temperature, from 0 (cold) to 100 (warm)
+
+```java
+Switch Livingroom_Hue                       "Livingroom Hue"                    <light>  (Livingroom)  ["Light"]   { channel="freeathome:device:312095ad75:BEED00000001:ch0000#switch-on-off" }
+Number Livingroom_Hue_Brightness            "Livingroom Hue Brightness"         <light>  (Livingroom)              { channel="freeathome:device:312095ad75:BEED00000001:ch0000#absolute-set-value" }
+Dimmer Livingroom_Hue_ColorTemperature      "Livingroom Hue Color Temperature"  <light>  (Livingroom)              { channel="freeathome:device:312095ad75:BEED00000001:ch0000#color-temperature" }
 ```
 
 ## Communities
