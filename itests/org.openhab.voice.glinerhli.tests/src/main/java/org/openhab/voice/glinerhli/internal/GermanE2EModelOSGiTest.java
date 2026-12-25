@@ -423,6 +423,8 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Spiele Musik im Schlafzimmer"), //
                 // Missing targets
                 reject("Hallo"), //
+                reject("Und wieder an"), //
+                reject("Und wieder aus"), //
                 reject("Danke"), //
                 rejectWithoutLocation("Licht"), //
                 reject("Schalte es aus"), //

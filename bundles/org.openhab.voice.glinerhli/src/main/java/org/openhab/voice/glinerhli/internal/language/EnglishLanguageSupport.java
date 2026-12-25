@@ -40,12 +40,13 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     /**
      * Words that name nothing to control, query or play, e.g. "the" or "some".
      */
-    private static final Set<String> STOP_WORDS = Set.of("the", "an", "in", "on", "of", "at", "to", "for", "from", "is",
-            "are", "was", "were", "be", "been", "do", "does", "did", "has", "have", "can", "could", "would", "will",
-            "what", "which", "who", "when", "where", "how", "much", "many", "high", "level", "value", "there", "here",
-            "this", "that", "these", "those", "turn", "switch", "set", "dim", "stop", "toggle", "all", "every", "both",
-            "state", "status", "playing", "current", "currently", "right", "now", "still", "today", "it", "its", "my",
-            "our", "me", "us", "you", "your", "please", "tell", "show", "give", "get", "make", "some", "again");
+    private static final Set<String> STOP_WORDS = Set.of("the", "an", "and", "in", "on", "of", "at", "to", "for",
+            "from", "is", "are", "was", "were", "be", "been", "do", "does", "did", "has", "have", "can", "could",
+            "would", "will", "what", "which", "who", "when", "where", "how", "much", "many", "high", "level", "value",
+            "there", "here", "this", "that", "these", "those", "turn", "switch", "set", "dim", "stop", "toggle", "all",
+            "every", "both", "state", "status", "playing", "current", "currently", "right", "now", "still", "today",
+            "it", "its", "my", "our", "me", "us", "you", "your", "please", "tell", "show", "give", "get", "make",
+            "some", "again");
 
     private static final Set<String> SPEAKER_ROOM_PHRASES = Set.of("here", "in here", "right here", "this room",
             "in this room");
@@ -280,8 +281,16 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             "(?:(?<open>open|opens|opened|opening|raise|raises|raised|raising)|(?<close>close|closes|closed|closing|shut|shuts|lower|lowers|lowered|lowering)) "
                     + "(?:the )?(?<device>\\p{L}{2,}(?: \\p{L}{2,})*)"));
 
+    private static final Pattern REPETITION_BACK = Pattern
+            .compile("(?iu)(?<!\\b(?:the|in|at|out)\\s)\\bback\\s+(?=(?:on|off|up|down|to)\\b)");
+
     private static final Pattern COLOR_TEMPERATURE = Pattern.compile("(?iu)colou?r.*temp|temp.*colou?r");
     private static final Pattern TEMPERATURE = Pattern.compile("(?iu)\\btemp");
+
+    @Override
+    public String withoutRepetitionAdverbs(String utterance) {
+        return REPETITION_BACK.matcher(utterance).replaceAll("");
+    }
 
     @Override
     protected Map<String, Set<String>> semanticTokenSynonyms() {

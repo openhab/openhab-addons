@@ -104,6 +104,17 @@ class EnglishLanguageSupportTest {
     }
 
     @Test
+    void dropsBackOnlyWhereItMeansAgain() {
+        assertEquals("And on", english.withoutRepetitionAdverbs("And back on"));
+        assertEquals("Turn the heating off", english.withoutRepetitionAdverbs("Turn the heating back off"));
+        assertEquals("Set the light to 50%", english.withoutRepetitionAdverbs("Set the light back to 50%"));
+        for (String utterance : List.of("Turn on the back door light", "Turn the light in the back on",
+                "Turn off the lamp in the back office", "Turn the backlight on")) {
+            assertEquals(utterance, english.withoutRepetitionAdverbs(utterance));
+        }
+    }
+
+    @Test
     void recognizesShortCommandsOnlyAsTheWholeUtterance() {
         assertEquals(new ShortCommand(Intent.TOGGLE, "light"), english.shortCommand("Lights"));
         assertEquals(new ShortCommand(Intent.TURN_OFF, "light"), english.shortCommand("Lights off, please."));

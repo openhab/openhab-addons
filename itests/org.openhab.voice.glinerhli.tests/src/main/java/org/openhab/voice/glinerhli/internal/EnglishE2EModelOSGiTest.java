@@ -76,6 +76,7 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 command("Turn on the kitchen shelf light", "Kitchen_ShelfLight", OnOffType.ON), //
                 command("Turn on the bathroom light", "Bathroom_Light", OnOffType.ON), //
                 command("Turn off the master bedroom light", "Bedroom_Light", OnOffType.OFF), //
+                command("Turn the master bedroom light back off", "Bedroom_Light", OnOffType.OFF), //
                 command("Switch on the kitchen ceiling light", "Kitchen_CeilingLight", OnOffType.ON), //
                 command("Turn off the living room ceiling light", "LivingRoom_CeilingLight", OnOffType.OFF), //
                 command("Turn on the guestroom light", "Guestroom_Light", OnOffType.ON), //
@@ -462,6 +463,12 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 rejectWithoutLocation("Lights"), //
                 rejectWithoutLocation("Stop"), //
                 reject("Turn it off"), //
+                // "Back" only means "again" and names no item
+                reject("And back on"), //
+                reject("And back off"), //
+                reject("Turn it back off"), //
+                reject("Go back"), //
+                reject("Put it back"), //
                 reject("Increase the brightness"), //
                 reject("Turn on"), //
                 reject("Open"), //
