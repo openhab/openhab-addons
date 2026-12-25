@@ -22,9 +22,19 @@ For the UHD models (`uhd-player`), Voice Control must be enabled for the player'
 
 - **Player Settings/Network/Voice Control: On**
 
-To allow the binding to control the player while it is off (network active in standby), set Quick Start to On:
+To allow the binding to control the player while it is off (HTTP interface active in standby), set Quick Start to On:
 
 - **Player Settings/System/Quick Start: On**
+
+**UHD Model Wake-on-LAN:**
+
+For the UHD models (`uhd-player`), Wake-on-LAN may be be used to turn on the player if Quick Start mode is not desired.
+When the player's MAC address is specified in the Thing configuration the binding will send a WOL packet when the `power` channel is commanded ON while the Thing is OFFLINE.
+After the WOL packet is sent, allow 30 seconds for the player to fully wake before sending additional commands.
+When the player is commanded OFF, it must fully shutdown before it can be turned on again even though the Thing still indicates ONLINE status for a short time.
+To enable Wake-on-LAN in the player, set Networked Standby to On:
+
+- **Player Settings/Network/Remote Device Settings/Networked Standby: On**
 
 **UHD Model Command Authentication:**
 
@@ -53,11 +63,12 @@ The binding has no configuration options; all configuration is done at the Thing
 
 The Thing has a few configuration parameters:
 
-| Name      | Type    | Description                                                                                           | Default | Required |
-|-----------|---------|-------------------------------------------------------------------------------------------------------|---------|----------|
-| hostName  | text    | The host name or IP address of the player.                                                            | N/A     | yes      |
-| refresh   | integer | Overrides the refresh interval for the player status. The minimum interval is 5 seconds.              | 5       | no       |
-| playerKey | text    | For `uhd-player` models, to enable authentication of control commands, specify the player's key.      | N/A     | no       |
+| Name       | Type    | Description                                                                                           | Default | Required |
+|------------|---------|-------------------------------------------------------------------------------------------------------|---------|----------|
+| hostName   | text    | The host name or IP address of the player.                                                            | N/A     | yes      |
+| refresh    | integer | Overrides the refresh interval for the player status. The minimum interval is 5 seconds.              | 5       | no       |
+| macAddress | text    | For `uhd-player` models, to enable Wake-on-LAN, specify the player's MAC address.                     | N/A     | no       |
+| playerKey  | text    | For `uhd-player` models, to enable authentication of control commands, specify the player's key.      | N/A     | no       |
 
 Some notes:
 

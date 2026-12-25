@@ -19,6 +19,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -32,6 +33,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.util.Fields;
 import org.openhab.binding.panasonicbdp.internal.PanaBlurayConfiguration;
+import org.openhab.binding.panasonicbdp.internal.WakeOnLanUtility;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.DecimalType;
@@ -70,13 +72,16 @@ public class PanaBlurayHandler extends BaseThingHandler {
     private static final int REQUEST_TIMEOUT = 5000;
 
     private @Nullable ScheduledFuture<?> refreshJob;
+    private @Nullable ScheduledFuture<?> cancelWakeOnLanJob;
 
     private String urlStr = "http://%host%/WAN/dvdr/dvdr_ctrl.cgi";
     private String nonceUrlStr = "http://%host%/cgi-bin/get_nonce.cgi";
     private int refreshInterval = DEFAULT_REFRESH_PERIOD_SEC;
+    private String macAddress = EMPTY;
     private String playerMode = EMPTY;
     private String playerKey = EMPTY;
     private boolean debounce = true;
+    private boolean isWakeOnLan = false;
     private boolean authEnabled = false;
     private Object sequenceLock = new Object();
     private ThingTypeUID thingTypeUID = THING_TYPE_BD_PLAYER;
@@ -125,6 +130,7 @@ public class PanaBlurayHandler extends BaseThingHandler {
             authEnabled = true;
         }
         refreshInterval = config.refresh;
+        macAddress = config.macAddress;
 
         updateStatus(ThingStatus.UNKNOWN);
         startAutomaticRefresh();
@@ -145,7 +151,7 @@ public class PanaBlurayHandler extends BaseThingHandler {
      * Sends commands to the player to get status information and updates the channels
      */
     private void refreshPlayerStatus() {
-        final String[] playerStatusRespArr = sendCommand(REVIEW_POST_CMD, urlStr).split(CRLF);
+        final String[] playerStatusRespArr = sendCommand(REVIEW_POST_CMD, urlStr, false).split(CRLF);
 
         if (playerStatusRespArr.length == 1 && playerStatusRespArr[0].isBlank()) {
             return;
@@ -157,23 +163,37 @@ public class PanaBlurayHandler extends BaseThingHandler {
             if (playerStatusArr.length >= 4) {
                 if (getThing().getStatus() != ThingStatus.ONLINE) {
                     updateStatus(ThingStatus.ONLINE);
+                    // the Thing is in standby mode when it comes online from WakeOnLan, now send ON command
+                    if (isWakeOnLan) {
+                        logger.debug("WakeOnLan was succesful, sending ON command");
+                        final String response = sendCommand(new Fields(POWER_ON_CMD), urlStr, true);
+                        if (!response.isBlank()) {
+                            debounce = false;
+                        }
+                    }
                 }
 
                 // update playerMode if different
                 if (!playerMode.equals(playerStatusArr[3])) {
                     playerMode = playerStatusArr[3];
-                    final String i18nKey = STATUS_MAP.getOrDefault(playerMode, "unknown");
+                    final String i18nKey = STATUS_MAP.getOrDefault(playerMode, "unknown-" + playerMode);
                     updateState(PLAYER_STATUS, new StringType(translationProvider.getText(bundle, "status." + i18nKey,
                             i18nKey, localeProvider.getLocale())));
                     updateState(CONTROL, PLAY_STATUS.equals(playerMode) ? PlayPauseType.PLAY : PlayPauseType.PAUSE);
 
-                    // playback stopped, tray open, or power switched off, zero out time and chapters
+                    // playback stopped, tray open, or power switched off, null out time and chapters
                     if (!isPlayingMode()) {
                         updateState(TIME_ELAPSED, UnDefType.UNDEF);
                         updateState(TIME_TOTAL, UnDefType.UNDEF);
                         updateState(CHAPTER_CURRENT, UnDefType.UNDEF);
                         updateState(CHAPTER_TOTAL, UnDefType.UNDEF);
                     }
+                }
+
+                // reset isWakeOnLan flag if commanded power ON was successful
+                if (isWakeOnLan && !OFF_STATUS.equals(playerMode)) {
+                    isWakeOnLan = false;
+                    cancelWakeOnLanJob();
                 }
 
                 if (debounce) {
@@ -189,9 +209,9 @@ public class PanaBlurayHandler extends BaseThingHandler {
             return;
         }
 
-        // if time/chapter channels are not linked or player is stopped or paused there is no need to make extra calls
+        // if time/chapter channels are not linked or player is stopped or paused, no need to make extra calls below
         if (isAnyStatusChannelsLinked() && isPlayingMode() && !PAUSE_STATUS.equals(playerMode)) {
-            final String[] pstRespArr = sendCommand(PST_POST_CMD, urlStr).split(CRLF);
+            final String[] pstRespArr = sendCommand(PST_POST_CMD, urlStr, false).split(CRLF);
 
             if (pstRespArr.length >= 2) {
                 // CMD_PST response second line: 1,1543,0,00000000 (play mode, current time, ?, ?)
@@ -209,7 +229,7 @@ public class PanaBlurayHandler extends BaseThingHandler {
             // only BD players support the CMD_GET_STATUS command, it returns a 404 error on UHD models
             if (THING_TYPE_BD_PLAYER.equals(thingTypeUID)
                     && (isLinked(TIME_TOTAL) || isLinked(CHAPTER_CURRENT) || isLinked(CHAPTER_TOTAL))) {
-                final String[] getStatusRespArr = sendCommand(GET_STATUS_POST_CMD, urlStr).split(CRLF);
+                final String[] getStatusRespArr = sendCommand(GET_STATUS_POST_CMD, urlStr, false).split(CRLF);
 
                 if (getStatusRespArr.length >= 2) {
                     // CMD_GET_STATUS response second line: 1,0,0,1,5999,61440,500,1,16,00000000
@@ -239,7 +259,18 @@ public class PanaBlurayHandler extends BaseThingHandler {
             this.refreshJob = null;
         }
 
+        cancelWakeOnLanJob();
         updateState(PLAYER_STATUS, offlineStr);
+        playerMode = EMPTY;
+        isWakeOnLan = false;
+    }
+
+    private void cancelWakeOnLanJob() {
+        ScheduledFuture<?> cancelWakeOnLanJob = this.cancelWakeOnLanJob;
+        if (cancelWakeOnLanJob != null) {
+            cancelWakeOnLanJob.cancel(true);
+            this.cancelWakeOnLanJob = null;
+        }
     }
 
     @Override
@@ -249,8 +280,22 @@ public class PanaBlurayHandler extends BaseThingHandler {
                 logger.debug("Unsupported refresh command: {}", command);
             } else if (POWER.equals(channelUID.getId()) || CONTROL.equals(channelUID.getId())
                     || BUTTON.equals(channelUID.getId())) {
+                if (isWakeOnLan && (command == OnOffType.OFF || "POWEROFF".equals(command.toString()))) {
+                    isWakeOnLan = false;
+                    cancelWakeOnLanJob();
+                }
+
                 final String commandStr;
                 if (command instanceof OnOffType) {
+                    // if UHD thing and offline, attempt WakeOnLan to try to wake it up
+                    if (command == OnOffType.ON && !macAddress.isBlank()
+                            && this.getThing().getStatus() == ThingStatus.OFFLINE) {
+                        isWakeOnLan = WakeOnLanUtility.sendWOLPacket(macAddress);
+                        cancelWakeOnLanJob();
+                        this.cancelWakeOnLanJob = scheduler.schedule(() -> isWakeOnLan = false, 5, TimeUnit.MINUTES);
+                        return;
+                    }
+
                     commandStr = CMD_POWER + command; // e.g. POWERON or POWEROFF
                     // if the power is switched on while the polling is running, the switch could bounce back to off,
                     // set this flag to stop the first polling event from changing the state of the switch to give the
@@ -283,28 +328,8 @@ public class PanaBlurayHandler extends BaseThingHandler {
                 fields.add("cCMD_RC_" + commandStr + ".x", "100");
                 fields.add("cCMD_RC_" + commandStr + ".y", "100");
 
-                // if command authentication enabled, get nonce to create authKey and add it to the POST fields
-                if (authEnabled) {
-                    final String nonce = sendCommand(GET_NONCE_CMD, nonceUrlStr).trim();
-                    if (nonce.isBlank()) {
-                        return;
-                    } else if (nonce.length() != 32) {
-                        logger.debug("Error retrieving nonce, message was: {}", nonce);
-                        updateStatus(ThingStatus.ONLINE, "@text/error.nonce");
-                        return;
-                    }
-                    try {
-                        fields.add("cAUTH_FORM", playerKey.substring(0, playerKey.contains("2") ? 2 : 3));
-                        fields.add("cAUTH_VALUE", getAuthKey(playerKey + nonce));
-                    } catch (NoSuchAlgorithmException e) {
-                        logger.debug("Error creating auth key: {}", e.getMessage());
-                        updateStatus(ThingStatus.ONLINE, "@text/error.authkey");
-                        return;
-                    }
-                }
-
                 // send the command to the player
-                sendCommand(fields, urlStr);
+                sendCommand(fields, urlStr, true);
             } else {
                 logger.debug("Unsupported command: {}", command);
             }
@@ -316,9 +341,30 @@ public class PanaBlurayHandler extends BaseThingHandler {
      *
      * @param fields a pre-built post body to send to the player
      * @param url the url to receive the command
+     * @param authRequired a boolean that indicates authentication is needed for the command
      * @return the response string from the player
      */
-    private String sendCommand(Fields fields, String url) {
+    private String sendCommand(Fields fields, String url, boolean authRequired) {
+        // if command authentication enabled, get nonce to create authKey and add it to the POST fields
+        if (authEnabled && authRequired) {
+            final String nonce = sendCommand(GET_NONCE_CMD, nonceUrlStr, false).trim();
+            if (nonce.isBlank()) {
+                return EMPTY;
+            } else if (nonce.length() != 32) {
+                logger.debug("Error retrieving nonce, message was: {}", nonce);
+                updateStatus(ThingStatus.ONLINE, "@text/error.nonce");
+                return EMPTY;
+            }
+            try {
+                fields.add("cAUTH_FORM", playerKey.substring(0, playerKey.contains("2") ? 2 : 3));
+                fields.add("cAUTH_VALUE", getAuthKey(playerKey + nonce));
+            } catch (NoSuchAlgorithmException e) {
+                logger.debug("Error creating auth key: {}", e.getMessage());
+                updateStatus(ThingStatus.ONLINE, "@text/error.authkey");
+                return EMPTY;
+            }
+        }
+
         try {
             logger.trace("POST url: {}, data: {}", url, fields);
             ContentResponse response = httpClient.POST(url).agent(USER_AGENT).method(HttpMethod.POST)
@@ -394,6 +440,6 @@ public class PanaBlurayHandler extends BaseThingHandler {
             hexString.insert(0, "0");
         }
 
-        return hexString.toString().toUpperCase();
+        return hexString.toString().toUpperCase(Locale.ENGLISH);
     }
 }
