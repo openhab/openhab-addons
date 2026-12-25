@@ -320,6 +320,8 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
 
     public void unregisterConnector(int connectorId, OcppConnectorHandler handler) {
         connectors.remove(connectorId, handler);
+        // The Thing may come back for another connector; until then the stored transaction leads the stop here.
+        transactions.values().remove(handler);
     }
 
     /** A charger has one ChargePointMaxProfile, so only the lowest connector set to send it does. */
