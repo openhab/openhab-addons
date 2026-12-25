@@ -177,7 +177,7 @@ public class Connection {
     private final Map<Integer, TextWrapper> textToSpeeches = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<Integer, TextWrapper> textCommands = Collections.synchronizedMap(new LinkedHashMap<>());
 
-    private final Map<Integer, Volume> volumes = Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Map<String, Volume> volumes = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<String, LinkedBlockingQueue<QueueObject>> devices = Collections
             .synchronizedMap(new LinkedHashMap<>());
     private final AtomicLong loginGeneration = new AtomicLong();
@@ -1262,9 +1262,7 @@ public class Connection {
         Lock lock = Objects.requireNonNull(locks.computeIfAbsent(TimerType.VOLUME, k -> new ReentrantLock()));
         lock.lock();
         try {
-            Volume volume = Objects.requireNonNull(volumes.computeIfAbsent(vol, k -> new Volume()));
-            volume.devices.add(device);
-            volume.volumes.add(vol);
+            volumes.put(device.serialNumber, new Volume(device, vol));
             // schedule a TTS only if it has not been scheduled before
             timers.computeIfAbsent(TimerType.VOLUME,
                     k -> scheduler.schedule(this::sendVolume, 500, TimeUnit.MILLISECONDS));
@@ -1278,24 +1276,32 @@ public class Connection {
         Lock lock = Objects.requireNonNull(locks.computeIfAbsent(TimerType.VOLUME, k -> new ReentrantLock()));
         lock.lock();
         try {
-            Iterator<Volume> iterator = volumes.values().iterator();
-            while (iterator.hasNext()) {
-                Volume volume = iterator.next();
-                try {
-                    List<DeviceTO> devices = volume.devices;
-                    if (!devices.isEmpty()) {
-                        executeSequenceCommandWithVolume(devices, null, Map.of(), volume.volumes, List.of());
-                    }
-                } catch (Exception e) {
-                    logger.warn("send volume fails with unexpected error", e);
-                }
-                iterator.remove();
-            }
+            // a shared request starts with its first device, so only devices waiting for the same commands share one
+            volumes.values().stream().collect(Collectors.groupingBy(volume -> queuedSequenceNodes(volume.device())))
+                    .values().forEach(this::executeVolumes);
+        } catch (Exception e) {
+            logger.warn("send volume fails with unexpected error", e);
         } finally {
+            volumes.clear();
             // the timer is done anyway immediately after we unlock
             timers.remove(TimerType.VOLUME);
             lock.unlock();
         }
+    }
+
+    private List<QueueObject> queuedSequenceNodes(DeviceTO device) {
+        LinkedBlockingQueue<QueueObject> queueObjects = devices.get(device.serialNumber);
+        return queueObjects == null ? List.of() : List.copyOf(queueObjects);
+    }
+
+    private void executeVolumes(List<Volume> volumes) {
+        List<DeviceTO> devices = new ArrayList<>();
+        List<@Nullable Integer> levels = new ArrayList<>();
+        for (Volume volume : volumes) {
+            devices.add(volume.device());
+            levels.add(volume.level());
+        }
+        executeSequenceCommandWithVolume(devices, null, Map.of(), levels, List.of());
     }
 
     private void executeSequenceCommandWithVolume(List<DeviceTO> devices, @Nullable String command,
@@ -1813,9 +1819,7 @@ public class Connection {
         }
     }
 
-    private static class Volume {
-        public List<DeviceTO> devices = new ArrayList<>();
-        public List<@Nullable Integer> volumes = new ArrayList<>();
+    private record Volume(DeviceTO device, int level) {
     }
 
     private static class QueueObject {
