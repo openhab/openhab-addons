@@ -19,6 +19,7 @@ import static org.mockito.Mockito.*;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -29,6 +30,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.lutron.internal.handler.LeapBridgeHandler;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.core.config.discovery.DiscoveryListener;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.thing.Bridge;
@@ -79,6 +81,58 @@ class LeapDeviceDiscoveryServiceTest {
 
         // Results are delivered in order, so the Pico result arriving alone shows the sensor was skipped
         assertEquals("pico", discover("Pico3Button").getThingTypeUID().getId());
+    }
+
+    @Test
+    void occupancyGroupWithoutAreasKeepsTheDefaultLabel() {
+        Gson gson = new Gson();
+        // The bridge leaves areas without a name out of the map, so areas 6 and 7 are not in it
+        service.setAreaNames(Map.of(5, "Kitchen"));
+        service.setOccupancyGroups(List.of(Objects.requireNonNull(gson.fromJson("""
+                [{"href":"/occupancygroup/1","AssociatedSensors":[]},\
+                {"href":"/occupancygroup/2","AssociatedSensors":[],"AssociatedAreas":[null]},\
+                {"href":"/occupancygroup/3","AssociatedSensors":[],"AssociatedAreas":[{}]},\
+                {"href":"/occupancygroup/4","AssociatedSensors":[],"AssociatedAreas":[{"Area":{"href":"/area/5"}}]},\
+                {"href":"/occupancygroup/5","AssociatedSensors":[],"AssociatedAreas":[{"Area":{"href":"/area/9"}}]},\
+                {"href":"/occupancygroup/6","AssociatedSensors":[],"AssociatedAreas":[{"Area":{"href":"/area/6"}}]},\
+                {"href":"/occupancygroup/7","AssociatedSensors":[],"AssociatedAreas":[{"Area":{"href":"/area/7"}}]}]""",
+                OccupancyGroup[].class))));
+
+        ArgumentCaptor<DiscoveryResult> results = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(5_000).times(7)).thingDiscovered(any(), results.capture());
+        Map<String, String> labels = results.getAllValues().stream()
+                .collect(Collectors.toMap(r -> r.getThingUID().getId(), DiscoveryResult::getLabel));
+        // Without a known area name (no area, no usable area reference, an unknown or unnamed area) a group is still
+        // proposed, with the default label
+        assertEquals(Map.of("1", "Occupancy Group", "2", "Occupancy Group", "3", "Occupancy Group", "4", "Kitchen", "5",
+                "Occupancy Group", "6", "Occupancy Group", "7", "Occupancy Group"), labels);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "Kitchen, Lights, Kitchen - Lights", "'', Lights, Lights", "Kitchen, '', Kitchen" })
+    void deviceWithoutAFullNameIsLabelledFromItsAreaAndZone(String areaName, String zoneName, String label) {
+        Device device = Objects.requireNonNull(new Gson().fromJson("""
+                {"href":"/device/12","DeviceType":"WallDimmer","AssociatedArea":{"href":"/area/5"},\
+                "LocalZones":[{"href":"/zone/7"}]}""", Device.class));
+
+        service.processDeviceDefinitions(List.of(device), Map.of(7, zoneName), Map.of(5, areaName));
+
+        ArgumentCaptor<DiscoveryResult> result = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(5_000)).thingDiscovered(any(), result.capture());
+        assertEquals(label, result.getValue().getLabel());
+    }
+
+    @Test
+    void missingPartsOfAFullNameAreLeftOut() {
+        Device device = Objects.requireNonNull(new Gson().fromJson("""
+                {"href":"/device/12","DeviceType":"WallDimmer","FullyQualifiedName":["Kitchen",null,"Device"]}""",
+                Device.class));
+
+        service.processDeviceDefinitions(List.of(device), Map.of(), Map.of());
+
+        ArgumentCaptor<DiscoveryResult> result = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(listener, timeout(5_000)).thingDiscovered(any(), result.capture());
+        assertEquals("Kitchen Device", result.getValue().getLabel());
     }
 
     private DiscoveryResult discover(String deviceType) {
