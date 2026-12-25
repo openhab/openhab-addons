@@ -14,21 +14,29 @@
 package org.openhab.binding.tedee.internal.handler;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
+import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeCloudApi;
+import org.openhab.binding.tedee.internal.api.TedeeKeypad;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.configuration.TedeeCloudConfiguration;
 import org.openhab.binding.tedee.internal.discovery.TedeeCloudDiscoveryService;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
@@ -38,22 +46,36 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 
 /**
  * Handles the Tedee Cloud bridge, including API communication, connection
  * monitoring, and access to Tedee lock operations for child Things.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - Keypad state and PIN creation support
  */
 @NonNullByDefault
 public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeTransportProvider {
 
+    private static final long DEVICE_REFRESH_DELAY_MILLIS = 500;
+
     private final HttpClient client;
     private final Logger logger = LoggerFactory.getLogger(TedeeCloudBridgeHandler.class);
 
-    private @Nullable TedeeCloudApi api;
+    private volatile @Nullable TedeeCloudApi api;
     private @Nullable ScheduledFuture<?> job;
     private TedeeCloudConfiguration cfg = new TedeeCloudConfiguration();
+    private final Map<Integer, TedeeKeypadHandler> registeredKeypads = new ConcurrentHashMap<>();
+    private volatile boolean disposed;
+    private final AtomicBoolean deviceRefreshQueued = new AtomicBoolean();
+    private volatile @Nullable ScheduledFuture<?> deviceRefreshJob;
+    private final Object refreshLock = new Object();
+    private boolean refreshRunning;
+    private boolean refreshRequested;
+
+    private record KeypadRefreshSession(TedeeCloudApi api, Map<Integer, TedeeKeypadHandler> handlers) {
+    }
 
     /**
      * Creates a handler for the Tedee Cloud bridge.
@@ -82,6 +104,8 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
      */
     @Override
     public void initialize() {
+        disposed = false;
+        deviceRefreshQueued.set(false);
         cfg = getConfigAs(TedeeCloudConfiguration.class);
 
         if (cfg.personalAccessKey.isBlank()) {
@@ -90,10 +114,11 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         }
 
         api = new TedeeCloudApi(client, cfg.personalAccessKey);
+        registerChildKeypads();
 
-        scheduler.execute(this::check);
+        scheduler.execute(this::runRefresh);
 
-        job = scheduler.scheduleWithFixedDelay(this::check, cfg.pollInterval, cfg.pollInterval, TimeUnit.SECONDS);
+        job = scheduler.scheduleWithFixedDelay(this::runRefresh, cfg.pollInterval, cfg.pollInterval, TimeUnit.SECONDS);
     }
 
     private TedeeCloudApi apiOrThrow() {
@@ -125,6 +150,10 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     @Override
     public List<TedeeLock> getLocks() throws TedeeApiException {
         return apiOrThrow().getLocks();
+    }
+
+    public List<TedeeKeypad> getKeypads() throws TedeeApiException {
+        return apiOrThrow().getKeypads();
     }
 
     /**
@@ -184,6 +213,11 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         apiOrThrow().unlockOrPull(id);
     }
 
+    @Override
+    public void createPin(int id, JsonObject pin) throws TedeeApiException {
+        apiOrThrow().createPin(id, pin);
+    }
+
     /**
      * Indicates whether the cloud bridge is initialized and online.
      *
@@ -195,17 +229,75 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         return api != null && getThing().getStatus() == ThingStatus.ONLINE;
     }
 
+    @Override
+    public @Nullable TedeeClient session() {
+        TedeeCloudApi currentApi = api;
+        return !disposed && currentApi != null && getThing().getStatus() == ThingStatus.ONLINE ? currentApi : null;
+    }
+
+    @Override
+    public boolean isCurrentSession(TedeeClient session) {
+        return !disposed && Objects.equals(api, session);
+    }
+
+    /**
+     * Runs a refresh unless one is already running, in which case that refresh runs once more after it finished.
+     *
+     * <p>
+     * Refreshes are serialized so that the response of an older refresh cannot overwrite the lock, keypad or
+     * bridge state already published by a newer one. No lock is held while the cloud requests are made.
+     */
+    private void runRefresh() {
+        synchronized (refreshLock) {
+            if (refreshRunning) {
+                refreshRequested = true;
+                return;
+            }
+            refreshRunning = true;
+        }
+
+        boolean finished = false;
+        try {
+            while (true) {
+                check();
+                synchronized (refreshLock) {
+                    if (disposed || !refreshRequested) {
+                        refreshRequested = false;
+                        refreshRunning = false;
+                        finished = true;
+                        return;
+                    }
+                    refreshRequested = false;
+                }
+            }
+        } finally {
+            if (!finished) {
+                synchronized (refreshLock) {
+                    refreshRequested = false;
+                    refreshRunning = false;
+                }
+            }
+        }
+    }
+
     private void check() {
         TedeeCloudApi currentApi = api;
 
-        if (currentApi == null) {
+        if (disposed || currentApi == null) {
             return;
         }
 
         try {
-            currentApi.getLocks();
+            List<TedeeLock> locks = currentApi.getLocks();
+            if (!isCurrentApi(currentApi)) {
+                return;
+            }
             updateStatus(ThingStatus.ONLINE);
+            refreshKeypads(currentApi, locks);
         } catch (TedeeApiException e) {
+            if (!isCurrentApi(currentApi)) {
+                return;
+            }
             logger.warn("Tedee Cloud check failed: {}", e.getMessage());
 
             ThingStatusDetail detail = e.getStatus() == HttpStatus.UNAUTHORIZED_401
@@ -251,12 +343,134 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
      */
     @Override
     public void dispose() {
+        disposed = true;
         ScheduledFuture<?> currentJob = job;
         if (currentJob != null) {
             currentJob.cancel(true);
         }
+        ScheduledFuture<?> currentRefreshJob = deviceRefreshJob;
+        if (currentRefreshJob != null) {
+            currentRefreshJob.cancel(false);
+            deviceRefreshJob = null;
+        }
+        deviceRefreshQueued.set(false);
 
         api = null;
+        registeredKeypads.clear();
         super.dispose();
+    }
+
+    /**
+     * Registers the handlers of keypads that are already initialized. When the bridge configuration changes, the
+     * framework disposes and initializes this handler again while its child handlers stay initialized, so they do
+     * not register themselves again.
+     */
+    private void registerChildKeypads() {
+        for (Thing child : getThing().getThings()) {
+            if (child.getHandler() instanceof TedeeKeypadHandler keypadHandler) {
+                int keypadId = keypadHandler.getKeypadId();
+                if (keypadId > 0) {
+                    registerKeypadHandler(keypadId, keypadHandler);
+                }
+            }
+        }
+    }
+
+    void registerKeypadHandler(int keypadId, TedeeKeypadHandler handler) {
+        if (!disposed) {
+            registeredKeypads.put(keypadId, handler);
+        }
+    }
+
+    void unregisterKeypadHandler(int keypadId, TedeeKeypadHandler handler) {
+        registeredKeypads.remove(keypadId, handler);
+    }
+
+    /**
+     * Requests a refresh of the registered keypads.
+     *
+     * <p>
+     * Every keypad initialization and every channel REFRESH command calls this method, so at startup it is called
+     * many times in quick succession. Requests that arrive while a refresh is still queued are merged into that
+     * refresh, so each burst causes a single set of cloud requests.
+     */
+    void refreshDevices() {
+        if (disposed || !deviceRefreshQueued.compareAndSet(false, true)) {
+            return;
+        }
+        deviceRefreshJob = scheduler.schedule(this::runDeviceRefresh, DEVICE_REFRESH_DELAY_MILLIS,
+                TimeUnit.MILLISECONDS);
+    }
+
+    private void runDeviceRefresh() {
+        // Cleared before the refresh so that a request arriving during this refresh queues another one.
+        deviceRefreshQueued.set(false);
+        if (!disposed && !registeredKeypads.isEmpty()) {
+            runRefresh();
+        }
+    }
+
+    private void refreshKeypads(TedeeCloudApi currentApi, List<TedeeLock> locks) {
+        KeypadRefreshSession session = keypadRefreshSession(currentApi);
+        if (session == null) {
+            return;
+        }
+
+        try {
+            List<TedeeKeypad> keypads = session.api().getKeypads();
+            if (isCurrentSession(session)) {
+                publishKeypadStates(session, keypads, locks);
+            }
+        } catch (TedeeApiException e) {
+            logger.debug("Tedee Cloud keypad refresh failed: {}", e.getMessage());
+        } catch (RuntimeException e) {
+            logger.error("Unexpected error during Tedee Cloud keypad refresh", e);
+        }
+    }
+
+    private @Nullable KeypadRefreshSession keypadRefreshSession(TedeeCloudApi currentApi) {
+        if (!isCurrentApi(currentApi) || registeredKeypads.isEmpty()) {
+            return null;
+        }
+        return new KeypadRefreshSession(currentApi, Map.copyOf(registeredKeypads));
+    }
+
+    private boolean isCurrentApi(TedeeCloudApi currentApi) {
+        return !disposed && Objects.equals(api, currentApi);
+    }
+
+    private boolean isCurrentSession(KeypadRefreshSession session) {
+        return isCurrentApi(session.api());
+    }
+
+    private void publishKeypadStates(KeypadRefreshSession session, List<TedeeKeypad> keypads, List<TedeeLock> locks) {
+        Map<Integer, String> lockNames = new HashMap<>();
+        for (TedeeLock lock : locks) {
+            lockNames.put(lock.id, lock.name);
+        }
+        Map<Integer, TedeeKeypad> keypadsById = new HashMap<>();
+        for (TedeeKeypad keypad : keypads) {
+            keypadsById.put(keypad.id, keypad);
+        }
+
+        // The keypad endpoint is not paged, so a keypad missing from a successful response is no longer assigned
+        // to the account.
+        for (Map.Entry<Integer, TedeeKeypadHandler> entry : session.handlers().entrySet()) {
+            if (!isCurrentSession(session)) {
+                return;
+            }
+            // A keypad Thing reconfigured during the request now represents another keypad and is registered under
+            // its new ID.
+            if (!entry.getValue().equals(registeredKeypads.get(entry.getKey()))) {
+                continue;
+            }
+            TedeeKeypad keypad = keypadsById.get(entry.getKey());
+            if (keypad == null) {
+                entry.getValue().updateKeypadMissing(entry.getKey());
+            } else {
+                Integer lockId = keypad.connectedToLockId;
+                entry.getValue().updateKeypadData(keypad, lockId == null ? null : lockNames.get(lockId));
+            }
+        }
     }
 }
