@@ -77,6 +77,24 @@ public class ElectricalPowerMeasurementConverter extends GenericConverter<Electr
                     .withType(CHANNEL_ELECTRICALPOWERMEASUREMENT_VOLTAGE).build();
             map.put(voltageChannel, null);
         }
+
+        // optional cluster if not null
+        if (initializingCluster.rmsVoltage != null) {
+            Channel rmsVoltageChannel = ChannelBuilder
+                    .create(new ChannelUID(channelGroupUID, CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE),
+                            "Number:ElectricPotential")
+                    .withType(CHANNEL_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE).build();
+            map.put(rmsVoltageChannel, null);
+        }
+
+        // optional cluster if not null
+        if (initializingCluster.rmsCurrent != null) {
+            Channel rmsCurrentChannel = ChannelBuilder
+                    .create(new ChannelUID(channelGroupUID, CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSCURRENT),
+                            "Number:ElectricCurrent")
+                    .withType(CHANNEL_ELECTRICALPOWERMEASUREMENT_RMSCURRENT).build();
+            map.put(rmsCurrentChannel, null);
+        }
         return map;
     }
 
@@ -89,11 +107,19 @@ public class ElectricalPowerMeasurementConverter extends GenericConverter<Electr
                 break;
             case ElectricalPowerMeasurementCluster.ATTRIBUTE_ACTIVE_CURRENT:
                 updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_ACTIVECURRENT,
-                        message.value instanceof Number number ? activeCurrentToAmps(number) : UnDefType.UNDEF);
+                        message.value instanceof Number number ? milliAmpsToAmps(number) : UnDefType.UNDEF);
                 break;
             case ElectricalPowerMeasurementCluster.ATTRIBUTE_VOLTAGE:
                 updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_VOLTAGE,
                         message.value instanceof Number number ? milliVoltsToVolts(number) : UnDefType.UNDEF);
+                break;
+            case ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_VOLTAGE:
+                updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE,
+                        message.value instanceof Number number ? milliVoltsToVolts(number) : UnDefType.UNDEF);
+                break;
+            case ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_CURRENT:
+                updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSCURRENT,
+                        message.value instanceof Number number ? milliAmpsToAmps(number) : UnDefType.UNDEF);
                 break;
         }
         super.onEvent(message);
@@ -107,12 +133,22 @@ public class ElectricalPowerMeasurementConverter extends GenericConverter<Electr
         // optional cluster
         if (initializingCluster.activeCurrent != null) {
             updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_ACTIVECURRENT,
-                    initializingCluster.activeCurrent != null ? activeCurrentToAmps(initializingCluster.activeCurrent)
+                    initializingCluster.activeCurrent != null ? milliAmpsToAmps(initializingCluster.activeCurrent)
                             : UnDefType.NULL);
         }
         if (initializingCluster.voltage != null) {
             updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_VOLTAGE,
                     initializingCluster.voltage != null ? milliVoltsToVolts(initializingCluster.voltage)
+                            : UnDefType.NULL);
+        }
+        if (initializingCluster.rmsVoltage != null) {
+            updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE,
+                    initializingCluster.rmsVoltage != null ? milliVoltsToVolts(initializingCluster.rmsVoltage)
+                            : UnDefType.NULL);
+        }
+        if (initializingCluster.rmsCurrent != null) {
+            updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSCURRENT,
+                    initializingCluster.rmsCurrent != null ? milliAmpsToAmps(initializingCluster.rmsCurrent)
                             : UnDefType.NULL);
         }
     }
@@ -121,7 +157,7 @@ public class ElectricalPowerMeasurementConverter extends GenericConverter<Electr
         return new QuantityType<Power>(milliToUnit(number), Units.WATT);
     }
 
-    private QuantityType<ElectricCurrent> activeCurrentToAmps(Number number) {
+    private QuantityType<ElectricCurrent> milliAmpsToAmps(Number number) {
         return new QuantityType<ElectricCurrent>(milliToUnit(number), Units.AMPERE);
     }
 

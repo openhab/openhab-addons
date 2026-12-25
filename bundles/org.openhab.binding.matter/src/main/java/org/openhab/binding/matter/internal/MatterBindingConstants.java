@@ -340,6 +340,14 @@ public class MatterBindingConstants {
     public static final ChannelTypeUID CHANNEL_ELECTRICALPOWERMEASUREMENT_ACTIVEPOWER = new ChannelTypeUID(BINDING_ID,
             CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_ACTIVEPOWER);
 
+    public static final String CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE = "electricalpowermeasurement-rmsvoltage";
+    public static final ChannelTypeUID CHANNEL_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE = new ChannelTypeUID(BINDING_ID,
+            CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE);
+
+    public static final String CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSCURRENT = "electricalpowermeasurement-rmscurrent";
+    public static final ChannelTypeUID CHANNEL_ELECTRICALPOWERMEASUREMENT_RMSCURRENT = new ChannelTypeUID(BINDING_ID,
+            CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSCURRENT);
+
     public static final String CHANNEL_ID_THREADBORDERROUTERMANAGEMENT_BORDERROUTERNAME = "threadborderroutermgmt-borderroutername";
     public static final String CHANNEL_ID_THREADBORDERROUTERMANAGEMENT_BORDERAGENTID = "threadborderroutermgmt-borderagentid";
     public static final String CHANNEL_ID_THREADBORDERROUTERMANAGEMENT_THREADVERSION = "threadborderroutermgmt-threadversion";

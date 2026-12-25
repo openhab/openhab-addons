@@ -695,6 +695,28 @@
 		<state pattern="%.2f %unit%" readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="electricalpowermeasurement-rmsvoltage">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>RMS Voltage</label>
+		<category>Energy</category>
+		<tags>
+			<point>Measurement</point>
+			<property>Voltage</property>
+		</tags>
+		<state pattern="%.2f %unit%" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="electricalpowermeasurement-rmscurrent">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>RMS Current</label>
+		<category>Energy</category>
+		<tags>
+			<point>Measurement</point>
+			<property>Current</property>
+		</tags>
+		<state pattern="%.1f %unit%" readOnly="true"/>
+	</channel-type>
+
 	<!-- Robotic Vacuum Cleaner Channels -->
 	<channel-type id="rvcrunmode-mode">
 		<item-type>Number</item-type>
