@@ -202,6 +202,8 @@ public class IpCameraHandler extends BaseThingHandler {
     private static final int REOLINK_LOGIN_RETRIES = 3;
     private static final long REOLINK_LOGIN_RETRY_DELAY_MS = 60_000;
     private final AtomicInteger reolinkLoginFailures = new AtomicInteger();
+    private volatile @Nullable ScheduledFuture<?> reolinkLoginRetryJob;
+    private final Object reolinkLoginRetryLock = new Object();
     private AtomicBoolean isOnline = new AtomicBoolean(); // Used so only 1 error is logged when a network issue occurs.
     private boolean firstAudioAlarm = false;
     private boolean firstMotionAlarm = false;
@@ -1177,10 +1179,15 @@ public class IpCameraHandler extends BaseThingHandler {
 
     /**
      * Called when the camera answers a request made with the current token with "please login first". Requests a new
-     * token after a short delay instead of waiting for the next regular renewal, at most once per minute.
+     * token after a short delay instead of waiting for the next regular renewal, at most once per minute and only
+     * when no login retry is pending already, so that a camera that is still rebooting gets its spaced retries
+     * instead of several queued logins consuming the failure budget of {@link #reolinkLoginFailed()}.
      */
     public void reolinkTokenRejected() {
         if (!cameraConfig.useToken) {
+            return;
+        }
+        if (isReolinkLoginRetryPending()) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -1189,7 +1196,7 @@ public class IpCameraHandler extends BaseThingHandler {
         }
         lastReolinkRelogin = now;
         logger.debug("The Reolink camera did not accept the token, requesting a new one.");
-        scheduleTask(this::getReolinkToken, 5000);
+        scheduleReolinkLoginRetry(5000);
     }
 
     /**
@@ -1205,7 +1212,7 @@ public class IpCameraHandler extends BaseThingHandler {
             logger.debug(
                     "The Reolink camera did not provide a token in its login response, retrying the login in {} seconds.",
                     REOLINK_LOGIN_RETRY_DELAY_MS / 1000);
-            scheduleTask(this::getReolinkToken, REOLINK_LOGIN_RETRY_DELAY_MS);
+            scheduleReolinkLoginRetry(REOLINK_LOGIN_RETRY_DELAY_MS);
         } else {
             reolinkLoginFailures.set(0);
             cameraConfigError(
@@ -1219,6 +1226,26 @@ public class IpCameraHandler extends BaseThingHandler {
      */
     public void reolinkLoginSucceeded() {
         reolinkLoginFailures.set(0);
+    }
+
+    /**
+     * Schedules a login retry if no retry is pending already, so that the paths that ask for a new token do not queue
+     * several logins that would consume the failure budget faster than intended. The dedicated lock keeps the
+     * check-then-act atomic without contending with the handler monitor that the FFmpeg cleanup in offline() can
+     * hold for seconds.
+     */
+    private void scheduleReolinkLoginRetry(long delayMs) {
+        synchronized (reolinkLoginRetryLock) {
+            if (isReolinkLoginRetryPending()) {
+                return;
+            }
+            reolinkLoginRetryJob = scheduleTask(this::getReolinkToken, delayMs);
+        }
+    }
+
+    private boolean isReolinkLoginRetryPending() {
+        ScheduledFuture<?> localRetryJob = reolinkLoginRetryJob;
+        return localRetryJob != null && !localRetryJob.isDone();
     }
 
     public String returnValueFromString(String rawString, String searchedString) {

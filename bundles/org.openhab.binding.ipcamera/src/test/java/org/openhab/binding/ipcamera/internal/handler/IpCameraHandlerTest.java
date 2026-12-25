@@ -28,6 +28,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.Map;
+import java.util.concurrent.ScheduledFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -136,6 +137,28 @@ public class IpCameraHandlerTest {
             handler.reolinkLoginFailed();
 
             verify(handler, never()).scheduleTask(any(Runnable.class), anyLong());
+            verify(handler, never()).cameraConfigError(anyString());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    /**
+     * A "please login first" reply must not queue a second login while a retry is pending already, so that a camera
+     * that is still rebooting gets its spaced retries instead of several queued logins consuming the failure budget
+     * of {@link IpCameraHandler#reolinkLoginFailed()}.
+     */
+    @Test
+    void reolinkTokenRejectedDoesNotQueueSecondLoginWhileRetryPending() {
+        IpCameraHandler handler = newSpyHandler();
+        ScheduledFuture<?> pendingRetry = mock(ScheduledFuture.class);
+        when(pendingRetry.isDone()).thenReturn(false);
+        doReturn(pendingRetry).when(handler).scheduleTask(any(Runnable.class), anyLong());
+        try {
+            handler.reolinkLoginFailed();
+            handler.reolinkTokenRejected();
+
+            verify(handler, times(1)).scheduleTask(any(Runnable.class), anyLong());
             verify(handler, never()).cameraConfigError(anyString());
         } finally {
             handler.dispose();
