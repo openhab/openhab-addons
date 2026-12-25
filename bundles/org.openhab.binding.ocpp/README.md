@@ -175,7 +175,8 @@ Stopping needs the transaction id the charger assigned when the session began, w
 The one session it cannot stop is one that began while openHAB was down or before the `connector` thing existed, since that `StartTransaction` was never received: `OFF` is then logged and does nothing.
 For such a session, suspend the power with `pause` (a 0 A profile needs no transaction) or end it with the `chargepoint`-level `reset` (which reboots the whole charger).
 A stop sent while the charger is offline goes out once it is back, if that same transaction is still running and `ON` was not sent in the meantime.
-One the charger was sent but did not answer is repeated when it reconnects, for up to 15 minutes.
+One the charger was sent but did not accept is repeated when it reconnects, for up to 15 minutes.
+A stop that waits is lost when openHAB restarts, and one sent before the charger has reported the start is not kept.
 
 `charge-limit` caps the charging current: the value is sent as a `SetChargingProfile` and the channel reflects the applied limit once accepted.
 Setting it to 0 stops the charge, as a 0 A limit does in OCPP, and `clear-limit` removes the cap, so the charger goes back to its own maximum.

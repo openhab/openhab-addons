@@ -74,7 +74,9 @@ import eu.chargetime.ocpp.model.core.ChargingRateUnitType;
 import eu.chargetime.ocpp.model.core.ConfigurationStatus;
 import eu.chargetime.ocpp.model.core.MeterValue;
 import eu.chargetime.ocpp.model.core.MeterValuesRequest;
+import eu.chargetime.ocpp.model.core.RemoteStartStopStatus;
 import eu.chargetime.ocpp.model.core.RemoteStartTransactionRequest;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionConfirmation;
 import eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest;
 import eu.chargetime.ocpp.model.core.StartTransactionRequest;
 import eu.chargetime.ocpp.model.core.StatusNotificationRequest;
@@ -974,7 +976,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
         long now = System.currentTimeMillis();
         if (wanted.sentAt() != 0 && now - wanted.sentAt() > unansweredStopMillis) {
-            logger.debug("RemoteStop on connector {} was never answered and is given up", connectorId);
+            logger.debug("RemoteStop on connector {} was never accepted and is given up", connectorId);
             pendingStop.compareAndSet(wanted, null);
             return;
         }
@@ -987,7 +989,8 @@ public class OcppConnectorHandler extends BaseThingHandler {
             return;
         }
         dispatch(new RemoteStopTransactionRequest(transaction), "RemoteStop").whenComplete((confirmation, ex) -> {
-            if (ex == null || ex.getCause() instanceof CallErrorException) {
+            if (ex == null && confirmation instanceof RemoteStopTransactionConfirmation stop
+                    && stop.getStatus() == RemoteStartStopStatus.Accepted) {
                 pendingStop.compareAndSet(sent, null);
             }
         });

@@ -67,6 +67,8 @@ import eu.chargetime.ocpp.model.core.ChargingRateUnitType;
 import eu.chargetime.ocpp.model.core.ChargingSchedule;
 import eu.chargetime.ocpp.model.core.GetConfigurationConfirmation;
 import eu.chargetime.ocpp.model.core.KeyValueType;
+import eu.chargetime.ocpp.model.core.RemoteStartStopStatus;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionConfirmation;
 import eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest;
 import eu.chargetime.ocpp.model.core.StartTransactionRequest;
 import eu.chargetime.ocpp.model.core.StatusNotificationRequest;
@@ -892,12 +894,25 @@ class OcppConnectorReadinessTest {
 
     @Test
     void aStopGivenWhileTheChargerIsOfflineGoesOutOnceItIsBack() {
+        answerStopsWith(RemoteStartStopStatus.Accepted);
         startTransaction(7);
         handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
         verifyStops(0, 7);
 
         ready.set(true);
         handler.onChargePointReady();
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWasNeverSentDoesNotExpire() {
+        handler.unansweredStopMillis = -1;
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        ready.set(true);
         handler.onChargePointReady();
 
         verifyStops(1, 7);
@@ -929,7 +944,7 @@ class OcppConnectorReadinessTest {
 
     @Test
     void aStopLostWithTheConnectionIsSentAgain() {
-        failStops(new IllegalStateException("Charger charger disconnected"));
+        failStops();
         startTransaction(7);
         ready.set(true);
         handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
@@ -942,7 +957,7 @@ class OcppConnectorReadinessTest {
 
     @Test
     void aStopLostLongAgoIsNotSentAgain() {
-        failStops(new IllegalStateException("Charger charger disconnected"));
+        failStops();
         handler.unansweredStopMillis = -1;
         startTransaction(7);
         ready.set(true);
@@ -954,15 +969,22 @@ class OcppConnectorReadinessTest {
     }
 
     @Test
-    void aStopTheChargerAnsweredWithAnErrorIsNotRepeated() {
-        failStops(new CallErrorException("InternalError", "busy", null));
+    void aStopTheChargerRefusedIsSentAgainAndAnAcceptedOneIsNot() {
+        answerStopsWith(RemoteStartStopStatus.Rejected);
         startTransaction(7);
         ready.set(true);
         handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
 
+        answerStopsWith(RemoteStartStopStatus.Accepted);
+        handler.onChargePointReady();
         handler.onChargePointReady();
 
-        verifyStops(1, 7);
+        verifyStops(2, 7);
+    }
+
+    private void answerStopsWith(RemoteStartStopStatus status) {
+        when(parent.send(argThat(RemoteStopTransactionRequest.class::isInstance)))
+                .thenReturn(CompletableFuture.completedFuture(new RemoteStopTransactionConfirmation(status)));
     }
 
     @Test
@@ -978,8 +1000,8 @@ class OcppConnectorReadinessTest {
         verifyStops(1, 7);
     }
 
-    private void failStops(Exception cause) {
+    private void failStops() {
         when(parent.send(argThat(RemoteStopTransactionRequest.class::isInstance)))
-                .thenReturn(CompletableFuture.failedFuture(cause));
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Charger charger disconnected")));
     }
 }
