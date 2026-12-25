@@ -29,6 +29,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -73,7 +74,9 @@ import eu.chargetime.ocpp.model.core.ChargingRateUnitType;
 import eu.chargetime.ocpp.model.core.ConfigurationStatus;
 import eu.chargetime.ocpp.model.core.MeterValue;
 import eu.chargetime.ocpp.model.core.MeterValuesRequest;
+import eu.chargetime.ocpp.model.core.RemoteStartStopStatus;
 import eu.chargetime.ocpp.model.core.RemoteStartTransactionRequest;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionConfirmation;
 import eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest;
 import eu.chargetime.ocpp.model.core.StartTransactionRequest;
 import eu.chargetime.ocpp.model.core.StatusNotificationRequest;
@@ -168,6 +171,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     private volatile @Nullable OcppChargePointHandler chargePoint;
     private volatile @Nullable Integer transactionId;
+    private final AtomicReference<@Nullable PendingStop> pendingStop = new AtomicReference<>();
     private volatile @Nullable Integer meterStart;
     // A charger may report Available before it sends the stop, which still has to settle the session it ends.
     private volatile @Nullable ForgottenTransaction forgotten;
@@ -207,9 +211,15 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private @Nullable ScheduledFuture<?> profileRetryTask;
     private int profileRetries;
     long profileRetryMillis = TimeUnit.SECONDS.toMillis(30);
+    // Counted from the first send: a stop repeated much later would end a charge out of the blue.
+    long unansweredStopMillis = TimeUnit.MINUTES.toMillis(15);
     // A start answered after a stop, or after a newer start, must not schedule another attempt.
     private final AtomicInteger remoteStartRun = new AtomicInteger();
     private @Nullable CompletableFuture<eu.chargetime.ocpp.model.Confirmation> pendingPoll;
+
+    /** {@code sentAt} is 0 until the stop was sent once. */
+    private record PendingStop(int transactionId, long sentAt) {
+    }
 
     private record ProfileClaim(long generation, ChargingRateUnitType wireUnit, double wireValue, double limitAmps,
             double limitWatts, boolean powerSourced, @Nullable Integer numberPhases, boolean paused) {
@@ -552,6 +562,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             startAgainAtStartLimit();
         }
         dropRememberedStop();
+        sendPendingStop();
     }
 
     /** A genuine BootNotification; a charger that only drops and reopens its socket does not reach here. */
@@ -921,6 +932,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     private void remoteStart() {
+        pendingStop.set(null);
         if (!isReadyToSend()) {
             logger.debug("RemoteStart on connector {} skipped — charge point not ready", connectorId);
             return;
@@ -960,7 +972,37 @@ public class OcppConnectorHandler extends BaseThingHandler {
             logger.debug("No active transaction to stop on connector {}", connectorId);
             return;
         }
-        dispatchIfReady(new RemoteStopTransactionRequest(transaction), "RemoteStop");
+        pendingStop.set(new PendingStop(transaction, 0));
+        sendPendingStop();
+    }
+
+    /** Only ever stops the transaction the stop was asked for, however late the charger comes back. */
+    private void sendPendingStop() {
+        PendingStop wanted = pendingStop.get();
+        Integer transaction = transactionId;
+        if (wanted == null || transaction == null || wanted.transactionId() != transaction) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (wanted.sentAt() != 0 && now - wanted.sentAt() > unansweredStopMillis) {
+            logger.debug("RemoteStop on connector {} was never accepted and is given up", connectorId);
+            pendingStop.compareAndSet(wanted, null);
+            return;
+        }
+        if (!isReadyToSend()) {
+            logger.debug("RemoteStop on connector {} waits for the charge point", connectorId);
+            return;
+        }
+        PendingStop sent = wanted.sentAt() == 0 ? new PendingStop(transaction, now) : wanted;
+        if (!pendingStop.compareAndSet(wanted, sent)) {
+            return;
+        }
+        dispatch(new RemoteStopTransactionRequest(transaction), "RemoteStop").whenComplete((confirmation, ex) -> {
+            if (ex == null && confirmation instanceof RemoteStopTransactionConfirmation stop
+                    && stop.getStatus() == RemoteStartStopStatus.Accepted) {
+                pendingStop.compareAndSet(sent, null);
+            }
+        });
     }
 
     private void changeAvailability(boolean operative) {
