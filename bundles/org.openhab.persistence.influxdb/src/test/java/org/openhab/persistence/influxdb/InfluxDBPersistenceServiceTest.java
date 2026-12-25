@@ -13,6 +13,7 @@
 package org.openhab.persistence.influxdb;
 
 import static org.hamcrest.CoreMatchers.is;
+import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,10 +27,18 @@ import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.UR
 import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.USER_PARAM;
 import static org.openhab.persistence.influxdb.internal.InfluxDBConfiguration.VERSION_PARAM;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import javax.measure.quantity.Temperature;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,8 +47,20 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.openhab.core.i18n.UnitProvider;
+import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.MetadataRegistry;
+import org.openhab.core.library.CoreItemFactory;
+import org.openhab.core.library.items.ColorItem;
+import org.openhab.core.library.items.DimmerItem;
+import org.openhab.core.library.items.NumberItem;
+import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.unit.ImperialUnits;
+import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.persistence.FilterCriteria;
 import org.openhab.persistence.influxdb.internal.InfluxDBMetadataService;
 import org.openhab.persistence.influxdb.internal.InfluxDBRepository;
@@ -231,6 +252,92 @@ public class InfluxDBPersistenceServiceTest {
         assertThat(secondBatch.get(0).getTags().get("item"), is("accepted"));
         verify(influxDBRepositoryMock, never()).disconnect();
         instance.deactivate();
+    }
+
+    @Test
+    public void timestampedStateIsConvertedToTheItemStateType()
+            throws UnexpectedConditionException, InterruptedException {
+        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
+        instance.setItemFactory(new CoreItemFactory(mock(UnitProvider.class)));
+        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
+        List<InfluxPoint> points = new CopyOnWriteArrayList<>();
+        when(influxDBRepositoryMock.write(any())).thenAnswer(invocation -> {
+            points.addAll(invocation.<List<InfluxPoint>> getArgument(0));
+            return WriteResult.SUCCESS;
+        });
+
+        instance.store(new DimmerItem("dimmer"), ZonedDateTime.now(), OnOffType.ON);
+        instance.store(new ColorItem("color"), ZonedDateTime.now(), PercentType.HUNDRED);
+
+        // each conversion is asynchronous, so the two points may be written in separate batches
+        long deadline = System.currentTimeMillis() + 10000;
+        while (points.size() < 2 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(points.size(), is(2));
+        InfluxPoint dimmer = points.stream().filter(p -> "dimmer".equals(p.getTags().get("item"))).findFirst().get();
+        InfluxPoint color = points.stream().filter(p -> "color".equals(p.getTags().get("item"))).findFirst().get();
+        // ON is stored as 100 (%), not as the digital value 1
+        assertThat(dimmer.getValue(), is(PercentType.HUNDRED.toBigDecimal()));
+        // a Color item is restored with new HSBType(String), so it needs an HSB string, not a scalar
+        assertThat(color.getValue(), is("0,0,100"));
+        instance.deactivate();
+    }
+
+    @Test
+    public void numericStatesAndTypedGroupsKeepTheirStoredValues()
+            throws UnexpectedConditionException, InterruptedException {
+        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
+        instance.setItemFactory(new CoreItemFactory(mock(UnitProvider.class)));
+        when(influxDBRepositoryMock.isConnected()).thenReturn(true);
+        List<InfluxPoint> points = new CopyOnWriteArrayList<>();
+        when(influxDBRepositoryMock.write(any())).thenAnswer(invocation -> {
+            points.addAll(invocation.<List<InfluxPoint>> getArgument(0));
+            return WriteResult.SUCCESS;
+        });
+
+        // numeric states that were already written correctly are not rescaled or dropped
+        instance.store(new NumberItem("number"), ZonedDateTime.now(), PercentType.valueOf("50"));
+        instance.store(new DimmerItem("plain"), ZonedDateTime.now(), new DecimalType(50));
+        // a typed group stores like its base item
+        instance.store(new GroupItem("group", new DimmerItem("base")), ZonedDateTime.now(), OnOffType.ON);
+
+        long deadline = System.currentTimeMillis() + 10000;
+        while (points.size() < 3 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(points.size(), is(3));
+        assertThat(valueOf(points, "number"), is(new BigDecimal("50")));
+        assertThat(valueOf(points, "plain"), is(new BigDecimal("50")));
+        assertThat(valueOf(points, "group"), is(PercentType.HUNDRED.toBigDecimal()));
+        instance.deactivate();
+    }
+
+    @Test
+    public void timestampedQuantityIsConvertedToTheItemUnit() {
+        InfluxDBPersistenceService instance = getService(VALID_V2_CONFIGURATION);
+        UnitProvider unitProvider = mock(UnitProvider.class);
+        when(unitProvider.getUnit(Temperature.class)).thenReturn(SIUnits.CELSIUS);
+        NumberItem temperature = new NumberItem("Number:Temperature", "temperature", unitProvider);
+        GroupItem group = new GroupItem("group", temperature);
+        QuantityType<?> fahrenheit = new QuantityType<>(68, ImperialUnits.FAHRENHEIT);
+
+        assertThat(numberOf(instance.convert(temperature, fahrenheit, Instant.now(), null).join()), is(20.0));
+        assertThat(numberOf(instance.convert(group, fahrenheit, Instant.now(), null).join()), is(20.0));
+        assertThat(numberOf(instance.convert(temperature, new QuantityType<>("21.5 °C"), Instant.now(), null).join()),
+                is(21.5));
+        // 5 m would be read back as 5 °C, so it is not stored
+        assertThat(instance.convert(temperature, new QuantityType<>(5, SIUnits.METRE), Instant.now(), null).join(),
+                is(nullValue()));
+        instance.deactivate();
+    }
+
+    private double numberOf(@Nullable InfluxPoint point) {
+        return ((Number) Objects.requireNonNull(point).getValue()).doubleValue();
+    }
+
+    private Object valueOf(List<InfluxPoint> points, String itemName) {
+        return points.stream().filter(p -> itemName.equals(p.getTags().get("item"))).findFirst().get().getValue();
     }
 
     private InfluxDBPersistenceService getService(Map<String, Object> config) {

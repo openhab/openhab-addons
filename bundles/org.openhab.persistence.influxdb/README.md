@@ -28,6 +28,12 @@ Some example entries for an item with the name "speedtest" without any further c
     1558332852716000000 speedtest 80423789.0
 ```
 
+### States stored with a timestamp
+
+A state stored with a timestamp (e.g. `persist` with a time in rules) is written as the item would hold it: `ON` for a Dimmer item as `100`, and `1 kW` for an item with unit `W` as `1000`.
+A quantity that cannot be converted to the unit of the item is not stored and logged as a warning.
+If InfluxDB rejects such a point because an earlier version wrote the integer `1` for the same item, delete the old integer points of this item.
+
 ## Prerequisites
 
 First of all, you have to set up and run an InfluxDB 1.X, 2.X or 3.X server.
