@@ -44,6 +44,8 @@ import com.google.gson.JsonParser;
 @NonNullByDefault
 public class ChurchToolsAPI {
 
+    private static final int HTTP_TIMEOUT_MS = 10_000;
+
     private final String baseUrl;
     private final String token;
 
@@ -55,36 +57,42 @@ public class ChurchToolsAPI {
     public List<Resource> getResources(@Nullable Integer filterTypeId) throws Exception {
         URL url = URI.create(baseUrl + "/api/resources").toURL();
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setRequestMethod("GET");
-        conn.setRequestProperty("Authorization", "Login " + token);
-        conn.setRequestProperty("Accept", "application/json");
+        try {
+            conn.setConnectTimeout(HTTP_TIMEOUT_MS);
+            conn.setReadTimeout(HTTP_TIMEOUT_MS);
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("Authorization", "Login " + token);
+            conn.setRequestProperty("Accept", "application/json");
 
-        if (conn.getResponseCode() != 200) {
-            throw new IOException("Failed : HTTP error code : " + conn.getResponseCode());
-        }
+            if (conn.getResponseCode() != 200) {
+                throw new IOException("Failed : HTTP error code : " + conn.getResponseCode());
+            }
 
-        JsonObject jsonResponse;
-        try (InputStreamReader reader = new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)) {
-            jsonResponse = JsonParser.parseReader(reader).getAsJsonObject();
-        }
-        JsonArray data = jsonResponse.getAsJsonArray("data");
+            JsonObject jsonResponse;
+            try (InputStreamReader reader = new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)) {
+                jsonResponse = JsonParser.parseReader(reader).getAsJsonObject();
+            }
+            JsonArray data = jsonResponse.getAsJsonArray("data");
 
-        List<Resource> resources = new ArrayList<>();
-        if (data != null) {
-            for (JsonElement el : data) {
-                JsonObject obj = el.getAsJsonObject();
-                Resource res = new Resource();
-                res.id = obj.get("id").getAsInt();
-                res.name = obj.get("name").getAsString();
-                if (obj.has("resourceTypeId") && !obj.get("resourceTypeId").isJsonNull()) {
-                    res.resourceTypeId = obj.get("resourceTypeId").getAsInt();
-                }
-                if (filterTypeId == null || filterTypeId.equals(res.resourceTypeId)) {
-                    resources.add(res);
+            List<Resource> resources = new ArrayList<>();
+            if (data != null) {
+                for (JsonElement el : data) {
+                    JsonObject obj = el.getAsJsonObject();
+                    Resource res = new Resource();
+                    res.id = obj.get("id").getAsInt();
+                    res.name = obj.get("name").getAsString();
+                    if (obj.has("resourceTypeId") && !obj.get("resourceTypeId").isJsonNull()) {
+                        res.resourceTypeId = obj.get("resourceTypeId").getAsInt();
+                    }
+                    if (filterTypeId == null || filterTypeId.equals(res.resourceTypeId)) {
+                        resources.add(res);
+                    }
                 }
             }
+            return resources;
+        } finally {
+            conn.disconnect();
         }
-        return resources;
     }
 
     public List<Booking> getBookings(int resourceId, boolean onlyConfirmed) throws Exception {
@@ -103,73 +111,80 @@ public class ChurchToolsAPI {
         }
         URL url = URI.create(urlString).toURL();
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setRequestMethod("GET");
-        conn.setRequestProperty("Authorization", "Login " + token);
-        conn.setRequestProperty("Accept", "application/json");
+        try {
+            conn.setConnectTimeout(HTTP_TIMEOUT_MS);
+            conn.setReadTimeout(HTTP_TIMEOUT_MS);
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("Authorization", "Login " + token);
+            conn.setRequestProperty("Accept", "application/json");
 
-        if (conn.getResponseCode() != 200) {
-            throw new IOException("Failed to fetch bookings: HTTP error code : " + conn.getResponseCode());
-        }
+            if (conn.getResponseCode() != 200) {
+                throw new IOException("Failed to fetch bookings: HTTP error code : " + conn.getResponseCode());
+            }
 
-        JsonObject jsonResponse;
-        try (InputStreamReader reader = new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)) {
-            jsonResponse = JsonParser.parseReader(reader).getAsJsonObject();
-        }
-        JsonArray data = jsonResponse.getAsJsonArray("data");
+            JsonObject jsonResponse;
+            try (InputStreamReader reader = new InputStreamReader(conn.getInputStream(), StandardCharsets.UTF_8)) {
+                jsonResponse = JsonParser.parseReader(reader).getAsJsonObject();
+            }
+            JsonArray data = jsonResponse.getAsJsonArray("data");
 
-        List<Booking> bookings = new ArrayList<>();
-        if (data != null) {
-            for (JsonElement el : data) {
-                JsonObject bookingObj = el.getAsJsonObject();
+            List<Booking> bookings = new ArrayList<>();
+            if (data != null) {
+                for (JsonElement el : data) {
+                    JsonObject bookingObj = el.getAsJsonObject();
 
-                JsonObject base = bookingObj.getAsJsonObject("base");
-                JsonObject calculated = bookingObj.has("calculated") && !bookingObj.get("calculated").isJsonNull()
-                        ? bookingObj.getAsJsonObject("calculated")
-                        : base;
+                    JsonObject base = bookingObj.getAsJsonObject("base");
+                    JsonObject calculated = bookingObj.has("calculated") && !bookingObj.get("calculated").isJsonNull()
+                            ? bookingObj.getAsJsonObject("calculated")
+                            : base;
 
-                Booking b = new Booking();
-                b.id = base != null && base.has("id") ? base.get("id").getAsInt() : bookingObj.get("id").getAsInt();
+                    Booking b = new Booking();
+                    b.id = base != null && base.has("id") ? base.get("id").getAsInt() : bookingObj.get("id").getAsInt();
 
-                if (base != null && base.has("title") && !base.get("title").isJsonNull()) {
-                    b.caption = base.get("title").getAsString();
-                } else if (bookingObj.has("caption") && !bookingObj.get("caption").isJsonNull()) {
-                    b.caption = bookingObj.get("caption").getAsString();
-                } else {
-                    b.caption = "Termin";
-                }
+                    if (base != null && base.has("title") && !base.get("title").isJsonNull()) {
+                        b.caption = base.get("title").getAsString();
+                    } else if (bookingObj.has("caption") && !bookingObj.get("caption").isJsonNull()) {
+                        b.caption = bookingObj.get("caption").getAsString();
+                    } else {
+                        b.caption = "Termin";
+                    }
 
-                if (base != null && base.has("subtitle") && !base.get("subtitle").isJsonNull()) {
-                    b.subtitle = base.get("subtitle").getAsString();
-                } else if (bookingObj.has("subtitle") && !bookingObj.get("subtitle").isJsonNull()) {
-                    b.subtitle = bookingObj.get("subtitle").getAsString();
-                }
+                    if (base != null && base.has("subtitle") && !base.get("subtitle").isJsonNull()) {
+                        b.subtitle = base.get("subtitle").getAsString();
+                    } else if (bookingObj.has("subtitle") && !bookingObj.get("subtitle").isJsonNull()) {
+                        b.subtitle = bookingObj.get("subtitle").getAsString();
+                    }
 
-                if (base != null && base.has("note") && !base.get("note").isJsonNull()) {
-                    b.note = base.get("note").getAsString();
-                } else if (base != null && base.has("description") && !base.get("description").isJsonNull()) {
-                    b.note = base.get("description").getAsString();
-                } else if (bookingObj.has("note") && !bookingObj.get("note").isJsonNull()) {
-                    b.note = bookingObj.get("note").getAsString();
-                } else if (bookingObj.has("description") && !bookingObj.get("description").isJsonNull()) {
-                    b.note = bookingObj.get("description").getAsString();
-                }
+                    if (base != null && base.has("note") && !base.get("note").isJsonNull()) {
+                        b.note = base.get("note").getAsString();
+                    } else if (base != null && base.has("description") && !base.get("description").isJsonNull()) {
+                        b.note = base.get("description").getAsString();
+                    } else if (bookingObj.has("note") && !bookingObj.get("note").isJsonNull()) {
+                        b.note = bookingObj.get("note").getAsString();
+                    } else if (bookingObj.has("description") && !bookingObj.get("description").isJsonNull()) {
+                        b.note = bookingObj.get("description").getAsString();
+                    }
 
-                String startStr = calculated != null && calculated.has("startDate")
-                        && !calculated.get("startDate").isJsonNull() ? calculated.get("startDate").getAsString() : null;
-                String endStr = calculated != null && calculated.has("endDate")
-                        && !calculated.get("endDate").isJsonNull() ? calculated.get("endDate").getAsString() : null;
+                    String startStr = calculated != null && calculated.has("startDate")
+                            && !calculated.get("startDate").isJsonNull() ? calculated.get("startDate").getAsString()
+                                    : null;
+                    String endStr = calculated != null && calculated.has("endDate")
+                            && !calculated.get("endDate").isJsonNull() ? calculated.get("endDate").getAsString() : null;
 
-                ZonedDateTime parsedStart = parseDate(startStr);
-                ZonedDateTime parsedEnd = parseDate(endStr);
+                    ZonedDateTime parsedStart = parseDate(startStr);
+                    ZonedDateTime parsedEnd = parseDate(endStr);
 
-                if (parsedStart != null && parsedEnd != null) {
-                    b.startDate = parsedStart;
-                    b.endDate = parsedEnd;
-                    bookings.add(b);
+                    if (parsedStart != null && parsedEnd != null) {
+                        b.startDate = parsedStart;
+                        b.endDate = parsedEnd;
+                        bookings.add(b);
+                    }
                 }
             }
+            return bookings;
+        } finally {
+            conn.disconnect();
         }
-        return bookings;
     }
 
     @Nullable
