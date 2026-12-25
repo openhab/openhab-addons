@@ -270,17 +270,20 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     private void recoverTransaction(OcppChargePointHandler parent) {
-        Integer open = parent.recoverTransactionId(connectorId);
-        if (open != null) {
-            transactionId = open;
-            Integer start = parent.recoverMeterStart(open);
-            if (start != null) {
-                meterStart = start;
-                updateState(CHANNEL_METER_START, new QuantityType<>(start, Units.WATT_HOUR));
+        // Read and taken over in one go, so a stop arriving meanwhile clears it afterwards.
+        synchronized (lock) {
+            Integer open = parent.recoverTransactionId(connectorId);
+            if (open != null) {
+                transactionId = open;
+                Integer start = parent.recoverMeterStart(open);
+                if (start != null) {
+                    meterStart = start;
+                    updateState(CHANNEL_METER_START, new QuantityType<>(start, Units.WATT_HOUR));
+                }
+                externalStartWh = parent.recoverExternalStart(open);
+                refreshTransactionId();
+                logger.debug("Recovered open transaction {} on connector {} after restart", open, connectorId);
             }
-            externalStartWh = parent.recoverExternalStart(open);
-            refreshTransactionId();
-            logger.debug("Recovered open transaction {} on connector {} after restart", open, connectorId);
         }
     }
 
@@ -1221,15 +1224,17 @@ public class OcppConnectorHandler extends BaseThingHandler {
             publishStopTimestamp(request);
             return;
         }
-        Integer start = meterStart;
-        if (meterStop != null) {
-            updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+        synchronized (lock) {
+            Integer start = meterStart;
+            if (meterStop != null) {
+                updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+            }
+            updateState(CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, start, externalStartWh));
+            meterStart = null;
+            externalStartWh = null;
+            publishStopTimestamp(request);
+            publishTransactionId(null);
         }
-        updateState(CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, start, externalStartWh));
-        meterStart = null;
-        externalStartWh = null;
-        publishStopTimestamp(request);
-        publishTransactionId(null);
         carryLimitPastTransaction();
     }
 
