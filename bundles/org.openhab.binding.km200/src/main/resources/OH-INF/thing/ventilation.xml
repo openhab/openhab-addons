@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="km200"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<thing-type id="ventilation" listed="false">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="kmdevice"/>
+		</supported-bridge-type-refs>
+		<label>Ventilation</label>
+		<description>This thing is representing a ventilation.</description>
+		<properties>
+			<property name="root">#ventilation</property>
+		</properties>
+		<config-description-ref uri="thing-type:km200:service"/>
+	</thing-type>
+</thing:thing-descriptions>
