@@ -28,6 +28,7 @@ import org.openhab.binding.huesync.internal.HueSyncConstants;
 import org.openhab.binding.huesync.internal.HueSyncConstants.ENDPOINTS;
 import org.openhab.binding.huesync.internal.api.dto.device.HueSyncDevice;
 import org.openhab.binding.huesync.internal.api.dto.device.HueSyncDeviceDetailed;
+import org.openhab.binding.huesync.internal.api.dto.device.HueSyncDeviceDetailedWifiInfo;
 import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecution;
 import org.openhab.binding.huesync.internal.api.dto.hdmi.HueSyncHdmi;
 import org.openhab.binding.huesync.internal.api.dto.registration.HueSyncRegistration;
@@ -36,8 +37,10 @@ import org.openhab.binding.huesync.internal.config.HueSyncConfiguration;
 import org.openhab.binding.huesync.internal.exceptions.HueSyncConnectionException;
 import org.openhab.binding.huesync.internal.types.HueSyncExceptionHandler;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
@@ -45,6 +48,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Handles the connection to a Hue HDMI Sync Box using the official API.
@@ -78,15 +82,43 @@ public class HueSyncDeviceConnection {
 
     private void registerCommandHandlers() {
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.MODE,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.MODE));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.SOURCE,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.SOURCE));
+                defaultHandler(HueSyncConstants.ENDPOINTS.DATA.MODE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.HDMISOURCE,
+                defaultHandler(HueSyncConstants.ENDPOINTS.DATA.HDMISOURCE));
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.BRIGHTNESS));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.SYNC,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.SYNC));
-        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.HDMI,
-                defaultHandler(HueSyncConstants.ENDPOINTS.COMMANDS.HDMI));
+                defaultHandler(HueSyncConstants.ENDPOINTS.DATA.BRIGHTNESS));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.SYNCACTIVE,
+                defaultHandler(HueSyncConstants.ENDPOINTS.DATA.SYNCACTIVE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.HDMIACTIVE,
+                defaultHandler(HueSyncConstants.ENDPOINTS.DATA.HDMIACTIVE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.POWER, command -> {
+            if (command instanceof OnOffType) {
+                execute(HueSyncConstants.ENDPOINTS.DATA.MODE,
+                        new StringType(command == OnOffType.ON ? "passthrough" : "powersave"));
+            }
+        });
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.INTENSITY,
+                defaultHandler(HueSyncConstants.ENDPOINTS.DATA.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, command -> {
+            if (command instanceof PercentType percent) {
+                execute(HueSyncConstants.ENDPOINTS.DATA.BRIGHTNESS,
+                        new QuantityType<>(percent.intValue() * 2, Units.ONE));
+            } else if (command instanceof OnOffType) {
+                execute(HueSyncConstants.ENDPOINTS.DATA.SYNCACTIVE, command);
+            }
+        });
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY, defaultHandler(
+                HueSyncConstants.ENDPOINTS.DATA.GAME.ROOT, HueSyncConstants.ENDPOINTS.DATA.GAME.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.GAME.BACKGROUNDLIGHTING, defaultHandler(
+                HueSyncConstants.ENDPOINTS.DATA.GAME.ROOT, HueSyncConstants.ENDPOINTS.DATA.GAME.BACKGROUNDLIGHTING));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY, defaultHandler(
+                HueSyncConstants.ENDPOINTS.DATA.MUSIC.ROOT, HueSyncConstants.ENDPOINTS.DATA.MUSIC.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE, defaultHandler(
+                HueSyncConstants.ENDPOINTS.DATA.MUSIC.ROOT, HueSyncConstants.ENDPOINTS.DATA.MUSIC.PALETTE));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY, defaultHandler(
+                HueSyncConstants.ENDPOINTS.DATA.VIDEO.ROOT, HueSyncConstants.ENDPOINTS.DATA.VIDEO.INTENSITY));
+        this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.BACKGROUNDLIGHTING, defaultHandler(
+                HueSyncConstants.ENDPOINTS.DATA.VIDEO.ROOT, HueSyncConstants.ENDPOINTS.DATA.VIDEO.BACKGROUNDLIGHTING));
     }
 
     private Consumer<Command> defaultHandler(String endpoint) {
@@ -95,31 +127,49 @@ public class HueSyncDeviceConnection {
         };
     }
 
+    private Consumer<Command> defaultHandler(String group, String endpoint) {
+        return command -> execute(group, endpoint, command);
+    }
+
     private void execute(String key, Command command) {
-        this.logger.debug("Command executor: {} - {}", key, command);
+        execute(ENDPOINTS.EXECUTION, new String[] { key }, command);
+    }
+
+    private void execute(String group, String key, Command command) {
+        execute(ENDPOINTS.EXECUTION, new String[] { group, key }, command);
+    }
+
+    private void execute(String resource, String[] path, Command command) {
+        this.logger.debug("Command executor: {} - {}", String.join("/", path), command);
 
         if (!this.connection.isRegistered()) {
             this.logger.warn("Device is not registered - ignoring command: {}", command);
             return;
         }
 
-        String value;
+        ObjectNode payload = HueSyncConnection.OBJECT_MAPPER.createObjectNode();
+        ObjectNode target = payload;
+        for (int index = 0; index < path.length - 1; index++) {
+            target = target.putObject(path[index]);
+        }
 
+        String key = path[path.length - 1];
         if (command instanceof QuantityType quantityCommand) {
-            value = Integer.toString(quantityCommand.intValue());
+            target.put(key, quantityCommand.intValue());
         } else if (command instanceof OnOffType) {
-            value = command == OnOffType.ON ? "true" : "false";
+            target.put(key, command == OnOffType.ON);
         } else if (command instanceof StringType) {
-            value = '"' + command.toString() + '"';
+            target.put(key, command.toString());
         } else {
             this.logger.warn("Type [{}] not supported by this connection", command.getClass().getCanonicalName());
             return;
         }
 
-        String json = String.format("{ \"%s\": %s }", key, value);
-
         try {
-            this.connection.executeRequest(HttpMethod.PUT, ENDPOINTS.EXECUTION, json, null);
+            String json = HueSyncConnection.OBJECT_MAPPER.writeValueAsString(payload);
+            this.connection.executeRequest(HttpMethod.PUT, resource, json, null);
+        } catch (JacksonException exception) {
+            this.logger.warn("Unable to serialize Hue Sync command for {}", key, exception);
         } catch (HueSyncConnectionException exception) {
             exceptionHandler.handle(exception);
         }
@@ -152,6 +202,11 @@ public class HueSyncDeviceConnection {
         return this.connection.isRegistered()
                 ? this.connection.executeRequest(HttpMethod.GET, ENDPOINTS.DEVICE, "", HueSyncDeviceDetailed.class)
                 : null;
+    }
+
+    public @Nullable HueSyncDeviceDetailedWifiInfo getWifiInfo() throws Exception {
+        return this.connection.isRegistered() ? this.connection.executeRequest(HttpMethod.GET,
+                ENDPOINTS.DEVICE + "/" + ENDPOINTS.DATA.WIFI.ROOT, "", HueSyncDeviceDetailedWifiInfo.class) : null;
     }
 
     public @Nullable HueSyncHdmi getHdmiInfo() throws Exception {

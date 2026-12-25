@@ -29,30 +29,84 @@ public class HueSyncConstants {
         public static final String REGISTRATIONS = "registrations";
         public static final String HDMI = "hdmi";
         public static final String EXECUTION = "execution";
+        public static final String WIFI = "wifi";
 
-        public static class COMMANDS {
+        public static class DATA {
             public static final String MODE = "mode";
-            public static final String SYNC = "syncActive";
-            public static final String HDMI = "hdmiActive";
-            public static final String SOURCE = "hdmiSource";
+            public static final String SYNCACTIVE = "syncActive";
+            public static final String HDMIACTIVE = "hdmiActive";
+            public static final String HDMISOURCE = "hdmiSource";
             public static final String BRIGHTNESS = "brightness";
+            public static final String INTENSITY = "intensity";
+
+            public static class GAME {
+                public static final String ROOT = "game";
+                public static final String INTENSITY = "intensity";
+                public static final String BACKGROUNDLIGHTING = "backgroundLighting";
+            }
+
+            public static class MUSIC {
+                public static final String ROOT = "music";
+                public static final String INTENSITY = "intensity";
+                public static final String PALETTE = "palette";
+            }
+
+            public static class VIDEO {
+                public static final String ROOT = "video";
+                public static final String INTENSITY = "intensity";
+                public static final String BACKGROUNDLIGHTING = "backgroundLighting";
+            }
+
+            public static class WIFI {
+                public static final String ROOT = "wifi";
+                public static final String SSID = "ssid";
+                public static final String STRENGTH = "strength";
+            }
         }
     }
 
     public static class CHANNELS {
         public static class DEVICE {
             public static class INFORMATION {
+                public static final String APILEVEL = "device-information#apilevel";
                 public static final String FIRMWARE = "device-firmware#firmware";
                 public static final String FIRMWARE_AVAILABLE = "device-firmware#available-firmware";
+                public static final String IPADDRESS = "device-information#ipaddress";
+                public static final String NAME = "device-information#name";
+                public static final String TYPE = "device-information#type";
+                public static final String UNIQUEID = "device-information#uniqueid";
+                public static final String WIFISTATE = "device-information#wifistate";
+
+                public static class WIFI {
+                    public static final String STRENGTH = "device-information#wifi-strength";
+                }
             }
         }
 
         public static class COMMANDS {
             public static final String MODE = "device-commands#mode";
-            public static final String SYNC = "device-commands#sync-active";
-            public static final String HDMI = "device-commands#hdmi-active";
-            public static final String SOURCE = "device-commands#hdmi-source";
+            public static final String SYNCACTIVE = "device-commands#sync-active";
+            public static final String HDMIACTIVE = "device-commands#hdmi-active";
+            public static final String HDMISOURCE = "device-commands#hdmi-source";
             public static final String BRIGHTNESS = "device-commands#brightness";
+            public static final String POWER = "device-commands#power";
+            public static final String INTENSITY = "device-commands#intensity";
+            public static final String BRIGHTNESS_DIMMER = "device-commands#brightness-dimmer";
+
+            public static class GAME {
+                public static final String INTENSITY = "device-commands#game-intensity";
+                public static final String BACKGROUNDLIGHTING = "device-commands#game-backgroundlighting";
+            }
+
+            public static class MUSIC {
+                public static final String INTENSITY = "device-commands#music-intensity";
+                public static final String PALETTE = "device-commands#music-palette";
+            }
+
+            public static class VIDEO {
+                public static final String INTENSITY = "device-commands#video-intensity";
+                public static final String BACKGROUNDLIGHTING = "device-commands#video-backgroundlighting";
+            }
         }
 
         public static class HDMI {

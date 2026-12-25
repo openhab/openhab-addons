@@ -4,6 +4,48 @@
 	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
 	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
 
+	<channel-type id="device-info-name">
+		<item-type>String</item-type>
+		<label>Name</label>
+		<description>Device name</description>
+		<category>text</category>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="device-info-type">
+		<item-type>String</item-type>
+		<label>Type</label>
+		<description>Device type</description>
+		<category>text</category>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="device-info-uniqueid">
+		<item-type>String</item-type>
+		<label>Unique ID</label>
+		<description>Device unique ID</description>
+		<category>text</category>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="device-info-apilevel">
+		<item-type>String</item-type>
+		<label>API Level</label>
+		<description>Device API level</description>
+		<category>text</category>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="device-info-wifistate">
+		<item-type>String</item-type>
+		<label>WiFi State</label>
+		<description>Device WiFi state</description>
+		<category>text</category>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="device-info-ipaddress">
+		<item-type>String</item-type>
+		<label>IP Address</label>
+		<description>Device IP address</description>
+		<category>text</category>
+		<state readOnly="true"/>
+	</channel-type>
 	<channel-type id="device-info-firmware">
 		<item-type>String</item-type>
 		<label>Firmware</label>
@@ -92,6 +134,16 @@
 		</command>
 	</channel-type>
 
+	<channel-type id="execution-power">
+		<item-type>Switch</item-type>
+		<label>On/Off</label>
+		<description>Power status of the HDMI connection</description>
+		<category>switch</category>
+		<tags>
+			<point>Switch</point>
+			<property>Power</property>
+		</tags>
+	</channel-type>
 	<channel-type id="execution-mode">
 		<item-type>String</item-type>
 		<label>Mode</label>
@@ -119,6 +171,7 @@
 							Reacts to the action on your screen, intensifying the in-game atmosphere
 							with bursts of light that correspond to explosions, gunfire, and other gameplay events.</p>
 					</li>
+					<li><b>"Ambient"</b></li>
 					<li><b>"Passthrough"</b></li>
 					<li><b>"Powersave"</b></li>
 				</ul>
@@ -137,6 +190,7 @@
 				<option value="video">Video</option>
 				<option value="game">Game</option>
 				<option value="music">Music</option>
+				<option value="ambient">Ambient</option>
 			</options>
 		</command>
 	</channel-type>
@@ -147,7 +201,7 @@
 		<description>
 			<![CDATA[
 			<p>
-				<b>OFF</b> in case of <i>powersave</i> or <i>passthrough</i> mode, and <b>ON</b> in case of <i>video</i>, <i>game</i> or <i>music</i> mode.
+				<b>OFF</b> in case of <i>powersave</i> or <i>passthrough</i> mode, and <b>ON</b> in case of <i>video</i>, <i>game</i>, <i>music</i> or <i>ambient</i> mode.
 			</p>
 			<p>
 				When changed from <b>OFF</b> to <b>ON</b>, it will start syncing in last used mode for current source.
@@ -168,7 +222,7 @@
 		<description>
 			<![CDATA[
 			<p>
-				<b>OFF</b> in case of <i>powersave</i> mode and <b>ON</b> in case of <i>passthrough</i>, <i>video</i>, <i>game</i> or <i>music</i> mode.
+				<b>OFF</b> in case of <i>powersave</i> mode and <b>ON</b> in case of <i>passthrough</i>, <i>video</i>, <i>game</i>, <i>music</i> or <i>ambient</i> mode.
 			</p>
 			<p>
 				When changed from <b>OFF</b> to <b>ON</b>, it will set <i>passthrough</i> mode.
@@ -240,6 +294,139 @@
 			<property>Brightness</property>
 		</tags>
 		<state min="0" max="200" step="1" pattern="%d"/>
+	</channel-type>
+	<channel-type id="execution-intensity">
+		<item-type>String</item-type>
+		<label>Intensity</label>
+		<description>Synchronization intensity</description>
+		<category>text</category>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<command>
+			<options>
+				<option value="subtle"></option>
+				<option value="moderate"></option>
+				<option value="high"></option>
+				<option value="intense"></option>
+			</options>
+		</command>
+	</channel-type>
+	<channel-type id="execution-brightness-dimmer">
+		<item-type>Dimmer</item-type>
+		<label>Brightness for Usage with a Dimmer Item</label>
+		<description>Sets brightness from 0 to 200 using a Dimmer value from 0 to 100.</description>
+		<category>slider</category>
+		<tags>
+			<point>Control</point>
+			<property>Brightness</property>
+		</tags>
+		<state min="0" max="100" step="1" pattern="%.0f %%"/>
+	</channel-type>
+	<channel-type id="execution-music-intensity">
+		<item-type>String</item-type>
+		<label>Music Intensity</label>
+		<description>Synchronization intensity in music mode</description>
+		<category>text</category>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<command>
+			<options>
+				<option value="subtle"></option>
+				<option value="moderate"></option>
+				<option value="high"></option>
+				<option value="intense"></option>
+			</options>
+		</command>
+	</channel-type>
+	<channel-type id="execution-game-intensity">
+		<item-type>String</item-type>
+		<label>Game Intensity</label>
+		<description>Synchronization intensity in game mode</description>
+		<category>text</category>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<command>
+			<options>
+				<option value="subtle"></option>
+				<option value="moderate"></option>
+				<option value="high"></option>
+				<option value="intense"></option>
+			</options>
+		</command>
+	</channel-type>
+	<channel-type id="execution-video-intensity">
+		<item-type>String</item-type>
+		<label>Video Intensity</label>
+		<description>Synchronization intensity in video mode</description>
+		<category>text</category>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<command>
+			<options>
+				<option value="subtle"></option>
+				<option value="moderate"></option>
+				<option value="high"></option>
+				<option value="intense"></option>
+			</options>
+		</command>
+	</channel-type>
+	<channel-type id="execution-game-background-lighting">
+		<item-type>Switch</item-type>
+		<label>Game Background Lighting</label>
+		<description>Enable or disable background lighting in game mode</description>
+		<category>switch</category>
+		<tags>
+			<point>Switch</point>
+			<property>Mode</property>
+		</tags>
+	</channel-type>
+	<channel-type id="execution-video-background-lighting">
+		<item-type>Switch</item-type>
+		<label>Video Background Lighting</label>
+		<description>Enable or disable background lighting in video mode</description>
+		<category>switch</category>
+		<tags>
+			<point>Switch</point>
+			<property>Mode</property>
+		</tags>
+	</channel-type>
+	<channel-type id="execution-music-palette">
+		<item-type>String</item-type>
+		<label>Music Palette</label>
+		<description>Color palette used for music synchronization</description>
+		<category>text</category>
+		<tags>
+			<point>Control</point>
+			<property>Mode</property>
+		</tags>
+		<command>
+			<options>
+				<option value="happyEnergetic"></option>
+				<option value="happyCalm"></option>
+				<option value="melancholicCalm"></option>
+				<option value="melancholicEnergetic"></option>
+				<option value="neutral"></option>
+			</options>
+		</command>
+	</channel-type>
+	<channel-type id="device-info-wifi-strength">
+		<item-type>Number:Dimensionless</item-type>
+		<label>WiFi Strength</label>
+		<description>WiFi signal strength of the device</description>
+		<category>QualityOfService</category>
+		<tags>
+			<point>Measurement</point>
+			<property>SignalStrength</property>
+		</tags>
+		<state readOnly="true" min="0" max="4" step="1" pattern="%d"/>
 	</channel-type>
 
 </thing:thing-descriptions>
