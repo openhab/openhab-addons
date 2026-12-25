@@ -77,6 +77,27 @@ Alternatively, you can configure the settings in the file `conf/services/openhab
 # these items from the openHAB Cloud service are accepted and sent to the local bus.
 # Optional, default is an empty list.
 #expose=
+
+# Keeps a local copy of every notification sent, see "Notification History" below.
+# Optional, default is true.
+#notificationHistory=
+
+# Number of days notifications are kept in the history. Optional, default is 90.
+#notificationHistoryDays=
+
+# Maximum number of notifications kept in the history. Optional, default is 5000.
+#notificationHistoryMaxEntries=
+
+# Number of days notification attachments are kept. Optional, default is 30.
+#notificationHistoryMediaDays=
+
+# Maximum disk space for notification attachments in MB. Optional, default is 1024.
+#notificationHistoryMediaMaxSize=
+
+# Origins (scheme, host and port) an attachment given as a web address may be downloaded from, comma separated,
+# for example https://cdn.example.com, http://192.168.1.20:8080. The port can be left out when it is 80 for http or 443 for https.
+# Optional, default is empty: only attachments from Image items and inline pictures are kept.
+#notificationHistoryMediaOrigins=
 ```
 
 Note: The optionally exposed items will show up after they receive an update to their state.
@@ -181,6 +202,21 @@ There are also actions to hide existing notifications, either by `referenceId` o
 - `hideBroadcastNotificationByReferenceId(referenceId)`
 - `hideNotificationByTag(emailAddress, tag)`
 - `hideBroadcastNotificationByTag(tag)`
+
+### Notification History
+
+The connector keeps a local copy of every notification it sends, so past notifications can be browsed in the Main UI under _Developer Tools -> Notifications_.
+The history is stored in `$OPENHAB_USERDATA/openhabcloud/history` and does not depend on the cloud service: a notification that could not be sent because the connection was down is kept and marked as not sent.
+
+The attachment of a notification is copied when the notification is sent.
+This matters for an `item:` attachment, which the app otherwise resolves when the notification is opened: a camera snapshot item would show the current picture instead of the one that went with the notification.
+Attachments are kept for a shorter time than the notifications and are limited in total size, see the configuration above.
+A picture from an Image item or an inline `data:` picture is always kept, up to 10 MB.
+An attachment given as a web address is only downloaded from an origin listed in `notificationHistoryMediaOrigins`.
+JPEG, PNG, GIF, WebP and MP4 attachments are shown as pictures, anything else is only offered as a download.
+
+The history is available to administrators through the REST API at `/rest/notifications`.
+Setting `notificationHistory` to `false` stops recording and removes the REST endpoint, which also hides the page in the Main UI.
 
 ### Examples
 
