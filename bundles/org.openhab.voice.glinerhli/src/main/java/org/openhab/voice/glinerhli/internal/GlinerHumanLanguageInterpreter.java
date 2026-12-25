@@ -216,8 +216,10 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             logger.info("GLiNER HLI model configuration changed, reloading models asynchronously");
             startAsyncInitialization(nextConfig);
         } else {
-            logger.debug("GLiNER HLI settings updated in-place (confidence={}, similarity={}, shortResponse='{}')",
-                    nextConfig.confidenceThreshold, nextConfig.similarityThreshold, nextConfig.shortResponse);
+            logger.debug(
+                    "GLiNER HLI settings updated in-place (confidence={}, similarity={}, enableLockCommands={}, shortResponse='{}')",
+                    nextConfig.confidenceThreshold, nextConfig.similarityThreshold, nextConfig.enableLockCommands,
+                    nextConfig.shortResponse);
         }
     }
 
@@ -365,6 +367,11 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             return response;
         }
 
+        if (!currentConfig.enableLockCommands && targetItems.stream().anyMatch(item -> reachesLock(item, locale))) {
+            throw new InterpretationException(
+                    i18n.getText(locale, "glinerhli.error.lock_disabled", "Controlling locks is disabled."));
+        }
+
         // Stage 3b: Control Command Resolution & Dispatch
         // Resolve all commands before posting any, so a failure does not leave an "all" request half-executed
         Map<Item, Command> commands = new LinkedHashMap<>();
@@ -391,6 +398,11 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         for (Map.Entry<Item, Command> entry : commands.entrySet()) {
             sendCommand(entry.getKey(), entry.getValue(), conversation);
         }
+        Intent intent = parsed.intent();
+        if (intent != null && intent.isLockAction()) {
+            // Never the short response, as you may not see or hear a lock
+            return commandMapper.formatLockConfirmation(commands.keySet(), intent, locale);
+        }
         String shortResponse = currentConfig.shortResponse.trim();
         if (!shortResponse.isEmpty() && itemsByCommand.keySet().stream().allMatch(CommandMapper::isNoticeable)) {
             return shortResponse;
@@ -398,6 +410,14 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         return itemsByCommand.entrySet().stream()
                 .map(entry -> commandMapper.formatCommandConfirmation(entry.getValue(), entry.getKey(), locale, zoneId))
                 .collect(Collectors.joining(" "));
+    }
+
+    /**
+     * Returns whether a command to the item may operate a lock. Groups forward commands to their members.
+     */
+    private static boolean reachesLock(Item item, Locale locale) {
+        return CommandMapper.isLock(item, locale) || (item instanceof GroupItem group
+                && group.getAllMembers().stream().anyMatch(member -> CommandMapper.isLock(member, locale)));
     }
 
     /**
@@ -498,13 +518,20 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             }
 
             // Stage 2: Semantic Item Retrieval
+            float similarityThreshold = (float) currentConfig.similarityThreshold;
             List<ScoredItem> matches = engines.itemIndex().search(parsed, text, locale, SEARCH_TOP_K, speakerLocation);
+            if ((parsed.intent() == Intent.TURN_ON || parsed.intent() == Intent.TURN_OFF)
+                    && areLocks(selectTargets(parsed, matches, similarityThreshold), locale)) {
+                // Switching a lock is a request to lock or unlock, so the stricter selection applies as well
+                parsed = new ParsedUtterance(parsed.intent() == Intent.TURN_ON ? Intent.LOCK : Intent.UNLOCK,
+                        parsed.intentScore(), parsed.device(), parsed.location(), parsed.value(), parsed.isAllScope());
+                matches = engines.itemIndex().search(parsed, text, locale, SEARCH_TOP_K, speakerLocation);
+            }
             if (logger.isDebugEnabled()) {
                 logger.debug("Stage 2 candidates for '{}' (speaker location {}): {}", text, speakerLocation,
                         matches.stream().map(m -> String.format(Locale.ROOT, "%s=%.3f", m.item().getName(), m.score()))
                                 .toList());
             }
-            float similarityThreshold = (float) currentConfig.similarityThreshold;
             if (matches.isEmpty() || matches.getFirst().score() < similarityThreshold) {
                 // A play request may name an option of the player's equipment instead, e.g. a favorite station
                 PlayOption playOption = parsed.intent() == Intent.PLAY
@@ -525,13 +552,32 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                 throw new InterpretationException(i18n.getText(locale, "glinerhli.error.no_matching_item",
                         "I could not find a matching device or sensor."));
             }
-            List<Item> targetItems = parsed.isAllScope()
-                    ? matches.stream().filter(m -> m.score() >= similarityThreshold).map(ScoredItem::item).toList()
-                    : List.of(matches.getFirst().item());
-            return new Retrieval(parsed, targetItems);
+            return new Retrieval(parsed, selectTargets(parsed, matches, similarityThreshold));
         } finally {
             engineLock.readLock().unlock();
         }
+    }
+
+    private static boolean areLocks(List<Item> items, Locale locale) {
+        return !items.isEmpty() && items.stream().allMatch(item -> CommandMapper.isLock(item, locale));
+    }
+
+    /**
+     * Returns the items to apply the utterance to, or none if the best match is below the threshold.
+     */
+    private static List<Item> selectTargets(ParsedUtterance parsed, List<ScoredItem> matches,
+            float similarityThreshold) {
+        if (matches.isEmpty() || matches.getFirst().score() < similarityThreshold) {
+            return List.of();
+        }
+        if (!parsed.isAllScope()) {
+            return List.of(matches.getFirst().item());
+        }
+        Intent intent = parsed.intent();
+        // The locks of an "all" request match by their words. Leaving one out would leave a door unlocked.
+        boolean lockAction = intent != null && intent.isLockAction();
+        return matches.stream().filter(m -> lockAction || m.score() >= similarityThreshold).map(ScoredItem::item)
+                .toList();
     }
 
     /**

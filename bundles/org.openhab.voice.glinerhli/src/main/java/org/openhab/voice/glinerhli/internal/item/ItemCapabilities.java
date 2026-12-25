@@ -12,6 +12,8 @@
  */
 package org.openhab.voice.glinerhli.internal.item;
 
+import java.util.Set;
+
 import javax.measure.Unit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -90,10 +92,19 @@ public final class ItemCapabilities {
                     || effective.getAcceptedCommandTypes().contains(PlayPauseType.class);
             case NEXT, PREVIOUS -> CoreItemFactory.PLAYER.equals(baseType)
                     || effective.getAcceptedCommandTypes().contains(NextPreviousType.class);
+            case LOCK, UNLOCK -> CoreItemFactory.SWITCH.equals(baseType) && isTaggedAsLock(item);
             case QUERY_STATE -> true;
         };
         // Reading the state description is slow. It comes last.
         return supported && (intent == Intent.QUERY_STATE || !isReadOnly(effective));
+    }
+
+    /**
+     * A switch near a lock may do something else, e.g. enable automatic locking. So the item itself must be tagged.
+     */
+    private static boolean isTaggedAsLock(Item item) {
+        Set<String> tags = item.getTags();
+        return (tags.contains("Lock") || tags.contains("LockState")) && !tags.contains("Status");
     }
 
     /**

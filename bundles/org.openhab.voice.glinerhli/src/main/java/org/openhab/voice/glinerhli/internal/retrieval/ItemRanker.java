@@ -20,6 +20,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -65,6 +68,9 @@ final class ItemRanker {
     static final float POINT_PREFERENCE_BOOST = 0.04f;
     /** How far below the best score an item may score and still be included in an "all" request. */
     static final float ALL_SCOPE_SIMILARITY_MARGIN = 0.05f;
+
+    // Linear time RegEx
+    private static final Pattern SINGLE_DIGIT = Pattern.compile("(?<![\\p{L}\\p{Nd}])\\p{Nd}(?![\\p{L}\\p{Nd}])");
 
     private final Logger logger = LoggerFactory.getLogger(ItemRanker.class);
     private final ItemRegistry itemRegistry;
@@ -195,6 +201,10 @@ final class ItemRanker {
             return List.of();
         }
 
+        if (intent.isLockAction()) {
+            return selectLocks(candidates, query).stream().map(Candidate::scored).toList();
+        }
+
         if (query.allScope()) {
             List<Candidate> matches = resolveAllScopeMatches(candidates);
             if (intent == Intent.QUERY_STATE || intent == Intent.PLAY) {
@@ -260,7 +270,7 @@ final class ItemRanker {
     /**
      * @param itemTokens target and location words of the item that the request can match
      * @param fitsSpeakerLocation whether the item is in the speaker's location and explains every device word
-     * @param throughOption whether the item is switched on or off through one of its options
+     * @param throughOption whether the item is switched or locked through one of its options
      */
     record Candidate(ScoredItem scored, ItemWords.Heard itemTokens, float targetEvidence, float locationEvidence,
             float labelCoverage, boolean fitsSpeakerLocation, int pointPreference, boolean throughOption) {
@@ -312,15 +322,64 @@ final class ItemRanker {
      * forms the tokenizer emits for a word count as one: "temperatures" is explained by a "Temperature" item.
      */
     static List<String> unexplainedTerms(List<QueryTerm> queryTerms, ItemWords.Heard itemTokens) {
+        return unexplainedTerms(queryTerms, term -> term.hitsAny(itemTokens));
+    }
+
+    private static List<String> unexplainedTerms(List<QueryTerm> queryTerms, Predicate<QueryTerm> explainedByItem) {
         Set<String> explained = new HashSet<>();
         for (QueryTerm term : queryTerms) {
-            if (term.actionWord() || term.hitsAny(itemTokens)) {
+            if (term.actionWord() || explainedByItem.test(term)) {
                 explained.add(term.token());
             }
         }
         return queryTerms.stream().map(QueryTerm::token)
                 .filter(token -> !explained.contains(token) && !explained.contains(TextTokens.singular(token)))
                 .toList();
+    }
+
+    /**
+     * Selects the locks to operate. This is stricter than for other items, as a wrong door must never be unlocked: the
+     * lock must explain the whole request, so that "unlock the car door" does not unlock the only door known. If
+     * several locks do, only the speaker's location decides between them. A closer label does not tell which door is
+     * meant.
+     *
+     * @return all matching locks for an "all" request, otherwise a single one, or none
+     */
+    private List<Candidate> selectLocks(List<Candidate> candidates, SearchQuery query) {
+        List<Candidate> locks = candidates.stream().filter(candidate -> explainsLockRequest(query, candidate)).toList();
+        if (query.allScope()) {
+            // Not limited to the best scores, as that could leave a door unlocked
+            return locks;
+        }
+        List<Candidate> fitting = locks.stream().filter(Candidate::fitsSpeakerLocation).toList();
+        List<Candidate> selectable = fitting.isEmpty() ? locks : fitting;
+        if (selectable.size() != 1) {
+            logger.debug("Rejecting '{}' as it does not identify a single lock: {}", query.rawUtterance(),
+                    selectable.stream().limit(3).map(c -> c.scored().item().getName()).toList());
+            return List.of();
+        }
+        return selectable;
+    }
+
+    private static boolean explainsLockRequest(SearchQuery query, Candidate candidate) {
+        Set<String> words = TextTokens.union(candidate.itemTokens().own(), candidate.itemTokens().fromTags());
+        // "door" alone does not explain a word that means "front door", nor one whose synonyms may miss a part of it
+        return unexplainedTerms(query.queryTerms(),
+                term -> term.hitsExactly(words)
+                        || (query.language().hasCompleteSynonyms(term.token()) && term.hitsWholeAlternative(words)))
+                .isEmpty() && explainsDigits(query.rawUtterance(), candidate.scored().documentText());
+    }
+
+    /**
+     * Returns {@code true} if the item's text has all single digits of the utterance, e.g. for "door 2". The tokenizer
+     * drops them, so {@link #unexplainedTerms} does not notice them.
+     */
+    private static boolean explainsDigits(@Nullable String utterance, String documentText) {
+        return utterance == null || singleDigits(documentText).containsAll(singleDigits(utterance));
+    }
+
+    private static Set<String> singleDigits(String text) {
+        return SINGLE_DIGIT.matcher(text).results().map(MatchResult::group).collect(Collectors.toSet());
     }
 
     /**
@@ -374,18 +433,25 @@ final class ItemRanker {
     }
 
     /**
-     * Returns {@code true} if the item does not take ON or OFF but has an "Off" option, e.g. a thermostat. To be
-     * turned on, it needs an "On" option too. A fan mode of "Auto" or "On" is not switched on and off. A status such as
-     * "Running State" with an "Off" option is not switched either.
+     * Returns {@code true} if the item is locked and unlocked through its options, e.g. "Locked" and "Unlocked", or if
+     * it does not take ON or OFF but has an "Off" option, e.g. a thermostat. To be turned on, it needs an "On" option
+     * too. A fan mode of "Auto" or "On" is not switched on and off. A status such as "Running State" with an "Off"
+     * option is not switched either.
      */
     private static boolean switchesThroughOption(Intent intent, Item item, Locale locale) {
-        if ((intent != Intent.TURN_ON && intent != Intent.TURN_OFF) || ItemCapabilities.supports(intent, item)
-                || item.getTags().contains("Status") || item.getTags().contains("Measurement")) {
+        if ((intent != Intent.TURN_ON && intent != Intent.TURN_OFF && !intent.isLockAction())
+                || ItemCapabilities.supports(intent, item) || item.getTags().contains("Status")
+                || item.getTags().contains("Measurement")) {
             return false;
         }
         Item effective = ItemSupport.effectiveItem(item);
-        return effective != null && !ItemCapabilities.isReadOnly(effective)
-                && CommandMapper.matchOnOffOption(item, OnOffType.OFF, locale) != null
+        if (effective == null || ItemCapabilities.isReadOnly(effective)) {
+            return false;
+        }
+        if (intent.isLockAction()) {
+            return CommandMapper.matchLockOption(item, intent, locale) != null;
+        }
+        return CommandMapper.matchOnOffOption(item, OnOffType.OFF, locale) != null
                 && (intent == Intent.TURN_OFF || CommandMapper.matchOnOffOption(item, OnOffType.ON, locale) != null);
     }
 

@@ -142,7 +142,8 @@ class UtteranceResolver {
 
     /**
      * Falls back to the keyword intent if the classifier is not in use or not confident, and otherwise corrects the
-     * classified intent with the keyword rules.
+     * classified intent with the keyword rules. Locking and unlocking always need a keyword: "garage door lock" names
+     * no action, and the classifier alone is not reliable enough to operate a lock.
      */
     private ScoredIntent resolveIntent(Locale locale, String text, @Nullable String actionPhrase,
             @Nullable String value, ScoredIntent classified, float confidenceThreshold) {
@@ -161,6 +162,10 @@ class UtteranceResolver {
             return new ScoredIntent(Intent.SET_VALUE, intentScore);
         } else {
             Intent deterministic = resolveFallbackIntent(locale, actionPhrase, value, text);
+            if (deterministic == null && intent.isLockAction()) {
+                logger.debug("Ignoring classified intent '{}' as no keyword confirms it", intent);
+                return new ScoredIntent(null, intentScore);
+            }
             if (deterministic != null && contradictsKeyword(intent, deterministic)) {
                 logger.debug("Overriding classified intent '{}' with keyword intent '{}'", intent, deterministic);
                 return new ScoredIntent(deterministic, intentScore);
@@ -175,9 +180,15 @@ class UtteranceResolver {
      * explicit on/off request (e.g. "close" for "switch the lock on", "increase" for "switch all lights off").
      * The keyword resolver only yields on/off when no other action keyword is present; set value requests are exempt,
      * as the on keyword may also be a preposition there (e.g. "on" in English, "an" in German).
+     * <p>
+     * A lock or unlock keyword always wins, so that such a request is never mistaken for another action. Conversely,
+     * any other action keyword wins over a classified lock or unlock, e.g. "close the front door".
      */
     static boolean contradictsKeyword(Intent classified, Intent keyword) {
         boolean onOffKeyword = keyword == Intent.TURN_ON || keyword == Intent.TURN_OFF;
+        if (classified != keyword && (classified.isLockAction() || keyword.isLockAction())) {
+            return true;
+        }
         return classified.opposite() == keyword || (onOffKeyword && classified != keyword
                 && classified != Intent.SET_VALUE && classified != Intent.QUERY_STATE);
     }

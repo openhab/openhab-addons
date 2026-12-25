@@ -29,6 +29,7 @@ public class GlinerHliConfiguration {
     // Interpretation
     public double confidenceThreshold = 0.45;
     public double similarityThreshold = 0.55;
+    public boolean enableLockCommands = false;
 
     // Response
     public String shortResponse = "";

@@ -76,6 +76,7 @@ import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
 public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSGiTest {
 
     private static final String KITCHEN_CEILING_LIGHT = "IT_Kitchen_Ceiling_Light";
+    private static final String FRONT_DOOR_LOCK = "IT_FrontDoor_Lock";
 
     private @NonNullByDefault({}) MetadataRegistry metadataRegistry;
 
@@ -214,6 +215,101 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         assertEquals(KITCHEN_CEILING_LIGHT, event.getItemName());
         assertEquals(OnOffType.ON, event.getItemCommand());
         assertEquals(EVENT_SOURCE, event.getSource());
+    }
+
+    private void registerFrontDoorLock() {
+        SwitchItem lock = new SwitchItem(FRONT_DOOR_LOCK);
+        lock.setLabel("Front Door Lock");
+        lock.addTag("Lock");
+        registerItems(new TestItemProvider().add(lock));
+    }
+
+    private GlinerHumanLanguageInterpreter createLockInterpreter(Intent intent) {
+        GlinerHliConfiguration config = new GlinerHliConfiguration();
+        config.enableLockCommands = true;
+        config.shortResponse = "OK.";
+        return createInterpreter(stubExtractor(new ParsedUtterance(intent, 0.92f, "front door", null, null, false)),
+                uniformEmbedder(), config);
+    }
+
+    @Test
+    public void unlocksTheNamedLockOnly() throws InterpretationException {
+        registerFrontDoorLock();
+        GlinerHumanLanguageInterpreter interpreter = createLockInterpreter(Intent.UNLOCK);
+        assertEquals("Unlocked Front Door Lock.", interpreter.interpret(Locale.ENGLISH, "Unlock the front door"));
+        assertCommands(Map.of(FRONT_DOOR_LOCK, OnOffType.OFF));
+
+        // It is the only lock, but not the one asked for
+        assertThrows(InterpretationException.class,
+                () -> interpreter.interpret(Locale.ENGLISH, "Unlock the front door of the car"));
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void switchingALockLocksOrUnlocks() throws InterpretationException {
+        registerFrontDoorLock();
+        assertEquals("Locked Front Door Lock.",
+                createLockInterpreter(Intent.TURN_ON).interpret(Locale.ENGLISH, "Turn on the front door lock"));
+        assertCommands(Map.of(FRONT_DOOR_LOCK, OnOffType.ON));
+        GlinerHumanLanguageInterpreter interpreter = createLockInterpreter(Intent.TURN_OFF);
+        assertEquals("Unlocked Front Door Lock.",
+                interpreter.interpret(Locale.ENGLISH, "Turn off the front door lock"));
+        assertCommands(Map.of(FRONT_DOOR_LOCK, OnOffType.OFF));
+
+        assertThrows(InterpretationException.class,
+                () -> interpreter.interpret(Locale.ENGLISH, "Turn off the front door lock of the car"));
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void operatesNoLockByDefault() throws InterpretationException {
+        GroupItem devices = new GroupItem("IT_Porch_Devices", new SwitchItem("base"));
+        devices.setLabel("Porch Devices");
+        SwitchItem lock = new SwitchItem(FRONT_DOOR_LOCK);
+        lock.setLabel("Front Door Lock");
+        lock.addTag("Lock");
+        lock.addGroupName(devices.getName());
+        registerItems(new TestItemProvider().add(devices).add(lock));
+
+        assertLockDisabled(new ParsedUtterance(Intent.LOCK, 0.92f, "front door", null, null, false),
+                "Lock the front door");
+        assertLockDisabled(new ParsedUtterance(Intent.UNLOCK, 0.92f, "front door", null, null, false),
+                "Unlock the front door");
+        assertLockDisabled(new ParsedUtterance(Intent.TURN_OFF, 0.92f, "front door lock", null, null, false),
+                "Turn off the front door lock");
+        assertLockDisabled(new ParsedUtterance(Intent.TOGGLE, 0.92f, "front door lock", null, null, false),
+                "Toggle the front door lock");
+        // Forwards its commands to the lock
+        assertLockDisabled(new ParsedUtterance(Intent.TURN_OFF, 0.92f, "porch devices", null, null, false),
+                "Turn off the porch devices");
+
+        String state = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.QUERY_STATE, 0.92f, "front door lock", null, null, false)),
+                uniformEmbedder(), new GlinerHliConfiguration())
+                .interpret(Locale.ENGLISH, "What is the front door lock state?");
+        assertTrue(state.contains("Front Door Lock"), state);
+    }
+
+    private void assertLockDisabled(ParsedUtterance parsed, String utterance) {
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(stubExtractor(parsed), uniformEmbedder(),
+                new GlinerHliConfiguration());
+        InterpretationException e = assertThrows(InterpretationException.class,
+                () -> interpreter.interpret(Locale.ENGLISH, utterance), utterance);
+        assertEquals("Controlling locks is disabled.", e.getMessage(), utterance);
+        assertTrue(eventPublisher.getCommandEvents().isEmpty(), utterance);
+    }
+
+    @Test
+    public void doesNotLockOtherSwitches() {
+        GlinerHliConfiguration config = new GlinerHliConfiguration();
+        config.enableLockCommands = true;
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.LOCK, 0.92f, "ceiling light", "kitchen", null, false)),
+                createSemanticStubEmbedder(), config);
+
+        assertThrows(InterpretationException.class,
+                () -> interpreter.interpret(Locale.ENGLISH, "Lock the ceiling light in the kitchen"));
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
     }
 
     @Test

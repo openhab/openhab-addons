@@ -159,4 +159,18 @@ public interface LanguageSupport {
      * Returns the lowercase words of an "On" or "Off" option label, e.g. "aus". English words are always included.
      */
     Set<String> onOffWords(OnOffType state);
+
+    /**
+     * Returns the lowercase words for locking or unlocking, e.g. "lock" and "locked", in the order to look for them in
+     * option labels. In a request to lock or unlock, they name no item. English words are always included.
+     *
+     * @param lock {@code true} for the words for locking, {@code false} for those for unlocking
+     */
+    List<String> lockWords(boolean lock);
+
+    /**
+     * Returns {@code false} if the synonyms of the word may not cover its whole meaning, so that an item matching them
+     * may still be another one than the word names.
+     */
+    boolean hasCompleteSynonyms(String word);
 }

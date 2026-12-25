@@ -133,6 +133,52 @@ class CommandMapperTest {
     }
 
     @Test
+    void locksByOptionLabelOrTag() throws InterpretationException {
+        ParsedUtterance lock = new ParsedUtterance(Intent.LOCK, 0.9f, "door", null, null, false);
+        ParsedUtterance unlock = new ParsedUtterance(Intent.UNLOCK, 0.9f, "door", null, null, false);
+
+        SwitchItem tagged = new SwitchItem("DoorLock");
+        assertThrows(InterpretationException.class, () -> mapper.mapCommand(unlock, tagged, Locale.ENGLISH));
+        tagged.addTag("Lock");
+        assertEquals(OnOffType.ON, mapper.mapCommand(lock, tagged, Locale.ENGLISH));
+        assertEquals(OnOffType.OFF, mapper.mapCommand(unlock, tagged, Locale.ENGLISH));
+
+        // The labels win over the default
+        SwitchItem inverted = lockWithOptions(new StateOption("ON", "Entriegelt"),
+                new StateOption("OFF", "Verriegelt"));
+        assertEquals(OnOffType.OFF, mapper.mapCommand(lock, inverted, Locale.GERMAN));
+        assertEquals(OnOffType.ON, mapper.mapCommand(unlock, inverted, Locale.GERMAN));
+        SwitchItem englishLabels = lockWithOptions(new StateOption("ON", "Unlocked"), new StateOption("OFF", "Locked"));
+        assertEquals(OnOffType.OFF, mapper.mapCommand(lock, englishLabels, Locale.GERMAN));
+
+        // The meaning of the other value is unknown
+        SwitchItem unclear = lockWithOptions(new StateOption("ON", "Unlocked"), new StateOption("OFF", "Secured"));
+        assertThrows(InterpretationException.class, () -> mapper.mapCommand(lock, unclear, Locale.ENGLISH));
+        assertThrows(InterpretationException.class, () -> mapper.mapCommand(unlock, unclear, Locale.ENGLISH));
+
+        // Either value may unlock
+        assertTrue(CommandMapper.isLock(unclear, Locale.ENGLISH));
+        assertTrue(CommandMapper.isLock(tagged, Locale.ENGLISH));
+        assertFalse(CommandMapper.isLock(new SwitchItem("Light"), Locale.ENGLISH));
+
+        StringItem action = spy(new StringItem("DoorAction"));
+        var options = CommandDescriptionBuilder.create().withCommandOption(new CommandOption("1", "Unlock"))
+                .withCommandOption(new CommandOption("2", "Lock")).build();
+        doReturn(options).when(action).getCommandDescription(Locale.ENGLISH);
+        assertEquals(new StringType("2"), mapper.mapCommand(lock, action, Locale.ENGLISH));
+        assertEquals(new StringType("1"), mapper.mapCommand(unlock, action, Locale.ENGLISH));
+    }
+
+    private static SwitchItem lockWithOptions(StateOption... options) {
+        SwitchItem item = spy(new SwitchItem("DoorLock"));
+        item.addTag("Lock");
+        var description = StateDescriptionFragmentBuilder.create().withOptions(List.of(options)).build()
+                .toStateDescription();
+        doReturn(description).when(item).getStateDescription(any(Locale.class));
+        return item;
+    }
+
+    @Test
     void mapsDimmerPercentWithGermanUnitAndRejectsInvalidPercentages() throws InterpretationException {
         DimmerItem dimmer = new DimmerItem("LivingRoomLight");
 

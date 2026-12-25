@@ -14,6 +14,7 @@ package org.openhab.voice.glinerhli.internal.extraction;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -59,6 +60,73 @@ class UtteranceResolverTest {
                 UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "kälter", null, "Heizung kälter"));
         assertEquals(Intent.DECREASE,
                 UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "dim", null, "Dim the bedroom lamp"));
+    }
+
+    @Test
+    void resolvesLockAndUnlock() {
+        for (String utterance : List.of("Lock the front door", "Please lock all doors", "Lock front door",
+                "Okay, can you lock garage back door please?")) {
+            assertEquals(Intent.LOCK, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, utterance),
+                    utterance);
+        }
+        for (String utterance : List.of("Unlock the garage back door.", "Can you unlock the door?")) {
+            assertEquals(Intent.UNLOCK, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, utterance),
+                    utterance);
+        }
+        for (String utterance : List.of("Schließe die Haustür ab", "Sperr die Tür zu", "Verriegele die Garagentür",
+                "Kannst du die Haustür abschließen?")) {
+            assertEquals(Intent.LOCK, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, utterance),
+                    utterance);
+        }
+        for (String utterance : List.of("Schließ die Haustür auf.", "Sperr die Tür auf", "Entriegele die Garagentür",
+                "Bitte die Haustür aufschließen")) {
+            assertEquals(Intent.UNLOCK, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, utterance),
+                    utterance);
+        }
+    }
+
+    @Test
+    void resolvesLockAndUnlockFromTheWholeUtterance() {
+        assertEquals(Intent.UNLOCK,
+                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "Unlock", "2", "Unlock door 2"));
+        assertEquals(Intent.LOCK, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "Lock", null,
+                "Lock the door of the play room"));
+        assertEquals(Intent.UNLOCK,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "Schließe", null, "Schließe die Haustür auf"));
+        assertEquals(Intent.LOCK,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "Schließe", null, "Schließe die Haustür ab"));
+    }
+
+    @Test
+    void doesNotTakeOtherRequestsForLocking() {
+        assertEquals(Intent.TURN_ON,
+                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, "Turn on the front door lock"));
+        assertEquals(Intent.TURN_OFF,
+                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, "Lock garage off"));
+        for (String utterance : List.of("Front door lock", "Front door lock please", "Don't lock front door")) {
+            assertNull(UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, utterance), utterance);
+        }
+        assertEquals(Intent.CLOSE,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Schließe den Rollladen"));
+        assertEquals(Intent.SET_VALUE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, "50 Prozent",
+                "Schließe den Rollladen auf 50 Prozent"));
+        assertTrue(UtteranceResolver.contradictsKeyword(Intent.OPEN, Intent.UNLOCK));
+        assertTrue(UtteranceResolver.contradictsKeyword(Intent.SET_VALUE, Intent.LOCK));
+        assertTrue(UtteranceResolver.contradictsKeyword(Intent.LOCK, Intent.CLOSE));
+        assertFalse(UtteranceResolver.contradictsKeyword(Intent.LOCK, Intent.LOCK));
+    }
+
+    @Test
+    void locksOnlyWithAKeyword() {
+        UtteranceResolver resolver = new UtteranceResolver(true);
+        ClassificationScore unlock = new ClassificationScore(Intent.UNLOCK, 0.9f);
+
+        assertEquals(Intent.UNLOCK,
+                resolver.resolve(Locale.ENGLISH, "Unlock the front door", List.of(), Map.of(), unlock, 0.45f).intent());
+        assertNull(resolver.resolve(Locale.ENGLISH, "Front door lock", List.of(), Map.of(), unlock, 0.45f).intent());
+        assertEquals(Intent.QUERY_STATE,
+                resolver.resolve(Locale.ENGLISH, "Did you unlock the front door?", List.of(), Map.of(), unlock, 0.45f)
+                        .intent());
     }
 
     @Test

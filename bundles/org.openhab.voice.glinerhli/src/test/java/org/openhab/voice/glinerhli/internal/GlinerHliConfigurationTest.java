@@ -50,6 +50,12 @@ class GlinerHliConfigurationTest {
     }
 
     @Test
+    void disablesLockCommandsByDefault() {
+        assertFalse(DEFAULTS.enableLockCommands);
+        assertTrue(with("enableLockCommands", true).enableLockCommands);
+    }
+
+    @Test
     void keepsModelsForAnUnchangedConfiguration() {
         assertFalse(DEFAULTS.requiresModelReload(new GlinerHliConfiguration()));
     }
@@ -70,13 +76,14 @@ class GlinerHliConfigurationTest {
         assertTrue(DEFAULTS.requiresModelReload(with(key, value)));
     }
 
-    static Stream<Arguments> thresholdSettings() {
-        return Stream.of(Arguments.of("confidenceThreshold", 0.8), Arguments.of("similarityThreshold", 0.8));
+    static Stream<Arguments> inPlaceSettings() {
+        return Stream.of(Arguments.of("confidenceThreshold", 0.8), Arguments.of("similarityThreshold", 0.8),
+                Arguments.of("enableLockCommands", true));
     }
 
     @ParameterizedTest
-    @MethodSource("thresholdSettings")
-    void keepsModelsForThresholds(String key, Object value) {
+    @MethodSource("inPlaceSettings")
+    void keepsModelsForOtherSettings(String key, Object value) {
         assertFalse(DEFAULTS.requiresModelReload(with(key, value)));
     }
 }

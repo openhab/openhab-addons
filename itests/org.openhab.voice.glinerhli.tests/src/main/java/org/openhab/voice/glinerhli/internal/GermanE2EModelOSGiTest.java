@@ -15,6 +15,7 @@ package org.openhab.voice.glinerhli.internal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.library.types.HSBType;
@@ -188,10 +189,26 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                         new StringType("Server")), //
                 command("Stell den Eingang des Receivers im Wohnzimmer auf Radio", "LivingRoom_Receiver_Input",
                         new StringType("FM")), //
-                // Locks
+                // Switching a lock
                 command("Schalte das Schloss der Garagentür ein", "Garage_BackDoor_Lock", OnOffType.ON), //
                 command("Schalte das Schloss der Garagentür aus", "Garage_BackDoor_Lock", OnOffType.OFF), //
                 command("Schalte das Schloss der Haustür ein", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.ON), //
+                // Locking and unlocking
+                command("Schließe die Haustür ab", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.ON), //
+                command("Schließe die Haustür auf", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.OFF), //
+                command("Kannst du bitte die Haustür abschließen?", "GroundFloor_Corridor_FrontDoor_Lock",
+                        OnOffType.ON), //
+                command("Sperr die Haustür auf", "GroundFloor_Corridor_FrontDoor_Lock", OnOffType.OFF), //
+                command("Schließe die Garagentür ab", "Garage_BackDoor_Lock", OnOffType.ON), //
+                command("Schließe die Garagentür auf", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Entriegele die Garagentür", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Verriegele die Garagentür", "Garage_BackDoor_Lock", OnOffType.ON), //
+                command("Entriegele das Schloss der Garagentür", "Garage_BackDoor_Lock", OnOffType.OFF), //
+                command("Schließe alle Türen auf",
+                        Set.of("Garage_BackDoor_Lock", "GroundFloor_Corridor_FrontDoor_Lock"), OnOffType.OFF), //
+                command("Schließe alle Türen ab", Set.of("Garage_BackDoor_Lock", "GroundFloor_Corridor_FrontDoor_Lock"),
+                        OnOffType.ON), //
+                commandIn("gGarage", "Schließe die Tür auf", "Garage_BackDoor_Lock", OnOffType.OFF), //
                 // Synonyms of an item, a location and an equipment, see itemSynonyms()
                 command("Schalte die Leselampe aus", "Office_DeskLight", OnOffType.OFF), //
                 command("Schalte das Deckenlicht in der Stube ein", "LivingRoom_CeilingLight", OnOffType.ON), //
@@ -307,6 +324,20 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
     @Override
     protected List<RejectCase> rejectCases() {
         return List.of( //
+                // Requests to lock or unlock that do not name exactly one lock, or say more
+                reject("Schließe das Auto ab"), //
+                reject("Schalte das Schloss der Autotür aus"), //
+                reject("Schalte das Schloss aus"), //
+                reject("Schließe die Autotür auf"), //
+                reject("Schließe die Tür auf"), //
+                reject("Schließ ab"), //
+                reject("Schließe das Licht in der Garage ab"), //
+                reject("Schließe die Haustür nicht auf"), //
+                reject("Ich habe vergessen, die Haustür aufzuschließen"), //
+                reject("Entriegele die Haustür um 8 Uhr"), //
+                reject("Entriegele die Haustür in zehn Minuten"), //
+                reject("Entriegele die Haustür des Nachbarn"), //
+                reject("Hast du die Haustür aufgeschlossen?"), //
                 // Statements about a condition instead of a request
                 reject("Es ist zu dunkel in der Küche"), //
                 reject("Mir ist kalt im Wohnzimmer"), //
@@ -336,7 +367,6 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Guten Morgen"), //
                 reject("Was ist die Hauptstadt von Deutschland?"), //
                 reject("Wie ist der Verkehr zur Arbeit?"), //
-                reject("Schließe das Auto ab"), //
                 reject("Erzähl mir eine Geschichte"), //
                 reject("Stelle einen Wecker für 7 Uhr"), //
                 reject("Starte einen Timer für 10 Minuten"), //

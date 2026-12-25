@@ -26,10 +26,12 @@ import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.time.ZoneId;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import javax.measure.Quantity;
 import javax.measure.Unit;
@@ -133,6 +135,7 @@ public class CommandMapper {
             case PAUSE -> mapPlayPause(item, PlayPauseType.PAUSE, locale);
             case NEXT -> mapNextPrevious(item, NextPreviousType.NEXT, locale);
             case PREVIOUS -> mapNextPrevious(item, NextPreviousType.PREVIOUS, locale);
+            case LOCK, UNLOCK -> mapLock(intent, item, locale);
             case QUERY_STATE -> throw new InterpretationException(
                     i18n.getText(locale, "glinerhli.error.query_no_command", "State queries do not produce commands."));
         };
@@ -156,6 +159,59 @@ public class CommandMapper {
     public static @Nullable Command matchOnOffOption(Item item, OnOffType state, Locale locale) {
         for (String word : LanguageRegistry.forLocale(locale).onOffWords(state)) {
             Command command = matchDescriptionOption(word, item, locale);
+            if (command != null) {
+                return command;
+            }
+        }
+        return null;
+    }
+
+    private Command mapLock(Intent intent, Item targetItem, Locale locale) throws InterpretationException {
+        Command command = lockCommand(targetItem, intent, locale);
+        if (command == null) {
+            throw new InterpretationException(i18n.getText(locale, "glinerhli.error.lock_unsupported",
+                    "{0} cannot be locked or unlocked.", displayName(targetItem)));
+        }
+        return command;
+    }
+
+    /**
+     * Returns whether the item is tagged as a lock or has an option to lock or unlock. Its commands may operate a lock
+     * even if it is unclear which of them locks and which unlocks.
+     */
+    public static boolean isLock(Item item, Locale locale) {
+        return supports(Intent.LOCK, item) || hasLockOption(item, locale);
+    }
+
+    private static @Nullable Command lockCommand(Item item, Intent intent, Locale locale) {
+        Command optionCommand = matchLockOption(item, intent, locale);
+        if (optionCommand != null) {
+            return optionCommand;
+        }
+        // With only one of the options labeled, it is unclear what the other value does
+        return supports(intent, item) && !hasLockOption(item, locale) ? OnOffType.from(intent == Intent.LOCK) : null;
+    }
+
+    private static boolean hasLockOption(Item item, Locale locale) {
+        return findLockOption(item, true, locale) != null || findLockOption(item, false, locale) != null;
+    }
+
+    /**
+     * Returns the command of the item's option that locks or unlocks, e.g. "Unlocked", or {@code null} if the item does
+     * not have distinct options for both.
+     */
+    public static @Nullable Command matchLockOption(Item item, Intent intent, Locale locale) {
+        Command lock = findLockOption(item, true, locale);
+        Command unlock = findLockOption(item, false, locale);
+        if (lock == null || unlock == null || lock.equals(unlock)) {
+            return null;
+        }
+        return intent == Intent.LOCK ? lock : unlock;
+    }
+
+    private static @Nullable Command findLockOption(Item item, boolean lock, Locale locale) {
+        for (String label : LanguageRegistry.forLocale(locale).lockWords(lock)) {
+            Command command = matchDescriptionOption(label, item, locale);
             if (command != null) {
                 return command;
             }
@@ -694,6 +750,15 @@ public class CommandMapper {
                             () -> formatLocalizedStateValue(items.getFirst(), state, locale, zoneId, i18n)));
             default -> i18n.getText(locale, "glinerhli.confirm.set", "Set {0} to {1}.", names, command.toFullString());
         };
+    }
+
+    /**
+     * Formats the spoken confirmation after locking or unlocking the items.
+     */
+    public String formatLockConfirmation(Collection<Item> items, Intent intent, Locale locale) {
+        String names = items.stream().map(ItemSupport::displayName).collect(Collectors.joining(", "));
+        return intent == Intent.LOCK ? i18n.getText(locale, "glinerhli.confirm.locked", "Locked {0}.", names)
+                : i18n.getText(locale, "glinerhli.confirm.unlocked", "Unlocked {0}.", names);
     }
 
     /**

@@ -80,7 +80,11 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
                 entry(Intent.OPEN, keywords("öffn\\w*|oeffn\\w*|aufmach\\w*|auf")), //
                 entry(Intent.CLOSE, keywords("schließ\\w*|schliess\\w*|zumach\\w*|zu")), //
                 entry(Intent.TURN_OFF, keywords("ausschalt\\w*|ausmach\\w*|deaktivier\\w*|aus")), //
-                entry(Intent.TURN_ON, keywords("einschalt\\w*|anmach\\w*|aktivier\\w*|ein|an|start\\w*"))), //
+                entry(Intent.TURN_ON, keywords("einschalt\\w*|anmach\\w*|aktivier\\w*|ein|an|start\\w*")), //
+                entry(Intent.LOCK, keywords(
+                        "(?:verriegel|abschließ|abschliess|verschließ|verschliess|absperr|zusperr)\\w*|(?:schließ|schliess|sperr)\\w*\\s.*\\bab[\\s.!?]*$|sperr\\w*\\s.*\\bzu[\\s.!?]*$")), //
+                entry(Intent.UNLOCK, keywords(
+                        "(?:entriegel|entsperr|aufschließ|aufschliess|aufsperr)\\w*|(?:schließ|schliess|sperr)\\w*\\s.*\\bauf[\\s.!?]*$"))), //
                 keywords("alle|allen|alles|sämtliche|saemtliche|beide|beiden|überall|ueberall"), //
                 Pattern.compile(
                         "(?iu)^\\s*(ist|sind|war|waren|hat|haben|gibt|läuft|laeuft|was|wer|wo|wann|warum|sag\\s+mir|zeig\\w*)\\b"), //
@@ -268,6 +272,8 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("fenster", Set.of("window")), //
             Map.entry("tür", Set.of("door")), //
             Map.entry("tuer", Set.of("door")), //
+            Map.entry("türen", Set.of("door", "doors")), //
+            Map.entry("tueren", Set.of("door", "doors")), //
             Map.entry("haustür", Set.of("front door")), //
             Map.entry("garagentür", Set.of("garage door")), //
             Map.entry("garagentuer", Set.of("garage door")), //
@@ -462,6 +468,15 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     @Override
     public Set<String> onOffWords(OnOffType state) {
         return state == OnOffType.ON ? Set.of("an", "ein", "on") : Set.of("aus", "off");
+    }
+
+    @Override
+    public List<String> lockWords(boolean lock) {
+        return lock
+                ? List.of("verriegeln", "abschließen", "absperren", "zusperren", "sperren", "sperre", "sperr", "lock",
+                        "verriegelt", "abgeschlossen", "verschlossen", "abgesperrt", "zugesperrt", "gesperrt", "locked")
+                : List.of("entriegeln", "aufschließen", "aufsperren", "entsperren", "entsperre", "entsperr", "unlock",
+                        "entriegelt", "aufgeschlossen", "aufgesperrt", "entsperrt", "unlocked");
     }
 
     @Override

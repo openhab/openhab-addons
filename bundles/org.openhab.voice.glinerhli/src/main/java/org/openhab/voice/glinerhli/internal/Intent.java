@@ -20,7 +20,8 @@ import org.eclipse.jdt.annotation.Nullable;
 /**
  * Supported smart-home intents for Stage 1 classification and Stage 3 command mapping.
  * <p>
- * Constants are ordered by fallback resolution priority (lowest {@link #ordinal()} = highest priority).
+ * Constants are ordered by fallback resolution priority (lowest {@link #ordinal()} = highest priority), except for
+ * {@link #LOCK} and {@link #UNLOCK}. The order is also the label order of the prompt.
  *
  * @author Florian Hotze - Initial contribution
  */
@@ -39,7 +40,11 @@ public enum Intent {
     OPEN("open"),
     CLOSE("close"),
     TURN_OFF("turn_off"),
-    TURN_ON("turn_on");
+    TURN_ON("turn_on"),
+    // Last despite their high priority: the fallback resolution checks them before all other actions, whatever their
+    // order, and moving them up would change the prompt and thus how other requests are classified
+    LOCK("lock"),
+    UNLOCK("unlock");
 
     private final String label;
 
@@ -68,8 +73,17 @@ public enum Intent {
             case PAUSE -> PLAY;
             case NEXT -> PREVIOUS;
             case PREVIOUS -> NEXT;
+            case LOCK -> UNLOCK;
+            case UNLOCK -> LOCK;
             case QUERY_STATE, SET_VALUE, TOGGLE, STOP -> null;
         };
+    }
+
+    /**
+     * Returns {@code true} for locking and unlocking, which are matched more strictly than other actions.
+     */
+    public boolean isLockAction() {
+        return this == LOCK || this == UNLOCK;
     }
 
     public static @Nullable Intent fromLabel(@Nullable String label) {

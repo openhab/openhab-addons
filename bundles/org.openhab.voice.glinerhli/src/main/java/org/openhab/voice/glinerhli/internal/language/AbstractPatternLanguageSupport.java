@@ -257,6 +257,14 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         if (matches(Intent.QUERY_STATE, primary) || matches(Intent.QUERY_STATE, fullText)) {
             return Intent.QUERY_STATE;
         }
+        // A lock phrase may contain keywords of other actions, and a number in it names a door instead of a value. The
+        // action phrase may be only a part of it.
+        if (matches(Intent.LOCK, fullText)) {
+            return Intent.LOCK;
+        }
+        if (matches(Intent.UNLOCK, fullText)) {
+            return Intent.UNLOCK;
+        }
         boolean hasAbsolutePreposition = absoluteTargetPreposition.matcher(primary).find()
                 || absoluteTargetPreposition.matcher(fullText).find();
         if (hasNumericValue && (hasAbsolutePreposition
@@ -299,6 +307,12 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
             addSynonyms(word, queryPropertySynonyms(), phrases);
         }
         return phrases;
+    }
+
+    @Override
+    public boolean hasCompleteSynonyms(String word) {
+        // The synonyms of an unlisted word are those of its parts
+        return semanticTokenSynonyms().containsKey(word) || synonyms(word, false).isEmpty();
     }
 
     @Override

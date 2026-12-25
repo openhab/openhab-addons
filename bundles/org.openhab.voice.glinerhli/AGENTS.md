@@ -14,6 +14,8 @@ Throw an `InterpretationException` for ambiguous, out-of-domain, or location-onl
 
 - One GLiNER 2 encoder pass with one combined prompt (intent classification and entities, without label descriptions); separate passes and descriptions were evaluated and are slower or worse.
 - The order of the `Intent` and `EntityType` constants is the label order of the prompt and the fallback priority; do not reorder them.
+- Locking and unlocking is stricter than other actions: it needs a keyword, as the classifier alone is not trusted, and the lock must explain every word of the request.
+- Unless `enableLockCommands` is set, no request may operate a lock, whatever its intent, e.g. toggling it or switching a group that contains it.
 - `QUERY_STATE` from the classifier is only trusted for questions, as it labels most statements as state queries.
 - The embedded item document text and the tuned thresholds depend on each other; any change to the document requires re-running the real-model E2E tests.
 - Only the language of the system locale is supported, as the items' option labels are indexed in it; utterances in other languages are rejected, and English is used if the system locale is not supported through `LanguageSupport` implementations.
