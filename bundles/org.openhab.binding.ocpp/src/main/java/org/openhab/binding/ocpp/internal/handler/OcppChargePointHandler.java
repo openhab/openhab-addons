@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
@@ -96,7 +97,12 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         CompletableFuture<Confirmation> send();
     }
 
-    private record PendingSend(UUID session, Request request, CompletableFuture<Confirmation> future) {
+    private record BootConfigRun(UUID session, int generation) {
+    }
+
+    /** @param run the boot configuration the request belongs to, which a newer boot takes off the queue */
+    private record PendingSend(UUID session, Request request, CompletableFuture<Confirmation> future,
+            @Nullable BootConfigRun run) {
     }
 
     /** {@code poll} is typed non-null through a non-null element type, though an empty queue returns null. */
@@ -145,6 +151,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
     private volatile @Nullable String appliedConfigFingerprint;
     private volatile @Nullable String attemptedConfigFingerprint;
     private final AtomicInteger bootConfigAttempts = new AtomicInteger();
+    private final AtomicInteger bootConfigGeneration = new AtomicInteger();
 
     public OcppChargePointHandler(Bridge bridge) {
         super(bridge);
@@ -329,13 +336,17 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
     }
 
     public CompletionStage<Confirmation> send(Request request) {
+        return send(request, null);
+    }
+
+    private CompletionStage<Confirmation> send(Request request, @Nullable BootConfigRun run) {
         UUID localSession = session;
         if (localSession == null) {
             return CompletableFuture
                     .failedFuture(new IllegalStateException("Charger " + chargePointId + " is offline"));
         }
         CompletableFuture<Confirmation> future = new CompletableFuture<>();
-        PendingSend pending = new PendingSend(localSession, request, future);
+        PendingSend pending = new PendingSend(localSession, request, future, run);
         if (!operational) {
             if (pendingSends.size() >= PENDING_SEND_LIMIT) {
                 return CompletableFuture.failedFuture(
@@ -370,7 +381,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                     .failedFuture(new IllegalStateException("Charger " + chargePointId + " is offline"));
         }
         CompletableFuture<Confirmation> future = new CompletableFuture<>();
-        enqueue(new PendingSend(localSession, request, future));
+        enqueue(new PendingSend(localSession, request, future, null));
         return future;
     }
 
@@ -404,6 +415,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         while (true) {
             PendingSend next;
             boolean superseded;
+            boolean overtaken;
             synchronized (dispatchLock) {
                 if (epoch != dispatchEpoch) {
                     return;
@@ -415,13 +427,19 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                 }
                 UUID localSession = session;
                 superseded = localSession == null || !next.session().equals(localSession);
-                if (!superseded) {
+                BootConfigRun run = next.run();
+                overtaken = run != null && !isCurrent(run);
+                if (!superseded && !overtaken) {
                     inFlight = next;
                 }
             }
             if (superseded) {
                 next.future().completeExceptionally(
                         new IllegalStateException("Charger " + chargePointId + " reconnected; request superseded"));
+                continue;
+            }
+            if (overtaken) {
+                next.future().completeExceptionally(new CancellationException("a newer boot replaced the request"));
                 continue;
             }
             PendingSend current = next;
@@ -528,11 +546,8 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         // No requests until the boot is accepted (OCPP 1.6), so a BootNotification gets a grace period first.
         cancel(statusFallbackTask);
         UUID connectedSession = session;
-        statusFallbackTask = scheduler.schedule(() -> {
-            if (!bootAccepted) {
-                reconnectedWithoutBoot(connectedSession);
-            }
-        }, STATUS_FALLBACK_SECONDS, TimeUnit.SECONDS);
+        statusFallbackTask = scheduler.schedule(() -> reconnectedWithoutBoot(connectedSession), STATUS_FALLBACK_SECONDS,
+                TimeUnit.SECONDS);
     }
 
     private void requestConnectorStatuses() {
@@ -583,7 +598,14 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
     }
 
     public void onBootNotification(BootNotificationRequest request) {
-        bootAccepted = true;
+        UUID bootSession;
+        int generation;
+        synchronized (stateLock) {
+            // From here on an earlier run is overtaken, before anything below gives it time for another write.
+            bootAccepted = true;
+            generation = bootConfigGeneration.incrementAndGet();
+            bootSession = session;
+        }
         cancel(statusFallbackTask);
         statusFallbackTask = null;
         setProperty(Thing.PROPERTY_VENDOR, request.getChargePointVendor());
@@ -592,14 +614,13 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         setProperty(Thing.PROPERTY_SERIAL_NUMBER, request.getChargePointSerialNumber());
         recordActivity();
         connectors.values().forEach(OcppConnectorHandler::onChargerBooted);
-        UUID bootSession = session;
         if (bootSession == null) {
             return;
         }
         cancel(readyTask);
         readyTask = scheduler.schedule(() -> becomeReady(bootSession), BOOT_READY_BACKSTOP_MILLIS,
                 TimeUnit.MILLISECONDS);
-        scheduleBootConfig(bootSession);
+        scheduleBootConfig(new BootConfigRun(bootSession, generation));
     }
 
     /** The charger can be addressed once its BootNotification answer has left the transport. */
@@ -717,24 +738,28 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
     }
 
-    private void scheduleBootConfig(UUID bootSession) {
+    private void scheduleBootConfig(BootConfigRun run) {
         cancel(bootConfigTask);
-        bootConfigTask = scheduler.schedule(() -> runBootConfig(bootSession), Math.max(0, configSettleSeconds),
+        bootConfigTask = scheduler.schedule(() -> runBootConfig(run), Math.max(0, configSettleSeconds),
                 TimeUnit.SECONDS);
     }
 
-    private void runBootConfig(UUID bootSession) {
-        if (!bootSession.equals(session)) {
-            logger.debug("Boot config for {} skipped — its session was replaced during the settle delay",
+    private void runBootConfig(BootConfigRun run) {
+        if (!isCurrent(run)) {
+            logger.debug("Boot config for {} skipped — a newer session or boot replaced it during the settle delay",
                     chargePointId);
             return;
         }
-        readCapabilities(bootSession);
+        readCapabilities(run);
     }
 
-    private void readCapabilities(UUID bootSession) {
-        send(new GetConfigurationRequest()).whenComplete((confirmation, ex) -> {
-            if (!bootSession.equals(session)) {
+    private boolean isCurrent(BootConfigRun run) {
+        return run.session().equals(session) && run.generation() == bootConfigGeneration.get();
+    }
+
+    private void readCapabilities(BootConfigRun run) {
+        send(new GetConfigurationRequest(), run).whenComplete((confirmation, ex) -> {
+            if (!isCurrent(run)) {
                 return;
             }
             boolean read = applyCapabilities(confirmation, ex);
@@ -742,18 +767,23 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                 connectors.values().forEach(OcppConnectorHandler::onCapabilitiesRead);
             }
             reconcileLocalAuthList();
-            runBootConfigBurst(bootSession, !read);
+            runBootConfigBurst(run, !read);
         });
     }
 
     /** A charger that was already up when the binding connected sends no BootNotification. */
     void reconnectedWithoutBoot(UUID connectedSession) {
-        if (!connectedSession.equals(session)) {
-            return;
+        BootConfigRun run;
+        synchronized (stateLock) {
+            // Claimed together with the check, so a boot arriving now takes over from this run and not the reverse.
+            if (bootAccepted || !connectedSession.equals(session)) {
+                return;
+            }
+            run = new BootConfigRun(connectedSession, bootConfigGeneration.incrementAndGet());
         }
         logger.debug("Charge point {} reconnected without booting; treating it as ready", chargePointId);
         becomeReady(connectedSession);
-        readCapabilities(connectedSession);
+        readCapabilities(run);
         requestConnectorStatusesNow();
     }
 
@@ -790,9 +820,9 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
      * @param readFailed the charger's configuration could not be read, so a fingerprint match cannot be taken as
      *            proof that it still holds its settings
      */
-    private void runBootConfigBurst(UUID bootSession, boolean readFailed) {
-        if (!bootSession.equals(session)) {
-            logger.debug("Boot config for {} skipped — its session was replaced", chargePointId);
+    private void runBootConfigBurst(BootConfigRun run, boolean readFailed) {
+        if (!isCurrent(run)) {
+            logger.debug("Boot config for {} skipped — a newer session or boot replaced it", chargePointId);
             return;
         }
         OcppServerBridgeHandler serverHandler = server;
@@ -816,7 +846,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
             appliedConfigFingerprint = null;
             bootConfigAttempts.set(0);
         }
-        if (bootConfigAttempts.incrementAndGet() > MAX_BOOT_CONFIG_ATTEMPTS) {
+        if (bootConfigAttempts.get() >= MAX_BOOT_CONFIG_ATTEMPTS) {
             logger.debug("Boot config for {} not attempted again after {} failed tries", chargePointId,
                     MAX_BOOT_CONFIG_ATTEMPTS);
             requestConnectorStatuses();
@@ -824,35 +854,35 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
         List<BootConfigStep> steps = new ArrayList<>();
         if (meterless) {
-            steps.add(() -> sendConfig("ClockAlignedDataInterval", "0"));
+            steps.add(() -> sendConfig(run, "ClockAlignedDataInterval", "0"));
         } else {
             if (config.meterValueSampleInterval >= 0) {
-                steps.add(() -> sendConfig("MeterValueSampleInterval",
+                steps.add(() -> sendConfig(run, "MeterValueSampleInterval",
                         Integer.toString(config.meterValueSampleInterval)));
             }
             if (!config.meterValuesData.isBlank()) {
-                steps.add(() -> negotiateMeasurand("MeterValuesSampledData",
+                steps.add(() -> negotiateMeasurand(run, "MeterValuesSampledData",
                         startingMeasurands(config, "MeterValuesSampledData")));
-                steps.add(() -> negotiateMeasurand("MeterValuesAlignedData",
+                steps.add(() -> negotiateMeasurand(run, "MeterValuesAlignedData",
                         startingMeasurands(config, "MeterValuesAlignedData")));
             }
             if (config.clockAlignedDataInterval >= 0) {
-                steps.add(() -> sendConfig("ClockAlignedDataInterval",
+                steps.add(() -> sendConfig(run, "ClockAlignedDataInterval",
                         Integer.toString(config.clockAlignedDataInterval)));
             }
         }
         if (config.disableRemoteTxAuthorization) {
-            steps.add(() -> sendConfig("AuthorizeRemoteTxRequests", "false"));
+            steps.add(() -> sendConfig(run, "AuthorizeRemoteTxRequests", "false"));
         }
         for (String pair : config.extraConfig) {
             int equals = pair.indexOf('=');
             if (equals > 0) {
                 String key = pair.substring(0, equals).trim();
                 String value = pair.substring(equals + 1).trim();
-                steps.add(() -> sendConfig(key, value));
+                steps.add(() -> sendConfig(run, key, value));
             }
         }
-        runBootConfigStep(steps, 0, fingerprint, bootSession, new AtomicBoolean(true));
+        runBootConfigStep(steps, 0, fingerprint, run, new AtomicBoolean(true));
     }
 
     /**
@@ -959,10 +989,15 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         return acceptedMeasurands.getOrDefault(key, config.meterValuesData);
     }
 
-    private void runBootConfigStep(List<BootConfigStep> steps, int index, String fingerprint, UUID bootSession,
+    private void runBootConfigStep(List<BootConfigStep> steps, int index, String fingerprint, BootConfigRun run,
             AtomicBoolean allSucceeded) {
-        if (!bootSession.equals(session)) {
-            logger.debug("Boot config sequence for {} abandoned — its session was replaced", chargePointId);
+        if (!isCurrent(run)) {
+            // A charger that drops the connection on every burst, or boots again out of one that is failing, must not
+            // be offered it forever.
+            if (!run.session().equals(session) || !allSucceeded.get()) {
+                bootConfigAttempts.incrementAndGet();
+            }
+            logger.debug("Boot config sequence for {} abandoned — a newer session or boot replaced it", chargePointId);
             return;
         }
         if (index >= steps.size()) {
@@ -972,7 +1007,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                 if (!steps.isEmpty()) {
                     logger.debug("Boot config for {} complete ({} steps)", chargePointId, steps.size());
                 }
-            } else if (bootConfigAttempts.get() < MAX_BOOT_CONFIG_ATTEMPTS) {
+            } else if (bootConfigAttempts.incrementAndGet() < MAX_BOOT_CONFIG_ATTEMPTS) {
                 logger.debug("Boot config for {} did not fully land; will retry on its next boot", chargePointId);
             } else {
                 logger.warn(
@@ -984,7 +1019,10 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
             return;
         }
         steps.get(index).send().handle((confirmation, ex) -> {
-            if (ex != null) {
+            if (ex instanceof CancellationException) {
+                logger.debug("Boot config step {}/{} for {} not finished — a newer boot replaced it", index + 1,
+                        steps.size(), chargePointId);
+            } else if (ex != null) {
                 allSucceeded.set(false);
                 logger.warn("Boot config step {}/{} for {} failed: {}", index + 1, steps.size(), chargePointId,
                         ex.getMessage());
@@ -994,7 +1032,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                         configStatusOf(confirmation));
             }
             return null;
-        }).thenRun(() -> runBootConfigStep(steps, index + 1, fingerprint, bootSession, allSucceeded));
+        }).thenRun(() -> runBootConfigStep(steps, index + 1, fingerprint, run, allSucceeded));
     }
 
     private boolean isConfigApplied(@Nullable Confirmation confirmation) {
@@ -1013,18 +1051,18 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                 : String.valueOf(confirmation);
     }
 
-    private CompletableFuture<Confirmation> sendConfig(String key, String value) {
-        return send(new ChangeConfigurationRequest(key, value)).toCompletableFuture();
+    private CompletableFuture<Confirmation> sendConfig(BootConfigRun run, String key, String value) {
+        return send(new ChangeConfigurationRequest(key, value), run).toCompletableFuture();
     }
 
-    private CompletableFuture<Confirmation> negotiateMeasurand(String key, String value) {
+    private CompletableFuture<Confirmation> negotiateMeasurand(BootConfigRun run, String key, String value) {
         CompletableFuture<Confirmation> result = new CompletableFuture<>();
-        attemptMeasurand(key, value, result);
+        attemptMeasurand(run, key, value, result);
         return result;
     }
 
-    private void attemptMeasurand(String key, String value, CompletableFuture<Confirmation> result) {
-        send(new ChangeConfigurationRequest(key, value)).whenComplete((confirmation, ex) -> {
+    private void attemptMeasurand(BootConfigRun run, String key, String value, CompletableFuture<Confirmation> result) {
+        send(new ChangeConfigurationRequest(key, value), run).whenComplete((confirmation, ex) -> {
             if (ex != null) {
                 result.completeExceptionally(ex);
                 return;
@@ -1033,11 +1071,17 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
                 if (change.getStatus() == ConfigurationStatus.Rejected) {
                     String shorter = Measurands.dropLast(value);
                     if (!shorter.isEmpty() && !shorter.equals(value)) {
+                        if (!isCurrent(run)) {
+                            // Not a failure: the shorter list was never tried.
+                            result.completeExceptionally(
+                                    new CancellationException("a newer boot replaced the negotiation"));
+                            return;
+                        }
                         logger.debug("Charger {} rejected {}={}, retrying with {}", chargePointId, key, value, shorter);
-                        attemptMeasurand(key, shorter, result);
+                        attemptMeasurand(run, key, shorter, result);
                         return;
                     }
-                } else if (change.getStatus() == ConfigurationStatus.Accepted) {
+                } else if (change.getStatus() == ConfigurationStatus.Accepted && isCurrent(run)) {
                     acceptedMeasurands.put(key, value);
                 }
             }
