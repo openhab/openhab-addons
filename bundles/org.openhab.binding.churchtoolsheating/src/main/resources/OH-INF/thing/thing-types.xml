@@ -1,0 +1,341 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="churchtoolsheating"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<!-- Bridge: ChurchTools API -->
+	<bridge-type id="api">
+		<label>ChurchTools API Bridge</label>
+		<description>Connection to the ChurchTools instance</description>
+		<config-description>
+			<parameter name="url" type="text" required="true">
+				<label>ChurchTools URL</label>
+				<description>Base URL of your ChurchTools instance (e.g., https://mychurch.church.tools)</description>
+			</parameter>
+			<parameter name="token" type="text" required="true">
+				<context>password</context>
+				<label>API Token</label>
+				<description>Login token of a user with read permissions for resources and calendars</description>
+			</parameter>
+			<parameter name="refreshInterval" type="integer">
+				<label>Refresh Interval (Minutes)</label>
+				<description>How often bookings are fetched from the ChurchTools API</description>
+				<default>15</default>
+			</parameter>
+			<parameter name="roomResourceTypeId" type="integer">
+				<label>Resource-Type ID for Rooms</label>
+				<description>ID of the resource type representing rooms in ChurchTools (usually 2). Leave empty to show all.</description>
+				<default>2</default>
+			</parameter>
+			<parameter name="ignoreKeyword" type="text">
+				<label>Ignore Keyword (No Heating)</label>
+				<description>If this keyword appears in a booking's title, subtitle, or description, the booking is completely
+					ignored (neither heated nor displayed in openHAB). Leave empty to disable.</description>
+				<default>#keineheizung</default>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<!-- Thing: Room Heater -->
+	<thing-type id="roomHeater">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="api"/>
+		</supported-bridge-type-refs>
+		<label>ChurchTools Room Heater</label>
+		<description>Controls heating for a room based on ChurchTools bookings</description>
+		<channels>
+			<channel id="currentTemperature" typeId="temperature">
+				<label>Current Temperature</label>
+				<description>Currently measured temperature in the room</description>
+			</channel>
+			<channel id="targetTemperature" typeId="temperature">
+				<label>Target Temperature</label>
+				<description>Desired target temperature (setpoint) during events</description>
+			</channel>
+			<channel id="heatingRelay" typeId="relay">
+				<label>Heating Relay</label>
+				<description>Turns heating for this room ON or OFF</description>
+			</channel>
+			<channel id="nextEventStart" typeId="datetime">
+				<label>Next Event Start</label>
+				<description>Start time of the next booking for this room</description>
+			</channel>
+			<channel id="nextEventEnd" typeId="datetime">
+				<label>Next Event End</label>
+				<description>End time of the next booking for this room</description>
+			</channel>
+			<channel id="heatingStart" typeId="datetime">
+				<label>Planned Heating Start</label>
+				<description>Calculated timestamp when heating (including pre-heating) will start</description>
+			</channel>
+			<channel id="actualHeatingStart" typeId="datetime">
+				<label>Actual Heating Start</label>
+				<description>Actual timestamp when the heating relay switched to ON</description>
+			</channel>
+			<channel id="hvacMode" typeId="number">
+				<label>HVAC Mode</label>
+				<description>Bidirectional channel for the KNX HVAC operating mode (1=Comfort, 2=Standby, 3=Night, 4=Frost)</description>
+			</channel>
+			<channel id="actuatorTargetTemp" typeId="temperature">
+				<label>Actuator Target Temperature</label>
+				<description>Active setpoint sent to the actuator (switches between target temperature and off temperature)</description>
+			</channel>
+			<channel id="manualOverrideUntil" typeId="datetime">
+				<label>Manual Override Until</label>
+				<description>Timestamp until which automation is paused due to manual override</description>
+			</channel>
+			<channel id="heatingEnabled" typeId="switch">
+				<label>Heating Automation Enabled</label>
+				<description>Master switch to enable or disable heating automation</description>
+			</channel>
+			<channel id="summerMode" typeId="mode">
+				<label>Summer Mode</label>
+				<description>Indicates whether summer mode is active (no heating)</description>
+			</channel>
+			<channel id="upcomingEvent1" typeId="upcomingEvent1"/>
+			<channel id="upcomingEvent2" typeId="upcomingEvent2"/>
+			<channel id="upcomingEvent3" typeId="upcomingEvent3"/>
+			<channel id="nextEvent2Start" typeId="datetime">
+				<label>2nd Event Start</label>
+				<description>Start time of the 2nd upcoming booking</description>
+			</channel>
+			<channel id="nextEvent2End" typeId="datetime">
+				<label>2nd Event End</label>
+				<description>End time of the 2nd upcoming booking</description>
+			</channel>
+			<channel id="nextEvent3Start" typeId="datetime">
+				<label>3rd Event Start</label>
+				<description>Start time of the 3rd upcoming booking</description>
+			</channel>
+			<channel id="nextEvent3End" typeId="datetime">
+				<label>3rd Event End</label>
+				<description>End time of the 3rd upcoming booking</description>
+			</channel>
+		</channels>
+		<config-description>
+			<parameter name="resourceId" type="integer" required="true">
+				<label>Resource ID</label>
+				<description>ID of the resource (room) in ChurchTools</description>
+			</parameter>
+
+			<parameter name="onlyConfirmedBookings" type="boolean">
+				<label>Only Confirmed Bookings</label>
+				<description>If enabled (default), only bookings with status 'Confirmed' trigger heating. Unconfirmed or
+					requested
+					bookings are ignored.</description>
+				<default>true</default>
+			</parameter>
+
+			<parameter name="enableMaxDurationFilter" type="boolean">
+				<label>Ignore Long Bookings</label>
+				<description>Prevents a room from being heated for days if it is accidentally booked across multiple days.</description>
+				<default>true</default>
+			</parameter>
+
+			<parameter name="maxEventDuration" type="integer">
+				<label>Maximum Event Duration (Hours)</label>
+				<description>Bookings longer than this value are ignored for heating automation (if the filter above is enabled).</description>
+				<default>10</default>
+				<advanced>true</advanced>
+			</parameter>
+
+			<parameter name="enablePreheating" type="boolean">
+				<label>Enable Pre-Heating Calculation</label>
+				<description>If disabled, heating starts exactly at the beginning of the booking.</description>
+				<default>true</default>
+			</parameter>
+
+			<parameter name="earlyStopMinutes" type="integer" min="0" max="240">
+				<label>Early Shut-Off Before Event End (Minutes)</label>
+				<description>How many minutes before the official end of a booking heating should turn off to utilize residual
+					heat
+					and save energy (e.g., 30 = turn off 30 minutes before end; 0 = turn off at event end).</description>
+				<default>0</default>
+				<advanced>false</advanced>
+			</parameter>
+
+			<parameter name="enableExternalManualMode" type="boolean">
+				<label>Allow KNX Manual Override</label>
+				<description>Detects manual changes on a KNX wall thermostat in the room and pauses heating automation.</description>
+				<default>true</default>
+				<advanced>false</advanced>
+			</parameter>
+
+			<parameter name="externalManualModeDuration" type="integer">
+				<label>Manual Override Duration (Hours)</label>
+				<description>How long (in hours) heating automation pauses after a manual change on the KNX thermostat.</description>
+				<default>6</default>
+				<advanced>true</advanced>
+			</parameter>
+
+			<parameter name="knxHvacModeItem" type="text">
+				<context>item</context>
+				<label>KNX HVAC Mode Item (Direct)</label>
+				<description>Optional: Name of the external KNX HVAC mode item (e.g., Heating_Room_HVAC). The binding listens
+					and
+					sends commands directly without rules or profiles.</description>
+				<advanced>false</advanced>
+			</parameter>
+
+			<parameter name="knxTargetTempItem" type="text">
+				<context>item</context>
+				<label>KNX Target Temperature Item (Direct)</label>
+				<description>Optional: Name of the external KNX target temperature item (e.g., Heating_Room_Setpoint). Manual
+					override detection works directly without rules.</description>
+				<advanced>false</advanced>
+			</parameter>
+
+			<parameter name="knxCurrentTempItem" type="text">
+				<context>item</context>
+				<label>KNX Current Temperature Item (Direct)</label>
+				<description>Optional: Name of the external KNX current temperature sensor item (e.g., Heating_Room_Temp). Reads
+					the
+					measured value directly.</description>
+				<advanced>false</advanced>
+			</parameter>
+
+			<parameter name="offHvacMode" type="integer">
+				<label>HVAC Mode When Off</label>
+				<description>KNX HVAC operating mode sent when heating turns off (heating always sends 1 = Comfort).</description>
+				<options>
+					<option value="3">Night (3)</option>
+					<option value="4">Frost (4)</option>
+					<option value="2">Standby (2)</option>
+				</options>
+				<default>3</default>
+				<advanced>true</advanced>
+			</parameter>
+
+			<parameter name="offTemperature" type="decimal" min="5" max="30" step="0.5">
+				<label>Off Temperature (°C)</label>
+				<description>Setpoint temperature sent to the 'Actuator Target Temperature' channel/item when no booking is
+					active
+					(e.g., for KNX actuators using absolute setpoints).</description>
+				<default>17.0</default>
+				<advanced>true</advanced>
+			</parameter>
+
+			<parameter name="deltaT1" type="decimal" min="0" max="15" step="0.5">
+				<label>Delta T1 (°C)</label>
+				<description>Point 1: If the temperature difference (Target - Current) is less than or equal to this value,
+					Pre-Heat
+					T1 is used.</description>
+				<default>0.5</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="deltaT2" type="decimal" min="0" max="15" step="0.5">
+				<label>Delta T2 (°C)</label>
+				<description>Point 2: Between T1 and T2 the pre-heating time is linearly interpolated.</description>
+				<default>1.0</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="deltaT3" type="decimal" min="0" max="15" step="0.5">
+				<label>Delta T3 (°C)</label>
+				<description>Point 3: Between T2 and T3 the pre-heating time is linearly interpolated.</description>
+				<default>2.0</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="deltaT4" type="decimal" min="0" max="15" step="0.5">
+				<label>Delta T4 (°C)</label>
+				<description>Point 4: At or above this temperature difference, Pre-Heat T4 (maximum) is used.</description>
+				<default>4.0</default>
+				<advanced>true</advanced>
+			</parameter>
+
+			<parameter name="vorlauf1" type="text">
+				<label>Pre-Heat T1 (Hours or Minutes)</label>
+				<description>Pre-heating duration for point 1 (Delta T1). Supported formats: HH:MM (e.g., 0:15, 1:30), minutes
+					with
+					m/min (e.g., 20m, 45min), or decimal hours (e.g., 1.0, 0.5).</description>
+				<default>1.0</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="vorlauf2" type="text">
+				<label>Pre-Heat T2 (Hours or Minutes)</label>
+				<description>Pre-heating duration for point 2 (Delta T2). Supported formats: HH:MM (e.g., 0:45, 2:30), minutes
+					with
+					m/min (e.g., 90m), or decimal hours (e.g., 2.5).</description>
+				<default>2.5</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="vorlauf3" type="text">
+				<label>Pre-Heat T3 (Hours or Minutes)</label>
+				<description>Pre-heating duration for point 3 (Delta T3). Supported formats: HH:MM (e.g., 5:00), minutes with
+					m/min
+					(e.g., 300m), or decimal hours (e.g., 5.0).</description>
+				<default>5.0</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="vorlauf4" type="text">
+				<label>Pre-Heat T4 (Hours or Minutes)</label>
+				<description>Pre-heating duration for point 4 (Delta T4, maximum pre-heat). Supported formats: HH:MM (e.g.,
+					8:00),
+					minutes with m/min, or decimal hours (e.g., 8.0).</description>
+				<default>8.0</default>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<!-- Channel Types -->
+	<channel-type id="temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Temperature</label>
+		<description>Current or target temperature in °C</description>
+		<state readOnly="false" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="relay">
+		<item-type>Switch</item-type>
+		<label>Heating Relay</label>
+		<description>Switches the heating ON or OFF</description>
+	</channel-type>
+
+	<channel-type id="datetime">
+		<item-type>DateTime</item-type>
+		<label>Timestamp</label>
+		<description>A timestamp (start, end, or pre-heating time)</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="mode">
+		<item-type>Switch</item-type>
+		<label>Summer Mode</label>
+		<description>Indicates whether summer mode is active for this room</description>
+	</channel-type>
+
+	<channel-type id="switch">
+		<item-type>Switch</item-type>
+		<label>Switch</label>
+		<description>A general ON/OFF switch</description>
+	</channel-type>
+
+	<channel-type id="number">
+		<item-type>Number</item-type>
+		<label>Number</label>
+		<description>A generic numeric value</description>
+	</channel-type>
+
+	<channel-type id="upcomingEvent1">
+		<item-type>String</item-type>
+		<label>1st Upcoming Event</label>
+		<description>Next upcoming booking for this room</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="upcomingEvent2">
+		<item-type>String</item-type>
+		<label>2nd Upcoming Event</label>
+		<description>Second upcoming booking for this room</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="upcomingEvent3">
+		<item-type>String</item-type>
+		<label>3rd Upcoming Event</label>
+		<description>Third upcoming booking for this room</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+</thing:thing-descriptions>
