@@ -495,6 +495,14 @@ public class IpCameraHandler extends BaseThingHandler {
     }
 
     public void sendHttpPOST(String httpPostURL, String content) {
+        sendHttpPOST(httpPostURL, content, false);
+    }
+
+    /**
+     * Sends a POST request, optionally as a shutdown request that must still reach the camera after
+     * {@link #dispose()} marked the handler as disposed, e.g. the best-effort Reolink Logout.
+     */
+    void sendHttpPOST(String httpPostURL, String content, boolean shutdownRequest) {
         FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, httpPostURL);
         request.headers().set("Host", cameraConfig.getIp());
         request.headers().add("Content-Type", "application/json");
@@ -505,7 +513,7 @@ public class IpCameraHandler extends BaseThingHandler {
         request.headers().set("Content-Length", bbuf.readableBytes());
         request.content().clear().writeBytes(bbuf);
         postRequestWithBody = request; // use Global so the authhandler can use it when resent with DIGEST.
-        sendHttpRequest("POST", httpPostURL, null);
+        sendHttpRequest("POST", httpPostURL, null, shutdownRequest);
     }
 
     public void sendHttpPOST(String httpRequestURL) {
@@ -563,8 +571,13 @@ public class IpCameraHandler extends BaseThingHandler {
 
     // Always use this as sendHttpGET(GET/POST/PUT/DELETE, "/foo/bar",null)//
     // The authHandler will generate a digest string and re-send using this same function when needed.
-    @SuppressWarnings("null")
     public void sendHttpRequest(String httpMethod, String httpRequestURLFull, @Nullable String digestString) {
+        sendHttpRequest(httpMethod, httpRequestURLFull, digestString, false);
+    }
+
+    @SuppressWarnings("null")
+    private void sendHttpRequest(String httpMethod, String httpRequestURLFull, @Nullable String digestString,
+            boolean shutdownRequest) {
         if (disposing) {
             // A disposed handler has its event loop group and thread pool shut down, so the request must not touch
             // them; commands arriving after disposal are dropped instead of failing with a rejected task.
@@ -658,56 +671,80 @@ public class IpCameraHandler extends BaseThingHandler {
 
                     @Override
                     public void operationComplete(@Nullable ChannelFuture future) {
-                        if (future == null) {
-                            return;
-                        }
-                        if (disposing) {
-                            // The handler was disposed while the connection was being established, so drop the
-                            // request instead of opening channels on a shutting down event loop group.
-                            Channel ch = future.channel();
-                            if (ch != null) {
-                                ch.close();
-                            }
-                            return;
-                        }
-                        if (future.isDone() && future.isSuccess()) {
-                            Channel ch = future.channel();
-                            openChannels.add(ch);
-                            if (cameraConnectionJob != null && !isOnline.get()) {
-                                bringCameraOnline();
-                            }
-                            openChannel(ch, httpRequestURL);
-                            CommonCameraHandler commonHandler = (CommonCameraHandler) ch.pipeline().get(COMMON_HANDLER);
-                            commonHandler.setURL(httpRequestURLFull);
-                            MyNettyAuthHandler authHandler = (MyNettyAuthHandler) ch.pipeline().get(AUTH_HANDLER);
-                            authHandler.setURL(httpMethod, httpRequestURL);
-
-                            switch (thing.getThingTypeUID().getId()) {
-                                case AMCREST_THING:
-                                    AmcrestHandler amcrestHandler = (AmcrestHandler) ch.pipeline().get(AMCREST_HANDLER);
-                                    amcrestHandler.setURL(httpRequestURL);
-                                    break;
-                                case HIKVISION_THING:
-                                    HikvisionHandler hikvisionHandler = (HikvisionHandler) ch.pipeline()
-                                            .get(HIKVISION_HANDLER);
-                                    hikvisionHandler.setURL(httpRequestURL);
-                                    break;
-                                case INSTAR_THING:
-                                    InstarHandler instarHandler = (InstarHandler) ch.pipeline().get(INSTAR_HANDLER);
-                                    instarHandler.setURL(httpRequestURL);
-                                    break;
-                                case REOLINK_THING:
-                                    ReolinkHandler reolinkHandler = (ReolinkHandler) ch.pipeline().get(REOLINK_HANDLER);
-                                    reolinkHandler.setURL(httpRequestURL);
-                                    break;
-                            }
-                            ch.writeAndFlush(request);
-                        } else { // an error occurred
-                            cameraCommunicationError(
-                                    "Connection Timeout: Check your IP and PORT are correct and the camera can be reached.");
-                        }
+                        handleConnectionComplete(future, request, httpMethod, httpRequestURL, httpRequestURLFull,
+                                shutdownRequest);
                     }
                 });
+    }
+
+    /**
+     * Handles the completion of a connection attempt started by {@link #sendHttpRequest}. A request that completed
+     * after the handler was disposed is dropped, so that it does not open channels on the event loop group that is
+     * shutting down. A shutdown request, such as the best-effort Reolink Logout issued while disposing, is still
+     * written to the camera because its connection was already in flight when disposal started; the channel is closed
+     * right after the write.
+     */
+    void handleConnectionComplete(@Nullable ChannelFuture future, FullHttpRequest request, String httpMethod,
+            String httpRequestURL, String httpRequestURLFull, boolean shutdownRequest) {
+        if (future == null) {
+            return;
+        }
+        if (shutdownRequest) {
+            Channel ch = future.channel();
+            if (ch == null) {
+                return;
+            }
+            if (future.isSuccess()) {
+                ch.writeAndFlush(request).addListener(ChannelFutureListener.CLOSE);
+            } else {
+                ch.close();
+            }
+            return;
+        }
+        if (disposing) {
+            // The handler was disposed while the connection was being established, so drop the request instead of
+            // opening channels on a shutting down event loop group.
+            Channel ch = future.channel();
+            if (ch != null) {
+                ch.close();
+            }
+            return;
+        }
+        if (future.isDone() && future.isSuccess()) {
+            Channel ch = future.channel();
+            openChannels.add(ch);
+            if (cameraConnectionJob != null && !isOnline.get()) {
+                bringCameraOnline();
+            }
+            openChannel(ch, httpRequestURL);
+            CommonCameraHandler commonHandler = (CommonCameraHandler) ch.pipeline().get(COMMON_HANDLER);
+            commonHandler.setURL(httpRequestURLFull);
+            MyNettyAuthHandler authHandler = (MyNettyAuthHandler) ch.pipeline().get(AUTH_HANDLER);
+            authHandler.setURL(httpMethod, httpRequestURL);
+
+            switch (thing.getThingTypeUID().getId()) {
+                case AMCREST_THING:
+                    AmcrestHandler amcrestHandler = (AmcrestHandler) ch.pipeline().get(AMCREST_HANDLER);
+                    amcrestHandler.setURL(httpRequestURL);
+                    break;
+                case HIKVISION_THING:
+                    HikvisionHandler hikvisionHandler = (HikvisionHandler) ch.pipeline().get(HIKVISION_HANDLER);
+                    hikvisionHandler.setURL(httpRequestURL);
+                    break;
+                case INSTAR_THING:
+                    InstarHandler instarHandler = (InstarHandler) ch.pipeline().get(INSTAR_HANDLER);
+                    instarHandler.setURL(httpRequestURL);
+                    break;
+                case REOLINK_THING:
+                    ReolinkHandler reolinkHandler = (ReolinkHandler) ch.pipeline().get(REOLINK_HANDLER);
+                    reolinkHandler.setURL(httpRequestURL);
+                    break;
+            }
+            ch.writeAndFlush(request);
+        } else { // an error occurred
+            cameraCommunicationError(
+                    "Connection Timeout: Check your IP and PORT are correct and the camera can be reached.");
+        }
     }
 
     public void processSnapshot(byte[] incommingSnapshot) {
@@ -1121,9 +1158,20 @@ public class IpCameraHandler extends BaseThingHandler {
      * @param auth the "&token=..." part of the URL that was used with this token
      */
     public void logoutReolinkToken(String auth) {
+        logoutReolinkToken(auth, false);
+    }
+
+    /**
+     * Releases a Reolink token that is no longer used, so that the camera or NVR does not run out of sessions.
+     *
+     * @param auth the "&token=..." part of the URL that was used with this token
+     * @param shutdownRequest whether this logout is issued while disposing, in which case it must still reach the
+     *            camera even though {@link #dispose()} has marked the handler as disposed
+     */
+    private void logoutReolinkToken(String auth, boolean shutdownRequest) {
         if (auth.startsWith("&token=") && auth.length() > 7 && !"&token=null".equals(auth)) {
             logger.debug("Logging out the previous Reolink token.");
-            sendHttpPOST("/api.cgi?cmd=Logout" + auth, "[{\"cmd\":\"Logout\",\"param\":{}}]");
+            sendHttpPOST("/api.cgi?cmd=Logout" + auth, "[{\"cmd\":\"Logout\",\"param\":{}}]", shutdownRequest);
         }
     }
 
@@ -2078,7 +2126,7 @@ public class IpCameraHandler extends BaseThingHandler {
         reolinkPtz.dispose();
         if (REOLINK_THING.equals(thing.getThingTypeUID().getId()) && cameraConfig.useToken) {
             // best effort, the request is sent before the event loop shuts down gracefully
-            logoutReolinkToken(reolinkAuth);
+            logoutReolinkToken(reolinkAuth, true);
             reolinkAuth = "&token=null";
         }
         reolinkStatus.dispose();

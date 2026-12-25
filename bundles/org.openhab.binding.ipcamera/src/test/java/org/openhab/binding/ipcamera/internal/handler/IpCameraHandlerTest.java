@@ -14,6 +14,7 @@ package org.openhab.binding.ipcamera.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -39,6 +40,14 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.ops4j.pax.web.service.http.HttpService;
+
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
+import io.netty.channel.ChannelFutureListener;
+import io.netty.handler.codec.http.DefaultFullHttpRequest;
+import io.netty.handler.codec.http.FullHttpRequest;
+import io.netty.handler.codec.http.HttpMethod;
+import io.netty.handler.codec.http.HttpVersion;
 
 /**
  * Tests for the disposed handler guards and the Reolink login retry handling in {@link IpCameraHandler}.
@@ -134,18 +143,71 @@ public class IpCameraHandlerTest {
     }
 
     /**
-     * Disposing a Reolink handler has to release the token that is still in use, so that the camera or NVR does not
-     * keep a session open that would block the login of the next handler for the same camera.
+     * Disposing a Reolink handler has to release the token that is still in use as a shutdown request, so that the
+     * request is not dropped by the disposing guard even though it completes after dispose() set the flag.
      */
     @Test
     void disposeReleasesTheReolinkToken() {
         IpCameraHandler handler = spy(newHandler(IpCameraBindingConstants.THING_TYPE_REOLINK));
-        doNothing().when(handler).sendHttpPOST(anyString(), anyString());
+        doNothing().when(handler).sendHttpPOST(anyString(), anyString(), anyBoolean());
         handler.reolinkAuth = "&token=test-token";
         try {
             handler.dispose();
 
-            verify(handler).sendHttpPOST("/api.cgi?cmd=Logout&token=test-token", "[{\"cmd\":\"Logout\",\"param\":{}}]");
+            verify(handler).sendHttpPOST("/api.cgi?cmd=Logout&token=test-token", "[{\"cmd\":\"Logout\",\"param\":{}}]",
+                    true);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    /**
+     * The Logout request that releases the token is issued before dispose() marks the handler as disposed, but the
+     * connection completes later, so it must still be written to the camera instead of being dropped by the disposing
+     * guard.
+     */
+    @Test
+    void logoutRequestIsWrittenEvenWhenDisposeCompletedFirst() {
+        IpCameraHandler handler = spy(newHandler(IpCameraBindingConstants.THING_TYPE_REOLINK));
+        ChannelFuture future = mock(ChannelFuture.class);
+        Channel channel = mock(Channel.class);
+        ChannelFuture written = mock(ChannelFuture.class);
+        when(future.isSuccess()).thenReturn(true);
+        when(future.channel()).thenReturn(channel);
+        when(channel.writeAndFlush(any(FullHttpRequest.class))).thenReturn(written);
+        FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST,
+                "/api.cgi?cmd=Logout&token=test-token");
+        try {
+            handler.dispose(); // disposing = true, the state the connection callback sees when it completes late
+
+            handler.handleConnectionComplete(future, request, "POST", "/api.cgi?cmd=Logout&token=test-token",
+                    "/api.cgi?cmd=Logout&token=test-token", true);
+
+            verify(channel).writeAndFlush(request);
+            verify(written).addListener(ChannelFutureListener.CLOSE);
+            verify(channel, never()).close();
+            verify(handler, never()).cameraCommunicationError(anyString());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    /** A request that completes after dispose() is still dropped, so that only shutdown requests pass the guard. */
+    @Test
+    void requestCompletingAfterDisposeIsStillDropped() {
+        IpCameraHandler handler = spy(newHandler());
+        ChannelFuture future = mock(ChannelFuture.class);
+        Channel channel = mock(Channel.class);
+        when(future.channel()).thenReturn(channel);
+        FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/snapshot.jpg");
+        try {
+            handler.dispose();
+
+            handler.handleConnectionComplete(future, request, "GET", "/snapshot.jpg", "/snapshot.jpg", false);
+
+            verify(channel).close();
+            verify(channel, never()).writeAndFlush(any(FullHttpRequest.class));
+            verify(handler, never()).cameraCommunicationError(anyString());
         } finally {
             handler.dispose();
         }
