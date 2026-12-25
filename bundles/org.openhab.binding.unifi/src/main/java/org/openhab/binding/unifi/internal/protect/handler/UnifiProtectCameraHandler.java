@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
@@ -51,6 +53,7 @@ import org.openhab.binding.unifi.internal.protect.config.UnifiProtectSnapshotCon
 import org.openhab.binding.unifi.internal.protect.config.UnifiProtectSnapshotConfig.Sequence;
 import org.openhab.binding.unifi.internal.protect.media.TalkbackRelay;
 import org.openhab.binding.unifi.internal.protect.media.UnifiMediaService;
+import org.openhab.binding.unifi.internal.protect.util.PrivacyZoneHelper;
 import org.openhab.binding.unifi.internal.protect.util.TranslationService;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
@@ -76,14 +79,17 @@ import com.google.gson.JsonNull;
  *
  * @author Dan Cunningham - Initial contribution
  * @author Mathias Schindler - Create talkback sessions on demand
+ * @author Joseph Matz - Ordered privacy commands and state publication
  */
 @NonNullByDefault
 public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler<Camera> {
 
+    private static final String PROPERTY_PRIVACY_ZONE_OWNER = "privacyZoneOwner";
+
     private final UnifiMediaService media;
     private boolean enableWebRTC = true;
     private @Nullable TalkbackRelay talkbackRelay;
-    // set by dispose(), so that a late refresh does not open a new relay
+    // Ignore late privacy callbacks and prevent a refresh from reopening the talkback relay after disposal.
     private volatile boolean disposed;
     private final String baseSourceId;
     private final TranslationService translationService;
@@ -91,6 +97,9 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
     // unifiprotect:* channel types, a canonical unifi:* thing needs unifi:* ones. Hardcoding the
     // binding id here would stamp unifi:* types onto legacy things, which the UI cannot resolve.
     private final String channelTypeNamespace;
+    private final Object privacyCommandLock = new Object();
+    private CompletableFuture<Void> privacyCommand = CompletableFuture.completedFuture(null);
+    private volatile long privacyGeneration;
 
     public UnifiProtectCameraHandler(Thing thing, UnifiMediaService media, TranslationService translationService,
             ThingTypeRegistry thingTypeRegistry) {
@@ -103,14 +112,24 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
 
     @Override
     public void initialize() {
-        disposed = false;
+        synchronized (privacyCommandLock) {
+            disposed = false;
+            privacyGeneration++;
+        }
         enableWebRTC = getConfigAs(UnifiProtectCameraConfiguration.class).enableWebRTC;
         super.initialize();
     }
 
     @Override
     public void dispose() {
-        disposed = true;
+        CompletableFuture<Void> pendingPrivacyCommand;
+        synchronized (privacyCommandLock) {
+            disposed = true;
+            privacyGeneration++;
+            pendingPrivacyCommand = privacyCommand;
+            privacyCommand = CompletableFuture.completedFuture(null);
+        }
+        pendingPrivacyCommand.cancel(false);
         super.dispose();
         media.unregisterHandler(this);
         closeTalkbackRelay();
@@ -151,6 +170,45 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
         if (relay != null) {
             relay.close();
         }
+    }
+
+    private String privacyZoneOwner() {
+        String owner = getThing().getProperties().get(PROPERTY_PRIVACY_ZONE_OWNER);
+        if (owner == null || owner.isBlank()) {
+            owner = UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+            updateProperty(PROPERTY_PRIVACY_ZONE_OWNER, owner);
+        }
+        return owner;
+    }
+
+    private void setPrivacyMode(UniFiProtectHybridClient api, boolean enabled) {
+        CompletableFuture<Boolean> start = new CompletableFuture<>();
+        CompletableFuture<Void> update;
+        synchronized (privacyCommandLock) {
+            if (disposed) {
+                return;
+            }
+            long generation = privacyGeneration;
+            String cameraId = deviceId;
+            // Include state publication in the queue, not just the API request.
+            update = privacyCommand.handle((ignored, failure) -> Boolean.TRUE).thenCompose(ignored -> start)
+                    .thenCompose(ignored -> {
+                        if (disposed || generation != privacyGeneration || !api.equals(getApiClient())) {
+                            return CompletableFuture.completedFuture(null);
+                        }
+                        String owner = privacyZoneOwner();
+                        return api.getPrivateClient().setCameraPrivacyMode(cameraId, enabled, owner)
+                                .thenAccept(camera -> {
+                                    if (!disposed && generation == privacyGeneration && api.equals(getApiClient())) {
+                                        updateState(CHANNEL_PRIVACY_MODE, OnOffType.from(
+                                                PrivacyZoneHelper.isPrivacyModeEnabled(camera.privacyZones, owner)));
+                                    }
+                                });
+                    });
+            privacyCommand = update;
+        }
+        logOnFailure(update, "set privacy mode");
+        start.complete(Boolean.TRUE);
     }
 
     @Override
@@ -305,6 +363,11 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
                             "set recording mode");
                 }
                 break;
+            case CHANNEL_PRIVACY_MODE:
+                if (command instanceof OnOffType enabled) {
+                    setPrivacyMode(api, enabled == OnOffType.ON);
+                }
+                break;
             case CHANNEL_SMART_DETECT_PERSON_ENABLED:
                 if (command instanceof OnOffType enabled) {
                     logOnFailure(api.getPrivateClient().setPersonDetection(deviceId, enabled == OnOffType.ON),
@@ -456,6 +519,10 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
         }
         if (privCamera.videoMode != null) {
             updateStringChannel(CHANNEL_VIDEO_MODE, privCamera.videoMode.toString());
+        }
+        if (privCamera.privacyZones != null && hasChannel(CHANNEL_PRIVACY_MODE)) {
+            updateBooleanChannel(CHANNEL_PRIVACY_MODE, PrivacyZoneHelper.isPrivacyModeEnabled(privCamera.privacyZones,
+                    getThing().getProperties().get(PROPERTY_PRIVACY_ZONE_OWNER)));
         }
         if (privCamera.activePatrolSlot != null) {
             updateIntegerChannel(CHANNEL_ACTIVE_PATROL_SLOT, privCamera.activePatrolSlot);
@@ -945,6 +1012,10 @@ public class UnifiProtectCameraHandler extends UnifiProtectAbstractDeviceHandler
 
         // Recording Mode
         addChannel(CHANNEL_RECORDING_MODE, STRING, CHANNEL_RECORDING_MODE, channelAdd, activeChannelIds);
+
+        if (Boolean.TRUE.equals(flags.hasPrivacyMask)) {
+            addChannel(CHANNEL_PRIVACY_MODE, SWITCH, CHANNEL_PRIVACY_MODE, channelAdd, activeChannelIds);
+        }
 
         if (flags.smartDetectTypes != null && !flags.smartDetectTypes.isEmpty()) {
             addTriggerChannel(CHANNEL_SMART_DETECT_ZONE_START, CHANNEL_SMART_DETECT_ZONE, channelAdd, activeChannelIds,
