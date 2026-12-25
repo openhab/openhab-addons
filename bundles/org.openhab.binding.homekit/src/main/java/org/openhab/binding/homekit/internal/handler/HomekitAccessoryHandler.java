@@ -299,6 +299,10 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                             channel.getUID());
                 }
             }
+            // a QuantityType is a Number whose toString() includes its unit, which is not a valid JSON number
+            if (object instanceof QuantityType<?> converted) {
+                object = converted.toBigDecimal();
+            }
         }
 
         // convert StringType enums to integers
@@ -814,25 +818,27 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
         LightModel lightModel = instance.lightModel();
         List<LightModelLink> links = instance.links();
         lightModel.handleCommand(command);
+        Map<Channel, Command> commands = new LinkedHashMap<>();
         Optional<LightModelLink> link;
         link = links.stream().filter(e -> CharacteristicType.HUE == e.cxxType).findFirst();
         if (link.isPresent()) {
             QuantityType<Angle> hue = QuantityType.valueOf(lightModel.getHue(), Units.DEGREE_ANGLE);
-            writeChannel(link.get().channel, hue);
+            commands.put(link.get().channel, hue);
         }
         link = links.stream().filter(e -> CharacteristicType.SATURATION == e.cxxType).findFirst();
         if (link.isPresent()) {
             PercentType saturation = new PercentType(BigDecimal.valueOf(lightModel.getSaturation()));
-            writeChannel(link.get().channel, saturation);
+            commands.put(link.get().channel, saturation);
         }
         link = links.stream().filter(e -> CharacteristicType.BRIGHTNESS == e.cxxType).findFirst();
         if (link.isPresent() && lightModel.getBrightness(true) instanceof PercentType brightness) {
-            writeChannel(link.get().channel, brightness);
+            commands.put(link.get().channel, brightness);
         }
         link = links.stream().filter(e -> CharacteristicType.ON == e.cxxType).findFirst();
         if (link.isPresent() && lightModel.getOnOff(true) instanceof OnOffType onOff) {
-            writeChannel(link.get().channel, onOff);
+            commands.put(link.get().channel, onOff);
         }
+        writeChannels(commands);
     }
 
     /**
@@ -1189,7 +1195,6 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      *
      * @param channel the channel to which the command is sent
      * @param command the command to send
-     * @param writer the CharacteristicReadWriteClient to send the command
      * @throws Exception compiler requires us to handle any exception; but actually will be one of the following:
      * @throws TimeoutException if the operation times out
      * @throws InterruptedException if the operation is interrupted
@@ -1197,26 +1202,53 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
      * @throws java.util.concurrent.ExecutionException if there is an execution error
      * @throws java.io.IOException if there is a communication error
      */
-    private synchronized void writeChannel(Channel channel, Command command) throws Exception {
+    private void writeChannel(Channel channel, Command command) throws Exception {
+        writeChannels(Map.of(channel, command));
+    }
+
+    /**
+     * Writes commands to several channels of this accessory in a single request, so that they share one call to the
+     * throttled HTTP writer instead of one call per channel.
+     *
+     * @param commands the commands keyed by the channel to which each is sent, in the order they are written
+     * @throws Exception compiler requires us to handle any exception; but actually will be one of the following:
+     * @throws TimeoutException if the operation times out
+     * @throws InterruptedException if the operation is interrupted
+     * @throws IllegalStateException if the accessory ID or characteristic IID are not initialized
+     * @throws java.util.concurrent.ExecutionException if there is an execution error
+     * @throws java.io.IOException if there is a communication error
+     */
+    private synchronized void writeChannels(Map<Channel, Command> commands) throws Exception {
+        if (commands.isEmpty()) {
+            return;
+        }
         Long aid = getAccessoryId();
-        String iid = channel.getProperties().get(PROPERTY_IID);
-        if (aid == null || iid == null) {
-            throw new IllegalStateException(
-                    "Missing accessory ID or characteristic IID for channel " + channel.getUID());
+        List<Characteristic> characteristics = new ArrayList<>();
+        Map<Long, Channel> channelsByIid = new HashMap<>();
+        for (Map.Entry<Channel, Command> entry : commands.entrySet()) {
+            Channel channel = entry.getKey();
+            String iid = channel.getProperties().get(PROPERTY_IID);
+            if (aid == null || iid == null) {
+                throw new IllegalStateException(
+                        "Missing accessory ID or characteristic IID for channel " + channel.getUID());
+            }
+            Characteristic characteristic = new Characteristic();
+            characteristic.aid = aid;
+            characteristic.iid = Long.parseLong(iid);
+            characteristic.value = commandToJsonPrimitive(entry.getValue(), channel);
+            characteristics.add(characteristic);
+            channelsByIid.put(characteristic.iid, channel);
         }
         Service service = new Service();
-        Characteristic characteristic = new Characteristic();
-        characteristic.aid = aid;
-        characteristic.iid = Long.parseLong(iid);
-        characteristic.value = commandToJsonPrimitive(command, channel);
-        service.characteristics = List.of(characteristic);
+        service.characteristics = characteristics;
         String response = writeCharacteristics(GSON.toJson(service));
         Service serviceResponse = GSON.fromJson(response, Service.class); // check for errors
-        if (serviceResponse != null
-                && serviceResponse.characteristics instanceof List<Characteristic> characteristics) {
-            for (Characteristic cxx : characteristics) {
+        if (serviceResponse != null && serviceResponse.characteristics instanceof List<Characteristic> responses) {
+            for (Characteristic cxx : responses) {
                 if (cxx.getStatusCode() instanceof StatusCode code && code != StatusCode.SUCCESS) {
-                    logger.warn("{} error writing to channel '{}': {}", thing.getUID(), channel.getUID(), code);
+                    Channel channel = channelsByIid.get(cxx.iid);
+                    logger.warn("{} error writing to channel '{}': {}", thing.getUID(),
+                            channel != null ? channel.getUID() : "iid " + cxx.iid, code);
                 }
             }
         }
