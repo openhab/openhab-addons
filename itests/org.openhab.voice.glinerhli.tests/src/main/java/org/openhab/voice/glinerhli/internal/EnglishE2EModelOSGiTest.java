@@ -124,6 +124,8 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Climate
                 command("Set living room temperature setpoint to 22 °C", "LivingRoom_HVAC_TemperatureSet",
                         QuantityType.valueOf("22 °C")), //
+                command("Set the guestroom temperature to minus 5 degrees", "Guestroom_HVAC_TemperatureSet",
+                        QuantityType.valueOf("-5 °C")), //
                 command("Set the guestroom temperature to 19 degrees", "Guestroom_HVAC_TemperatureSet",
                         QuantityType.valueOf("19 °C")), //
                 command("Increase the office temperature setpoint", "Office_HVAC_TemperatureSet",

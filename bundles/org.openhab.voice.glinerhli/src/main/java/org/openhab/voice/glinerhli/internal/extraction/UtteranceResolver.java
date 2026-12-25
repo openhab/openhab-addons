@@ -15,8 +15,6 @@ package org.openhab.voice.glinerhli.internal.extraction;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -41,10 +39,6 @@ class UtteranceResolver {
 
     private static final float FALLBACK_CONFIDENCE = 0.80f;
     private static final int MAX_OPTION_VALUE_WORDS = 2;
-
-    // Linear-time RegEx
-    private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile(
-            "(-?\\d+(?:[.,]\\d+)?(?:\\s*(?:%|°\\s*[CF]|[CcFf]|prozent|percent|grad))?)", Pattern.CASE_INSENSITIVE);
 
     private record TargetSlots(@Nullable String device, @Nullable String value) {
     }
@@ -123,12 +117,18 @@ class UtteranceResolver {
             @Nullable Intent intent, TargetSlots slots) {
         LanguageSupport language = LanguageRegistry.forLocale(locale);
         String device = slots.device();
-        String value = extractNumericValueFallback(text);
-        if (value == null && (intent == Intent.SET_VALUE || intent == Intent.INCREASE || intent == Intent.DECREASE
+        String value = language.extractAbsoluteTargetNumber(text);
+        boolean relative = intent == Intent.INCREASE || intent == Intent.DECREASE;
+        if (value == null && (intent == Intent.SET_VALUE || relative
                 || resolveFallbackIntent(locale, actionPhrase, null, text) == Intent.SET_VALUE)) {
-            value = language.extractAbsoluteTargetValue(text);
-            if (value != null && value.equalsIgnoreCase(device)) {
-                device = null;
+            String tail = language.extractAbsoluteTargetValue(text);
+            // A relative change only has a target if a number follows the preposition, e.g. "to fifty percent".
+            // Otherwise the preposition introduces something else, e.g. a place.
+            if (tail != null && (!relative || startsWithNumberWord(language, tail))) {
+                value = tail;
+                if (value.equalsIgnoreCase(device)) {
+                    device = null;
+                }
             }
         }
         if (value == null) {
@@ -222,12 +222,9 @@ class UtteranceResolver {
         return false;
     }
 
-    private static @Nullable String extractNumericValueFallback(String text) {
-        Matcher matcher = NUMERIC_VALUE_PATTERN.matcher(text);
-        String lastMatch = null;
-        while (matcher.find()) {
-            lastMatch = matcher.group(1).trim();
-        }
-        return lastMatch;
+    private static boolean startsWithNumberWord(LanguageSupport language, String text) {
+        List<WordSpan> textWords = GlinerPromptBuilder.splitWords(text);
+        return !textWords.isEmpty() && language
+                .isNumberWord(GlinerPromptBuilder.stripTrailingPunctuation(textWords.getFirst().lowerText()));
     }
 }

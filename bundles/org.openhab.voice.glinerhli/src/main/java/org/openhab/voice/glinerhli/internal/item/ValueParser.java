@@ -67,6 +67,14 @@ public final class ValueParser {
     }
 
     /**
+     * @return the trimmed text before the first number of the value, e.g. "below" in "below 18", or empty
+     */
+    public static String textBeforeNumber(String normalizedValue) {
+        Matcher matcher = NUMBER_AND_UNIT_PATTERN.matcher(normalizedValue);
+        return matcher.find() ? normalizedValue.substring(0, matcher.start()).trim() : "";
+    }
+
+    /**
      * @return the first number of the value, or {@code null} if it has none, or it is not a plain decimal number
      */
     public static @Nullable BigDecimal extractNumber(String normalizedValue) {

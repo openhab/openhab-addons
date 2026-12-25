@@ -124,6 +124,8 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Climate
                 command("Stell die Heizung im Wohnzimmer auf 21,5 Grad", "LivingRoom_HVAC_TemperatureSet",
                         QuantityType.valueOf("21.5 °C")), //
+                command("Stell die Temperatur im Gästezimmer auf minus 5 Grad", "Guestroom_HVAC_TemperatureSet",
+                        QuantityType.valueOf("-5 °C")), //
                 command("Stell die Temperatur im Gästezimmer auf 19 Grad", "Guestroom_HVAC_TemperatureSet",
                         QuantityType.valueOf("19 °C")), //
                 command("Mach es wärmer im Schlafzimmer", "Bedroom_HVAC_TemperatureSet",

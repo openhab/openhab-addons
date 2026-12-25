@@ -96,6 +96,23 @@ class EnglishLanguageSupportTest {
     }
 
     @Test
+    void normalizesSignsAndSpokenUnits() {
+        assertEquals("20 °C", english.normalizeValue("20 degrees celsius"));
+        assertEquals("20 °C", english.normalizeValue("20 celsius"));
+        assertEquals("1 °C", english.normalizeValue("one degree celsius"));
+        assertEquals("-18", english.normalizeValue("minus 18 degrees"));
+        assertEquals("-18", english.normalizeValue("negative eighteen degrees"));
+        assertEquals("-18 °C", english.normalizeValue("minus 18 degrees celsius"));
+        assertEquals("30 min", english.normalizeValue("30 minutes"));
+        assertEquals("2 h", english.normalizeValue("two hours"));
+        assertEquals("70 °F", english.normalizeValue("70 fahrenheit"));
+        assertEquals("70 °F", english.normalizeValue("70 degrees fahrenheit"));
+        assertEquals("3 kWh", english.normalizeValue("3 kilowatt hours"));
+        assertEquals("2 kW", english.normalizeValue("2 kilowatts"));
+        assertEquals("happy hour", english.normalizeValue("happy hour"));
+    }
+
+    @Test
     void recognizesTheSpeakerRoom() {
         assertTrue(english.namesSpeakerRoom("room", "Turn off the heating in this room"));
         assertTrue(english.namesSpeakerRoom("This  Room", "Turn off the heating in this room"));

@@ -86,6 +86,19 @@ class GermanLanguageSupportTest {
     }
 
     @Test
+    void normalizesSignsAndSpokenUnits() {
+        assertEquals("20 °C", german.normalizeValue("20 Grad Celsius"));
+        assertEquals("20 °C", german.normalizeValue("20 Celsius"));
+        assertEquals("-18", german.normalizeValue("minus 18 Grad"));
+        assertEquals("-18", german.normalizeValue("minus achtzehn Grad"));
+        assertEquals("-18 °C", german.normalizeValue("minus 18 Grad Celsius"));
+        assertEquals("30 min", german.normalizeValue("30 Minuten"));
+        assertEquals("2 h", german.normalizeValue("zwei Stunden"));
+        assertEquals("21.5 °C", german.normalizeValue("21,5 Grad Celsius"));
+        assertEquals("3 kWh", german.normalizeValue("3 Kilowattstunden"));
+    }
+
+    @Test
     void recognizesTheSpeakerRoom() {
         assertTrue(german.namesSpeakerRoom("hier", "Schalte die Heizung hier aus"));
         assertTrue(german.namesSpeakerRoom("Zimmer", "Schalte die Heizung in diesem Zimmer aus"));

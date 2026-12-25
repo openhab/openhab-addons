@@ -99,6 +99,13 @@ public interface LanguageSupport {
     String extractAbsoluteTargetValue(String utterance);
 
     /**
+     * Extracts the number that directly follows an absolute target preposition, with its unit, e.g. "40%" from "set the
+     * light to 40%", or {@code null} if none. Other numbers may be part of a name, e.g. "light 2".
+     */
+    @Nullable
+    String extractAbsoluteTargetNumber(String utterance);
+
+    /**
      * Resolves an {@link Intent} deterministically from the extracted {@code action_phrase}, {@code command_value}, and
      * full utterance when GLiNER classification is disabled, below threshold, or not trusted.
      */

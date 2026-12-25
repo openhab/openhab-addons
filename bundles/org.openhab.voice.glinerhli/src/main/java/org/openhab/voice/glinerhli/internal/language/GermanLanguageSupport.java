@@ -16,6 +16,7 @@ import static java.util.Map.entry;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -134,6 +135,21 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     private static final Pattern SPELLED_NUMBER = Pattern.compile("(?iu)(?<!\\p{L})" + NUMBER_WORD + "(?:\\s+"
             + NUMBER_WORD + ")*+(?:\\s+komma(?:\\s+" + NUMBER_WORD + ")++)?");
 
+    private static final Map<String, String> SPOKEN_UNITS = spokenUnits();
+
+    private static Map<String, String> spokenUnits() {
+        Map<String, String> units = new LinkedHashMap<>();
+        units.put("celsius", "°C");
+        units.put("fahrenheit", "°F");
+        units.put("sekunden?", "s");
+        units.put("minuten?", "min");
+        units.put("stunden?", "h");
+        units.put("kilowattstunden?", "kWh");
+        units.put("kilowatt", "kW");
+        units.put("watt", "W");
+        return units;
+    }
+
     @Override
     public String normalizeValue(String rawValue) {
         String normalized = SPELLED_NUMBER.matcher(rawValue.trim()).replaceAll(number -> {
@@ -146,7 +162,9 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
         normalized = normalized.replaceAll("(?iu)\\bgrad\\s+fahrenheit\\b", "°F");
         // A bare "Grad" does not name the scale, so the value is interpreted in the item's unit (°C or °F)
         normalized = normalized.replaceAll("(?iu)\\bgrad\\b", "");
-        return normalized.replaceAll("\\s+", " ").trim();
+        normalized = normalized.replaceAll("(?iu)\\bminus\\s+(?=\\d)", "-");
+        normalized = normalized.replaceAll("\\s+", " ").trim();
+        return withUnitSymbols(normalized, SPOKEN_UNITS);
     }
 
     /**

@@ -90,6 +90,7 @@ A request is not executed when:
 - it is not about your home, e.g. "How warm is the sun?" or "Tell me a joke";
 - it names something to play that is not an option of the player's equipment, e.g. "Play Taylor Swift in the kitchen";
 - the value does not fit the Item, e.g. "150 %";
+- the value has a unit that is not known, e.g. "30 rounds", or a word that changes it, e.g. "below 18 degrees";
 - the value is not one number, e.g. "twenty one point" when speech-to-text stopped early, or "twenty two and a half".
 
 ### Locks

@@ -15,6 +15,7 @@ package org.openhab.voice.glinerhli.internal.language;
 import static java.util.Map.entry;
 
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -128,6 +129,21 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     private static final Pattern SPELLED_NUMBER = Pattern.compile("(?iu)(?:\\ba\\s+(?=hundred|thousand))?" + NUMBER_WORD
             + "(?:(?:[\\s-]+|\\s+and\\s+)" + NUMBER_WORD + ")*+");
 
+    private static final Map<String, String> SPOKEN_UNITS = spokenUnits();
+
+    private static Map<String, String> spokenUnits() {
+        Map<String, String> units = new LinkedHashMap<>();
+        units.put("celsius", "°C");
+        units.put("fahrenheit", "°F");
+        units.put("seconds?", "s");
+        units.put("minutes?", "min");
+        units.put("hours?", "h");
+        units.put("kilowatt\\s*hours?", "kWh");
+        units.put("kilowatts?", "kW");
+        units.put("watts?", "W");
+        return units;
+    }
+
     @Override
     public String normalizeValue(String rawValue) {
         String normalized = SPELLED_NUMBER.matcher(rawValue.trim()).replaceAll(number -> {
@@ -139,7 +155,9 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
         normalized = normalized.replaceAll("(?iu)\\bdegrees?\\s+fahrenheit\\b", "°F");
         // A bare "degrees" does not name the scale, so the value is interpreted in the item's unit (°C or °F)
         normalized = normalized.replaceAll("(?iu)\\bdegrees?\\b", "");
-        return normalized.replaceAll("\\s+", " ").trim();
+        normalized = normalized.replaceAll("(?iu)\\b(?:minus|negative)\\s+(?=\\d)", "-");
+        normalized = normalized.replaceAll("\\s+", " ").trim();
+        return withUnitSymbols(normalized, SPOKEN_UNITS);
     }
 
     /**

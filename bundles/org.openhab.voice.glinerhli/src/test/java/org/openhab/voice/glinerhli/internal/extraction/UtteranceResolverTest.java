@@ -422,6 +422,39 @@ class UtteranceResolverTest {
     }
 
     @Test
+    void doesNotTakeANumberOfTheDeviceNameForTheValue() {
+        ParsedUtterance english = resolve("Dim light 2 next to the sofa",
+                Map.of(EntityType.DEVICE_OR_PROPERTY, "light 2"), new ClassificationScore(Intent.DECREASE, 0.95f),
+                true);
+        assertEquals(Intent.DECREASE, english.intent());
+        assertNull(english.value());
+
+        String text = "Mach Licht 2 auf der Terrasse heller";
+        ParsedUtterance german = new UtteranceResolver(true).resolve(Locale.GERMAN, text,
+                GlinerPromptBuilder.splitWords(text), Map.of(EntityType.DEVICE_OR_PROPERTY, "Licht 2"),
+                new ClassificationScore(Intent.INCREASE, 0.95f), 0.5f);
+        assertEquals(Intent.INCREASE, german.intent());
+        assertNull(german.value());
+        assertEquals("Licht 2", german.device());
+
+        ParsedUtterance withValue = resolve("Dim light 2 to 30 percent",
+                Map.of(EntityType.DEVICE_OR_PROPERTY, "light 2"), new ClassificationScore(Intent.DECREASE, 0.95f),
+                true);
+        assertEquals(Intent.SET_VALUE, withValue.intent());
+        assertEquals("30 percent", withValue.value());
+
+        ParsedUtterance spelled = resolve("Dim light 2 to thirty percent",
+                Map.of(EntityType.DEVICE_OR_PROPERTY, "light 2"), new ClassificationScore(Intent.DECREASE, 0.95f),
+                true);
+        assertEquals(Intent.SET_VALUE, spelled.intent());
+        assertEquals("thirty percent", spelled.value());
+
+        text = "Stell das Licht auf der Terrasse auf 50 Prozent";
+        assertEquals("50 Prozent", new UtteranceResolver(false)
+                .resolve(Locale.GERMAN, text, GlinerPromptBuilder.splitWords(text), Map.of(), null, 0.5f).value());
+    }
+
+    @Test
     void recoversMissedColorAndOptionValues() {
         ParsedUtterance color = resolve("Set the kitchen light to blue",
                 Map.of(EntityType.DEVICE_OR_PROPERTY, "kitchen light"), null, false);

@@ -19,6 +19,7 @@ import static org.openhab.voice.glinerhli.internal.item.ItemSupport.effectiveIte
 import static org.openhab.voice.glinerhli.internal.item.ValueParser.extractNumber;
 import static org.openhab.voice.glinerhli.internal.item.ValueParser.parseNumber;
 import static org.openhab.voice.glinerhli.internal.item.ValueParser.parseQuantity;
+import static org.openhab.voice.glinerhli.internal.item.ValueParser.textBeforeNumber;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -285,7 +286,8 @@ public class CommandMapper {
             throws InterpretationException {
         NumberWithUnit spoken = parseNumber(normalized);
         BigDecimal numeric = spoken != null ? spoken.decimal() : null;
-        if (spoken == null || numeric == null || hasExtraNumber(normalized, locale)) {
+        if (spoken == null || numeric == null || hasExtraNumber(normalized, locale)
+                || hasTextBeforeNumber(normalized, locale)) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.invalid_percentage",
                     "Could not parse percentage from: {0}", rawValue));
         }
@@ -302,7 +304,7 @@ public class CommandMapper {
     private Command mapNumberCommand(String normalized, String rawValue, Item effectiveItem, Locale locale)
             throws InterpretationException {
         NumberWithUnit spoken = parseNumber(normalized);
-        if (spoken == null || hasExtraNumber(normalized, locale)) {
+        if (spoken == null || hasExtraNumber(normalized, locale) || hasTextBeforeNumber(normalized, locale)) {
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.invalid_number",
                     "Could not parse numeric value from: {0}", rawValue));
         }
@@ -318,6 +320,11 @@ public class CommandMapper {
         QuantityType<?> quantity = parseQuantity(normalized);
         if (quantity != null) {
             return quantity;
+        }
+        // Not taken in the item's unit: "30 minutes" are not 30 seconds
+        if (!spoken.unit().isEmpty()) {
+            throw new InterpretationException(
+                    i18n.getText(locale, "glinerhli.error.unknown_unit", "Unknown unit in: {0}", rawValue));
         }
 
         if (effectiveItem instanceof NumberItem numberItem) {
@@ -339,7 +346,8 @@ public class CommandMapper {
             Locale locale) throws InterpretationException {
         String normalized = rawValue != null ? normalizeLocalizedValue(locale, rawValue.trim()) : "";
         BigDecimal amount = extractNumber(normalized);
-        if ((amount != null && amount.signum() < 0) || hasExtraNumber(normalized, locale)) {
+        if ((amount != null && amount.signum() < 0) || hasExtraNumber(normalized, locale)
+                || hasTextBeforeNumber(normalized, locale)) {
             throw invalidAmount(targetItem, Objects.requireNonNull(rawValue), locale);
         }
         switch (baseType) {
@@ -429,6 +437,10 @@ public class CommandMapper {
             @Nullable String rawValue, Locale locale) throws InterpretationException {
         QuantityType<?> spoken = parseQuantity(normalized);
         if (spoken == null) {
+            NumberWithUnit parsed = parseNumber(normalized);
+            if (parsed != null && !parsed.unit().isEmpty()) {
+                throw invalidAmount(targetItem, Objects.requireNonNull(rawValue), locale);
+            }
             return amount;
         }
         QuantityType<?> converted = spoken.getUnit().isCompatible(base.getUnit())
@@ -559,6 +571,16 @@ public class CommandMapper {
         }
         LanguageSupport language = LanguageRegistry.forLocale(locale);
         return Arrays.stream(normalized.split("[^\\p{L}]+")).anyMatch(language::isNumberWord);
+    }
+
+    /**
+     * Returns {@code true} if words that may change the number's meaning precede it, e.g. "below 18". Action words
+     * such as "to" may be part of the value slot.
+     */
+    private static boolean hasTextBeforeNumber(String normalized, Locale locale) {
+        LanguageSupport language = LanguageRegistry.forLocale(locale);
+        return Arrays.stream(textBeforeNumber(normalized).toLowerCase(Locale.ROOT).split("[^\\p{L}]+"))
+                .anyMatch(word -> !word.isEmpty() && !language.isActionWord(word));
     }
 
     /**

@@ -412,6 +412,54 @@ class CommandMapperTest {
     }
 
     @Test
+    void keepsTheSpokenSignAndRejectsOtherWordsBeforeTheNumber() throws InterpretationException {
+        NumberItem freezer = new NumberItem("Number:Temperature", "Freezer", unitProvider);
+        assertEquals(QuantityType.valueOf("-18 °C"),
+                mapper.mapCommand(set("minus 18 degrees"), freezer, Locale.ENGLISH));
+        assertEquals(QuantityType.valueOf("-18 °C"), mapper.mapCommand(set("minus 18 Grad"), freezer, Locale.GERMAN));
+        // The value slot may start with the preposition
+        assertEquals(QuantityType.valueOf("18 °C"), mapper.mapCommand(set("to 18 degrees"), freezer, Locale.ENGLISH));
+        for (String invalid : List.of("below 18 degrees", "about 18", "half of 18")) {
+            assertThrows(InterpretationException.class, () -> mapper.mapCommand(set(invalid), freezer, Locale.ENGLISH),
+                    invalid);
+        }
+        DimmerItem dimmer = new DimmerItem("LivingRoomLight");
+        assertThrows(InterpretationException.class, () -> mapper.mapCommand(set("minus 20 %"), dimmer, Locale.ENGLISH));
+        assertThrows(InterpretationException.class, () -> mapper.mapCommand(set("under 20 %"), dimmer, Locale.ENGLISH));
+        dimmer.setState(new PercentType(50));
+        assertThrows(InterpretationException.class,
+                () -> mapper.mapCommand(new ParsedUtterance(Intent.INCREASE, 0.9f, "light", null, "about 20 %", false),
+                        dimmer, Locale.ENGLISH));
+        assertEquals(new PercentType(70), mapper.mapCommand(
+                new ParsedUtterance(Intent.INCREASE, 0.9f, "light", null, "by 20 %", false), dimmer, Locale.ENGLISH));
+    }
+
+    @Test
+    void convertsSpokenUnitsAndRejectsUnknownOnes() throws InterpretationException {
+        when(unitProvider.getUnit(Time.class)).thenReturn(Units.SECOND);
+        NumberItem timer = new NumberItem("Number:Time", "Timer", unitProvider);
+        assertEquals(QuantityType.valueOf("30 min"), mapper.mapCommand(set("30 minutes"), timer, Locale.ENGLISH));
+        assertEquals(QuantityType.valueOf("2 h"), mapper.mapCommand(set("2 hours"), timer, Locale.ENGLISH));
+        assertEquals(QuantityType.valueOf("30 min"), mapper.mapCommand(set("30 Minuten"), timer, Locale.GERMAN));
+        assertEquals(QuantityType.valueOf("45 s"), mapper.mapCommand(set("45"), timer, Locale.ENGLISH));
+        assertThrows(InterpretationException.class, () -> mapper.mapCommand(set("30 rounds"), timer, Locale.ENGLISH));
+
+        NumberItem thermostat = new NumberItem("Number:Temperature", "LivingRoomTemp", unitProvider);
+        assertEquals(QuantityType.valueOf("70 °F"),
+                mapper.mapCommand(set("70 fahrenheit"), thermostat, Locale.ENGLISH));
+        assertThrows(InterpretationException.class,
+                () -> mapper.mapCommand(set("21 notches"), thermostat, Locale.ENGLISH));
+        thermostat.setState(QuantityType.valueOf("20 °C"));
+        assertThrows(InterpretationException.class,
+                () -> mapper.mapCommand(new ParsedUtterance(Intent.INCREASE, 0.9f, "heating", null, "2 notches", false),
+                        thermostat, Locale.ENGLISH));
+    }
+
+    private static ParsedUtterance set(String value) {
+        return new ParsedUtterance(Intent.SET_VALUE, 0.9f, null, null, value, false);
+    }
+
+    @Test
     void adjustsDimmerAndRollershutterBySpokenPercentage() throws InterpretationException {
         DimmerItem dimmer = new DimmerItem("LivingRoomLight");
         assertThrows(InterpretationException.class,

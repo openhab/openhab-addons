@@ -46,6 +46,8 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
             .complementOf(EnumSet.of(Intent.QUERY_STATE, Intent.SET_VALUE));
     // Linear time RegExes
     private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile("\\d");
+    private static final Pattern NUMBER_WITH_UNIT = Pattern.compile(
+            "-?\\d+(?:[.,]\\d+)?(?:\\s*(?:%|°\\s*[CF]|[CcFf]|prozent|percent|grad))?", Pattern.CASE_INSENSITIVE);
     private static final Pattern PREPOSITION_TARGET_TAIL = Pattern.compile("^([^?!.,;:]+?)[?!.,;:]*$");
     private static final Pattern PERCENTAGE = Pattern.compile("\\d{1,3} ?%");
     private static final int MIN_COMPOUND_PART_LENGTH = 4;
@@ -188,6 +190,21 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         return List.of();
     }
 
+    /**
+     * Replaces unit words that follow a number with their symbols, e.g. "30 minutes" with "30 min". Words are tried in
+     * the order of the map.
+     *
+     * @param units unit symbols by the RegEx of their words
+     */
+    protected static String withUnitSymbols(String value, Map<String, String> units) {
+        String result = value;
+        for (Map.Entry<String, String> unit : units.entrySet()) {
+            result = result.replaceAll("(?iu)(?<=\\d)\\s*(?:" + unit.getKey() + ")\\b",
+                    Matcher.quoteReplacement(" " + unit.getValue()));
+        }
+        return result;
+    }
+
     @Override
     public String withoutRepetitionAdverbs(String utterance) {
         return utterance;
@@ -264,6 +281,23 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
             }
         }
         return null;
+    }
+
+    @Override
+    public @Nullable String extractAbsoluteTargetNumber(String utterance) {
+        Matcher preposition = absoluteTargetPreposition.matcher(utterance);
+        Matcher number = NUMBER_WITH_UNIT.matcher(utterance);
+        String last = null;
+        while (preposition.find()) {
+            int start = preposition.end();
+            while (start < utterance.length() && Character.isWhitespace(utterance.charAt(start))) {
+                start++;
+            }
+            if (start > preposition.end() && number.region(start, utterance.length()).lookingAt()) {
+                last = number.group().trim();
+            }
+        }
+        return last;
     }
 
     @Override
