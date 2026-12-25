@@ -268,10 +268,9 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
 
             response = protocolHandler.login(config.getUserName());
             if (response == null) {
-                if (config != null) {
-                    updateStatus(ThingStatus.ONLINE);
-                    return;
-                }
+                // The login has already set the status to ONLINE. The connection may have failed since, so don't repeat
+                // it.
+                return;
             }
         } catch (Exception e) {
             logger.error("Exception during connection attempt", e);

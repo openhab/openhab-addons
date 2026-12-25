@@ -27,7 +27,7 @@ import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -36,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.openhab.binding.lutron.internal.net.FakeTelnetServer;
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
@@ -117,30 +118,7 @@ public class PrgProtocolHandlerTest {
         assertEquals("lutron", nextCommand());
         prg.send("connection established\r\n");
         assertEquals("OK", outcome(outcome));
-        awaitNormalDispatch();
         clearInvocations(callback);
-    }
-
-    /**
-     * Waits until responses reach the post-login callback. SocketSession can hand the first response after a
-     * callback change to the previous callback, so a marker response is repeated until one is dispatched. The marker
-     * uses the super sequence channels, which no test asserts the absence of.
-     */
-    private void awaitNormalDispatch() throws Exception {
-        AtomicBoolean dispatched = new AtomicBoolean();
-        doAnswer(invocation -> {
-            dispatched.set(true);
-            return null;
-        }).when(callback).stateChanged(eq(PrgConstants.CHANNEL_SUPERSEQUENCESTATUS), eq(new StringType("S")));
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(WAIT_MS);
-        while (!dispatched.get() && System.nanoTime() < deadline) {
-            respond("~:s? S 0 0 0 1 OK");
-            long wait = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1_500);
-            while (!dispatched.get() && System.nanoTime() < wait) {
-                Thread.sleep(20);
-            }
-        }
-        assertTrue(dispatched.get(), "responses never reached the post-login callback");
     }
 
     private void respond(String response) throws IOException {
@@ -197,6 +175,158 @@ public class PrgProtocolHandlerTest {
 
         assertEquals("login failed", outcome(outcome));
         verify(callback, never()).statusChanged(eq(ThingStatus.ONLINE), any(), any());
+    }
+
+    @Test
+    public void firstResponseAfterLoginIsProcessed() throws Exception {
+        BlockingQueue<Object> outcome = loginInBackground();
+        prg.send("login: ");
+        assertEquals("lutron", nextCommand());
+        // The interface may answer straight away, before the binding is done switching to normal processing
+        prg.send("connection established\r\n~:rs 2 1 OK\r\n");
+        assertEquals("OK", outcome(outcome));
+
+        verify(callback, timeout(WAIT_MS)).stateChanged(PrgConstants.CHANNEL_SCHEDULE, new DecimalType(2));
+    }
+
+    /** A session that is not connected, so that a test decides exactly when each response arrives. */
+    private static class ManualSession extends SocketSession {
+        private @Nullable SocketSessionCallback loginCallback;
+
+        ManualSession() {
+            super("test", "127.0.0.1", 1);
+        }
+
+        @Override
+        @NonNullByDefault({})
+        public void setCallback(SocketSessionCallback callback) {
+            super.setCallback(callback);
+            if (loginCallback == null) {
+                loginCallback = callback;
+                callback.responseReceived("login");
+                callback.responseReceived("connection established");
+            }
+        }
+
+        @Override
+        @NonNullByDefault({})
+        public void sendCommand(String command) {
+        }
+
+        SocketSessionCallback loginCallback() {
+            SocketSessionCallback current = loginCallback;
+            assertNotNull(current);
+            return current;
+        }
+
+        /** Disconnects as far as the callback is concerned */
+        void dropCallback() {
+            replaceCallback(loginCallback(), null);
+        }
+    }
+
+    private void loginWith(ManualSession manualSession) throws Exception {
+        assertNull(new PrgProtocolHandler(manualSession, callback).login("lutron"));
+    }
+
+    /** Delivers responses to the login callback while the handler reports that it is online. */
+    private void whenGoingOnline(ManualSession manualSession, Consumer<SocketSessionCallback> action) {
+        doAnswer(invocation -> {
+            action.accept(manualSession.loginCallback());
+            return null;
+        }).when(callback).statusChanged(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
+    }
+
+    @Test
+    public void responseTheSessionStillHandsToTheLoginCallbackIsProcessed() throws Exception {
+        // The session can pick the callback just before the login replaces it and deliver just after
+        ManualSession manualSession = new ManualSession();
+        loginWith(manualSession);
+
+        manualSession.loginCallback().responseReceived("~:rs 2 1 OK");
+
+        verify(callback).stateChanged(PrgConstants.CHANNEL_SCHEDULE, new DecimalType(2));
+    }
+
+    @Test
+    public void connectionLostRightAfterLoginIsReportedThroughTheLoginCallback() throws Exception {
+        ManualSession manualSession = new ManualSession();
+        loginWith(manualSession);
+
+        manualSession.loginCallback().responseException(new IOException("server closed connection"));
+
+        verify(callback).statusChanged(eq(ThingStatus.OFFLINE), eq(ThingStatusDetail.COMMUNICATION_ERROR), any());
+    }
+
+    @Test
+    public void responsesDuringTheSwitchAreProcessedInOrder() throws Exception {
+        ManualSession manualSession = new ManualSession();
+        whenGoingOnline(manualSession, current -> {
+            for (int schedule = 0; schedule < 3; schedule++) {
+                current.responseReceived("~:rs " + schedule + " 1 OK");
+            }
+        });
+
+        loginWith(manualSession);
+
+        InOrder order = inOrder(callback);
+        for (int schedule = 0; schedule < 3; schedule++) {
+            order.verify(callback).stateChanged(PrgConstants.CHANNEL_SCHEDULE, new DecimalType(schedule));
+        }
+    }
+
+    @Test
+    public void responseThatCannotBeProcessedDoesNotFailTheLogin() throws Exception {
+        // The bridge handler throws for a control unit that has no Thing
+        doThrow(new IllegalArgumentException("no such control unit")).when(callback)
+                .stateChanged(PrgConstants.CHANNEL_SCHEDULE, new DecimalType(1));
+        ManualSession manualSession = new ManualSession();
+        whenGoingOnline(manualSession, current -> {
+            current.responseReceived("~:rs 1 1 OK");
+            current.responseReceived("~:rs 2 1 OK");
+        });
+
+        loginWith(manualSession);
+
+        verify(callback).stateChanged(PrgConstants.CHANNEL_SCHEDULE, new DecimalType(2));
+    }
+
+    @Test
+    public void connectionLostBeforeTheSwitchFailsTheLogin() throws Exception {
+        ManualSession manualSession = new ManualSession();
+        whenGoingOnline(manualSession, current -> current.responseException(new IOException("server closed")));
+
+        assertThrows(IOException.class, () -> loginWith(manualSession));
+    }
+
+    @Test
+    public void disconnectDuringTheSwitchEndsIt() throws Exception {
+        ManualSession manualSession = new ManualSession();
+        doAnswer(invocation -> {
+            manualSession.dropCallback(); // as PrgBridgeHandler does when it disconnects
+            return null;
+        }).when(callback).statusChanged(eq(ThingStatus.OFFLINE), eq(ThingStatusDetail.DUTY_CYCLE), any());
+        whenGoingOnline(manualSession, current -> {
+            current.responseReceived("~:Reseting Device... 1 OK");
+            current.responseReceived("~:rs 2 1 OK");
+            current.responseException(new IOException("server closed connection"));
+        });
+
+        // Not an IOException, which would replace the reason for being offline
+        loginWith(manualSession);
+
+        verify(callback).statusChanged(eq(ThingStatus.OFFLINE), eq(ThingStatusDetail.DUTY_CYCLE), any());
+        verify(callback, never()).stateChanged(any(), any());
+        assertTrue(manualSession.isCurrentCallback(null), "the disconnected session was given a callback");
+    }
+
+    @Test
+    public void responseRightAfterLoginIsProcessed() throws Exception {
+        loggedIn();
+
+        respond("~:rs 1 1 OK");
+
+        verify(callback, timeout(WAIT_MS)).stateChanged(PrgConstants.CHANNEL_SCHEDULE, new DecimalType(1));
     }
 
     @Test

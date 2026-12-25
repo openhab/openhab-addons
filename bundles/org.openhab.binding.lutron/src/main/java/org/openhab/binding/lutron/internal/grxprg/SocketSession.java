@@ -18,6 +18,7 @@ import java.io.InputStreamReader;
 import java.io.PrintStream;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -119,6 +120,24 @@ public class SocketSession {
             throw new IllegalArgumentException("callback cannot be null");
         }
         this.callback.set(callback);
+    }
+
+    /**
+     * Replaces the {@link SocketSessionCallback} only if the given one is still in use, so that a callback is never set
+     * for a session that has been disconnected in the meantime.
+     *
+     * @param expected the callback to replace
+     * @param callback a non-null {@link SocketSessionCallback} to use from now on
+     */
+    void replaceCallback(SocketSessionCallback expected, SocketSessionCallback callback) {
+        this.callback.compareAndSet(expected, callback);
+    }
+
+    /**
+     * Returns whether the given callback is in use. It no longer is once the session has been disconnected.
+     */
+    boolean isCurrentCallback(SocketSessionCallback callback) {
+        return Objects.equals(this.callback.get(), callback);
     }
 
     /**
@@ -360,17 +379,22 @@ public class SocketSession {
 
                     final Object response = responsesQueue.poll(1, TimeUnit.SECONDS);
 
-                    if (response != null) {
+                    // The callback may have been replaced while waiting, for example when a login completes, so
+                    // deliver to the current one rather than to the one that was set when the wait began
+                    final SocketSessionCallback current = callback.get();
+                    if (response != null && current == null) {
+                        logger.debug("Dropping response received after disconnect: {}", response);
+                    } else if (response != null) {
                         if (response instanceof String str) {
                             try {
                                 logger.debug("Dispatching response: {}", response);
-                                ssCallback.responseReceived(str);
+                                current.responseReceived(str);
                             } catch (Exception e) {
                                 logger.warn("Exception occurred processing the response '{}': ", response, e);
                             }
                         } else if (response instanceof Exception exception) {
                             logger.debug("Dispatching exception: {}", response);
-                            ssCallback.responseException(exception);
+                            current.responseException(exception);
                         } else {
                             logger.error("Unknown response class: {}", response);
                         }
