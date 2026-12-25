@@ -174,6 +174,11 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     @Override
+    public String withoutRepetitionAdverbs(String utterance) {
+        return utterance;
+    }
+
+    @Override
     public boolean isAllQuantifier(@Nullable String quantifier) {
         return quantifier != null && allScopeKeywords.matcher(quantifier.trim()).find();
     }

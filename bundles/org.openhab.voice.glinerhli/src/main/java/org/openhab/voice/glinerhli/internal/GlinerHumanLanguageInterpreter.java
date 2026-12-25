@@ -345,7 +345,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         // Only inference and retrieval need the engines; mapping and posting run without holding the lock, so that
         // reconfiguration and deactivation do not wait for framework calls
         GlinerHliConfiguration currentConfig = this.config;
-        Retrieval retrieval = retrieve(locale, text, speakerLocation, currentConfig);
+        String request = LanguageRegistry.forLocale(locale).withoutRepetitionAdverbs(text);
+        Retrieval retrieval = retrieve(locale, request, speakerLocation, currentConfig);
         ParsedUtterance parsed = retrieval.parsed();
         List<Item> targetItems = retrieval.targetItems();
         ZoneId zoneId = timeZoneProvider.getTimeZone();

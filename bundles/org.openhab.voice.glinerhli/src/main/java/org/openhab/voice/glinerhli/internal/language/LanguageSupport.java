@@ -35,6 +35,12 @@ public interface LanguageSupport {
     Locale locale();
 
     /**
+     * Returns the utterance without adverbs that only mean "again", e.g. "back" in "turn it back on". Otherwise, they
+     * would match items with the same word in their name. The word is kept where it may be part of a name or place.
+     */
+    String withoutRepetitionAdverbs(String utterance);
+
+    /**
      * Returns {@code true} if the extracted quantifier span denotes an all/every scope.
      */
     boolean isAllQuantifier(@Nullable String quantifier);
