@@ -16,12 +16,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.lang.reflect.Field;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +42,7 @@ import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 
 /**
@@ -55,10 +60,19 @@ public class MiIoCloudThingHandlerTest {
     private @Mock @NonNullByDefault({}) ThingHandlerCallback callback;
 
     private final Configuration configuration = new Configuration();
+    // Completed tasks of the handler, released when the code of a task has returned, even if its future was cancelled
+    private final Semaphore completedTasks = new Semaphore(0);
+    private final ScheduledThreadPoolExecutor scheduler = new ScheduledThreadPoolExecutor(3) {
+        @Override
+        protected void afterExecute(@Nullable Runnable task, @Nullable Throwable error) {
+            super.afterExecute(task, error);
+            completedTasks.release();
+        }
+    };
     private @NonNullByDefault({}) MiIoCloudThingHandler handler;
 
     @BeforeEach
-    public void setUp() {
+    public void setUp() throws Exception {
         configuration.put(MiIoBindingConstants.CONFIG_CLIENT_ID, "abcdef");
         configuration.put(MiIoBindingConstants.CONFIG_USER_ID, "123456");
         configuration.put(MiIoBindingConstants.CONFIG_SERVICE_TOKEN, "token");
@@ -69,10 +83,15 @@ public class MiIoCloudThingHandlerTest {
 
         handler = new MiIoCloudThingHandler(thing, cloudConnector);
         handler.setCallback(callback);
+        scheduler.setRemoveOnCancelPolicy(true);
+        Field field = BaseThingHandler.class.getDeclaredField("scheduler");
+        field.setAccessible(true);
+        field.set(handler, scheduler);
     }
 
     @AfterEach
     public void tearDown() {
+        scheduler.shutdownNow();
         handler.dispose();
     }
 
@@ -83,7 +102,7 @@ public class MiIoCloudThingHandlerTest {
         when(cloudConnector.hasLoginToken()).thenReturn(true);
 
         handler.initialize();
-        awaitLogin();
+        awaitTasks(1);
 
         verify(callback).statusUpdated(eq(thing), argThat(status -> status.getStatus() == ThingStatus.ONLINE));
     }
@@ -93,7 +112,7 @@ public class MiIoCloudThingHandlerTest {
         when(cloudConnector.isConnected(true)).thenReturn(false);
 
         handler.initialize();
-        awaitLogin();
+        awaitTasks(1);
 
         verify(cloudConnector).isConnected(true);
         verifyNeverOnline();
@@ -106,7 +125,7 @@ public class MiIoCloudThingHandlerTest {
         when(cloudConnector.hasLoginToken()).thenReturn(false);
 
         handler.initialize();
-        awaitLogin();
+        awaitTasks(1);
 
         verify(cloudConnector).isConnected(true);
         verifyNeverOnline();
@@ -129,21 +148,50 @@ public class MiIoCloudThingHandlerTest {
         when(cloudConnector.hasLoginToken()).thenReturn(true);
 
         handler.initialize();
-        assertTrue(firstLoginRunning.await(5, TimeUnit.SECONDS));
+        try {
+            assertTrue(firstLoginRunning.await(5, TimeUnit.SECONDS));
 
-        // Re-trigger the login while the first task is paused; cancelling it does not stop the running code
-        handler.handleCommand(new ChannelUID(thing.getUID(), MiIoBindingConstants.CHANNEL_TRIGGER_LOGIN), OnOffType.ON);
-        releaseFirstLogin.countDown();
-        awaitLogin(); // the new login task, scheduled after the first one resumed
+            // Re-trigger the login while the first task is paused; cancelling it does not stop the running code
+            triggerLogin();
+        } finally {
+            releaseFirstLogin.countDown();
+        }
+        awaitTasks(2); // both the superseded and the new login task have returned
 
         verify(cloudConnector, times(2)).isConnected(true);
         verifyNeverOnline();
     }
 
-    private void awaitLogin() throws Exception {
-        ScheduledFuture<?> future = handler.getLoginFuture();
-        assertNotNull(future);
-        future.get(5, TimeUnit.SECONDS);
+    @Test
+    public void loginLockIsNotHeldWhileConnectorIsReset() throws Exception {
+        // resetLogin() waits for a running login, which may need the login lock in onStatusUpdated(). Holding the lock
+        // during the reset can therefore deadlock. dispose() needs the same lock, so it must not be blocked either.
+        AtomicBoolean disposedDuringReset = new AtomicBoolean();
+        doAnswer(invocation -> {
+            Thread dispose = new Thread(handler::dispose, "dispose");
+            dispose.setDaemon(true);
+            dispose.start();
+            dispose.join(2000);
+            disposedDuringReset.set(!dispose.isAlive());
+            return null;
+        }).when(cloudConnector).resetLogin();
+
+        handler.initialize();
+        awaitTasks(1);
+        triggerLogin();
+
+        verify(cloudConnector).resetLogin();
+        assertTrue(disposedDuringReset.get(), "Login lock is held while the connector is reset");
+        // The disposed handler must not continue with the re-triggered login
+        assertTrue(scheduler.getQueue().isEmpty());
+    }
+
+    private void triggerLogin() {
+        handler.handleCommand(new ChannelUID(thing.getUID(), MiIoBindingConstants.CHANNEL_TRIGGER_LOGIN), OnOffType.ON);
+    }
+
+    private void awaitTasks(int count) throws InterruptedException {
+        assertTrue(completedTasks.tryAcquire(count, 10, TimeUnit.SECONDS), "Tasks did not complete in time");
     }
 
     private void verifyNeverOnline() {
