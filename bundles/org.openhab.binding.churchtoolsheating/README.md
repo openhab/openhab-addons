@@ -115,18 +115,19 @@ When `enableExternalManualMode` (default: `true`) is enabled, the binding detect
 
 ```java
 Bridge churchtoolsheating:api:mychurch "ChurchTools API" [ url="https://mychurch.church.tools", token="YOUR_TOKEN", refreshInterval=15, ignoreKeyword="#keineheizung" ] {
-    Thing roomHeater saal "Saal Heizung" [
+    Thing roomHeater hall "Main Hall Heating" [
         resourceId=12,
         onlyConfirmedBookings=true,
         enablePreheating=true,
+        vorlauf1="0:30",
         earlyStopMinutes=30,
         enableExternalManualMode=true,
         externalManualModeDuration=4,
         offHvacMode=3,
         offTemperature=15.0,
-        knxHvacModeItem="Heizung_Saal_HVAC",
-        knxTargetTempItem="Heizung_Saal_Soll",
-        knxCurrentTempItem="Heizung_Saal_Ist"
+        knxHvacModeItem="Heating_Hall_HVAC",
+        knxTargetTempItem="Heating_Hall_Setpoint",
+        knxCurrentTempItem="Heating_Hall_CurrentTemp"
     ]
 }
 ```
@@ -134,24 +135,39 @@ Bridge churchtoolsheating:api:mychurch "ChurchTools API" [ url="https://mychurch
 ### `churchtools.items`
 
 ```java
-// Global Items
-Switch Global_summerMode "Sommerbetrieb"
+// Room Items (Main Hall)
+Number:Temperature Room_Hall_currentTemperature "Current Temperature [%.1f °C]" { channel="churchtoolsheating:roomHeater:mychurch:hall:currentTemperature" }
+Number:Temperature Room_Hall_targetTemperature "Target Temperature [%.1f °C]" { channel="churchtoolsheating:roomHeater:mychurch:hall:targetTemperature" }
 
-// Room Items (Saal)
-Number:Temperature Raum_Saal_currentTemperature "Ist-Temperatur [%.1f °C]" { channel="churchtoolsheating:roomHeater:mychurch:saal:currentTemperature" }
-Number:Temperature Raum_Saal_targetTemperature "Soll-Temperatur Vorlauf [%.1f °C]" { channel="churchtoolsheating:roomHeater:mychurch:saal:targetTemperature" }
+Switch Room_Hall_heatingRelay "Heating Relay (Active)" { channel="churchtoolsheating:roomHeater:mychurch:hall:heatingRelay" }
+Number Room_Hall_hvacMode "HVAC Mode" { channel="churchtoolsheating:roomHeater:mychurch:hall:hvacMode" }
+Number:Temperature Room_Hall_actuatorTargetTemp "Actuator Target Temperature [%.1f °C]" { channel="churchtoolsheating:roomHeater:mychurch:hall:actuatorTargetTemp" }
 
-Switch Raum_Saal_heatingRelay "Heizungsrelais (Heizphase aktiv)" { channel="churchtoolsheating:roomHeater:mychurch:saal:heatingRelay" }
-Number Raum_Saal_hvacMode "HVAC Modus" { channel="churchtoolsheating:roomHeater:mychurch:saal:hvacMode" }
-Number:Temperature Raum_Saal_actuatorTargetTemp "Aktuelle Aktor-Soll-Temperatur [%.1f °C]" { channel="churchtoolsheating:roomHeater:mychurch:saal:actuatorTargetTemp" }
+Switch Room_Hall_heatingEnabled "Heating Automation" { channel="churchtoolsheating:roomHeater:mychurch:hall:heatingEnabled" }
+Switch Room_Hall_summerMode "Summer Mode" { channel="churchtoolsheating:roomHeater:mychurch:hall:summerMode" }
+DateTime Room_Hall_manualOverrideUntil "Manual Override Until [%1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:hall:manualOverrideUntil" }
 
-Switch Raum_Saal_heatingEnabled "Heizautomatik An/Aus" { channel="churchtoolsheating:roomHeater:mychurch:saal:heatingEnabled" }
-Switch Raum_Saal_summerMode "Sommerbetrieb Saal" { channel="churchtoolsheating:roomHeater:mychurch:saal:summerMode" }
-DateTime Raum_Saal_manualOverrideUntil "Handbetrieb Pause bis [%1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:saal:manualOverrideUntil" }
+DateTime Room_Hall_nextEventStart "Next Event Start [%1$td.%1$tm. %1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:hall:nextEventStart" }
+DateTime Room_Hall_nextEventEnd "Next Event End [%1$td.%1$tm. %1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:hall:nextEventEnd" }
+DateTime Room_Hall_heatingStart "Planned Heating Start [%1$td.%1$tm. %1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:hall:heatingStart" }
+DateTime Room_Hall_actualHeatingStart "Actual Heating Start [%1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:hall:actualHeatingStart" }
+String Room_Hall_upcomingEvent1 "Next Event [%s]" { channel="churchtoolsheating:roomHeater:mychurch:hall:upcomingEvent1" }
+```
 
-DateTime Raum_Saal_nextEventStart "Nächster Termin Start [%1$td.%1$tm. %1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:saal:nextEventStart" }
-DateTime Raum_Saal_nextEventEnd "Nächster Termin Ende [%1$td.%1$tm. %1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:saal:nextEventEnd" }
-DateTime Raum_Saal_heatingStart "Geplanter Heizbeginn [%1$td.%1$tm. %1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:saal:heatingStart" }
-DateTime Raum_Saal_actualHeatingStart "Tatsächlicher Heizbeginn [%1$tH:%1$tM]" { channel="churchtoolsheating:roomHeater:mychurch:saal:actualHeatingStart" }
-String Raum_Saal_upcomingEvent1 "Nächster Termin: [%s]" { channel="churchtoolsheating:roomHeater:mychurch:saal:upcomingEvent1" }
+### `churchtools.sitemap`
+
+```perl
+sitemap churchtools label="ChurchTools Heating" {
+    Frame label="Main Hall" {
+        Text item=Room_Hall_upcomingEvent1
+        Text item=Room_Hall_nextEventStart
+        Text item=Room_Hall_heatingStart
+        Text item=Room_Hall_currentTemperature
+        Setpoint item=Room_Hall_targetTemperature minValue=15 maxValue=25 step=0.5
+        Switch item=Room_Hall_heatingEnabled
+        Switch item=Room_Hall_summerMode
+        Text item=Room_Hall_heatingRelay
+        Text item=Room_Hall_manualOverrideUntil
+    }
+}
 ```
