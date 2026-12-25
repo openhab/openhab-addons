@@ -29,6 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.i18n.UnitProvider;
+import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.library.items.ColorItem;
 import org.openhab.core.library.items.ContactItem;
 import org.openhab.core.library.items.DateTimeItem;
@@ -53,6 +54,7 @@ import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.ImperialUnits;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.semantics.SemanticTagRegistry;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.CommandDescriptionBuilder;
 import org.openhab.core.types.CommandOption;
@@ -75,7 +77,11 @@ import org.osgi.framework.Bundle;
 @NonNullByDefault
 class CommandMapperTest {
 
-    private final CommandMapper mapper = new CommandMapper(createI18nSupport());
+    /** The items in these tests have no equipment, so that they are named by their own label. */
+    private static final SpokenNames SPOKEN_NAMES = new SpokenNames(mock(ItemRegistry.class),
+            mock(SemanticTagRegistry.class));
+
+    private final CommandMapper mapper = new CommandMapper(createI18nSupport(), SPOKEN_NAMES);
 
     /**
      * Mocks {@link I18nSupport} to format the default (English) text, as openHAB's translation provider does for keys
@@ -726,7 +732,7 @@ class CommandMapperTest {
         when(provider.getText(bundle, "glinerhli.confirm.stopped", "Stopped {0}.", Locale.GERMAN, "Living Room Blinds"))
                 .thenReturn("Living Room Blinds gestoppt.");
 
-        CommandMapper localizedMapper = new CommandMapper(new I18nSupport(provider, bundle));
+        CommandMapper localizedMapper = new CommandMapper(new I18nSupport(provider, bundle), SPOKEN_NAMES);
         RollershutterItem blinds = new RollershutterItem("LivingRoomBlinds");
         blinds.setLabel("Living Room Blinds");
 

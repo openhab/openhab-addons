@@ -68,9 +68,9 @@ import org.openhab.voice.glinerhli.internal.embedding.TextEmbedder;
 import org.openhab.voice.glinerhli.internal.extraction.GlinerIntentExtractor;
 import org.openhab.voice.glinerhli.internal.extraction.IntentExtractor;
 import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
-import org.openhab.voice.glinerhli.internal.item.ItemSupport;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
 import org.openhab.voice.glinerhli.internal.mapping.CommandMapper;
+import org.openhab.voice.glinerhli.internal.mapping.SpokenNames;
 import org.openhab.voice.glinerhli.internal.model.ModelManager;
 import org.openhab.voice.glinerhli.internal.retrieval.PlayOption;
 import org.openhab.voice.glinerhli.internal.retrieval.ScoredItem;
@@ -129,6 +129,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     private final I18nSupport i18n;
     /** Absent when the engines are injected for testing. */
     private final @Nullable ModelManager modelManager;
+    private final SpokenNames spokenNames;
     private final CommandMapper commandMapper;
 
     private final ReentrantReadWriteLock engineLock = new ReentrantReadWriteLock();
@@ -164,7 +165,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         this.localeProvider = localeProvider;
         this.timeZoneProvider = timeZoneProvider;
         this.i18n = new I18nSupport(translationProvider, bundleContext.getBundle());
-        this.commandMapper = new CommandMapper(this.i18n);
+        this.spokenNames = new SpokenNames(itemRegistry, semanticTagRegistry);
+        this.commandMapper = new CommandMapper(this.i18n, this.spokenNames);
         this.modelManager = new ModelManager(httpClientFactory.getCommonHttpClient());
         this.indexExecutor = ThreadPoolManager.getPoolBasedSequentialScheduledExecutorService("voice-glinerhli-index",
                 "voice-glinerhli-index");
@@ -193,7 +195,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         this.localeProvider = localeProvider;
         this.timeZoneProvider = timeZoneProvider;
         this.i18n = i18n;
-        this.commandMapper = new CommandMapper(this.i18n);
+        this.spokenNames = new SpokenNames(itemRegistry, semanticTagRegistry);
+        this.commandMapper = new CommandMapper(this.i18n, this.spokenNames);
         this.modelManager = null;
         this.indexExecutor = null;
         this.config = config;
@@ -387,7 +390,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         commands.forEach((item, command) -> itemsByCommand.computeIfAbsent(command, c -> new ArrayList<>()).add(item));
         // Toggling items in different states would switch some on and others off, which is rarely what is meant
         if (parsed.intent() == Intent.TOGGLE && itemsByCommand.size() > 1) {
-            String names = commands.keySet().stream().map(ItemSupport::displayName).collect(Collectors.joining(", "));
+            String names = commands.keySet().stream().map(spokenNames::nameOf).collect(Collectors.joining(", "));
             throw new InterpretationException(i18n.getText(locale, "glinerhli.error.toggle_mixed_states",
                     "Cannot toggle {0} together because they are in different states.", names));
         }
@@ -679,7 +682,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     private void validateWritePermission(Item item, Locale locale) throws InterpretationException {
         if (itemPermissionResolver.getPermission(item) != ItemPermission.READ_WRITE) {
             throw new UnrecoverableInterpretationException(i18n.getText(locale, "glinerhli.error.read_only",
-                    "{0} is read-only and cannot be controlled.", ItemSupport.displayName(item)));
+                    "{0} is read-only and cannot be controlled.", spokenNames.nameOf(item)));
         }
     }
 
