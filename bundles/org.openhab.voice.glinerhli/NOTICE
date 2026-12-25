@@ -1,0 +1,35 @@
+This content is produced and maintained by the openHAB project.
+
+* Project home: https://www.openhab.org
+
+== Declared Project Licenses
+
+This program and the accompanying materials are made available under the terms
+of the Eclipse Public License 2.0 which is available at
+https://www.eclipse.org/legal/epl-2.0/.
+
+== Source Code
+
+https://github.com/openhab/openhab-addons
+
+== Third-party Content
+
+com.microsoft.onnxruntime: onnxruntime
+* License: MIT License
+* Project: https://onnxruntime.ai/
+* Source: https://github.com/microsoft/onnxruntime
+
+ai.djl: api
+* License: Apache 2.0 License
+* Project: https://djl.ai/
+* Source: https://github.com/deepjavalibrary/djl
+
+ai.djl.huggingface: tokenizers
+* License: Apache 2.0 License
+* Project: https://djl.ai/
+* Source: https://github.com/deepjavalibrary/djl/tree/master/extensions/tokenizers
+
+native dependency: Hugging Face Tokenizers
+* License: Apache 2.0 License
+* Project: https://github.com/huggingface/tokenizers
+* Source: https://github.com/huggingface/tokenizers
