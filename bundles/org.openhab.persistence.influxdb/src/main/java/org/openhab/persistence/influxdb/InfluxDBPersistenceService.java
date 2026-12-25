@@ -31,6 +31,8 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import javax.measure.Unit;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.common.ThreadPoolManager;
@@ -40,6 +42,7 @@ import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemFactory;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.ItemUtil;
+import org.openhab.core.library.items.NumberItem;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.library.types.PercentType;
@@ -362,7 +365,13 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
                 measurementName = measurementName.replace('_', '.');
             }
 
-            State storeState = normalize(baseItemType, state);
+            State unitState = toItemUnit(baseItem != null ? baseItem : item, state);
+            if (unitState == null) {
+                logger.warn("State {} of item '{}' is not stored, it cannot be converted to the unit of the item",
+                        state, itemName);
+                return null;
+            }
+            State storeState = normalize(baseItemType, unitState);
             Object value = InfluxDBStateConvertUtils.stateToObject(storeState);
 
             InfluxPoint.Builder pointBuilder = InfluxPoint.newBuilder(measurementName).withTime(timeStamp)
@@ -387,6 +396,22 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
 
             return pointBuilder.build();
         });
+    }
+
+    /**
+     * Converts a quantity stored for a Number item to the unit of the item, like the item does for its own state.
+     * <p />
+     * InfluxDB stores only the number and it is read back in the item unit, so {@code 1 kW} for an item with unit
+     * {@code W} has to be written as 1000.
+     *
+     * @return the state in the unit of the item, or <code>null</code> if the quantity cannot be converted to it
+     */
+    private @Nullable State toItemUnit(Item item, State state) {
+        if (!(item instanceof NumberItem numberItem) || !(state instanceof QuantityType<?> quantity)) {
+            return state;
+        }
+        Unit<?> unit = numberItem.getUnit();
+        return unit == null ? state : quantity.toInvertibleUnit(unit);
     }
 
     /**
