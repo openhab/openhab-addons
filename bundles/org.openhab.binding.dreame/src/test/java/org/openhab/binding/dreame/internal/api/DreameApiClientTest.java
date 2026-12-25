@@ -149,7 +149,8 @@ class DreameApiClientTest {
                   {"did":"123","customName":"","model":"dreame.mower.g2422","masterUid":"42","bindDomain":"host:8883","property":"{}",
                    "deviceInfo":{"displayName":"A1 Pro 2000"}},
                   {"did":"124","customName":"MOVA 1000","model":"mova.mower.g2405c","masterUid":"43","bindDomain":"mova-host:19974","property":"{}"},
-                  {"did":"456","name":"Vacuum","model":"dreame.vacuum.r2228o"}
+                  {"did":"456","name":"Vacuum","model":"dreame.vacuum.r2228o"},
+                  {"did":"457","name":"MOVA V50","model":"mova.vacuum.r2582h"}
                 ]}}}
                 """;
 
@@ -158,7 +159,8 @@ class DreameApiClientTest {
 
         assertEquals(List.of(new DreameDevice("123", "A1 Pro 2000", "dreame.mower.g2422", "", "42", "host:8883", "{}"),
                 new DreameDevice("124", "MOVA 1000", "mova.mower.g2405c", "", "43", "mova-host:19974", "{}"),
-                new DreameDevice("456", "Vacuum", "dreame.vacuum.r2228o", "", "", "", "")), devices);
+                new DreameDevice("456", "Vacuum", "dreame.vacuum.r2228o", "", "", "", ""),
+                new DreameDevice("457", "MOVA V50", "mova.vacuum.r2582h", "", "", "", "")), devices);
     }
 
     @Test
