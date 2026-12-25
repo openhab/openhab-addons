@@ -48,6 +48,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.BridgeHandler;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
@@ -153,6 +154,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private final MeterValueMapper meterValues = new MeterValueMapper();
 
     private volatile int connectorId = 1;
+    private @Nullable ThingUID chargePointUID;
     private volatile boolean forceTxDefaultProfile;
     private volatile boolean chargePointMax;
     private volatile boolean disableSmartCharging;
@@ -200,6 +202,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private long lastProfileSentAt;
     private long profileGeneration;
     private long lastPublishedGeneration;
+    private long deferredGeneration;
     private @Nullable ScheduledFuture<?> pendingFlush;
     private @Nullable ScheduledFuture<?> pollTask;
     private @Nullable ScheduledFuture<?> stuckTask;
@@ -222,7 +225,16 @@ public class OcppConnectorHandler extends BaseThingHandler {
     @Override
     public void initialize() {
         OcppConnectorConfiguration config = getConfigAs(OcppConnectorConfiguration.class);
+        ThingUID bridgeUID = getThing().getBridgeUID();
+        if (config.connectorId != connectorId || !Objects.equals(bridgeUID, chargePointUID)) {
+            // A limit still waiting, or still to be answered, was meant for the outlet the Thing pointed at before.
+            synchronized (lock) {
+                limitDeferred = false;
+                lastPublishedGeneration = profileGeneration;
+            }
+        }
         connectorId = config.connectorId;
+        chargePointUID = bridgeUID;
         forceTxDefaultProfile = config.forceTxDefaultProfile;
         chargePointMax = PURPOSE_CHARGE_POINT_MAX.equals(config.profilePurpose);
         stopRefusalLogged = false;
@@ -311,7 +323,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             synchronized (lock) {
                 cancel(stuckTask);
                 if (pendingFlush != null) {
-                    limitDeferred = true;
+                    deferLimit(profileGeneration);
                 }
                 cancel(pendingFlush);
                 stuckTask = null;
@@ -341,7 +353,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         synchronized (lock) {
             cancel(stuckTask);
             if (pendingFlush != null) {
-                limitDeferred = true;
+                deferLimit(profileGeneration);
             }
             cancel(pendingFlush);
             cancel(profileRetryTask);
@@ -462,7 +474,19 @@ public class OcppConnectorHandler extends BaseThingHandler {
         if (isReadyToSend()) {
             coalesceProfile(paused ? 0.0 : currentLimitAmps);
         } else {
+            synchronized (lock) {
+                deferLimit(profileGeneration);
+            }
+        }
+    }
+
+    /**
+     * @param generation the newest profile that did not bring the waiting limit across, so its answer settles nothing
+     */
+    private void deferLimit(long generation) {
+        synchronized (lock) {
             limitDeferred = true;
+            deferredGeneration = Math.max(deferredGeneration, generation);
         }
     }
 
@@ -737,7 +761,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             if (ex == null && confirmation instanceof SetChargingProfileConfirmation profile
                     && profile.getStatus() == ChargingProfileStatus.Accepted) {
                 if (claimPublication(claim)) {
-                    profileLanded();
+                    profileLanded(claim);
                     publishAcceptedLimit(claim);
                     lastAccepted = claim;
                     if (persists) {
@@ -760,7 +784,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             } else if (ex == null) {
                 logger.debug("SetChargingProfile on connector {} not accepted: {}", connectorId, confirmation);
             } else {
-                limitDeferred = true;
+                deferLimit(claim.generation());
                 retryProfileLater();
             }
         });
@@ -811,9 +835,12 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
     }
 
-    private void profileLanded() {
-        limitDeferred = false;
+    private void profileLanded(ProfileClaim claim) {
         synchronized (lock) {
+            if (limitDeferred && claim.generation() <= deferredGeneration) {
+                return;
+            }
+            limitDeferred = false;
             profileRetries = 0;
             cancel(profileRetryTask);
             profileRetryTask = null;
@@ -892,7 +919,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 .whenComplete((confirmation, ex) -> {
                     if (ex == null && isCleared(confirmation)) {
                         if (claimPublication(claim)) {
-                            profileLanded();
+                            profileLanded(claim);
                             updateState(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
                             updateState(CHANNEL_POWER_LIMIT, UnDefType.UNDEF);
                             updateState(CHANNEL_PAUSE, OnOffType.OFF);
@@ -907,8 +934,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     } else if (ex == null) {
                         logger.debug("ClearChargingProfile on connector {} not accepted: {}", connectorId,
                                 confirmation);
+                    } else if (!isCurrent(claim)) {
+                        logger.debug("Stale ClearChargingProfile answer on connector {} ignored", connectorId);
                     } else {
-                        limitDeferred = true;
+                        deferLimit(claim.generation());
                         retryProfileLater();
                     }
                 });
