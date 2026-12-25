@@ -16,9 +16,11 @@ import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneExpanded;
@@ -60,4 +62,14 @@ public interface LeapMessageParserCallbacks {
     void handleMultipleOccupancyGroupDefinition(List<OccupancyGroup> oGroupList);
 
     void handleButtonStatus(ButtonStatus buttonStatus);
+
+    void handleAwayStatus(AwayStatus awayStatus);
+
+    void handleDeviceStatus(DeviceStatus deviceStatus);
+
+    /**
+     * Handles the complete status list of every device, as the bridge answers a tagged read of /device/status. A push
+     * for the subscription lists only the devices that changed, and goes to {@link #handleDeviceStatus} instead.
+     */
+    void handleDeviceStatuses(List<DeviceStatus> deviceStatuses);
 }

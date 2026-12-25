@@ -74,6 +74,8 @@ public class LutronBindingConstants {
     public static final String CHANNEL_FANSPEED = "fanspeed";
     public static final String CHANNEL_FANLEVEL = "fanlevel";
     public static final String CHANNEL_COMMAND = "command"; // For LEAP bridge debugging
+    public static final String CHANNEL_SMART_AWAY = "smartAway";
+    public static final String CHANNEL_LOW_BATTERY = "lowBattery";
 
     // Bridge config properties (used by discovery service)
     public static final String HOST = "ipAddress";

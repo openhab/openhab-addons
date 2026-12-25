@@ -25,14 +25,18 @@ import java.util.List;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
- * Tests how {@link LeapMessageParser} collects paged responses.
+ * Tests how {@link LeapMessageParser} collects paged responses and dispatches status messages.
  *
  * @author Christopher Smith - Initial contribution
  */
@@ -61,6 +65,102 @@ class LeapMessageParserTest {
         public Instant instant() {
             return now;
         }
+    }
+
+    @Test
+    void awayStatusIsDispatched() {
+        parser.handleMessage("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneAwayStatus",\
+                "StatusCode":"200 OK","Url":"/system/away/1/status"},"Body":{"AwayStatus":\
+                {"href":"/system/away/1/status","EnabledState":"Enabled","ActiveState":"Active"}}}""");
+
+        ArgumentCaptor<AwayStatus> captor = ArgumentCaptor.forClass(AwayStatus.class);
+        verify(callback).handleAwayStatus(captor.capture());
+        assertEquals("Enabled", captor.getValue().enabledState);
+    }
+
+    @Test
+    void taggedDeviceStatusReadIsDispatchedAsTheCompleteList() {
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status","ClientTag":"%s1"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/1/status","Device":{"href":"/device/1"},"FailedTransfers":{"Count":0}},\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}}]}}"""
+                .formatted(Request.DEVICE_STATUS_TAG_PREFIX));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<DeviceStatus>> captor = ArgumentCaptor.forClass(List.class);
+        verify(callback).handleDeviceStatuses(captor.capture());
+        List<DeviceStatus> statuses = captor.getValue();
+        assertEquals(2, statuses.size());
+        assertEquals(1, statuses.get(0).getDevice());
+        assertNull(statuses.get(0).batteryStatus);
+        assertEquals(3, statuses.get(1).getDevice());
+        assertEquals("Good", statuses.get(1).batteryStatus.levelState);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "SubscribeResponse", "ReadResponse" })
+    void untaggedDeviceStatusListIsDispatchedOneDeviceAtATime(String communiqueType) {
+        // Pushes for the subscription look like this and hold only the devices that changed
+        parser.handleMessage("""
+                {"CommuniqueType":"%s","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status"},"Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}}]}}"""
+                .formatted(communiqueType));
+
+        ArgumentCaptor<DeviceStatus> captor = ArgumentCaptor.forClass(DeviceStatus.class);
+        verify(callback).handleDeviceStatus(captor.capture());
+        assertEquals(3, captor.getValue().getDevice());
+        verify(callback, never()).handleDeviceStatuses(any());
+    }
+
+    @Test
+    void pagedDeviceStatusReadIsCompleteOnlyAfterTheLastPage() {
+        String firstPage = """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status","ClientTag":"%s",%s},"Body":{"DeviceStatuses":[\
+                {"href":"/device/%d/status","Device":{"href":"/device/%d"},"BatteryStatus":{"LevelState":"Good"}}]}}""";
+        parser.handleMessage(firstPage.formatted(Request.DEVICE_STATUS_TAG_PREFIX + "1",
+                "\"Paging\":{\"ContinuationToken\":\"" + TOKEN + "\"}", 3, 3));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+        parser.handleMessage(firstPage.formatted(tag, "\"Paging\":{}", 4, 4));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<DeviceStatus>> captor = ArgumentCaptor.forClass(List.class);
+        verify(callback).handleDeviceStatuses(captor.capture());
+        assertEquals(2, captor.getValue().size());
+    }
+
+    @Test
+    void partOfAPagedDeviceStatusReadIsNotTheCompleteList() {
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status","ClientTag":"%s1","Paging":{"ContinuationToken":"%s"}},\
+                "Body":{"DeviceStatuses":[\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}}]}}"""
+                .formatted(Request.DEVICE_STATUS_TAG_PREFIX, TOKEN));
+        String tag = nextPageRequestHeader().get("ClientTag").getAsString();
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ExceptionResponse","Header":{"MessageBodyType":"ExceptionDetail",\
+                "StatusCode":"500 InternalServerError","Url":"/device/status","ClientTag":"%s"},\
+                "Body":{"Message":"failed"}}""".formatted(tag));
+
+        verify(callback).handleDeviceStatus(any());
+        verify(callback, never()).handleDeviceStatuses(any());
+    }
+
+    @Test
+    void singleDeviceStatusIsDispatched() {
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/3/status"},"Body":{"DeviceStatus":\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Low"}}}}""");
+
+        ArgumentCaptor<DeviceStatus> captor = ArgumentCaptor.forClass(DeviceStatus.class);
+        verify(callback).handleDeviceStatus(captor.capture());
+        assertEquals("Low", captor.getValue().batteryStatus.levelState);
     }
 
     @Test
