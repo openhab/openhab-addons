@@ -73,7 +73,7 @@ public final class ReflectionUtil {
      */
     public static void setPrivate(Object object, String fieldName, Object value)
             throws NoSuchFieldException, SecurityException, IllegalArgumentException, IllegalAccessException {
-        Field field = object.getClass().getDeclaredField(fieldName);
+        Field field = getFieldFromClassHierarchy(object.getClass(), fieldName);
         field.setAccessible(true);
         field.set(object, value);
     }
