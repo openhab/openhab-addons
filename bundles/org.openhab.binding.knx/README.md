@@ -491,11 +491,12 @@ openHAB reads and writes secure group addresses, and control channels answer rea
 KNX devices only accept secure telegrams from senders they know.
 Before exporting the keyring, link every secure group address openHAB uses to the tunnel openHAB connects through in ETS, or in router mode to a dummy device with the address set in `localSourceAddr`.
 Then download the devices on these group addresses again, a device learns its senders only from a download.
-A device that does not know openHAB as a sender ignores its telegrams, and openHAB cannot tell: a command is logged as written and a read ends in a timeout.
+A device that does not know openHAB as a sender ignores its telegrams, and openHAB cannot tell: a command looks like it was sent and a read ends in a timeout.
 In tunnel mode leave `localSourceAddr` at `0.0.0`, openHAB then sends with the address of the tunnel.
+Without a secure tunnel, an interface with several tunnels can give openHAB another tunnel after a reconnect, so link the group addresses to every tunnel openHAB can get.
 In router mode with `localSourceAddr` at `0.0.0` and with a serial bridge openHAB has no address to send with: it logs a warning and does not send to secure group addresses.
 Outgoing secure telegrams are numbered from the system clock, so the openHAB host needs the correct time.
-With a system time before 2018 nothing is sent to secure group addresses.
+A bridge that starts with a system time before 2018 sends nothing to secure group addresses until the time is set.
 
 ## Examples
 

@@ -234,7 +234,10 @@ public abstract class AbstractKNXClient implements NetworkLinkListener, KNXClien
             // Protected ctor using given TransportLayerImpl is available (custom class to be inherited)
             // which also copies the relevant content of the supplied SAL to a new SAL instance created
             // by SecureManagement ctor.
-            CustomSecureManagement sal = new CustomSecureManagement(tl, openhabSecurity, tunnelAddress(link),
+            IndividualAddress tunnelAddress = tunnelAddress(link);
+            logger.debug("Bridge {}, address assigned by the KNX interface: {}", thingUID,
+                    tunnelAddress != null ? tunnelAddress : "none");
+            CustomSecureManagement sal = new CustomSecureManagement(tl, openhabSecurity, tunnelAddress,
                     InstantSource.system(), leastSequenceNumber);
 
             logger.debug("GAs: {}  Send: {}, S={}", sal.security().groupKeys().size(),

@@ -96,8 +96,8 @@ public class CustomSecureManagement extends SecureManagement {
         }
     }
 
-    // The sender is part of what the receiver checks. A KNX interface puts its own address on a telegram that
-    // carries 0.0.0, so on a tunnel that address has to be used here as well.
+    // The sender is part of what the receiver checks. A KNX interface puts the address of the tunnel on a telegram
+    // that carries 0.0.0, so on a tunnel that address has to be used here as well.
     private IndividualAddress sender(final IndividualAddress configured, final GroupAddress dst) {
         if (configured.getRawAddress() != 0) {
             return configured;
