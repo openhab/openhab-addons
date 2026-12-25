@@ -22,6 +22,12 @@
 			<advanced>true</advanced>
 		</parameter>
 
+		<parameter name="componentConfigs" type="text">
+			<label>Component Configurations</label>
+			<description>Cached MQTT discovery configurations for standalone components without channels.</description>
+			<advanced>true</advanced>
+		</parameter>
+
 		<parameter name="allowedOrigins" type="text" multiple="true">
 			<label>Allowed Origins</label>
 			<description>HTTP or HTTPS origins allowed for Image downloads, such as https://camera.local:8443. Leave empty to
