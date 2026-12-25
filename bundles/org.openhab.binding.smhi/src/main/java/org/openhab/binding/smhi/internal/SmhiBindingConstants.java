@@ -108,8 +108,8 @@ public class SmhiBindingConstants {
             Map.entry("degree", Units.DEGREE_ANGLE), Map.entry("m/s", Units.METRE_PER_SECOND),
             Map.entry("m s**-1", Units.METRE_PER_SECOND), Map.entry("percent", Units.PERCENT),
             Map.entry("hPa", MetricPrefix.HECTO(SIUnits.PASCAL)), Map.entry("km", MetricPrefix.KILO(SIUnits.METRE)),
-            Map.entry("fraction", Units.PERCENT), Map.entry("octas", Units.PERCENT), Map.entry("m", SIUnits.METRE),
-            Map.entry("kg/m2", Units.MILLIMETRE_PER_HOUR), Map.entry("%", Units.PERCENT),
+            Map.entry("fraction", Units.PERCENT), Map.entry("octas", Units.PERCENT), Map.entry("oktas", Units.PERCENT),
+            Map.entry("m", SIUnits.METRE), Map.entry("kg/m2", Units.MILLIMETRE_PER_HOUR), Map.entry("%", Units.PERCENT),
             Map.entry("mm", MetricPrefix.MILLI(SIUnits.METRE)));
 
     public static final Map<Unit<?>, SemanticTag> SEMANTIC_PROPERTIES = Map.ofEntries(

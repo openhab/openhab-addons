@@ -30,6 +30,8 @@ import javax.measure.Unit;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.smhi.provider.ParameterMetadata;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
@@ -210,6 +212,17 @@ public class SmhiTest {
                 }));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "octas", "oktas", "fraction" })
+    public void convertedUnitTest(String unit) {
+        ParameterMetadata metadata = new ParameterMetadata(TOTAL_CLOUD_COVER, "tcc", "Total Cloud Cover",
+                "entireAtmosphere", BigDecimal.ZERO, unit, DEFAULT_MISSING_VALUE);
+        BigDecimal max = "fraction".equals(unit) ? BigDecimal.ONE : BigDecimal.valueOf(8);
+
+        assertEquals(new QuantityType<>(100, Units.PERCENT), Util.getParameterAsState(metadata, max));
+        assertEquals(new QuantityType<>(-1, Units.PERCENT), Util.getParameterAsState(metadata, DEFAULT_MISSING_VALUE));
+    }
+
     @Test
     public void forecastAggregatorTest() {
         assertNotNull(timeSeries);
@@ -255,7 +268,7 @@ public class SmhiTest {
                 if (expectedValue.equals(metadata.missingValue())
                         || (metadata.name().equals(PERCENT_FROZEN) && expectedValue.equals(BigDecimal.valueOf(-9)))) {
                     expectedValue = BigDecimal.valueOf(-1);
-                } else if (metadata.unit().equals("octas")) {
+                } else if (metadata.unit().equals("oktas")) {
                     expectedValue = OCTAS_TO_PERCENT.multiply(expectedValue);
                 } else if (metadata.unit().equals("fraction")) {
                     expectedValue = FRACTION_TO_PERCENT.multiply(expectedValue);
