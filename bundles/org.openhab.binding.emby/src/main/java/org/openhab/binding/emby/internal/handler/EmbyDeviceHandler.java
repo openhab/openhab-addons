@@ -17,6 +17,7 @@ import static org.openhab.binding.emby.internal.EmbyBindingConstants.*;
 import static org.openhab.core.thing.ThingStatus.OFFLINE;
 import static org.openhab.core.thing.ThingStatusDetail.*;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.Arrays;
@@ -37,6 +38,7 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.config.core.validation.ConfigValidationException;
 import org.openhab.core.config.core.validation.ConfigValidationMessage;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.library.types.NextPreviousType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PlayPauseType;
 import org.openhab.core.library.types.QuantityType;
@@ -78,6 +80,7 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
     private @Nullable EmbyPlayStateModel currentPlayState;
     private @Nullable EmbyBridgeHandler bridgeHandler;
     private @Nullable String lastImageUrl;
+    private @Nullable String lastTitle;
     private @Nullable String lastShowTitle;
     private @Nullable String lastMediaType;
     private boolean lastMuted = false;
@@ -182,10 +185,9 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                     updateState(channelUID, UnDefType.UNDEF);
                     return;
                 }
-                if (command instanceof PlayPauseType) {
-                    String url = CONTROL_SESSION + play.getId()
-                            + (PlayPauseType.PLAY.equals(command) ? CONTROL_PLAY : CONTROL_PAUSE);
-                    handler.sendCommand(url);
+                String playingPath = playingPathFor(command);
+                if (playingPath != null) {
+                    handler.sendCommand(CONTROL_SESSION + play.getId() + playingPath);
                 }
                 break;
 
@@ -215,6 +217,17 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
         }
     }
 
+    static @Nullable String playingPathFor(Command command) {
+        return switch (command) {
+            case PlayPauseType playPause -> playPause == PlayPauseType.PLAY ? CONTROL_PLAY : CONTROL_PAUSE;
+            case NextPreviousType nextPrevious ->
+                nextPrevious == NextPreviousType.NEXT ? CONTROL_NEXT : CONTROL_PREVIOUS;
+            case RewindFastforwardType rewindFastforward ->
+                rewindFastforward == RewindFastforwardType.FASTFORWARD ? CONTROL_FASTFORWARD : CONTROL_REWIND;
+            default -> null;
+        };
+    }
+
     private State pollCurrentValue(ChannelUID channelUID) {
         final EmbyPlayStateModel play = currentPlayState;
 
@@ -237,11 +250,10 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                 if (play == null) {
                     yield UnDefType.UNDEF;
                 }
-                Boolean stopped = play.getEmbyPlayStatePausedState();
-                yield Boolean.TRUE.equals(stopped) ? OnOffType.ON : OnOffType.OFF;
+                yield play.isStopped() ? OnOffType.ON : OnOffType.OFF;
             }
             case CHANNEL_TITLE -> createStringState(play != null ? play.getNowPlayingName() : null);
-            case CHANNEL_SHOWTITLE -> createStringState(lastShowTitle);
+            case CHANNEL_SHOWTITLE -> createStringState(play != null ? play.getShowTitle() : lastShowTitle);
             case CHANNEL_MEDIATYPE -> createStringState(lastMediaType);
             case CHANNEL_CURRENTTIME -> (lastCurrentTime < 0) ? UnDefType.UNDEF
                     : createQuantityState(convertTicksToSeconds(lastCurrentTime), Units.SECOND);
@@ -258,6 +270,7 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
         if (state == EmbyState.STOP || state == EmbyState.END) {
             // reset all last-* fields
             lastImageUrl = null;
+            lastTitle = null;
             lastShowTitle = null;
             lastMediaType = null;
             lastMuted = false;
@@ -286,8 +299,13 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
         this.currentPlayState = playstate;
 
         try {
+            boolean useHttps = false;
+            final EmbyBridgeHandler handler = this.bridgeHandler;
+            if (handler != null) {
+                useHttps = handler.isUseHttps();
+            }
             URI imageURI = playstate.getPrimaryImageURL(hostname, embyport, cfg.imageImageType, cfg.imageMaxWidth,
-                    cfg.imageMaxHeight);
+                    cfg.imageMaxHeight, useHttps);
 
             if (playstate.getNowPlayingItem() == null) {
                 updateState(EmbyState.END);
@@ -307,8 +325,7 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
             String newImage = imageURI.toString();
             if (!newImage.equals(lastImageUrl)) {
                 updatePrimaryImageURL(newImage);
-                logger.trace("Throttled updatePrimaryImageURL: {}", newImage);
-                lastImageUrl = newImage;
+                logger.trace("Updated primary image URL: {}", newImage);
             }
 
             // Mute (instant)
@@ -319,39 +336,38 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                 lastMuted = newMute;
             }
 
-            // Show Title
             String newTitle = playstate.getNowPlayingName();
-            if (!newTitle.equals(lastShowTitle)) {
-                updateShowTitle(newTitle);
-                logger.trace("Throttled updateShowTitle: {}", newTitle);
-
-                lastShowTitle = newTitle;
+            if (!newTitle.equals(lastTitle)) {
+                updateTitle(newTitle);
+                logger.trace("Updated title: {}", newTitle);
             }
 
-            // CurrentTime
+            String newShowTitle = playstate.getShowTitle();
+            if (!newShowTitle.equals(lastShowTitle)) {
+                updateShowTitle(newShowTitle);
+                logger.trace("Updated show title: {}", newShowTitle);
+            }
+
+            // CurrentTime (high-frequency Sessions packets)
             long newTime = playstate.getNowPlayingTime().longValue();
-            if (newTime != lastCurrentTime) {
+            if (newTime != lastCurrentTime && throttle.shouldProceed("updateCurrentTime")) {
                 updateCurrentTime(newTime);
                 logger.trace("Throttled updateCurrentTime: {}", newTime);
-
-                lastCurrentTime = newTime;
             }
 
             // Duration
-            long newDur = playstate.getNowPlayingTotalTime().longValue();
-            if (newDur != lastDuration) {
+            BigDecimal totalTicks = playstate.getNowPlayingTotalTime();
+            long newDur = totalTicks != null ? totalTicks.longValue() : -1;
+            if (newDur != lastDuration && throttle.shouldProceed("updateDuration")) {
                 updateDuration(newDur);
                 logger.trace("Throttled updateDuration: {}", newDur);
-
-                lastDuration = newDur;
             }
 
             // MediaType
             String newType = playstate.getNowPlayingMediaType();
             if (!newType.equals(lastMediaType)) {
                 updateMediaType(newType);
-                logger.trace("Throttled updateMediaType: {}", newType);
-                lastMediaType = newType;
+                logger.trace("Updated media type: {}", newType);
             }
 
         } catch (URISyntaxException e) {
@@ -385,12 +401,6 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
                         "@text/thing.status.device.config.notNumber" + CHANNEL_IMAGEURL_CONFIG_MAXHEIGHT);
             }
             cfg.imageMaxHeight = maxHeight;
-            String pct = getOrDefault(imgCfg, CHANNEL_IMAGEURL_CONFIG_PERCENTPLAYED, "false");
-            if (!("true".equalsIgnoreCase(pct) || "false".equalsIgnoreCase(pct))) {
-                throwValidationError(CHANNEL_IMAGEURL_CONFIG_PERCENTPLAYED,
-                        "thing.status.device.config.booleanRequried" + CHANNEL_IMAGEURL_CONFIG_PERCENTPLAYED);
-            }
-            cfg.imagePercentPlayed = Boolean.parseBoolean(pct);
 
             String imgType = getOrDefault(imgCfg, CHANNEL_IMAGEURL_CONFIG_TYPE, "Primary");
             if (!ALLOWED_IMAGE_TYPES.contains(imgType)) {
@@ -442,7 +452,7 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
             } catch (ConfigValidationException e) {
                 updateStatus(CONFIGURATION_ERROR, "@text/thing.status.device.configInValid " + e.getMessage());
             } catch (Exception e) {
-                updateStatus(COMMUNICATION_ERROR, "@text/thing.status.device.initalizationFalied");
+                updateStatus(COMMUNICATION_ERROR, "@text/thing.status.device.initializationFailed");
                 logger.error("Initialization failed: {}", e.getMessage());
             }
         });
@@ -490,44 +500,43 @@ public class EmbyDeviceHandler extends BaseThingHandler implements EmbyEventList
 
     @Override
     public void updateTitle(String title) {
-        if (throttle.shouldProceed("updateTitle")) {
-            updateState(CHANNEL_TITLE, createStringState(title));
-        }
+        updateState(CHANNEL_TITLE, createStringState(title));
+        lastTitle = title;
     }
 
     @Override
     public void updatePrimaryImageURL(String imageUrl) {
-        if (throttle.shouldProceed("updatePrimaryImageURL")) {
-            updateState(CHANNEL_IMAGEURL, createStringState(imageUrl));
-        }
+        updateState(CHANNEL_IMAGEURL, createStringState(imageUrl));
+        lastImageUrl = imageUrl;
     }
 
     @Override
     public void updateShowTitle(String title) {
-        if (throttle.shouldProceed("updateShowTitle")) {
-            updateState(CHANNEL_SHOWTITLE, createStringState(title));
-        }
+        updateState(CHANNEL_SHOWTITLE, createStringState(title));
+        lastShowTitle = title;
     }
 
     @Override
     public void updateMediaType(String mediaType) {
-        if (throttle.shouldProceed("updateMediaType")) {
-            updateState(CHANNEL_MEDIATYPE, createStringState(mediaType));
-        }
+        updateState(CHANNEL_MEDIATYPE, createStringState(mediaType));
+        lastMediaType = mediaType;
     }
 
     @Override
     public void updateCurrentTime(long currentTime) {
-        if (throttle.shouldProceed("updateCurrentTime")) {
-            updateState(CHANNEL_CURRENTTIME, createQuantityState(convertTicksToSeconds(currentTime), Units.SECOND));
-        }
+        updateState(CHANNEL_CURRENTTIME, createQuantityState(convertTicksToSeconds(currentTime), Units.SECOND));
+        lastCurrentTime = currentTime;
     }
 
     @Override
     public void updateDuration(long duration) {
-        if (throttle.shouldProceed("updateDuration")) {
-            updateState(CHANNEL_DURATION, createQuantityState(convertTicksToSeconds(duration), Units.SECOND));
+        if (duration < 0) {
+            updateState(CHANNEL_DURATION, UnDefType.UNDEF);
+            lastDuration = -1;
+            return;
         }
+        updateState(CHANNEL_DURATION, createQuantityState(convertTicksToSeconds(duration), Units.SECOND));
+        lastDuration = duration;
     }
 
     private State createStringState(@Nullable String string) {

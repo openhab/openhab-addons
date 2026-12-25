@@ -12,6 +12,7 @@
 			<parameter name="api" type="text" required="true">
 				<label>API Key</label>
 				<description>This is the API key generated from EMBY used for Authorization.</description>
+				<context>password</context>
 			</parameter>
 			<parameter name="ipAddress" type="text" required="true">
 				<label>Server Host</label>
@@ -22,6 +23,13 @@
 				<label>Server Port</label>
 				<description>Port number for the EMBY server.</description>
 				<default>8096</default>
+			</parameter>
+			<parameter name="useHttps" type="boolean">
+				<label>Use HTTPS</label>
+				<description>Use HTTPS and WSS to reach the Emby server. Default is HTTP/WS. Set the port to the TLS port (often
+					8920) when enabled.</description>
+				<default>false</default>
+				<advanced>true</advanced>
 			</parameter>
 			<parameter name="refreshInterval" type="integer" min="1000">
 				<label>Refresh Interval</label>
@@ -65,14 +73,14 @@
 	<channel-type id="title">
 		<item-type>String</item-type>
 		<label>Title</label>
-		<description>Title of the current song</description>
+		<description>Name of the currently playing item (song, episode, or movie)</description>
 		<state readOnly="true" pattern="%s"/>
 	</channel-type>
 
 	<channel-type id="show-title">
 		<item-type>String</item-type>
 		<label>Show Title</label>
-		<description>Title of the current show</description>
+		<description>Series name for episodes; otherwise the same as title</description>
 		<state readOnly="true" pattern="%s"/>
 	</channel-type>
 
@@ -86,7 +94,7 @@
 	<channel-type id="stop">
 		<item-type>Switch</item-type>
 		<label>Stop</label>
-		<description>Stops the player. ON if the player is stopped.</description>
+		<description>Stops the player. ON if the player is stopped, not when paused.</description>
 	</channel-type>
 
 	<channel-type id="mute">
@@ -144,11 +152,6 @@
 			<parameter name="imageUrlMaxWidth" type="text">
 				<label>Image Max Width</label>
 				<description>The maximum width of the image that will be retrieved.</description>
-			</parameter>
-			<parameter name="imageUrlPercentPlayed" type="boolean">
-				<label>Show Percent Played Overlay</label>
-				<description>If set to true, a percent played overlay will be added to the image. For example, using
-					PercentPlayed=47 will overlay a 47% progress indicator. Default is false.</description>
 			</parameter>
 		</config-description>
 	</channel-type>

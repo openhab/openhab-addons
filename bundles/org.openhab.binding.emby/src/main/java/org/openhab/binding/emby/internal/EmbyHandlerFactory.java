@@ -27,12 +27,14 @@ import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.emby.internal.discovery.EmbyClientDiscoveryService;
 import org.openhab.binding.emby.internal.handler.EmbyBridgeHandler;
 import org.openhab.binding.emby.internal.handler.EmbyDeviceHandler;
 import org.openhab.core.config.discovery.DiscoveryService;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.io.net.http.WebSocketFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
@@ -66,6 +68,7 @@ public class EmbyHandlerFactory extends BaseThingHandlerFactory {
 
     private TranslationProvider i18nProvider;
     private WebSocketClient webSocketClient;
+    private HttpClient httpClient;
 
     private static final Set<ThingTypeUID> SUPPORTED_THING_TYPES_UIDS = Collections
             .unmodifiableSet(Stream.of(THING_TYPE_EMBY_CONTROLLER, THING_TYPE_EMBY_DEVICE).collect(Collectors.toSet()));
@@ -76,9 +79,10 @@ public class EmbyHandlerFactory extends BaseThingHandlerFactory {
 
     @Activate
     public EmbyHandlerFactory(ComponentContext componentContext, @Reference TranslationProvider i18nProvider,
-            @Reference WebSocketFactory webSocketFactory) {
+            @Reference HttpClientFactory httpClientFactory, @Reference WebSocketFactory webSocketFactory) {
         super.activate(componentContext);
         this.i18nProvider = i18nProvider;
+        this.httpClient = httpClientFactory.getCommonHttpClient();
 
         // Create our own WebSocketClient with increased message size limit for Emby's large payloads
         // This follows the pattern used by LGWebOS binding for similar large payload requirements
@@ -114,7 +118,7 @@ public class EmbyHandlerFactory extends BaseThingHandlerFactory {
 
         if (THING_TYPE_EMBY_CONTROLLER.equals(thing.getThingTypeUID())) {
             EmbyBridgeHandler bridgeHandler = new EmbyBridgeHandler((Bridge) thing, this.webSocketClient,
-                    this.i18nProvider);
+                    this.httpClient, this.i18nProvider);
             Dictionary<String, Object> cfg = new Hashtable<>();
             cfg.put("bridgeUID", bridgeHandler.getThing().getUID().toString());
 

@@ -35,9 +35,9 @@ The following Configuration Parameter Keys are available:
 |-----------------|---------|---------------------------------------------------------|---------|----------|----------|
 | ipAddress       | Text    | IP address or hostname of the Emby server.              | N/A     | Yes      | No       |
 | api             | Text    | API Key generated from Emby for authorization.          | N/A     | Yes      | No       |
-| bufferSize      | Integer | WebSocket buffer size in bytes.                         | 10,000  | No       | No       |
+| port            | Integer | Port on which Emby is listening.                        | 8096    | No       | No       |
+| useHttps        | Boolean | Use HTTPS/WSS instead of HTTP/WS. TLS port is often 8920. | false   | No       | Yes      |
 | refreshInterval | Integer | Polling interval for play-state updates (milliseconds). | 10,000  | No       | No       |
-| port            | Integer | Port in which EMBY is listening for communication.      | 8096    | No       | No       |
 | discovery       | Boolean | Enable or disable automatic device discovery.           | true    | No       | Yes      |
 
 ### `device` Thing Configuration
@@ -54,11 +54,11 @@ The following Channel IDs are available for a `device` Thing:
 | Channel ID   | Item Type   | Config Parameters                                                     | Description                                                           |
 |--------------|-------------|-----------------------------------------------------------------------|-----------------------------------------------------------------------|
 | control      | Player      | None                                                                  | Playback control (play, pause, next, previous, fast-forward, rewind). |
-| stop         | Switch      | None                                                                  | Indicates playback state; OFF stops playback.                         |
-| title        | String      | None                                                                  | Title of the currently playing song.                                  |
-| show-title   | String      | None                                                                  | Title of the currently playing movie or TV show.                      |
+| stop         | Switch      | None                                                                  | ON when idle/stopped. Pause does not set this.                    |
+| title        | String      | None                                                                  | Name of the currently playing item (song, episode, or movie).         |
+| show-title   | String      | None                                                                  | Series name for episodes; otherwise the same as title.                |
 | mute         | Switch      | None                                                                  | Mute status control.                                                  |
-| image-url    | String      | imageUrlMaxHeight, imageMaxWidth, imageUrlType, imageUrlPercentPlayed | URL for current media artwork.                                        |
+| image-url    | String      | imageUrlMaxHeight, imageMaxWidth, imageUrlType                        | URL for current media artwork.                                        |
 | current-time | Number:Time | None                                                                  | Current playback position.                                            |
 | duration     | Number:Time | None                                                                  | Total media duration.                                                 |
 | media-type   | String      | None                                                                  | Type of media (e.g., Movie, Episode).                                 |
@@ -70,7 +70,6 @@ The following Channel IDs are available for a `device` Thing:
 | `imageUrlType`          | Text    | Primary | Specifies the image type to retrieve. Options include `Primary`, `Art`, `Backdrop`, `Banner`, `Logo`, `Thumb`, `Disc`, `Box`, `Screenshot`, `Menu`, and `Chapter`. |
 | `imageUrlMaxHeight`     | Text    | None    | The maximum height (in pixels) of the retrieved image.                                                                                                             |
 | `imageUrlMaxWidth`      | Text    | None    | The maximum width (in pixels) of the retrieved image.                                                                                                              |
-| `imageUrlPercentPlayed` | Boolean | false   | If true, adds an overlay indicating the percent played (e.g., 47%).                                                                                                |
 
 ## Full Example
 
@@ -80,11 +79,10 @@ The following Channel IDs are available for a `device` Thing:
 Bridge emby:controller:myEmbyServer [
     ipAddress="192.168.1.100",
     api="YOUR_EMBY_API_KEY",
-    bufferSize=16384,
     refreshInterval=2000,
     discovery=true
 ] {
-    Thing emby:device:myClientDevice [
+    Thing device myClientDevice [
         deviceID="YOUR_CLIENT_DEVICE_ID"
     ]
 }
@@ -127,7 +125,8 @@ sitemap emby label="Emby Control"
 
 ## Rule Actions
 
-All playback and control commands are now implemented as Rule Actions rather than channels. Use the standard `getActions` API in your rules to invoke these.
+Playback commands that are not channels are Rule Actions.
+Use `getActions` in DSL rules, or `actions.get` in JS Scripting.
 
 ### Available Actions
 
@@ -144,7 +143,7 @@ rule "Play Movie on Emby"
 when
     Item MySwitch changed to ON
 then
-    val embyActions = getActions("emby", "emby:device:myServer:myDevice")
+    val embyActions = getActions("emby", "emby:device:myEmbyServer:myClientDevice")
     // Play item IDs "abc,def" immediately
     embyActions.sendPlay("abc,def", "PlayNow", null, null, null, null, null)
 end
@@ -154,10 +153,10 @@ end
 
 ```javascript
 // inside a JS Scripting rule
-let emby = actions.getActions("emby", "emby:device:myServer:myDevice");
+let emby = actions.get("emby", "emby:device:myEmbyServer:myClientDevice");
 emby.sendGeneralCommand("ToggleMute");
 ```
 
 ## References
 
-- [Emby Remote Control API Documentation](https://github.com/MediaBrowser/Emby/wiki/Remote-control)
+- [Emby Remote Control API](https://dev.emby.media/doc/restapi/Remote-Control.html)
