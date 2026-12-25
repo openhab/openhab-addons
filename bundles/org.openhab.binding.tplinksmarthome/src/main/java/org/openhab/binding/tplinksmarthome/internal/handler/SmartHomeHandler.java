@@ -26,7 +26,8 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.util.StringUtil;
 import org.openhab.binding.tplinksmarthome.internal.Connection;
-import org.openhab.binding.tplinksmarthome.internal.KlapConnection;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
+import org.openhab.binding.tplinksmarthome.internal.SecuredConnection;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkIpAddressService;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeConfiguration;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeThingType;
@@ -36,8 +37,8 @@ import org.openhab.binding.tplinksmarthome.internal.UnsupportedProtocolException
 import org.openhab.binding.tplinksmarthome.internal.device.BulbDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.DeviceState;
 import org.openhab.binding.tplinksmarthome.internal.device.SmartHomeDevice;
-import org.openhab.binding.tplinksmarthome.internal.klap.KlapAuthenticationException;
 import org.openhab.binding.tplinksmarthome.internal.klap.TPLinkCredentials;
+import org.openhab.binding.tplinksmarthome.internal.transport.TransportAuthenticationException;
 import org.openhab.core.cache.ExpiringCache;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.QuantityType;
@@ -75,6 +76,7 @@ public class SmartHomeHandler extends BaseThingHandler {
     private final SmartHomeDevice smartHomeDevice;
     private final TPLinkIpAddressService ipAddressService;
     private final int forceRefreshThreshold;
+    private final boolean smartSupported;
     private final TPLinkStateDescriptionProvider stateDescriptionProvider;
     private final HttpClient httpClient;
     private final ThingRegistry thingRegistry;
@@ -103,8 +105,8 @@ public class SmartHomeHandler extends BaseThingHandler {
      * @param type The device type
      * @param ipAddressService Cache keeping track of ip addresses of tp link devices
      * @param stateDescriptionProvider
-     * @param httpClient HTTP client for devices that are reached over KLAP
-     * @param thingRegistry registry to look up the TP-Link account Thing of devices that are reached over KLAP
+     * @param httpClient HTTP client for devices on secured firmware
+     * @param thingRegistry registry to look up the TP-Link account Thing of devices on secured firmware
      */
     public SmartHomeHandler(final Thing thing, final SmartHomeDevice smartHomeDevice,
             final TPLinkSmartHomeThingType type, final TPLinkIpAddressService ipAddressService,
@@ -119,6 +121,7 @@ public class SmartHomeHandler extends BaseThingHandler {
                 || type.getDeviceType() == DeviceType.DIMMER ? FORCED_REFRESH_BOUNDERY_SWITCHED_SECONDS
                         : FORCED_REFRESH_BOUNDERY_SECONDS;
         this.stateDescriptionProvider = stateDescriptionProvider;
+        this.smartSupported = type.supportsSmartProtocol();
     }
 
     @Override
@@ -152,11 +155,11 @@ public class SmartHomeHandler extends BaseThingHandler {
             } else {
                 logger.debug("Command {} is not supported for channel: {}", command, channelUid.getId());
             }
-        } catch (final KlapAuthenticationException | UnsupportedProtocolException e) {
+        } catch (final TransportAuthenticationException | UnsupportedProtocolException e) {
             pauseLogins();
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
         } catch (final IOException e) {
-            if (!Thread.currentThread().isInterrupted()) {
+            if (!isCancelled(e)) {
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
             }
         }
@@ -185,7 +188,7 @@ public class SmartHomeHandler extends BaseThingHandler {
         accountUid = null;
         loginRetryAt = 0;
         if (usesAccount(configuration)) {
-            // Only port 9999 discovery reports a device's address, and devices that need KLAP no longer answer it
+            // Only port 9999 discovery reports a device's address, and devices on secured firmware no longer answer it
             if (StringUtil.isBlank(configuration.ipAddress)) {
                 updateStatus(ThingStatusDetail.CONFIGURATION_ERROR,
                         "Set the ip address of a device that uses a TP-Link account.");
@@ -226,14 +229,15 @@ public class SmartHomeHandler extends BaseThingHandler {
      * @return new Connection object
      */
     Connection createConnection(final TPLinkSmartHomeConfiguration config) {
-        return usesAccount(config) ? new KlapConnection(httpClient, config.ipAddress, this::accountCredentials)
+        return usesAccount(config)
+                ? new SecuredConnection(httpClient, config.ipAddress, this::accountCredentials, smartSupported)
                 : new Connection(config.ipAddress);
     }
 
     /**
-     * A device whose firmware secures the legacy protocol only speaks KLAP, which needs the TP-Link account. Users
-     * signal this by setting the Thing's account. It isn't a parent bridge, because openHAB doesn't initialize a
-     * Thing without a bridge when its type supports one, and most devices still use the legacy protocol.
+     * A device whose firmware secures the legacy protocol only speaks secured protocols, which need the TP-Link
+     * account. Users signal this by setting the Thing's account. It isn't a parent bridge, because openHAB doesn't
+     * initialize a Thing without a bridge when its type supports one, and most devices still use the legacy protocol.
      */
     private static boolean usesAccount(final TPLinkSmartHomeConfiguration config) {
         return !StringUtil.isBlank(config.account);
@@ -290,6 +294,14 @@ public class SmartHomeHandler extends BaseThingHandler {
         return System.currentTimeMillis() < loginRetryAt;
     }
 
+    /**
+     * Whether dispose() cancelled the I/O. A socket read timeout is an InterruptedIOException too, but it doesn't set
+     * the interrupt flag. A command thread isn't interrupted, but it gets a {@link ConnectionClosedException}.
+     */
+    private static boolean isCancelled(final IOException e) {
+        return Thread.currentThread().isInterrupted() || e instanceof ConnectionClosedException;
+    }
+
     private @Nullable DeviceState refreshCache() {
         // Polling goes on, so the Thing recovers once the account is ONLINE
         if (!isAccountAvailable() || isLoginPaused()) {
@@ -308,14 +320,13 @@ public class SmartHomeHandler extends BaseThingHandler {
                     updateStatus(ThingStatus.ONLINE);
                 }
                 return deviceState;
-            } catch (final KlapAuthenticationException | UnsupportedProtocolException e) {
+            } catch (final TransportAuthenticationException | UnsupportedProtocolException e) {
                 pauseLogins();
                 updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
                 return null;
             } catch (final IOException e) {
-                if (Thread.currentThread().isInterrupted()) {
-                    // dispose() cancelled this refresh, so don't retry or change the status of the next initialization.
-                    // A socket read timeout is an InterruptedIOException too, but it doesn't set the interrupt flag.
+                if (isCancelled(e)) {
+                    // dispose() cancelled this refresh, so don't retry or change the status of the next initialization
                     return null;
                 }
                 // If there is a connection problem retry before throwing an exception

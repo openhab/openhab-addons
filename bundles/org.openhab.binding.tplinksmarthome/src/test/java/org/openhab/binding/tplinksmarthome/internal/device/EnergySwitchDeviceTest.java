@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.openhab.binding.tplinksmarthome.internal.model.ModelTestUtil;
@@ -83,5 +84,17 @@ public class EnergySwitchDeviceTest {
         DeviceState deviceState = new DeviceState(ModelTestUtil.readJson(name));
         assertSame(UnDefType.UNDEF, device.updateChannel(CHANNEL_UID_OTHER, deviceState),
                 "Unknown channel should return UNDEF");
+    }
+
+    @Test
+    public void testUnreportedValuesAreUndef() {
+        DeviceState deviceState = new DeviceState(
+                "{\"system\":{\"get_sysinfo\":{\"err_code\":0}},\"emeter\":{\"get_realtime\":{\"err_code\":0,\"power_mw\":0}}}");
+
+        assertEquals(new QuantityType<>(0 + " W"), device.updateChannel(CHANNEL_UID_ENERGY_POWER, deviceState),
+                "A reported power of zero should stay zero");
+        assertSame(UnDefType.UNDEF, device.updateChannel(CHANNEL_UID_ENERGY_TOTAL, deviceState));
+        assertSame(UnDefType.UNDEF, device.updateChannel(CHANNEL_UID_ENERGY_VOLTAGE, deviceState));
+        assertSame(UnDefType.UNDEF, device.updateChannel(CHANNEL_UID_ENERGY_CURRENT, deviceState));
     }
 }
