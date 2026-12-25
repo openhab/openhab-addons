@@ -165,6 +165,43 @@ public class IpCameraHandlerTest {
         }
     }
 
+    /** A pending login retry is cancelled when the login succeeds, so it cannot fire right after a good token. */
+    @Test
+    void reolinkLoginRetryIsCancelledWhenLoginSucceeds() {
+        IpCameraHandler handler = newSpyHandler();
+        ScheduledFuture<?> retry = mock(ScheduledFuture.class);
+        doReturn(retry).when(handler).scheduleTask(any(Runnable.class), anyLong());
+        try {
+            handler.reolinkLoginFailed();
+
+            handler.reolinkLoginSucceeded();
+
+            verify(retry).cancel(false);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    /**
+     * A pending login retry is cancelled on dispose, so that a configuration update that disposes and re-initializes
+     * the handler cannot let the old task send a login with the new configuration.
+     */
+    @Test
+    void reolinkLoginRetryIsCancelledOnDispose() {
+        IpCameraHandler handler = newSpyHandler();
+        ScheduledFuture<?> retry = mock(ScheduledFuture.class);
+        doReturn(retry).when(handler).scheduleTask(any(Runnable.class), anyLong());
+        try {
+            handler.reolinkLoginFailed();
+
+            handler.dispose();
+
+            verify(retry).cancel(false);
+        } finally {
+            handler.dispose();
+        }
+    }
+
     /**
      * Disposing a Reolink handler has to release the token that is still in use as a shutdown request, so that the
      * request is not dropped by the disposing guard even though it completes after dispose() set the flag.

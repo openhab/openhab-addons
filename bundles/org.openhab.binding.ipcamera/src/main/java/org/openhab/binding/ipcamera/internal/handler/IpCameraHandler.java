@@ -1222,9 +1222,10 @@ public class IpCameraHandler extends BaseThingHandler {
 
     /**
      * Called when the camera answered a login request with a valid token, which resets the retry counter used by
-     * {@link #reolinkLoginFailed()}.
+     * {@link #reolinkLoginFailed()} and cancels a pending login retry.
      */
     public void reolinkLoginSucceeded() {
+        cancelReolinkLoginRetry();
         reolinkLoginFailures.set(0);
     }
 
@@ -1246,6 +1247,20 @@ public class IpCameraHandler extends BaseThingHandler {
     private boolean isReolinkLoginRetryPending() {
         ScheduledFuture<?> localRetryJob = reolinkLoginRetryJob;
         return localRetryJob != null && !localRetryJob.isDone();
+    }
+
+    /**
+     * Cancels a pending login retry, so that it cannot run after a login succeeded or against a re-initialized
+     * handler that would send the login with the new configuration.
+     */
+    private void cancelReolinkLoginRetry() {
+        synchronized (reolinkLoginRetryLock) {
+            ScheduledFuture<?> localRetryJob = reolinkLoginRetryJob;
+            if (localRetryJob != null) {
+                localRetryJob.cancel(false);
+                reolinkLoginRetryJob = null;
+            }
+        }
     }
 
     public String returnValueFromString(String rawString, String searchedString) {
@@ -1926,6 +1941,7 @@ public class IpCameraHandler extends BaseThingHandler {
     public void initialize() {
         disposing = false;
         reolinkLoginFailures.set(0);
+        cancelReolinkLoginRetry();
         cameraConfig = getConfigAs(CameraConfig.class);
         threadPool = Executors.newScheduledThreadPool(2);
         mainEventLoopGroup = new NioEventLoopGroup(3);
@@ -2157,6 +2173,9 @@ public class IpCameraHandler extends BaseThingHandler {
             reolinkAuth = "&token=null";
         }
         reolinkStatus.dispose();
+        // a pending login retry must not survive disposal, or a re-initialized handler would send the login with the
+        // new configuration
+        cancelReolinkLoginRetry();
         offline();
         CameraServlet localServlet = servlet;
         if (localServlet != null) {
