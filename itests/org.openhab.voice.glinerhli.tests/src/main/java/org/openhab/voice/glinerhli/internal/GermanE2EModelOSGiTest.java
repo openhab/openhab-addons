@@ -105,6 +105,8 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 command("Stell den Lichtstreifen von Amelia auf blau", "Child2_LightStripe", HSBType.BLUE), //
                 // Shutters
                 command("Öffne den Rollladen im Schlafzimmer", "Bedroom_Shutter", UpDownType.UP), //
+                command("Kannst du den Rollladen im Büro öffnen", "Office_Shutter", UpDownType.UP), //
+                command("Schließ den Rollladen im Bad", "Bathroom_Shutter", UpDownType.DOWN), //
                 command("Öffne den Rollladen in der Küche", "Kitchen_Shutter", UpDownType.UP), //
                 command("Fahre den Rollladen im Büro herunter", "Office_Shutter", UpDownType.DOWN), //
                 command("Öffne den Rollladen im Gästezimmer", "Guestroom_Shutter", UpDownType.UP), //

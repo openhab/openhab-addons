@@ -86,10 +86,11 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     /**
-     * Compiles case-insensitive whole-word alternatives, e.g. {@code keywords("on|turn\\s+on")}.
+     * Compiles case-insensitive whole-word alternatives, e.g. {@code keywords("on|turn\\s+on")}. Words are Unicode
+     * words: by default, {@code \b} and {@code \w} only know ASCII letters, so that a word would end at an umlaut.
      */
     protected static Pattern keywords(String alternatives) {
-        return Pattern.compile("(?iu)(^|\\b)(" + alternatives + ")(\\b|$)");
+        return Pattern.compile("(?iuU)(^|\\b)(" + alternatives + ")(\\b|$)");
     }
 
     @Override

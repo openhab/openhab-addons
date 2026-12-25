@@ -326,6 +326,53 @@ class UtteranceResolverTest {
     }
 
     @Test
+    void keepsCommandsThatOnlyContainAQueryWord() {
+        ParsedUtterance english = resolve("Turn on the status light",
+                Map.of(EntityType.ACTION_PHRASE, "Turn on", EntityType.DEVICE_OR_PROPERTY, "status light"),
+                new ClassificationScore(Intent.TURN_ON, 0.95f), true);
+        assertEquals(Intent.TURN_ON, english.intent());
+        assertEquals(Intent.TURN_ON, resolve("Turn on the status light", Map.of(), null, false).intent());
+
+        String german = "Mach das Licht so hell wie möglich";
+        assertEquals(Intent.INCREASE,
+                new UtteranceResolver(true).resolve(Locale.GERMAN, german, GlinerPromptBuilder.splitWords(german),
+                        Map.of(EntityType.DEVICE_OR_PROPERTY, "Licht"), new ClassificationScore(Intent.INCREASE, 0.95f),
+                        0.5f).intent());
+    }
+
+    @Test
+    void findsGermanKeywordsWithUmlautsInsideASentence() {
+        assertEquals(Intent.OPEN,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Kannst du das Rollo öffnen"));
+        assertEquals(Intent.CLOSE,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Schließ das Rollo"));
+        assertEquals(Intent.NEXT,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Bitte das Lied überspringen"));
+        assertEquals(Intent.OPEN, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null,
+                "Bitte öffne das Fenster an der Straße"));
+    }
+
+    @Test
+    void doesNotTakeGermanPlacePrepositionsForActions() {
+        String text = "Schließe die Jalousie auf der Terrasse";
+        assertEquals(Intent.CLOSE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, text));
+        // Without an action slot, the keywords of the whole utterance are compared with the classification
+        ParsedUtterance parsed = new UtteranceResolver(true).resolve(Locale.GERMAN, text,
+                GlinerPromptBuilder.splitWords(text),
+                Map.of(EntityType.DEVICE_OR_PROPERTY, "Jalousie", EntityType.LOCATION, "Terrasse"),
+                new ClassificationScore(Intent.CLOSE, 0.9f), 0.5f);
+        assertEquals(Intent.CLOSE, parsed.intent());
+
+        assertEquals(Intent.DECREASE,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Dimme die Lampe an der Wand"));
+        assertEquals(Intent.TURN_ON,
+                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Mach die Lampe an der Wand an"));
+        assertEquals(Intent.TURN_OFF, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null,
+                "Mach das Licht auf dem Balkon aus"));
+        assertNull(UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Die Lampe an der Wand"));
+    }
+
+    @Test
     void turnsIncreaseToAbsoluteTargetIntoSetValue() {
         ParsedUtterance parsed = resolve(
                 "Increase the kitchen light to 40%", Map.of(EntityType.ACTION_PHRASE, "Increase",

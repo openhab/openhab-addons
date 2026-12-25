@@ -65,9 +65,12 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             Map.entry("pink", HSBType.fromRGB(255, 96, 208)), //
             Map.entry("cyan", HSBType.fromRGB(0, 255, 255)));
 
+    // "Status" asks for a state at the start or end and in "the status of", but not in a name, e.g. "status light"
+    private static final String QUERY_STATUS = "^status|status(?=\\s+(?:of|for)\\b|[\\s.!?]*$)";
+
     public EnglishLanguageSupport() {
         super(Locale.ENGLISH, Map.ofEntries( //
-                entry(Intent.QUERY_STATE, keywords("status|what|how|check|how\\s+much")), //
+                entry(Intent.QUERY_STATE, keywords(QUERY_STATUS + "|what|how|check|how\\s+much")), //
                 entry(Intent.SET_VALUE, keywords("set|change")), //
                 entry(Intent.INCREASE,
                         keywords("increase|brighter|brighten|warmer|hotter|louder|turn\\s+up|raise\\s+temp\\w*")), //

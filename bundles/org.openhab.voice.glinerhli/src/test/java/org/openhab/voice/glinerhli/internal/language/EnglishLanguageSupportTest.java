@@ -49,6 +49,7 @@ class EnglishLanguageSupportTest {
         assertTrue(english.isActionWord("open"));
         assertTrue(english.isActionWord("warmer"));
         assertTrue(english.isActionWord("all"));
+        assertTrue(english.isActionWord("status"));
         assertFalse(english.isActionWord("light"));
         assertFalse(english.isActionWord("playback"));
     }
@@ -59,6 +60,10 @@ class EnglishLanguageSupportTest {
         assertTrue(english.asksForState("Is the kitchen window closed"));
         assertTrue(english.asksForState("Did you unlock the front door?"));
         assertFalse(english.asksForState("Can you turn on the light?"));
+        assertTrue(english.asksForState("Status of the washing machine"));
+        assertTrue(english.asksForState("Give me the status of the garage door"));
+        assertTrue(english.asksForState("Garage door status"));
+        assertFalse(english.asksForState("Turn on the status light"));
     }
 
     @Test

@@ -63,9 +63,17 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("türkis", HSBType.fromRGB(0, 255, 255)), //
             Map.entry("tuerkis", HSBType.fromRGB(0, 255, 255)));
 
+    // "Wie" compares in "so hell wie möglich" or "genauso hell wie gestern"
+    private static final String QUERY_HOW = "(?<!so\\s{1,2}\\p{L}{1,30}\\s{1,2})wie(?!\\s+(?:möglich|moeglich)\\b)";
+    // "Status" asks for a state at the start or end and in "der Status von", but not in a name, e.g. "Status Licht"
+    private static final String QUERY_STATUS = "^status|status(?=\\s+(?:von|vom|der|des)\\b|[\\s.!?]*$)";
+    // A verb particle such as "auf" is also a preposition, which is followed by a determiner: "auf der Terrasse"
+    private static final String NO_PLACE = "(?!\\s+(?:der|die|das|dem|den|des|ein|eine|einem|einen|einer|eines"
+            + "|mein\\w*|unser\\w*|dies\\w*|jede\\w*)\\b)";
+
     public GermanLanguageSupport() {
         super(Locale.GERMAN, Map.ofEntries( //
-                entry(Intent.QUERY_STATE, keywords("wie|status|ob|welche|welcher|welches")), //
+                entry(Intent.QUERY_STATE, keywords(QUERY_HOW + "|" + QUERY_STATUS + "|ob|welche|welcher|welches")), //
                 entry(Intent.SET_VALUE, keywords("stell\\w*|setz\\w*|änder\\w*|aender\\w*|mach\\w*|schalt\\w*")), //
                 entry(Intent.INCREASE,
                         keywords("heller|wärmer|waermer|lauter|hoch|hinauf|herauf|höher|hoeher|erhöh\\w*|erhoeh\\w*")), //
@@ -77,10 +85,11 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
                 entry(Intent.PLAY, keywords("spiel|spiele|abspiel\\w*|fortsetz\\w*|weiterspiel\\w*|wiedergabe")), //
                 entry(Intent.NEXT, keywords("nächst\\w*|naechst\\w*|überspring\\w*|ueberspring\\w*|weiter")), //
                 entry(Intent.PREVIOUS, keywords("vorherig\\w*|zurück|zurueck")), //
-                entry(Intent.OPEN, keywords("öffn\\w*|oeffn\\w*|aufmach\\w*|auf")), //
-                entry(Intent.CLOSE, keywords("schließ\\w*|schliess\\w*|zumach\\w*|zu")), //
-                entry(Intent.TURN_OFF, keywords("ausschalt\\w*|ausmach\\w*|deaktivier\\w*|aus")), //
-                entry(Intent.TURN_ON, keywords("einschalt\\w*|anmach\\w*|aktivier\\w*|ein|an|start\\w*")), //
+                entry(Intent.OPEN, keywords("öffn\\w*|oeffn\\w*|aufmach\\w*|auf" + NO_PLACE)), //
+                entry(Intent.CLOSE, keywords("schließ\\w*|schliess\\w*|zumach\\w*|zu" + NO_PLACE)), //
+                entry(Intent.TURN_OFF, keywords("ausschalt\\w*|ausmach\\w*|deaktivier\\w*|aus" + NO_PLACE)), //
+                entry(Intent.TURN_ON,
+                        keywords("einschalt\\w*|anmach\\w*|aktivier\\w*|(?:ein|an)" + NO_PLACE + "|start\\w*")), //
                 entry(Intent.LOCK, keywords(
                         "(?:verriegel|abschließ|abschliess|verschließ|verschliess|absperr|zusperr)\\w*|(?:schließ|schliess|sperr)\\w*\\s.*\\bab[\\s.!?]*$|sperr\\w*\\s.*\\bzu[\\s.!?]*$")), //
                 entry(Intent.UNLOCK, keywords(

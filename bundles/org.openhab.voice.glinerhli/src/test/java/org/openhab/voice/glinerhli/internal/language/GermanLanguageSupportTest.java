@@ -48,6 +48,9 @@ class GermanLanguageSupportTest {
     void recognizesActionWordsButNotTargets() {
         assertTrue(german.isActionWord("aus"));
         assertTrue(german.isActionWord("öffne"));
+        assertTrue(german.isActionWord("auf"));
+        assertTrue(german.isActionWord("wie"));
+        assertTrue(german.isActionWord("status"));
         assertFalse(german.isActionWord("licht"));
     }
 
@@ -55,6 +58,12 @@ class GermanLanguageSupportTest {
     void recognizesRequestsForInformation() {
         assertTrue(german.asksForState("Wie laut ist der Lautsprecher in der Küche"));
         assertFalse(german.asksForState("Schalte das Licht ein"));
+        assertTrue(german.asksForState("Kannst du mir sagen, ob das Fenster offen ist"));
+        assertTrue(german.asksForState("Status der Waschmaschine"));
+        assertTrue(german.asksForState("Garagentor Status"));
+        assertFalse(german.asksForState("Schalte das Status Licht ein"));
+        assertFalse(german.asksForState("Mach das Licht so hell wie möglich"));
+        assertFalse(german.asksForState("Mach das Licht genauso hell wie gestern"));
     }
 
     @Test
