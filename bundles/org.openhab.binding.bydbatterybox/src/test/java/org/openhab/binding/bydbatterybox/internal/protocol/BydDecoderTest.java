@@ -346,6 +346,39 @@ class BydDecoderTest {
         assertTrue(BydDecoder.decodeEventLog(1, new byte[BydDecoder.EVENT_LOG_LENGTH]).isEmpty());
     }
 
+    /**
+     * The slots a ring buffer never wrote, as the tail of an exported log of a battery whose buffer has not wrapped
+     * yet holds them: every byte is {@code 0xFF}, so the code reads as 255 and the timestamp names month 255.
+     */
+    @Test
+    void unwrittenEventSlotsAreSkipped() throws BydCommunicationException {
+        byte[] buffer = new byte[BydDecoder.EVENT_LOG_LENGTH];
+        Arrays.fill(buffer, (byte) 0xFF);
+
+        assertTrue(BydDecoder.decodeEventLog(1, buffer).isEmpty());
+    }
+
+    /**
+     * The page that reaches the end of the log: written slots followed by unwritten ones. Returning it shorter than
+     * a full page is what tells a reading that walks back through the log that the ring buffer ends here, so the
+     * unwritten slots must neither be decoded nor cut the written ones short.
+     */
+    @Test
+    void aPageEndingInUnwrittenSlotsKeepsTheEntriesBeforeThem() throws BydCommunicationException {
+        byte[] buffer = Fixtures.chunkPayloads("event-bmu", 5);
+        int written = 7;
+        Arrays.fill(buffer, written * BydDecoder.EVENT_RECORD_LENGTH, buffer.length, (byte) 0xFF);
+
+        List<EventRecord> records = BydDecoder.decodeEventLog(EventRecord.UNIT_BMU, buffer);
+
+        assertEquals(written, records.size());
+        assertTrue(records.size() < BydDecoder.EVENT_RECORDS);
+        // the entries before the unwritten slots are decoded as they are in a full page
+        assertEquals(LocalDateTime.of(2026, 11, 16, 7, 42, 4), records.getFirst().getTimestamp());
+        assertEquals(38, records.getFirst().getCode());
+        assertTrue(records.stream().noneMatch(record -> record.getCode() == 0xFF));
+    }
+
     @Test
     void wrongLengthIsAProtocolError() {
         BydCommunicationException e = assertThrows(BydCommunicationException.class,
