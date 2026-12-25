@@ -180,6 +180,42 @@ public class TelnetSessionTest {
     }
 
     @Test
+    public void reopenedSessionStillSeesThePrompt() throws Exception {
+        collectLines();
+        // The stall depends on thread timing, so reconnect often enough to make it likely
+        for (int i = 0; i < 200; i++) {
+            session.open("127.0.0.1", server.port());
+            FakeTelnetServer.Connection peer = server.accept();
+            peer.send("Welcome\r\nlogin: ");
+
+            // Bounded from outside, because a stalled session can block waitFor() before its own timeout applies
+            MatchResult result = assertTimeoutPreemptively(Duration.ofSeconds(WAIT_SECONDS),
+                    () -> session.waitFor("login:", TimeUnit.SECONDS.toMillis(5)));
+
+            assertTrue(result.hasMatch(), "the login prompt was not seen after reopening " + i + " times");
+            session.close();
+            peer.close();
+        }
+    }
+
+    @Test
+    public void bytesOutsideAsciiDoNotStallTheSession() throws Exception {
+        collectLines();
+        session.open("127.0.0.1", server.port());
+        FakeTelnetServer.Connection peer = server.accept();
+
+        // In UTF-8 the first byte starts a two-byte and the second a four-byte character
+        peer.sendBytes(new byte[] { (byte) 0xC3, '\r', '\n', (byte) 0xF0, '\r', '\n' });
+        peer.send("~OUTPUT,1,1,10.00\r\n");
+
+        String line;
+        do {
+            line = nextLine();
+        } while (!line.startsWith("~"));
+        assertEquals("~OUTPUT,1,1,10.00", line);
+    }
+
+    @Test
     public void waitForWithATimeoutGivesUp() throws Exception {
         session.open("127.0.0.1", server.port());
         server.accept().send("something else");
