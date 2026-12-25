@@ -35,9 +35,11 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.jupnp.UpnpService;
+import org.jupnp.model.message.header.UDADeviceTypeHeader;
 import org.jupnp.model.meta.Device;
 import org.jupnp.model.meta.LocalDevice;
 import org.jupnp.model.meta.RemoteDevice;
+import org.jupnp.model.types.UDADeviceType;
 import org.jupnp.registry.Registry;
 import org.jupnp.registry.RegistryListener;
 import org.openhab.binding.samsungtv.internal.Utils;
@@ -100,6 +102,9 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     // time to wait before asking for another IP Control token after a failed attempt
     private static final long IP_CONTROL_PAIRING_HOLDOFF_MS = TimeUnit.MINUTES.toMillis(5);
 
+    private static final int MEDIA_RENDERER_RESPONSE_SECONDS = 1;
+    private static final long MEDIA_RENDERER_SEARCH_DELAY_MS = TimeUnit.SECONDS.toMillis(2);
+
     private static final long POWER_CHECK_DELAY_MS = TimeUnit.SECONDS.toMillis(2);
 
     private final Logger logger = LoggerFactory.getLogger(SamsungTvHandler.class);
@@ -142,6 +147,9 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     private final PowerCheck powerCheck = new PowerCheck(this,
             check -> scheduler.schedule(check, POWER_CHECK_DELAY_MS, TimeUnit.MILLISECONDS), this::awaitsPowerOn,
             this::hasArtMode, this::isTvWithoutArtModeReportedOn, this::poweredOn);
+    private final MediaRendererSearch mediaRendererSearch = new MediaRendererSearch(
+            search -> scheduler.schedule(search, MEDIA_RENDERER_SEARCH_DELAY_MS, TimeUnit.MILLISECONDS),
+            this::isMediaRendererMissing, this::searchMediaRenderer);
 
     /** Description of the json returned for the information endpoint */
     @NonNullByDefault({})
@@ -1038,6 +1046,20 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         } else {
             setUnavailable();
         }
+
+        mediaRendererSearch.devicesChecked();
+    }
+
+    boolean isMediaRendererMissing() {
+        return !disposed && findServiceInstance(MediaRendererService.SERVICE_NAME).isEmpty() && upnpService
+                .getRegistry().getRemoteDevices().stream().anyMatch(device -> host.equals(Utils.getHost(device)));
+    }
+
+    private void searchMediaRenderer() {
+        logger.debug("{}: MediaRenderer is missing, searching for it", host);
+        upnpService.getControlPoint().search(
+                new UDADeviceTypeHeader(new UDADeviceType(MediaRendererService.SERVICE_NAME)),
+                MEDIA_RENDERER_RESPONSE_SECONDS);
     }
 
     /**
