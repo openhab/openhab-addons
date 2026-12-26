@@ -367,6 +367,24 @@ public class MatterControllerClient extends MatterWebsocketClient {
     }
 
     /**
+     * Read several attributes of a cluster from the device in a single read interaction and return the raw response.
+     * Values and per-path statuses are kept separate, so a reported null, a missing value, and a failed path can be
+     * distinguished.
+     *
+     * @param nodeId the node ID to read the attributes from
+     * @param endpointId the endpoint ID to read the attributes from
+     * @param clusterName the cluster name to read the attributes from
+     * @param attributeNames the attribute names to read
+     * @return a future that completes with the response keyed by attribute name
+     * @throws MatterRequestException if the request fails
+     */
+    public CompletableFuture<JsonElement> clusterReadAttributesWithStatus(BigInteger nodeId, Integer endpointId,
+            String clusterName, List<String> attributeNames) {
+        Object[] clusterArgs = { String.valueOf(nodeId), endpointId, clusterName, attributeNames };
+        return sendMessage("clusters", "readAttributesWithStatus", clusterArgs);
+    }
+
+    /**
      * Get the session information for the controller
      * 
      * @return a future that completes when the session information is retrieved

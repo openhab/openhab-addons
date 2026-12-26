@@ -115,6 +115,14 @@ export class Clusters {
      * @returns the values by attribute name, attributes the device did not report are left out
      */
     async readAttributes(nodeId: number, endpointId: number, clusterName: string, attributeNames: string[]) {
+        return (await this.readAttributesWithStatus(nodeId, endpointId, clusterName, attributeNames)).values;
+    }
+
+    /**
+     * Reads several attributes in one interaction and reports per-path failures separately from missing values
+     * @returns the values and statuses by attribute name
+     */
+    async readAttributesWithStatus(nodeId: number, endpointId: number, clusterName: string, attributeNames: string[]) {
         const node = this.controllerNode.getNode(nodeId);
         const { endpoint, cluster, type } = this.#resolve(nodeId, endpointId, clusterName);
         const clusterId = ClusterId(type.cluster.id);
@@ -127,14 +135,22 @@ export class Clusters {
             return { endpointId: EndpointNumber(endpointId), clusterId, attributeId };
         });
 
+        const result = await this.controllerNode.readAttributesDetailed(node, paths);
         const values: Record<string, unknown> = {};
-        for (const [key, value] of await this.controllerNode.readAttributes(node, paths)) {
+        for (const [key, value] of result.values) {
             const name = namesByKey.get(key);
             if (name !== undefined) {
                 values[name] = value;
             }
         }
-        return values;
+        const statuses: Record<string, { status: number; clusterStatus?: number }> = {};
+        for (const [key, status] of result.statuses) {
+            const name = namesByKey.get(key);
+            if (name !== undefined) {
+                statuses[name] = status;
+            }
+        }
+        return { values, statuses };
     }
 
     /**
