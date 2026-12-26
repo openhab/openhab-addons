@@ -82,6 +82,7 @@ import com.google.gson.JsonSyntaxException;
  * with the Zoneminder server.
  *
  * @author Mark Hilbush - Initial contribution
+ * @author Zachary Christiansen - Preserve monitor cache on failed refresh
  */
 @NonNullByDefault
 public class ZmBridgeHandler extends BaseBridgeHandler {
@@ -203,14 +204,19 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
         if (command instanceof RefreshType || command == OnOffType.OFF) {
             updateState(monitorIdChannelId, UnDefType.UNDEF);
             updateState(urlChannelId, UnDefType.UNDEF);
-        } else if (command instanceof StringType) {
-            String id = command.toString();
-            if (isMonitorIdValid(id)) {
-                updateState(urlChannelId, new StringType(buildStreamUrl(id, type)));
-            } else {
+        } else if (command instanceof StringType stringCommand) {
+            String id = stringCommand.toString();
+            List<Monitor> monitors = savedMonitors;
+            if (!ZmMonitorCache.isUsableMonitorId(monitors, id)) {
                 updateState(monitorIdChannelId, UnDefType.UNDEF);
                 updateState(urlChannelId, UnDefType.UNDEF);
+                return;
             }
+            if (!zmAuth.isAuthorized()) {
+                logger.debug("Bridge: Not authorized; skipping stream URL update for monitor {}", id);
+                return;
+            }
+            updateState(urlChannelId, new StringType(buildStreamUrl(id, type)));
         }
     }
 
@@ -544,10 +550,6 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
         return sb;
     }
 
-    private boolean isMonitorIdValid(String id) {
-        return savedMonitors.stream().filter(monitor -> id.equals(monitor.getId())).findAny().isPresent();
-    }
-
     private boolean isHostValid() {
         logger.debug("Bridge: Checking for valid Zoneminder host: {}", host);
         VersionDTO version = getVersion();
@@ -621,8 +623,13 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
     @SuppressWarnings("null")
     private void refreshMonitors() {
         List<Monitor> monitors = getMonitors();
-        savedMonitors = monitors;
-        for (Monitor monitor : monitors) {
+        savedMonitors = ZmMonitorCache.applyRefresh(savedMonitors, monitors);
+        if (monitors.isEmpty()) {
+            logger.debug("Bridge: Monitor refresh returned no monitors, keeping last known list of {} monitors",
+                    savedMonitors.size());
+            return;
+        }
+        for (Monitor monitor : savedMonitors) {
             ZmMonitorHandler handler = monitorHandlers.get(monitor.getId());
             if (handler != null) {
                 handler.updateStatus(monitor);
