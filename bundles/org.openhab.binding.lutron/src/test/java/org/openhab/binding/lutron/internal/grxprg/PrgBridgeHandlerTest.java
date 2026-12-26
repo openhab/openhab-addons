@@ -56,8 +56,7 @@ public class PrgBridgeHandlerTest {
         when(bridge.getUID()).thenReturn(new ThingUID("lutron:prgbridge:test"));
         when(bridge.getStatusInfo()).thenReturn(new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null));
         when(bridge.getThings()).thenReturn(List.of());
-        when(bridge.getConfiguration()).thenReturn(
-                new Configuration(Map.of("ipAddress", "127.0.0.1", "userName", "lutron", "retryPolling", 1)));
+        configure("lutron", 1);
         handler = new PrgBridgeHandler(bridge, server.port());
         handler.setCallback(callback);
     }
@@ -68,9 +67,18 @@ public class PrgBridgeHandlerTest {
         server.close();
     }
 
+    private void configure(String userName, int retryPolling) {
+        when(bridge.getConfiguration()).thenReturn(new Configuration(
+                Map.of("ipAddress", "127.0.0.1", "userName", userName, "retryPolling", retryPolling)));
+    }
+
     private void login(FakeTelnetServer.Connection prg, String answer) throws IOException {
+        login(prg, "lutron", answer);
+    }
+
+    private void login(FakeTelnetServer.Connection prg, String userName, String answer) throws IOException {
         prg.send("login: ");
-        assertEquals("lutron", prg.expectLine());
+        assertEquals(userName, prg.expectLine());
         prg.send(answer + "\r\n");
     }
 
@@ -113,6 +121,32 @@ public class PrgBridgeHandlerTest {
         assertNull(server.pollAccept(2_000), "a second attempt started while the first was logging in");
 
         login(prg, "connection established");
+        verifyStatus(ThingStatus.ONLINE);
+        assertNull(server.pollAccept(2_000), "the postponed attempt replaced a working connection");
+    }
+
+    @Test
+    public void configurationChangedDuringALoginIsUsedWithoutWaitingForARetry() throws Exception {
+        configure("lutron", 3_600);
+        handler.initialize();
+        server.accept(); // its login waits for a prompt that never comes
+
+        configure("changed", 3_600);
+        handler.thingUpdated(bridge);
+
+        login(server.accept(), "changed", "connection established");
+        verifyStatus(ThingStatus.ONLINE);
+    }
+
+    @Test
+    public void resetRightAfterTheLoginIsRetriedEvenWithoutADelay() throws Exception {
+        configure("lutron", 0);
+        handler.initialize();
+        // The retry can be due before the attempt that processes the reset has ended
+        login(server.accept(), "connection established\r\n~:Reseting Device... 1 OK");
+
+        login(server.accept(), "connection established");
+
         verifyStatus(ThingStatus.ONLINE);
     }
 }

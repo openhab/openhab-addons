@@ -18,7 +18,6 @@ import java.time.ZonedDateTime;
 import java.util.GregorianCalendar;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
@@ -62,9 +61,19 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
     private ScheduledFuture<?> retryConnectionJob;
 
     /**
+     * Guards {@link #connecting} and {@link #connectRequested}
+     */
+    private final Object connectLock = new Object();
+
+    /**
      * Whether a connection attempt is in progress. Attempts share the session, so they must not overlap.
      */
-    private final AtomicBoolean connecting = new AtomicBoolean();
+    private boolean connecting;
+
+    /**
+     * Whether another attempt was due while one was in progress
+     */
+    private boolean connectRequested;
 
     /**
      * Constructs the handler from the {@link Bridge}. Simply calls the super constructor with the {@link Bridge},
@@ -269,34 +278,47 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
     /**
      * Attempts to connect to the PRG unit. If successfully connect, the {@link PrgProtocolHandler#login()} will be
      * called to log into the unit. If a connection cannot be established (or login failed), the connection attempt will
-     * be retried later (via {@link #retryConnect()}). Does nothing if an attempt is in progress, for example one that
-     * waits for an unreachable unit while a command fails and requests another. That attempt retries by itself.
+     * be retried later (via {@link #retryConnect()}). If an attempt is in progress, for example one that waits for an
+     * unreachable unit while a command fails and requests another, the new one is made only if that attempt does not
+     * leave the session connected.
      */
     private void connect() {
-        if (!connecting.compareAndSet(false, true)) {
-            logger.debug("Connection attempt skipped because another one is in progress");
-            return;
+        synchronized (connectLock) {
+            if (connecting) {
+                logger.debug("Connection attempt postponed because another one is in progress");
+                connectRequested = true;
+                return;
+            }
+            connecting = true;
+            connectRequested = false;
         }
+
         final boolean success;
+        final boolean requested;
         try {
             success = connectAndLogin();
         } finally {
-            connecting.set(false);
+            synchronized (connectLock) {
+                connecting = false;
+                requested = connectRequested;
+            }
         }
-        if (!success) {
+
+        if (requested && !(success && session.isConnected())) {
+            scheduler.execute(this::connect);
+        } else if (!success) {
             retryConnect();
         }
     }
 
     private boolean connectAndLogin() {
-        final PrgBridgeConfig config = getPrgBridgeConfig();
-
         String response = "Server is offline - will try to reconnect later";
         try {
             logger.info("Attempting connection ...");
             session.connect();
 
-            response = protocolHandler.login(config.getUserName());
+            // Read only now, because the configuration may have changed while connecting
+            response = protocolHandler.login(getPrgBridgeConfig().getUserName());
             if (response == null) {
                 // The login has already set the status. The connection may have ended since, so don't set it to ONLINE
                 // here.

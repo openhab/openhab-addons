@@ -16,6 +16,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
 import java.util.Objects;
@@ -40,6 +41,11 @@ public class SocketSession {
      * How long {@link #disconnect()} waits for each worker thread to finish
      */
     private static final long WORKER_STOP_TIMEOUT_MS = 5_000;
+
+    /**
+     * How long {@link #connect()} waits for the host to accept the connection
+     */
+    private static final int CONNECT_TIMEOUT_MS = 10_000;
 
     private final Logger logger = LoggerFactory.getLogger(SocketSession.class);
 
@@ -148,9 +154,10 @@ public class SocketSession {
         disconnect();
 
         logger.debug("Connecting to {}:{}", host, port);
-        final Socket client = new Socket(host, port);
+        final Socket client = new Socket();
         final Connection newConnection;
         try {
+            client.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
             client.setKeepAlive(true);
             client.setSoTimeout(1000); // allow reader to check to see if it should stop every 1 second
             newConnection = new Connection(client);
