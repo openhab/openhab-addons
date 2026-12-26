@@ -336,17 +336,26 @@ public class HueSyncHandler extends BaseThingHandler {
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY, stringState(game.intensity));
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.BACKGROUNDLIGHTING,
                     game.backgroundLighting ? OnOffType.ON : OnOffType.OFF);
+        } else {
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY, UnDefType.UNDEF);
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.BACKGROUNDLIGHTING, UnDefType.UNDEF);
         }
         var music = executionStatus.music;
         if (music != null) {
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY, stringState(music.intensity));
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE, stringState(music.palette));
+        } else {
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY, UnDefType.UNDEF);
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE, UnDefType.UNDEF);
         }
         var video = executionStatus.video;
         if (video != null) {
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY, stringState(video.intensity));
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.BACKGROUNDLIGHTING,
                     video.backgroundLighting ? OnOffType.ON : OnOffType.OFF);
+        } else {
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY, UnDefType.UNDEF);
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.BACKGROUNDLIGHTING, UnDefType.UNDEF);
         }
     }
 
@@ -358,10 +367,8 @@ public class HueSyncHandler extends BaseThingHandler {
                 new StringType(String.valueOf(deviceStatus.apiLevel)));
         this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.WIFISTATE, stringState(deviceStatus.wifiState));
         var wifi = deviceStatus.wifi;
-        if (wifi != null) {
-            this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.WIFI.STRENGTH,
-                    new DecimalType(wifi.strength));
-        }
+        this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.WIFI.STRENGTH,
+                wifi == null ? UnDefType.UNDEF : new DecimalType(wifi.strength));
         this.updateState(HueSyncConstants.CHANNELS.DEVICE.INFORMATION.IPADDRESS, stringState(deviceStatus.ipAddress));
     }
 
@@ -495,7 +502,10 @@ public class HueSyncHandler extends BaseThingHandler {
             return;
         }
 
-        localConnection.executeCommand(channel, command);
+        boolean commandSucceeded = localConnection.executeCommand(channel, command);
+        if (!commandSucceeded) {
+            return;
+        }
 
         String channelId = channel.getUID().getId();
         if (channelId.equals(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER)) {

@@ -71,6 +71,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.UnDefType;
 
 /**
  * Regression tests for {@link HueSyncHandler}.
@@ -272,6 +273,94 @@ public class HueSyncHandlerTest {
                 new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), OnOffType.OFF);
         verify(thingCallback).stateUpdated(
                 new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), new PercentType(63));
+    }
+
+    @Test
+    @DisplayName("Failed linked command execution does not optimistically update channels")
+    void failedLinkedCommandDoesNotUpdateLinkedChannels() throws Exception {
+        HueSyncHandler h = Objects.requireNonNull(handler);
+        var thingUID = new ThingUID("huesync", "box", "test");
+        when(thing.getStatus()).thenReturn(ThingStatus.ONLINE);
+
+        Channel dimmerChannel = mock(Channel.class);
+        ChannelUID dimmerUID = new ChannelUID(thingUID, "device-commands#brightness-dimmer");
+        when(thing.getChannel(dimmerUID)).thenReturn(dimmerChannel);
+
+        HueSyncDeviceConnection connection = mock(HueSyncDeviceConnection.class);
+        when(connection.executeCommand(dimmerChannel, OnOffType.ON)).thenReturn(false);
+        Field connectionField = HueSyncHandler.class.getDeclaredField("connection");
+        connectionField.setAccessible(true);
+        connectionField.set(h, connection);
+
+        h.handleCommand(dimmerUID, OnOffType.ON);
+
+        verify(Objects.requireNonNull(callback), never())
+                .stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.SYNCACTIVE), OnOffType.ON);
+
+        Channel syncChannel = mock(Channel.class);
+        ChannelUID syncUID = new ChannelUID(thingUID, "device-commands#sync-active");
+        when(thing.getChannel(syncUID)).thenReturn(syncChannel);
+        when(connection.executeCommand(syncChannel, OnOffType.OFF)).thenReturn(false);
+
+        h.handleCommand(syncUID, OnOffType.OFF);
+
+        verify(Objects.requireNonNull(callback), never()).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), OnOffType.OFF);
+    }
+
+    @Test
+    @DisplayName("Null WiFi data publishes UNDEF for WiFi strength")
+    void nullWifiStrengthPublishesUndef() throws Exception {
+        HueSyncHandler h = Objects.requireNonNull(handler);
+        var thingUID = new ThingUID("huesync", "box", "test");
+        when(Objects.requireNonNull(thing).getUID()).thenReturn(thingUID);
+
+        HueSyncDeviceDetailed device = new HueSyncDeviceDetailed();
+        device.wifi = null;
+
+        Method update = HueSyncHandler.class.getDeclaredMethod("updateDeviceInformation", HueSyncDeviceDetailed.class);
+        update.setAccessible(true);
+        update.invoke(h, device);
+
+        verify(Objects.requireNonNull(callback)).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.DEVICE.INFORMATION.WIFI.STRENGTH), UnDefType.UNDEF);
+    }
+
+    @Test
+    @DisplayName("Null nested execution data clears stale nested and mode intensity states")
+    void nullNestedExecutionDataClearsStaleStates() throws Exception {
+        HueSyncHandler h = Objects.requireNonNull(handler);
+        var thingUID = new ThingUID("huesync", "box", "test");
+        when(Objects.requireNonNull(thing).getUID()).thenReturn(thingUID);
+
+        HueSyncExecution execution = new HueSyncExecution();
+        execution.setMode("game");
+        execution.syncActive = true;
+        execution.game = null;
+        execution.music = null;
+        execution.video = null;
+
+        Method update = HueSyncHandler.class.getDeclaredMethod("updateExecutionInformation", HueSyncExecution.class);
+        update.setAccessible(true);
+        update.invoke(h, execution);
+
+        var thingCallback = Objects.requireNonNull(callback);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.MODE),
+                new StringType("game"));
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY),
+                UnDefType.UNDEF);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY),
+                UnDefType.UNDEF);
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.GAME.BACKGROUNDLIGHTING), UnDefType.UNDEF);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY),
+                UnDefType.UNDEF);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE),
+                UnDefType.UNDEF);
+        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY),
+                UnDefType.UNDEF);
+        verify(thingCallback).stateUpdated(
+                new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.VIDEO.BACKGROUNDLIGHTING), UnDefType.UNDEF);
     }
 
     @Test

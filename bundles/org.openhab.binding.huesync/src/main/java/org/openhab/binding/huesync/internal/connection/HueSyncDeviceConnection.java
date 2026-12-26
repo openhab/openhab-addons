@@ -18,7 +18,7 @@ import java.security.cert.CertificateException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -63,7 +63,7 @@ public class HueSyncDeviceConnection {
     private final HueSyncConnection connection;
     private final HueSyncExceptionHandler exceptionHandler;
 
-    private final Map<String, Consumer<Command>> deviceCommandExecutors = new HashMap<>();
+    private final Map<String, Function<Command, Boolean>> deviceCommandExecutors = new HashMap<>();
 
     public HueSyncDeviceConnection(HttpClient httpClient, HueSyncConfiguration configuration,
             HueSyncExceptionHandler exceptionHandler) throws CertificateException, IOException, URISyntaxException {
@@ -93,19 +93,21 @@ public class HueSyncDeviceConnection {
                 defaultHandler(HueSyncConstants.ENDPOINTS.DATA.HDMIACTIVE));
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.POWER, command -> {
             if (command instanceof OnOffType) {
-                execute(HueSyncConstants.ENDPOINTS.DATA.MODE,
+                return execute(HueSyncConstants.ENDPOINTS.DATA.MODE,
                         new StringType(command == OnOffType.ON ? "passthrough" : "powersave"));
             }
+            return false;
         });
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.INTENSITY,
                 defaultHandler(HueSyncConstants.ENDPOINTS.DATA.INTENSITY));
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, command -> {
             if (command instanceof PercentType percent) {
-                execute(HueSyncConstants.ENDPOINTS.DATA.BRIGHTNESS,
+                return execute(HueSyncConstants.ENDPOINTS.DATA.BRIGHTNESS,
                         new QuantityType<>(percent.intValue() * 2, Units.ONE));
             } else if (command instanceof OnOffType) {
-                execute(HueSyncConstants.ENDPOINTS.DATA.SYNCACTIVE, command);
+                return execute(HueSyncConstants.ENDPOINTS.DATA.SYNCACTIVE, command);
             }
+            return false;
         });
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY, defaultHandler(
                 HueSyncConstants.ENDPOINTS.DATA.GAME.ROOT, HueSyncConstants.ENDPOINTS.DATA.GAME.INTENSITY));
@@ -121,30 +123,28 @@ public class HueSyncDeviceConnection {
                 HueSyncConstants.ENDPOINTS.DATA.VIDEO.ROOT, HueSyncConstants.ENDPOINTS.DATA.VIDEO.BACKGROUNDLIGHTING));
     }
 
-    private Consumer<Command> defaultHandler(String endpoint) {
-        return command -> {
-            execute(endpoint, command);
-        };
+    private Function<Command, Boolean> defaultHandler(String endpoint) {
+        return command -> execute(endpoint, command);
     }
 
-    private Consumer<Command> defaultHandler(String group, String endpoint) {
+    private Function<Command, Boolean> defaultHandler(String group, String endpoint) {
         return command -> execute(group, endpoint, command);
     }
 
-    private void execute(String key, Command command) {
-        execute(ENDPOINTS.EXECUTION, new String[] { key }, command);
+    private boolean execute(String key, Command command) {
+        return execute(ENDPOINTS.EXECUTION, new String[] { key }, command);
     }
 
-    private void execute(String group, String key, Command command) {
-        execute(ENDPOINTS.EXECUTION, new String[] { group, key }, command);
+    private boolean execute(String group, String key, Command command) {
+        return execute(ENDPOINTS.EXECUTION, new String[] { group, key }, command);
     }
 
-    private void execute(String resource, String[] path, Command command) {
+    private boolean execute(String resource, String[] path, Command command) {
         this.logger.debug("Command executor: {} - {}", String.join("/", path), command);
 
         if (!this.connection.isRegistered()) {
             this.logger.warn("Device is not registered - ignoring command: {}", command);
-            return;
+            return false;
         }
 
         ObjectNode payload = HueSyncConnection.OBJECT_MAPPER.createObjectNode();
@@ -162,36 +162,39 @@ public class HueSyncDeviceConnection {
             target.put(key, command.toString());
         } else {
             this.logger.warn("Type [{}] not supported by this connection", command.getClass().getCanonicalName());
-            return;
+            return false;
         }
 
         try {
             String json = HueSyncConnection.OBJECT_MAPPER.writeValueAsString(payload);
             this.connection.executeRequest(HttpMethod.PUT, resource, json, null);
+            return true;
         } catch (JacksonException exception) {
             this.logger.warn("Unable to serialize Hue Sync command for {}", key, exception);
+            return false;
         } catch (HueSyncConnectionException exception) {
             exceptionHandler.handle(exception);
+            return false;
         }
     }
 
     // #endregion
 
-    public void executeCommand(Channel channel, Command command) {
+    public boolean executeCommand(Channel channel, Command command) {
         String uid = channel.getUID().getAsString();
         String commandId = channel.getUID().getId();
 
         this.logger.debug("Channel UID: {} - Command: {}", uid, command.toFullString());
 
         if (RefreshType.REFRESH.equals(command)) {
-            return;
+            return false;
         }
 
         if (this.deviceCommandExecutors.containsKey(commandId)) {
-            Objects.requireNonNull(this.deviceCommandExecutors.get(commandId)).accept(command);
-        } else {
-            this.logger.error("No executor registered for command {} - please report this as an issue", commandId);
+            return Objects.requireNonNull(this.deviceCommandExecutors.get(commandId)).apply(command);
         }
+        this.logger.error("No executor registered for command {} - please report as an issue", commandId);
+        return false;
     }
 
     public @Nullable HueSyncDevice getDeviceInfo() throws Exception {
