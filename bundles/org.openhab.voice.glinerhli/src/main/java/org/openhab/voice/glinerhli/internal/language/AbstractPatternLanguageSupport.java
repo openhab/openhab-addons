@@ -1,0 +1,433 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.voice.glinerhli.internal.language;
+
+import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.library.types.HSBType;
+import org.openhab.voice.glinerhli.internal.Intent;
+import org.openhab.voice.glinerhli.internal.ShortCommand;
+
+/**
+ * Keyword-pattern based {@link LanguageSupport} implementation; subclasses only supply their keyword patterns and
+ * vocabularies.
+ *
+ * @author Florian Hotze - Initial contribution
+ */
+@NonNullByDefault
+public abstract class AbstractPatternLanguageSupport implements LanguageSupport {
+
+    /** Intents resolved from action keywords, in {@link Intent} ordinal (i.e. fallback priority) order. */
+    private static final Set<Intent> ACTION_INTENTS = EnumSet
+            .complementOf(EnumSet.of(Intent.QUERY_STATE, Intent.SET_VALUE));
+    // Linear time RegExes
+    private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile("\\d");
+    private static final Pattern PREPOSITION_TARGET_TAIL = Pattern.compile("^([^?!.,;:]+?)[?!.,;:]*$");
+    private static final Pattern PERCENTAGE = Pattern.compile("\\d{1,3} ?%");
+    private static final int MIN_COMPOUND_PART_LENGTH = 4;
+
+    private final Locale locale;
+    private final Map<Intent, Pattern> intentKeywords;
+    private final Pattern allScopeKeywords;
+    private final Pattern questionStart;
+    private final Pattern absoluteTargetPreposition;
+    private final Pattern relativeComparative;
+    private final Map<String, HSBType> colors;
+    private final List<Pattern> actionWordPatterns;
+
+    /**
+     * @param intentKeywords keywords per {@link Intent}; {@link Intent#QUERY_STATE} holds query words and
+     *            {@link Intent#SET_VALUE} holds set verbs
+     * @param allScopeKeywords quantifiers denoting an all/every scope
+     * @param questionStart utterance prefix marking a question, e.g. a leading auxiliary verb
+     * @param absoluteTargetPreposition preposition introducing an absolute target value (e.g. "to")
+     * @param relativeComparative cues for a relative change (e.g. "brighter", "by")
+     * @param colors lowercase color names
+     */
+    protected AbstractPatternLanguageSupport(Locale locale, Map<Intent, Pattern> intentKeywords,
+            Pattern allScopeKeywords, Pattern questionStart, Pattern absoluteTargetPreposition,
+            Pattern relativeComparative, Map<String, HSBType> colors) {
+        if (!intentKeywords.keySet().containsAll(EnumSet.allOf(Intent.class))) {
+            throw new IllegalArgumentException("Keywords missing for intents of " + locale);
+        }
+        this.locale = locale;
+        this.intentKeywords = new EnumMap<>(intentKeywords);
+        this.allScopeKeywords = allScopeKeywords;
+        this.questionStart = questionStart;
+        this.absoluteTargetPreposition = absoluteTargetPreposition;
+        this.relativeComparative = relativeComparative;
+        this.colors = colors;
+        this.actionWordPatterns = Stream.concat(intentKeywords.values().stream(),
+                Stream.of(allScopeKeywords, absoluteTargetPreposition, relativeComparative)).toList();
+    }
+
+    /**
+     * Compiles case-insensitive whole-word alternatives, e.g. {@code keywords("on|turn\\s+on")}.
+     */
+    protected static Pattern keywords(String alternatives) {
+        return Pattern.compile("(?iu)(^|\\b)(" + alternatives + ")(\\b|$)");
+    }
+
+    @Override
+    public Locale locale() {
+        return locale;
+    }
+
+    /**
+     * Optional mapping from lowercase words in this language to alternative canonical/English phrases used for
+     * cross-lingual metadata matching during Stage 2 retrieval. Each alternative may consist of several space-separated
+     * words that are all required, e.g. "living room".
+     */
+    protected Map<String, Set<String>> semanticTokenSynonyms() {
+        return Map.of();
+    }
+
+    /**
+     * Optional mapping from lowercase words to the phrases of {@link #fallbackSynonyms}, in the format of
+     * {@link #semanticTokenSynonyms()}.
+     */
+    protected Map<String, Set<String>> fallbackTokenSynonyms() {
+        return Map.of();
+    }
+
+    /**
+     * Optional mapping from lowercase property adjectives (e.g. {@code warm}, {@code humid}) to the phrases of the
+     * property they ask about. Only applied to state queries: in commands or statements such adjectives describe a
+     * condition ("it is too warm") rather than name a target, and grounding on them could pick the wrong direction.
+     */
+    protected Map<String, Set<String>> queryPropertySynonyms() {
+        return Map.of();
+    }
+
+    /**
+     * Optional lowercase stop words filtered from query tokens during Stage 2 lexical matching.
+     */
+    protected Set<String> queryStopWords() {
+        return Set.of();
+    }
+
+    /**
+     * Returns the lowercase location phrases that mean the room the speaker is in, e.g. "this room".
+     */
+    protected abstract Set<String> speakerRoomPhrases();
+
+    /**
+     * Linking elements that may join the parts of compound nouns, tried in order when resolving the qualifier of a
+     * compound. Defaults to direct concatenation only.
+     */
+    protected List<String> compoundLinkingElements() {
+        return List.of("");
+    }
+
+    /**
+     * Optional short commands by their lowercase words, e.g. "lights off".
+     */
+    protected Map<String, ShortCommand> shortCommands() {
+        return Map.of();
+    }
+
+    /**
+     * Optional short commands that are followed by a percentage, by their lowercase words, e.g. "lights" for "lights
+     * 30%".
+     */
+    protected Map<String, ShortCommand> valueShortCommands() {
+        return Map.of();
+    }
+
+    /**
+     * Optional lowercase words such as "please" that are ignored when matching short commands.
+     */
+    protected Set<String> politeWords() {
+        return Set.of();
+    }
+
+    /**
+     * Optional lowercase words such as "so" or "okay" that are ignored at the start of short commands. Speech
+     * recognition often adds them.
+     */
+    protected Set<String> fillerWords() {
+        return Set.of();
+    }
+
+    /**
+     * Optional open and close command patterns, e.g. "close the blinds", with the groups "device" and "open" or
+     * "close".
+     */
+    protected List<Pattern> openCloseCommands() {
+        return List.of();
+    }
+
+    @Override
+    public String withoutRepetitionAdverbs(String utterance) {
+        return utterance;
+    }
+
+    @Override
+    public boolean isAllQuantifier(@Nullable String quantifier) {
+        return quantifier != null && allScopeKeywords.matcher(quantifier.trim()).find();
+    }
+
+    @Override
+    public boolean isQuestion(String utterance) {
+        String trimmed = utterance.trim();
+        return trimmed.endsWith("?") || asksForState(trimmed);
+    }
+
+    @Override
+    public boolean asksForState(String utterance) {
+        String trimmed = utterance.trim();
+        return matches(Intent.QUERY_STATE, trimmed) || questionStart.matcher(trimmed).find();
+    }
+
+    @Override
+    public boolean isActionWord(String token) {
+        return actionWordPatterns.stream().anyMatch(pattern -> pattern.matcher(token).matches());
+    }
+
+    @Override
+    public boolean isQueryStopWord(String word) {
+        return queryStopWords().contains(word);
+    }
+
+    @Override
+    public boolean namesSpeakerRoom(String location, String utterance) {
+        String slot = location.trim().toLowerCase(locale).replaceAll("\\s+", " ");
+        String text = utterance.trim().toLowerCase(locale).replaceAll("\\s+", " ");
+        return !slot.isEmpty() && speakerRoomPhrases().stream()
+                .anyMatch(phrase -> containsWords(phrase, slot) && containsWords(text, phrase));
+    }
+
+    @Override
+    public boolean mentionsSpeakerRoom(String utterance) {
+        String text = utterance.trim().toLowerCase(locale).replaceAll("\\s+", " ");
+        return speakerRoomPhrases().stream().anyMatch(phrase -> containsWords(text, phrase));
+    }
+
+    private static boolean containsWords(String text, String words) {
+        return Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(words) + "(?![\\p{L}\\p{N}])").matcher(text)
+                .find();
+    }
+
+    @Override
+    public boolean hasAbsoluteTargetPreposition(@Nullable String actionPhrase, String utterance) {
+        return (actionPhrase != null && absoluteTargetPreposition.matcher(actionPhrase).find())
+                || absoluteTargetPreposition.matcher(utterance).find();
+    }
+
+    @Override
+    public @Nullable String extractAbsoluteTargetValue(String utterance) {
+        String trimmed = utterance.trim();
+        Matcher matcher = absoluteTargetPreposition.matcher(trimmed);
+        while (matcher.find()) {
+            int end = matcher.end();
+            if (end < trimmed.length() && Character.isWhitespace(trimmed.charAt(end))) {
+                Matcher candidateMatcher = PREPOSITION_TARGET_TAIL.matcher(trimmed.substring(end).trim());
+                if (candidateMatcher.matches() && !candidateMatcher.group(1).isBlank()) {
+                    return candidateMatcher.group(1).trim();
+                }
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public @Nullable Intent resolveFallbackIntent(@Nullable String actionPhrase, @Nullable String commandValue,
+            String utterance) {
+        String fullText = utterance.trim();
+        String primary = actionPhrase != null && !actionPhrase.isBlank() ? actionPhrase.trim() : fullText;
+        boolean hasValue = commandValue != null && !commandValue.isBlank();
+        boolean hasNumericValue = commandValue != null && NUMERIC_VALUE_PATTERN.matcher(commandValue).find();
+
+        if (matches(Intent.QUERY_STATE, primary) || matches(Intent.QUERY_STATE, fullText)) {
+            return Intent.QUERY_STATE;
+        }
+        // A lock phrase may contain keywords of other actions, and a number in it names a door instead of a value. The
+        // action phrase may be only a part of it.
+        if (matches(Intent.LOCK, fullText)) {
+            return Intent.LOCK;
+        }
+        if (matches(Intent.UNLOCK, fullText)) {
+            return Intent.UNLOCK;
+        }
+        boolean hasAbsolutePreposition = absoluteTargetPreposition.matcher(primary).find()
+                || absoluteTargetPreposition.matcher(fullText).find();
+        if (hasNumericValue && (hasAbsolutePreposition
+                || !(relativeComparative.matcher(primary).find() || relativeComparative.matcher(fullText).find()))) {
+            return Intent.SET_VALUE;
+        }
+        // "Stell die Lampe auf blau": an extracted value after a set verb and target preposition is set, although the
+        // preposition "auf" is also an open keyword
+        if (hasValue && hasAbsolutePreposition
+                && (matches(Intent.SET_VALUE, primary) || matches(Intent.SET_VALUE, fullText))) {
+            return Intent.SET_VALUE;
+        }
+        Intent action = matchActionKeywords(primary);
+        if (action != null) {
+            return action;
+        }
+        if ((hasValue || absoluteTargetPreposition.matcher(fullText).find())
+                && (matches(Intent.SET_VALUE, primary) || matches(Intent.SET_VALUE, fullText))) {
+            return Intent.SET_VALUE;
+        }
+        if (!primary.equals(fullText)) {
+            action = matchActionKeywords(fullText);
+            if (action != null) {
+                return action;
+            }
+        }
+        return hasValue ? Intent.SET_VALUE : null;
+    }
+
+    @Override
+    public @Nullable HSBType parseColor(String colorName) {
+        return colors.get(colorName.trim().toLowerCase(Locale.ROOT));
+    }
+
+    @Override
+    public Set<List<String>> synonyms(String word, boolean stateQuery) {
+        Set<List<String>> phrases = new LinkedHashSet<>();
+        addSynonyms(word, semanticTokenSynonyms(), phrases);
+        if (stateQuery) {
+            addSynonyms(word, queryPropertySynonyms(), phrases);
+        }
+        return phrases;
+    }
+
+    @Override
+    public Set<List<String>> fallbackSynonyms(String word) {
+        return fallbackTokenSynonyms().getOrDefault(word, Set.of()).stream().map(phrase -> List.of(phrase.split(" ")))
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    @Override
+    public boolean hasCompleteSynonyms(String word) {
+        // The synonyms of an unlisted word are those of its parts
+        return semanticTokenSynonyms().containsKey(word) || synonyms(word, false).isEmpty();
+    }
+
+    @Override
+    public Set<String> expandSemanticTokens(Set<String> words) {
+        Set<String> expanded = new HashSet<>(words);
+        for (String word : words) {
+            synonyms(word, false).forEach(expanded::addAll);
+            // The words of longer phrases, e.g. "station", mean something else on their own
+            fallbackSynonyms(word).stream().filter(phrase -> phrase.size() == 1).forEach(expanded::addAll);
+        }
+        return Set.copyOf(expanded);
+    }
+
+    @Override
+    public @Nullable ShortCommand shortCommand(String utterance) {
+        // "Lights on?" asks whether they are on
+        if (isQuestion(utterance)) {
+            return null;
+        }
+        String words = shortCommandWords(utterance);
+        ShortCommand command = shortCommands().get(words);
+        if (command != null) {
+            return command;
+        }
+        for (Map.Entry<String, ShortCommand> entry : valueShortCommands().entrySet()) {
+            if (words.startsWith(entry.getKey() + " ")) {
+                String value = normalizeValue(words.substring(entry.getKey().length() + 1));
+                if (PERCENTAGE.matcher(value).matches()) {
+                    return new ShortCommand(entry.getValue().intent(), entry.getValue().device(), value);
+                }
+            }
+        }
+        return null;
+    }
+
+    @Override
+    public @Nullable ShortCommand openCloseCommand(String utterance) {
+        // "Sind die Rollläden zu?" asks whether they are closed
+        if (isQuestion(utterance)) {
+            return null;
+        }
+        String words = shortCommandWords(utterance);
+        for (Pattern pattern : openCloseCommands()) {
+            Matcher matcher = pattern.matcher(words);
+            if (matcher.matches()) {
+                String device = matcher.group("device");
+                return allScopeKeywords.matcher(device).find() ? null
+                        : new ShortCommand(matcher.group("open") != null ? Intent.OPEN : Intent.CLOSE, device);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Returns the lowercase words without polite words and leading filler words. Digits are kept: "Light 2 off" is
+     * not "light off".
+     */
+    private String shortCommandWords(String utterance) {
+        return Arrays.stream(utterance.toLowerCase(locale).split("[^\\p{L}\\p{Nd}%]+"))
+                .filter(word -> !word.isEmpty() && !politeWords().contains(word)).dropWhile(fillerWords()::contains)
+                .collect(Collectors.joining(" "));
+    }
+
+    private void addSynonyms(String word, Map<String, Set<String>> synonyms, Set<List<String>> target) {
+        Set<String> direct = synonyms.get(word);
+        if (direct != null) {
+            direct.forEach(phrase -> target.add(List.of(phrase.split(" "))));
+            return;
+        }
+        // Compound nouns name their head last and may name a qualifier first (e.g. German "Kellerlicht" is a
+        // cellar light), so match synonym keys as suffix and the remainder as prefix; short keys are excluded to avoid
+        // accidental matches
+        synonyms.forEach((key, phrases) -> {
+            if (key.length() >= MIN_COMPOUND_PART_LENGTH && word.length() > key.length() && word.endsWith(key)) {
+                phrases.forEach(phrase -> target.add(List.of(phrase.split(" "))));
+                String prefix = word.substring(0, word.length() - key.length());
+                for (String linkingElement : compoundLinkingElements()) {
+                    Set<String> prefixPhrases = prefix.length() - linkingElement.length() >= MIN_COMPOUND_PART_LENGTH
+                            && prefix.endsWith(linkingElement)
+                                    ? synonyms.get(prefix.substring(0, prefix.length() - linkingElement.length()))
+                                    : null;
+                    if (prefixPhrases != null) {
+                        prefixPhrases.forEach(phrase -> target.add(List.of(phrase.split(" "))));
+                        break;
+                    }
+                }
+            }
+        });
+    }
+
+    private boolean matches(Intent intent, String text) {
+        Pattern pattern = intentKeywords.get(intent);
+        return pattern != null && pattern.matcher(text).find();
+    }
+
+    private @Nullable Intent matchActionKeywords(String text) {
+        for (Intent intent : ACTION_INTENTS) {
+            if (matches(intent, text)) {
+                return intent;
+            }
+        }
+        return null;
+    }
+}
