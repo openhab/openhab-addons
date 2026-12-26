@@ -10,6 +10,7 @@ The integration happens directly through the Hue [HDMI Sync Box API](https://dev
   - [Configuration](#configuration)
     - [Thing(s)](#things)
   - [Channels](#channels)
+    - [Device Information](#device-information)
     - [Firmware Information](#firmware-information)
     - [HDMI connections \[in|out\]](#hdmi-connections-inout)
     - [Commands](#commands)
@@ -74,6 +75,20 @@ For special use cases it is possible to configure the id and token manually in t
 
 ## Channels
 
+### Device Information
+
+Read-only information about the Hue Sync Box.
+
+| Channel        | Type                 | Read/Write | Description                              |
+| -------------- | -------------------- | ---------- | ---------------------------------------- |
+| name           | String               | R          | Device name                              |
+| type           | String               | R          | Device type                              |
+| uniqueid       | String               | R          | Unique device ID                         |
+| apilevel       | String               | R          | Supported Hue Sync Box API level         |
+| wifistate      | String               | R          | WiFi connection state                    |
+| wifi-strength  | Number:Dimensionless | R          | WiFi signal strength, from 0 to 4        |
+| ipaddress      | String               | R          | IPv4 address of the device               |
+
 ### Firmware Information
 
 Information about the installed device firmware and available updates.
@@ -96,12 +111,22 @@ Information about an HDMI input connection.
 
 ### Commands
 
-| Channel     | Type                 | Read/Write | Description                                                                                                                                                                                                                                                                                                           |
-| ----------- | -------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| mode        | String               | R/W        | <details><summary>Hue Sync operation mode</summary><ul><li>video</li><li>game</li><li>music</li><li>powersave</li><li>passthrough</li></ul></details>                                                                                                                                                                 |
-| hdmi-source | Switch               | R/W        | <details><summary>Source</summary><ul><li>input1</li><li>input2</li><li>input3</li><li>input4</li></ul></details>                                                                                                                                                                                                     |
-| sync-active | Switch               | R/W        | <details><summary>Synchronization</summary><p><b>OFF</b> in case of powersave or passthrough mode, and <b>ON</b> in case of video, game or music mode. When changed from OFF to ON, it will start syncing in last used mode for current source. When changed from ON to OFF, will set passthrough mode.</p></details> |
-| brightness  | Number:Dimensionless | R/W        | <details><summary>Brightness</summary><p><ul><li>0 = max reduction</li><li>100 = no brightness reduction/boost compared to input</li><li>200 = max boost</li></ul></p></details>                                                                                                                                      |
+| Channel                  | Type                 | Read/Write | Description                                                                                                                                                                                                                                                                                                           |
+| ------------------------ | -------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| mode                     | String               | R/W        | <details><summary>Hue Sync operation mode</summary><ul><li>video</li><li>game</li><li>music</li><li>powersave</li><li>passthrough</li><li>ambient</li></ul></details>                                                                                                                                                 |
+| hdmi-source              | String               | R/W        | <details><summary>Source</summary><ul><li>input1</li><li>input2</li><li>input3</li><li>input4</li></ul></details>                                                                                                                                                                                                     |
+| sync-active              | Switch               | R/W        | <details><summary>Synchronization</summary><p><b>OFF</b> in case of powersave or passthrough mode, and <b>ON</b> in case of video, game, music or ambient mode. When changed from OFF to ON, it starts syncing in the last used mode. When changed from ON to OFF, it sets passthrough mode.</p></details>                 |
+| hdmi-active              | Switch               | R/W        | <details><summary>HDMI connection</summary><p><b>OFF</b> in case of powersave mode and <b>ON</b> in case of passthrough, video, game, music or ambient mode. When changed from OFF to ON, it sets passthrough mode. When changed from ON to OFF, it sets powersave mode.</p></details>                                                   |
+| power                    | Switch               | R/W        | Controls the Sync Box between passthrough and powersave mode.                                                                                                                                                                                                                                                         |
+| brightness               | Number:Dimensionless | R/W        | <details><summary>Brightness</summary><p><ul><li>0 = maximum reduction</li><li>100 = no reduction or boost</li><li>200 = maximum boost</li></ul></p></details>                                                                                                                                                       |
+| brightness-dimmer        | Dimmer               | R/W        | Brightness from 0 to 100 percent. This maps to the API range 0 to 200 and is also used as the ON/OFF representation of synchronization.                                                                                                                                                                               |
+| intensity                | String               | R/W        | General synchronization intensity: subtle, moderate, high or intense.                                                                                                                                                                                                                                                 |
+| music-intensity          | String               | R/W        | Music synchronization intensity: subtle, moderate, high or intense.                                                                                                                                                                                                                                                   |
+| music-palette            | String               | R/W        | Music color palette: happyEnergetic, happyCalm, melancholicCalm, melancholicEnergetic or neutral.                                                                                                                                                                                                                    |
+| game-intensity           | String               | R/W        | Game synchronization intensity: subtle, moderate, high or intense.                                                                                                                                                                                                                                                    |
+| game-backgroundlighting  | Switch               | R/W        | Enables or disables background lighting in game mode.                                                                                                                                                                                                                                                                 |
+| video-intensity          | String               | R/W        | Video synchronization intensity: subtle, moderate, high or intense.                                                                                                                                                                                                                                                  |
+| video-backgroundlighting | Switch               | R/W        | Enables or disables background lighting in video mode.                                                                                                                                                                                                                                                                |
 
 ## Example Configuration
 
@@ -164,12 +189,30 @@ String    friendly_type_output             "Friendly Type"           <text>     
 String    hdmi_connection_status_output    "Connection Status"       <text>                                    {channel="huesync:box:LivingRoom:device-hdmi-out#status"}
 String    last_sync_mode_output            "Last Sync Mode"          <text>                                    {channel="huesync:box:LivingRoom:device-hdmi-out#mode"}
 
-//Commands
-String    huesync_mode                     "Mode"                    <switch>                                  {channel="huesync:box:LivingRoom:device-commands#mode"}
+// Device information
+String    hue_sync_name                    "Name"                    <text>                                    {channel="huesync:box:LivingRoom:device-information#name"}
+String    hue_sync_type                    "Type"                    <text>                                    {channel="huesync:box:LivingRoom:device-information#type"}
+String    hue_sync_unique_id               "Unique ID"               <text>                                    {channel="huesync:box:LivingRoom:device-information#uniqueid"}
+String    hue_sync_api_level               "API Level"               <text>                                    {channel="huesync:box:LivingRoom:device-information#apilevel"}
+String                 hue_sync_wifi_state              "WiFi State"              <text>                                    {channel="huesync:box:LivingRoom:device-information#wifistate"}
+Number:Dimensionless   hue_sync_wifi_strength           "WiFi Strength"           <qualityofservice>                        {channel="huesync:box:LivingRoom:device-information#wifi-strength"}
+String                 hue_sync_ip_address              "IP Address"             <text>                                    {channel="huesync:box:LivingRoom:device-information#ipaddress"}
+
+// Commands
+String    huesync_mode                     "Mode"                    <text>                                  {channel="huesync:box:LivingRoom:device-commands#mode"}
 Switch    sync_active                      "Sync active"             <switch>                                  {channel="huesync:box:LivingRoom:device-commands#sync-active"}
 Switch    hdmi_active                      "HDMI active"             <switch>                                  {channel="huesync:box:LivingRoom:device-commands#hdmi-active"}
-String    hdmi_source                      "HDMI Source"             <player>                                  {channel="huesync:box:LivingRoom:device-commands#hdmi-source"}
-Dimmer    huesync_brightness               "Brightness"              <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness"}
+String    hdmi_source                      "HDMI Source"             <text>                                    {channel="huesync:box:LivingRoom:device-commands#hdmi-source"}
+Switch    huesync_power                    "Power"                   <switch>                                  {channel="huesync:box:LivingRoom:device-commands#power"}
+Number:Dimensionless   huesync_brightness               "Brightness"              <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness"}
+Dimmer                 huesync_brightness_dimmer        "Brightness Dimmer"       <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness-dimmer"}
+String    huesync_intensity                "Intensity"               <text>                                    {channel="huesync:box:LivingRoom:device-commands#intensity"}
+String    huesync_music_intensity          "Music Intensity"         <text>                                    {channel="huesync:box:LivingRoom:device-commands#music-intensity"}
+String    huesync_music_palette            "Music Palette"           <text>                                    {channel="huesync:box:LivingRoom:device-commands#music-palette"}
+Switch    huesync_game_background          "Game Background"         <switch>                                  {channel="huesync:box:LivingRoom:device-commands#game-backgroundlighting"}
+String    huesync_game_intensity           "Game Intensity"          <text>                                    {channel="huesync:box:LivingRoom:device-commands#game-intensity"}
+Switch    huesync_video_background         "Video Background"        <switch>                                  {channel="huesync:box:LivingRoom:device-commands#video-backgroundlighting"}
+String    huesync_video_intensity          "Video Intensity"         <text>                                    {channel="huesync:box:LivingRoom:device-commands#video-intensity"}
 
 ```
 
@@ -181,35 +224,33 @@ sitemap demo label="Hue Sync Box" {
   Group item=firmware
  }
  Frame label="Commands" icon=settings {
-  Text item=huesync_mode                     
-  Text item=hdmi_active                    
-  Switch item=sync_active  
-  Text item=hdmi_source  
-  Buttongrid label="HDMI Source" staticIcon=player {
-   Button row=1 column=1 item=hdmi_source label="Source 1" stateless click=input1
-   Button row=2 column=1 item=hdmi_source label="Source 2" stateless click=input2
-   Button row=3 column=1 item=hdmi_source label="Source 3" stateless click=input3
-   Button row=4 column=1 item=hdmi_source label="Source 4" stateless click=input4
-  }
-  Selection item=hdmi_source mappings=[input1="Source 1", input2="Source 2", input3="Source 3", input3="Source 4"]                   
-  
+  Text item=huesync_mode
+  Switch item=hdmi_active
+  Switch item=sync_active
+  Text item=hdmi_source
+  Text item=huesync_intensity
+  Text item=huesync_music_intensity
+  Text item=huesync_music_palette
+  Text item=huesync_game_intensity
+  Text item=huesync_video_intensity
   Slider item=huesync_brightness minValue=0 maxValue=200 step=10
+  Slider item=huesync_brightness_dimmer minValue=0 maxValue=100 step=1
  }
  Frame label="HDMI Inputs 1 & 2" icon="iconify:mdi:hdmi-port" {
   Default item=hdmi_in1
 
   Group item=hdmi_in2 label="HDMI 2" icon="iconify:mdi:hdmi-port" {
-   Default item=friendly_name_input2 icon="iconify:mdi:text"
-   Default item=friendly_type_input2 icon="iconify:mdi:devices"
-   Default item=hdmi_connection_status_input2 icon="iconify:mdi:connection"
-   Default item=last_sync_mode_input2 icon="iconify:mdi:multimedia"
+   Text item=friendly_name_input2 icon="iconify:mdi:text"
+   Text item=friendly_type_input2 icon="iconify:mdi:devices"
+   Text item=hdmi_connection_status_input2 icon="iconify:mdi:connection"
+   Text item=last_sync_mode_input2 icon="iconify:mdi:multimedia"
   }
  }        
  Frame label="HDMI 3" icon=player {
-  Default item=friendly_name_input3            
-  Default item=friendly_type_input3            
-  Default item=hdmi_connection_status_input3   
-  Default item=last_sync_mode_input3 
+  Text item=friendly_name_input3
+  Text item=friendly_type_input3
+  Text item=hdmi_connection_status_input3
+  Text item=last_sync_mode_input3
  } 
  Frame label="HDMI 4" icon=player {
   Text item=friendly_name_input4            

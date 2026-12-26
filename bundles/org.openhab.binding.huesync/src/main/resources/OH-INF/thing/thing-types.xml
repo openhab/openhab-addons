@@ -16,6 +16,7 @@
 		<semantic-equipment-tag>AudioVisual</semantic-equipment-tag>
 
 		<channel-groups>
+			<channel-group id="device-information" typeId="device-information"></channel-group>
 			<channel-group id="device-firmware" typeId="device-firmware"></channel-group>
 
 			<channel-group id="device-hdmi-in-1" typeId="device-hdmi-connection-in"></channel-group>
@@ -44,6 +45,20 @@
 		<channels>
 			<channel id="firmware" typeId="device-info-firmware"></channel>
 			<channel id="available-firmware" typeId="device-info-firmware-available"></channel>
+		</channels>
+	</channel-group-type>
+	<channel-group-type id="device-information">
+		<label>Information</label>
+		<description>Information about the installed device.</description>
+		<category>text</category>
+		<channels>
+			<channel id="name" typeId="device-info-name"></channel>
+			<channel id="type" typeId="device-info-type"></channel>
+			<channel id="uniqueid" typeId="device-info-uniqueid"></channel>
+			<channel id="apilevel" typeId="device-info-apilevel"></channel>
+			<channel id="wifistate" typeId="device-info-wifistate"></channel>
+			<channel id="wifi-strength" typeId="device-info-wifi-strength"></channel>
+			<channel id="ipaddress" typeId="device-info-ipaddress"></channel>
 		</channels>
 	</channel-group-type>
 	<channel-group-type id="device-hdmi-connection-in">
@@ -75,11 +90,20 @@
 			influence how the lights react to your entertainment.</description>
 		<category>settings</category>
 		<channels>
+			<channel id="power" typeId="execution-power"></channel>
 			<channel id="mode" typeId="execution-mode"></channel>
 			<channel id="sync-active" typeId="execution-sync-active"></channel>
 			<channel id="hdmi-active" typeId="execution-hdmi-active"></channel>
 			<channel id="hdmi-source" typeId="execution-hdmi-source"></channel>
 			<channel id="brightness" typeId="execution-brightness"></channel>
+			<channel id="intensity" typeId="execution-intensity"></channel>
+			<channel id="brightness-dimmer" typeId="execution-brightness-dimmer"></channel>
+			<channel id="music-intensity" typeId="execution-music-intensity"></channel>
+			<channel id="game-intensity" typeId="execution-game-intensity"></channel>
+			<channel id="video-intensity" typeId="execution-video-intensity"></channel>
+			<channel id="game-backgroundlighting" typeId="execution-game-background-lighting"></channel>
+			<channel id="video-backgroundlighting" typeId="execution-video-background-lighting"></channel>
+			<channel id="music-palette" typeId="execution-music-palette"></channel>
 		</channels>
 	</channel-group-type>
 </thing:thing-descriptions>
