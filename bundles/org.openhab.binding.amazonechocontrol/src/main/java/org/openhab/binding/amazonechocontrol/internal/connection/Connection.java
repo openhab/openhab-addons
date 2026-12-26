@@ -285,7 +285,7 @@ public class Connection {
     }
 
     private void getCustomerProfile() throws ConnectionException {
-        if (this.customerName != null && this.loginData.getAccountCustomerId() != null) {
+        if (this.customerName != null) {
             logger.debug("Customer profile exists {} {}", this.customerName, this.loginData.getAccountCustomerId());
             return;
         }
@@ -979,9 +979,6 @@ public class Connection {
         try {
             JsonObject result = requestBuilder.put(url).withContent(json).retryClientErrors(graphQlRequest == null)
                     .syncSend(JsonObject.class);
-            if (result == null) {
-                return;
-            }
             JsonElement errors = result.get("errors");
             if (errors != null && errors.isJsonArray()) {
                 JsonArray errorList = errors.getAsJsonArray();
@@ -1379,15 +1376,11 @@ public class Connection {
         queueObject.generation = generation;
         queueObject.deviceSerialNumbers = serialNumbers;
         queueObject.nodeToExecute = nodeToExecute;
-        List<String> serials = new ArrayList<>();
         for (String serialNumber : serialNumbers) {
-            if (serialNumber != null) {
-                Objects.requireNonNull(this.devices.computeIfAbsent(serialNumber, k -> new LinkedBlockingQueue<>()))
-                        .offer(queueObject);
-                serials.add(serialNumber);
-            }
+            Objects.requireNonNull(this.devices.computeIfAbsent(serialNumber, k -> new LinkedBlockingQueue<>()))
+                    .offer(queueObject);
         }
-        logger.debug("Added {} device(s) {} to queue", queueObject.hashCode(), serials);
+        logger.debug("Added {} device(s) {} to queue", queueObject.hashCode(), serialNumbers);
     }
 
     void handleExecuteSequenceNode() {

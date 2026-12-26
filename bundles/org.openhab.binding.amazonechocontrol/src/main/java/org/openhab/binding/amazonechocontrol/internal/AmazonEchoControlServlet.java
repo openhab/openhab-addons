@@ -14,7 +14,6 @@ package org.openhab.binding.amazonechocontrol.internal;
 
 import static org.eclipse.jetty.util.StringUtil.isNotBlank;
 import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.*;
-import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlServlet.SERVLET_PATH;
 import static org.openhab.binding.amazonechocontrol.internal.util.Util.findIn;
 import static org.unbescape.html.HtmlEscape.escapeHtml4;
 

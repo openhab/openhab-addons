@@ -12,11 +12,13 @@
  */
 package org.openhab.binding.amazonechocontrol.internal.dto;
 
+import org.eclipse.jdt.annotation.Nullable;
+
 /**
  * The {@link BehaviorOperationValidationResultTO} encapsulate the GSON for validation result
  *
  * @author Michael Geramb - Initial contribution
  */
 public class BehaviorOperationValidationResultTO<T> {
-    public T operationPayload;
+    public @Nullable T operationPayload;
 }

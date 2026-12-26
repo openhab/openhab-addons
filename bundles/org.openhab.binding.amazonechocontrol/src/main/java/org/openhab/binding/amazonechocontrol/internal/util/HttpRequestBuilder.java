@@ -31,8 +31,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -79,7 +77,6 @@ public class HttpRequestBuilder {
     private final CookieManager cookieManager;
     private final HttpClient httpClient;
     private final Gson gson;
-    private final Lock lock = new ReentrantLock();
     private final Semaphore semaphore = new Semaphore(2, true);
     private volatile String userAgent = DEFAULT_USER_AGENT;
 
@@ -145,8 +142,9 @@ public class HttpRequestBuilder {
             }
         }
 
-        if (params.requestContent() != null) {
-            byte[] contentBytes = params.requestContent().getBytes(StandardCharsets.UTF_8);
+        String requestContent = params.requestContent();
+        if (requestContent != null) {
+            byte[] contentBytes = requestContent.getBytes(StandardCharsets.UTF_8);
             request.headers(headers -> {
                 headers.put(CONTENT_TYPE, params.json() ? APPLICATION_JSON_UTF_8.asString() : FORM_ENCODED.asString());
                 headers.put(CONTENT_LENGTH, Integer.toString(contentBytes.length));

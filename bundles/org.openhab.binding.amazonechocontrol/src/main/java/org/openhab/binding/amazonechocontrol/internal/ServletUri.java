@@ -26,7 +26,7 @@ import org.eclipse.jdt.annotation.Nullable;
  *
  * @author Jan N. Klug - Initial contribution
  */
-@NonNullByDefault({})
+@NonNullByDefault
 public record ServletUri(String account, String request) {
     private static final Pattern URI_PART_PATTERN = Pattern.compile(SERVLET_PATH + "(?:/(\\w+)(/.+)?)?/?");
 

@@ -22,7 +22,7 @@ import org.eclipse.jdt.annotation.NonNull;
  * @author Jan N. Klug - Initial contribution
  */
 public class EnabledFeedsTO {
-    public List<EnabledFeedTO> enabledFeeds = List.of();
+    public List<@NonNull EnabledFeedTO> enabledFeeds = List.of();
 
     @Override
     public @NonNull String toString() {

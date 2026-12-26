@@ -30,8 +30,6 @@ import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -51,8 +49,6 @@ public class HandlerEndpointHealth extends AbstractInterfaceHandler {
             DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_BATTERY_LEVEL);
     private static final ChannelInfo CONNECTIVITY_STATE = new ChannelInfo("connectivity", "connectivity",
             Constants.CHANNEL_TYPE_CONNECTIVITY);
-
-    private final Logger logger = LoggerFactory.getLogger(HandlerEndpointHealth.class);
 
     public HandlerEndpointHealth(SmartHomeDeviceHandler smartHomeDeviceHandler) {
         super(smartHomeDeviceHandler, List.of(INTERFACE));
@@ -96,20 +92,16 @@ public class HandlerEndpointHealth extends AbstractInterfaceHandler {
                 }
             } else if (CONNECTIVITY_STATE.propertyName.equals(stateName)) {
                 JsonObject connectivityValueObject = state.get("value").getAsJsonObject();
-                if (connectivityValueObject != null) {
-                    String connectivityValue = connectivityValueObject.get("value").getAsString();
-                    if ("OK".equals(connectivityValue)) {
-                        updateState(CONNECTIVITY_STATE.channelId, new StringType(connectivityValue));
-                    } else if (connectivityValue != null) {
-                        String connectivityReason = "UNKNOWN";
-                        if (connectivityValueObject.has("reason")) {
-                            connectivityReason = connectivityValueObject.get("reason").getAsString();
-                        }
-                        updateState(CONNECTIVITY_STATE.channelId,
-                                new StringType(connectivityValue + " / " + connectivityReason));
-                    } else {
-                        updateState(CONNECTIVITY_STATE.channelId, UnDefType.UNDEF);
+                String connectivityValue = connectivityValueObject.get("value").getAsString();
+                if ("OK".equals(connectivityValue)) {
+                    updateState(CONNECTIVITY_STATE.channelId, new StringType(connectivityValue));
+                } else {
+                    String connectivityReason = "UNKNOWN";
+                    if (connectivityValueObject.has("reason")) {
+                        connectivityReason = connectivityValueObject.get("reason").getAsString();
                     }
+                    updateState(CONNECTIVITY_STATE.channelId,
+                            new StringType(connectivityValue + " / " + connectivityReason));
                 }
             }
         }
