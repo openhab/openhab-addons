@@ -85,7 +85,11 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
     // Identifies the current metadata lookup, so a late result of an earlier lookup for the same content id is
     // discarded. Changes on every content change, invalidation and dispose, never reset to an earlier value.
     private long lookupToken = NO_LOOKUP;
-    // Guards changes of lastResolvedContentId and lookupToken together with the title and media image channel updates
+    // Identifies the current registration with the account handler, so a status message the account read before
+    // this handler was disposed or reconfigured is discarded. Changes on initialize and dispose.
+    private long registration;
+    // Guards changes of lastResolvedContentId, lookupToken and registration together with the title and media image
+    // channel updates
     private final Object contentLock = new Object();
 
     public LGHorizonBoxHandler(Thing thing, LGHorizonDynamicStateDescriptionProvider dynamicStateDescriptionProvider) {
@@ -108,8 +112,12 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
             logger.debug("The bridge handler was unexpected null, for thing: {}", getThing().getUID());
             return;
         }
+        long registrationId;
+        synchronized (contentLock) {
+            registrationId = ++registration;
+        }
         updateStatus(ThingStatus.UNKNOWN);
-        account.registerBox(deviceId, this);
+        account.registerBox(deviceId, this, registrationId);
         updateDeviceProperties();
     }
 
@@ -119,8 +127,10 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         if (account != null && !deviceId.isBlank()) {
             account.unregisterBox(deviceId);
         }
-        // thingUpdated reuses this handler, discard lookups still running for the old configuration
+        // thingUpdated reuses this handler, discard lookups and status messages still in flight for the old
+        // configuration
         synchronized (contentLock) {
+            registration++;
             lastResolvedContentId = null;
             lookupToken++;
         }
@@ -366,9 +376,13 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
     /**
      * Handles a {@code .../status} message: coarse running state (online/standby/offline).
      *
+     * @param registrationId the registration the account handler delivers the message for
      * @param rawState message payload
      */
-    public void handleStatusMessage(String rawState) {
+    public void handleStatusMessage(long registrationId, String rawState) {
+        if (!isCurrentRegistration(registrationId)) {
+            return;
+        }
         running = BOX_STATE_ONLINE_RUNNING.equalsIgnoreCase(rawState);
         boolean reachable = running || BOX_STATE_ONLINE_STANDBY.equalsIgnoreCase(rawState);
 
@@ -385,9 +399,13 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
     /**
      * Handles a {@code CPE.uiStatus} message: what is actually playing right now.
      *
+     * @param registrationId the registration the account handler delivers the message for
      * @param payload message payload
      */
-    public void handleUiStatusMessage(JsonObject payload) {
+    public void handleUiStatusMessage(long registrationId, JsonObject payload) {
+        if (!isCurrentRegistration(registrationId)) {
+            return;
+        }
         updateStatus(ThingStatus.ONLINE);
         if (!payload.has("status") || !payload.get("status").isJsonObject()) {
             return;
@@ -396,7 +414,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         String uiStatus = getString(status, "uiStatus").orElse("");
 
         if ("apps".equalsIgnoreCase(uiStatus)) {
-            handleAppsState(status);
+            handleAppsState(registrationId, status);
             return;
         }
 
@@ -425,7 +443,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
                 ? playerState.getAsJsonObject("source")
                 : null;
         if (source == null || sourceType == null || sourceType.isBlank()) {
-            invalidateContent();
+            invalidateContent(registrationId);
             clearChannelSelections();
             return;
         }
@@ -438,23 +456,23 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
                 } else {
                     clearChannelSelections();
                 }
-                getString(source, "eventId").ifPresent(this::resolveEventMetadata);
+                getString(source, "eventId").ifPresent(id -> resolveEventMetadata(registrationId, id));
             }
             case SOURCE_TYPE_REPLAY -> {
                 clearChannelSelections();
-                getString(source, "eventId").ifPresent(this::resolveEventMetadata);
+                getString(source, "eventId").ifPresent(id -> resolveEventMetadata(registrationId, id));
             }
             case SOURCE_TYPE_VOD -> {
                 clearChannelSelections();
-                getString(source, "titleId").ifPresent(this::resolveVodMetadata);
+                getString(source, "titleId").ifPresent(id -> resolveVodMetadata(registrationId, id));
             }
             case SOURCE_TYPE_NDVR -> {
                 clearChannelSelections();
-                getString(source, "recordingId").ifPresent(this::resolveRecordingMetadata);
+                getString(source, "recordingId").ifPresent(id -> resolveRecordingMetadata(registrationId, id));
             }
             default -> {
                 // localDVR and anything else: not implemented
-                invalidateContent();
+                invalidateContent(registrationId);
                 clearChannelSelections();
             }
         }
@@ -500,15 +518,23 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         }
     }
 
+    private boolean isCurrentRegistration(long registrationId) {
+        synchronized (contentLock) {
+            return registrationId == registration;
+        }
+    }
+
     /**
      * Makes the given content the current one and starts a new lookup for it, unless it already is current.
      *
+     * @param registrationId the registration the status message announcing the content was delivered for
      * @param contentId id of the content now playing
-     * @return the token of the new lookup, or {@link #NO_LOOKUP} if the content did not change
+     * @return the token of the new lookup, or {@link #NO_LOOKUP} if the content did not change or the registration
+     *         is no longer current
      */
-    private long claimContent(String contentId) {
+    private long claimContent(long registrationId, String contentId) {
         synchronized (contentLock) {
-            if (contentId.equals(lastResolvedContentId)) {
+            if (registrationId != registration || contentId.equals(lastResolvedContentId)) {
                 return NO_LOOKUP;
             }
             lastResolvedContentId = contentId;
@@ -529,6 +555,14 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         }
     }
 
+    private void invalidateContent(long registrationId) {
+        synchronized (contentLock) {
+            if (isCurrentRegistration(registrationId)) {
+                invalidateContent();
+            }
+        }
+    }
+
     private void invalidateLookup(long lookup) {
         synchronized (contentLock) {
             if (isCurrentLookup(lookup)) {
@@ -537,8 +571,8 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         }
     }
 
-    private void resolveEventMetadata(String eventId) {
-        long lookup = claimContent(eventId);
+    private void resolveEventMetadata(long registrationId, String eventId) {
+        long lookup = claimContent(registrationId, eventId);
         if (lookup == NO_LOOKUP) {
             return;
         }
@@ -569,8 +603,8 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         });
     }
 
-    private void resolveVodMetadata(String titleId) {
-        long lookup = claimContent(titleId);
+    private void resolveVodMetadata(long registrationId, String titleId) {
+        long lookup = claimContent(registrationId, titleId);
         if (lookup == NO_LOOKUP) {
             return;
         }
@@ -600,8 +634,8 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         });
     }
 
-    private void resolveRecordingMetadata(String recordingId) {
-        long lookup = claimContent(recordingId);
+    private void resolveRecordingMetadata(long registrationId, String recordingId) {
+        long lookup = claimContent(registrationId, recordingId);
         if (lookup == NO_LOOKUP) {
             return;
         }
@@ -715,7 +749,7 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
         }
     }
 
-    private void handleAppsState(JsonObject status) {
+    private void handleAppsState(long registrationId, JsonObject status) {
         JsonObject appsState = status.has("appsState") && status.get("appsState").isJsonObject()
                 ? status.getAsJsonObject("appsState")
                 : null;
@@ -727,9 +761,9 @@ public class LGHorizonBoxHandler extends BaseThingHandler {
 
         // Switch the current lookup before writing the titles, so a late lookup result can't overwrite them
         String logoPath = getString(appsState, "logoPath").orElse(null);
-        long lookup = logoPath != null ? claimContent(logoPath) : NO_LOOKUP;
+        long lookup = logoPath != null ? claimContent(registrationId, logoPath) : NO_LOOKUP;
         if (logoPath == null) {
-            invalidateContent();
+            invalidateContent(registrationId);
         } else {
             clearTitleMetadata();
         }
