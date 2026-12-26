@@ -14,13 +14,18 @@ package org.openhab.binding.fronius.internal.api;
 
 import static org.openhab.binding.fronius.internal.api.dto.inverter.batterycontrol.BatteriesConfig.*;
 
+import java.math.BigDecimal;
 import java.net.URI;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.measure.quantity.Power;
@@ -42,6 +47,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonSyntaxException;
 
 /**
@@ -50,7 +56,7 @@ import com.google.gson.JsonSyntaxException;
  *
  * @author Florian Hotze - Initial contribution
  * @author Christian Jonak-Möchel - Add limit battery (dis)charging power methods, Extend battery settings, Add night
- *         preservation limit getter
+ *         preservation limit getter, Add all-time schedules, Verify and serialize time of use modifications
  */
 @NonNullByDefault
 public class FroniusBatteryControl {
@@ -60,8 +66,21 @@ public class FroniusBatteryControl {
 
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
-    private static final LocalTime BEGIN_OF_DAY = LocalTime.of(0, 0);
-    private static final LocalTime END_OF_DAY = LocalTime.of(23, 59);
+    private static final TimeTableRecord ALL_DAY = new TimeTableRecord("00:00", "23:59");
+    private static final WeekdaysRecord ALL_WEEK = new WeekdaysRecord(true, true, true, true, true, true, true);
+
+    /**
+     * Upper bound of the integer watt value of time of use entries. Declared in the config API metadata of a GEN24
+     * (firmware 1.41.10-1), which rejects values outside of 0 to this bound with HTTP 400.
+     */
+    private static final BigDecimal MAX_TIME_OF_USE_POWER = BigDecimal.valueOf(2_000_000_000);
+
+    /**
+     * How often written time of use settings are read back for verification before giving up. Measured on a GEN24
+     * (firmware 1.41.10-1), reads returned the previous settings for up to roughly 200 ms after a write.
+     */
+    private static final int WRITE_VERIFY_ATTEMPTS = 3;
+    private static final Duration WRITE_VERIFY_RETRY_DELAY = Duration.ofMillis(500);
 
     private final Logger logger = LoggerFactory.getLogger(FroniusBatteryControl.class);
     private final Gson gson = new Gson();
@@ -120,9 +139,17 @@ public class FroniusBatteryControl {
     private void postConfig(URI uri, Object payload, String... expectedWriteSuccess)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
         String responseString = configApiClient.executeRequest(endpoint, HttpMethod.POST, uri, gson.toJson(payload));
+        logger.trace("Config write response: {}", responseString);
         @Nullable
-        PostConfigResponse response = gson.fromJson(responseString, PostConfigResponse.class);
-        if (response == null || !response.writeSuccess().containsAll(List.of(expectedWriteSuccess))) {
+        PostConfigResponse response;
+        try {
+            response = gson.fromJson(responseString, PostConfigResponse.class);
+        } catch (JsonParseException e) {
+            logger.debug("{}", responseString);
+            throw new FroniusCommunicationException("Failed to parse the config write response", e);
+        }
+        if (response == null || response.writeSuccess() == null
+                || !response.writeSuccess().containsAll(List.of(expectedWriteSuccess))) {
             logger.debug("{}", responseString);
             throw new FroniusCommunicationException("Failed to write configuration to inverter");
         }
@@ -135,7 +162,7 @@ public class FroniusBatteryControl {
      * @throws FroniusCommunicationException if an error occurs during communication with the inverter
      * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
      */
-    private TimeOfUseRecords getTimeOfUse() throws FroniusCommunicationException, FroniusUnauthorizedException {
+    public TimeOfUseRecords getTimeOfUse() throws FroniusCommunicationException, FroniusUnauthorizedException {
         String response = configApiClient.executeRequest(endpoint, HttpMethod.GET, timeOfUseUri, null);
         logger.trace("Time of Use settings read successfully");
 
@@ -143,26 +170,158 @@ public class FroniusBatteryControl {
         TimeOfUseRecords records;
         try {
             records = gson.fromJson(response, TimeOfUseRecords.class);
-        } catch (JsonSyntaxException jse) {
-            throw new FroniusCommunicationException("Failed to parse Time of Use settings", jse);
+        } catch (JsonParseException e) {
+            // also thrown by Gson for a JSON null in a primitive field, which is not a JsonSyntaxException
+            logger.debug("{}", response);
+            throw new FroniusCommunicationException("Failed to parse Time of Use settings", e);
         }
-        if (records == null) {
+        // Gson leaves missing values null, and an unknown schedule type could not be written back unchanged
+        if (records == null || Objects.isNull(records.records())
+                || Arrays.stream(records.records()).anyMatch(FroniusBatteryControl::isIncomplete)) {
+            logger.debug("{}", response);
             throw new FroniusCommunicationException("Failed to parse Time of Use settings");
         }
         return records;
     }
 
+    private static boolean isIncomplete(@Nullable TimeOfUseRecord record) {
+        return record == null || Objects.isNull(record.scheduleType()) || Objects.isNull(record.timeTable())
+                || Objects.isNull(record.weekdays());
+    }
+
     /**
-     * Sets the time of use settings of the Fronius hybrid inverter.
+     * Sets the time of use settings of the Fronius hybrid inverter and verifies that they became effective.
      *
      * @param records the time of use settings
-     * @throws FroniusCommunicationException if an error occurs during communication with the inverter
+     * @throws FroniusCommunicationException if an error occurs during communication with the inverter or the inverter
+     *             does not confirm the written settings
      * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
      */
     private void setTimeOfUse(TimeOfUseRecords records)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
         postConfig(timeOfUseUri, records, "timeofuse");
         logger.trace("Time of Use settings set successfully");
+        verifyTimeOfUse(records);
+    }
+
+    /**
+     * Verifies that the written time of use settings became effective by reading them back until they match. The
+     * inverter accepts a write and reports success, but reads shortly afterwards can still return the previous
+     * settings. Without this check, a subsequent read-modify-write (e.g. the next addSchedule call) can be based on
+     * the stale settings and silently undo the write.
+     *
+     * @param expected the previously written time of use settings
+     * @throws FroniusCommunicationException when the read settings still differ from the written ones after the last
+     *             attempt, e.g. because a concurrent change overwrote them
+     * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
+     */
+    private void verifyTimeOfUse(TimeOfUseRecords expected)
+            throws FroniusCommunicationException, FroniusUnauthorizedException {
+        for (int attempt = 1; attempt <= WRITE_VERIFY_ATTEMPTS; attempt++) {
+            if (Arrays.equals(getTimeOfUse().records(), expected.records())) {
+                return;
+            }
+            logger.debug("The inverter did not confirm the written time of use settings yet (attempt {}/{})", attempt,
+                    WRITE_VERIFY_ATTEMPTS);
+            if (attempt < WRITE_VERIFY_ATTEMPTS) {
+                try {
+                    Thread.sleep(WRITE_VERIFY_RETRY_DELAY.toMillis());
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new FroniusCommunicationException("Interrupted while verifying the time of use settings", e);
+                }
+            }
+        }
+        throw new FroniusCommunicationException(
+                "The inverter did not confirm the written time of use settings, they may have been overwritten by a concurrent change");
+    }
+
+    /**
+     * Modifies the time of use settings without any other request to the inverter interleaving. Channel commands and
+     * actions read, modify and write the whole table, so interleaved modifications would silently undo each other,
+     * which the read-back verification cannot detect.
+     *
+     * @param modification the requests modifying the time of use settings
+     * @throws FroniusCommunicationException when an error occurs during communication with the inverter
+     * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
+     */
+    private void modifyTimeOfUse(TimeOfUseModification modification)
+            throws FroniusCommunicationException, FroniusUnauthorizedException {
+        configApiClient.<@Nullable Void> executeExclusively(() -> {
+            modification.execute();
+            return null;
+        });
+    }
+
+    @FunctionalInterface
+    private interface TimeOfUseModification {
+        void execute() throws FroniusCommunicationException, FroniusUnauthorizedException;
+    }
+
+    /**
+     * Sets an all-day, all-week schedule entry for the given schedule type, replacing an existing all-time entry of
+     * that type. Entries of other schedule types are preserved, unlike with {@link #replaceAllSchedules}.
+     *
+     * @param scheduleType the type of the schedule
+     * @param power the power value for the schedule
+     * @throws FroniusCommunicationException when an error occurs during communication with the inverter
+     * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
+     * @throws IllegalArgumentException when the power is invalid or other entries of that schedule type exist
+     */
+    public void setAllTimeSchedule(ScheduleType scheduleType, QuantityType<Power> power)
+            throws FroniusCommunicationException, FroniusUnauthorizedException {
+        TimeOfUseRecord allTimeEntry = new TimeOfUseRecord(true, toValidWatts(power), scheduleType, ALL_DAY, ALL_WEEK);
+        modifyTimeOfUse(() -> {
+            List<TimeOfUseRecord> records = new ArrayList<>();
+            for (TimeOfUseRecord record : getTimeOfUse().records()) {
+                if (record.scheduleType() != scheduleType) {
+                    records.add(record);
+                } else if (!isAllTimeEntry(record)) {
+                    // The inverter web UI rejects overlapping entries of the same type, so an all-time entry cannot
+                    // coexist with other entries of its type, and replacing them would destroy the user's schedules
+                    throw new IllegalArgumentException("There are existing time of use schedules of type "
+                            + scheduleType + ", please manage them through the battery control actions instead");
+                }
+            }
+            FroniusTimeOfUseValidationUtil.warnAboutConflicts(records.toArray(TimeOfUseRecord[]::new), allTimeEntry);
+            records.add(allTimeEntry);
+            setTimeOfUse(new TimeOfUseRecords(records.toArray(TimeOfUseRecord[]::new)));
+        });
+    }
+
+    /**
+     * @return whether the record is an all-day, all-week entry as written by {@link #setAllTimeSchedule}
+     */
+    private static boolean isAllTimeEntry(TimeOfUseRecord record) {
+        return ALL_DAY.equals(record.timeTable()) && ALL_WEEK.equals(record.weekdays());
+    }
+
+    /**
+     * Validates the exact power, as narrowing it first could turn an invalid power into a valid one.
+     *
+     * @return the power in whole watts
+     * @throws IllegalArgumentException when the inverter would not accept the power
+     */
+    private static int toValidWatts(QuantityType<Power> power) {
+        QuantityType<Power> powerInWatts = power.toUnit(Units.WATT);
+        if (powerInWatts == null) {
+            throw new IllegalArgumentException("power must be convertible to Watt unit");
+        }
+        BigDecimal watts = powerInWatts.toBigDecimal();
+        if (watts.signum() < 0 || watts.compareTo(MAX_TIME_OF_USE_POWER) > 0) {
+            throw new IllegalArgumentException("power must be between 0 and " + MAX_TIME_OF_USE_POWER + " W");
+        }
+        return watts.intValue();
+    }
+
+    /**
+     * Replaces all schedules with a single all-time entry. The table is replaced in one write, so the existing
+     * schedules are kept when the power is invalid.
+     */
+    private void replaceAllSchedules(ScheduleType scheduleType, QuantityType<Power> power)
+            throws FroniusCommunicationException, FroniusUnauthorizedException {
+        TimeOfUseRecord allTimeEntry = new TimeOfUseRecord(true, toValidWatts(power), scheduleType, ALL_DAY, ALL_WEEK);
+        modifyTimeOfUse(() -> setTimeOfUse(new TimeOfUseRecords(new TimeOfUseRecord[] { allTimeEntry })));
     }
 
     /**
@@ -193,25 +352,20 @@ public class FroniusBatteryControl {
      */
     public void addSchedule(LocalTime from, LocalTime until, ScheduleType scheduleType, QuantityType<Power> power,
             Set<DayOfWeek> weekdays) throws FroniusCommunicationException, FroniusUnauthorizedException {
-        TimeOfUseRecords currentTimeOfUse = getTimeOfUse();
-        TimeOfUseRecord[] timeOfUse = new TimeOfUseRecord[currentTimeOfUse.records().length + 1];
-        System.arraycopy(currentTimeOfUse.records(), 0, timeOfUse, 0, currentTimeOfUse.records().length);
-
-        QuantityType<Power> powerInWatts = power.toUnit(Units.WATT);
-        if (powerInWatts == null) {
-            throw new IllegalArgumentException("power must be convertible to Watt unit");
-        }
-        if (powerInWatts.intValue() < 0) {
-            throw new IllegalArgumentException("power must be non-negative");
-        }
-        TimeOfUseRecord holdCharge = new TimeOfUseRecord(true, powerInWatts.intValue(), scheduleType,
+        TimeOfUseRecord holdCharge = new TimeOfUseRecord(true, toValidWatts(power), scheduleType,
                 new TimeTableRecord(from.format(TIME_FORMATTER), until.format(TIME_FORMATTER)),
                 new WeekdaysRecord(weekdays.contains(DayOfWeek.MONDAY), weekdays.contains(DayOfWeek.TUESDAY),
                         weekdays.contains(DayOfWeek.WEDNESDAY), weekdays.contains(DayOfWeek.THURSDAY),
                         weekdays.contains(DayOfWeek.FRIDAY), weekdays.contains(DayOfWeek.SATURDAY),
                         weekdays.contains(DayOfWeek.SUNDAY)));
-        timeOfUse[timeOfUse.length - 1] = holdCharge;
-        setTimeOfUse(new TimeOfUseRecords(timeOfUse));
+        modifyTimeOfUse(() -> {
+            TimeOfUseRecords currentTimeOfUse = getTimeOfUse();
+            TimeOfUseRecord[] timeOfUse = new TimeOfUseRecord[currentTimeOfUse.records().length + 1];
+            System.arraycopy(currentTimeOfUse.records(), 0, timeOfUse, 0, currentTimeOfUse.records().length);
+            timeOfUse[timeOfUse.length - 1] = holdCharge;
+            FroniusTimeOfUseValidationUtil.warnAboutConflicts(currentTimeOfUse.records(), holdCharge);
+            setTimeOfUse(new TimeOfUseRecords(timeOfUse));
+        });
     }
 
     /**
@@ -222,7 +376,7 @@ public class FroniusBatteryControl {
      * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
      */
     public void reset() throws FroniusCommunicationException, FroniusUnauthorizedException {
-        setTimeOfUse(new TimeOfUseRecords(new TimeOfUseRecord[0]));
+        modifyTimeOfUse(() -> setTimeOfUse(new TimeOfUseRecords(new TimeOfUseRecord[0])));
     }
 
     /**
@@ -232,8 +386,7 @@ public class FroniusBatteryControl {
      * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
      */
     public void holdBatteryCharge() throws FroniusCommunicationException, FroniusUnauthorizedException {
-        reset();
-        addHoldBatteryChargeSchedule(BEGIN_OF_DAY, END_OF_DAY);
+        replaceAllSchedules(ScheduleType.DISCHARGE_MAX, new QuantityType<>(0, Units.WATT));
     }
 
     /**
@@ -259,8 +412,7 @@ public class FroniusBatteryControl {
      */
     public void forceBatteryCharging(QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        reset();
-        addForcedBatteryChargingSchedule(BEGIN_OF_DAY, END_OF_DAY, power);
+        replaceAllSchedules(ScheduleType.CHARGE_MIN, power);
     }
 
     /**
@@ -286,8 +438,7 @@ public class FroniusBatteryControl {
      */
     public void limitBatteryCharging(QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        reset();
-        addBatteryChargingLimitSchedule(BEGIN_OF_DAY, END_OF_DAY, power);
+        replaceAllSchedules(ScheduleType.CHARGE_MAX, power);
     }
 
     /**
@@ -314,8 +465,7 @@ public class FroniusBatteryControl {
      */
     public void limitBatteryDischarging(QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        reset();
-        addBatteryDischargingLimitSchedule(BEGIN_OF_DAY, END_OF_DAY, power);
+        replaceAllSchedules(ScheduleType.DISCHARGE_MAX, power);
     }
 
     /**
@@ -340,8 +490,7 @@ public class FroniusBatteryControl {
      * @throws FroniusUnauthorizedException when the login fails due to invalid credentials
      */
     public void preventBatteryCharging() throws FroniusCommunicationException, FroniusUnauthorizedException {
-        reset();
-        addPreventBatteryChargingSchedule(BEGIN_OF_DAY, END_OF_DAY);
+        replaceAllSchedules(ScheduleType.CHARGE_MAX, new QuantityType<>(0, Units.WATT));
     }
 
     /**
@@ -366,8 +515,7 @@ public class FroniusBatteryControl {
      */
     public void forceBatteryDischarging(QuantityType<Power> power)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        reset();
-        addForcedBatteryDischargingSchedule(BEGIN_OF_DAY, END_OF_DAY, power);
+        replaceAllSchedules(ScheduleType.DISCHARGE_MIN, power);
     }
 
     /**
