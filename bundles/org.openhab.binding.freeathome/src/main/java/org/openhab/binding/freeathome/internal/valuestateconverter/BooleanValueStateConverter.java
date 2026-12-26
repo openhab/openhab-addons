@@ -12,10 +12,13 @@
  */
 package org.openhab.binding.freeathome.internal.valuestateconverter;
 
+import java.math.BigDecimal;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
 /**
  * The {@link DecimalValueStateConverter} is a value converter for boolean values
@@ -28,7 +31,13 @@ public class BooleanValueStateConverter implements ValueStateConverter {
 
     @Override
     public State convertToState(String value) {
-        return OnOffType.from(new DecimalType(value).intValue() == 1);
+        BigDecimal number = new DecimalType(value).toBigDecimal();
+
+        if (number.compareTo(BigDecimal.ONE) == 0) {
+            return OnOffType.ON;
+        }
+
+        return number.signum() == 0 ? OnOffType.OFF : UnDefType.UNDEF;
     }
 
     @Override

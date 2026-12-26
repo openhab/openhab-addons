@@ -13,11 +13,13 @@
 package org.openhab.binding.freeathome.internal.valuestateconverter;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
 /**
  * The {@link ShuttercontrolValueStateConverter} is a value converter for shutter movement
@@ -30,22 +32,12 @@ public class ShuttercontrolValueStateConverter implements ValueStateConverter {
 
     @Override
     public State convertToState(String value) {
-        State ret = UpDownType.DOWN;
-
-        switch (value) {
-            default:
-            case "0":
-                ret = new StringType("STOP");
-                break;
-            case "2":
-                ret = UpDownType.UP;
-                break;
-            case "3":
-                ret = UpDownType.DOWN;
-                break;
-        }
-
-        return ret;
+        return switch (new DecimalType(value).toString()) {
+            case "0", "1" -> new StringType("STOP");
+            case "2" -> UpDownType.UP;
+            case "3" -> UpDownType.DOWN;
+            default -> UnDefType.UNDEF;
+        };
     }
 
     @Override

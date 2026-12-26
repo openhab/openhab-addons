@@ -74,6 +74,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 
@@ -403,19 +404,13 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                         "No data is received by getDatapoint with the URL [ " + url + " ]");
             }
 
-            JsonObject jsonObject = jsonTree.getAsJsonObject();
-
-            jsonObject = jsonObject.getAsJsonObject(sysApUID);
-            JsonArray jsonValueArray = jsonObject.getAsJsonArray("values");
-
-            JsonElement element = jsonValueArray.get(0);
-            String value = element.getAsString();
-
-            if (value.isEmpty()) {
-                value = "0";
+            if (jsonTree.getAsJsonObject().get(sysApUID) instanceof JsonObject sysAp
+                    && sysAp.get("values") instanceof JsonArray values && !values.isEmpty()
+                    && values.get(0) instanceof JsonPrimitive value) {
+                return value.getAsString();
             }
 
-            return value;
+            return "";
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.error-in-sysap-com");
@@ -499,7 +494,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                 String eventDatapointID = iter.next();
 
                 JsonElement element = jsonObject.get(eventDatapointID);
-                String value = element.getAsString();
+                String value = element instanceof JsonPrimitive ? element.getAsString() : "";
 
                 String[] parts = eventDatapointID.split("/");
 

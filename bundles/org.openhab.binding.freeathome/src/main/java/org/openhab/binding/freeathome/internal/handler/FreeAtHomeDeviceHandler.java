@@ -269,7 +269,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             String valueStr = freeAtHomeBridge.getDatapoint(device.getDeviceId(), datapoint.channelId,
                     datapoint.getDatapointId());
 
-            updateState(channelUID, toState(dpg, valueStr));
+            updateState(channelUID, toState(channelUID, dpg, valueStr));
         } catch (FreeAtHomeHttpCommunicationException e) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
@@ -455,7 +455,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     private void applyValue(ChannelUID channelUID, FreeAtHomeDatapointGroup dpg, String valueString)
             throws FreeAtHomeGeneralException {
-        State state = toState(dpg, valueString);
+        State state = toState(channelUID, dpg, valueString);
 
         // if it is virtual device, give a feedback to free@home also
         if (isThingHandlesVirtualDevice() && state != UnDefType.UNDEF) {
@@ -465,14 +465,21 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         handleEventBasedUpdate(channelUID, state);
     }
 
-    private State toState(FreeAtHomeDatapointGroup dpg, String value) throws FreeAtHomeGeneralException {
+    private State toState(ChannelUID channelUID, FreeAtHomeDatapointGroup dpg, String value)
+            throws FreeAtHomeGeneralException {
         ValueStateConverter converter = dpg.getValueStateConverter();
+        State state;
         try {
-            return converter.convertToState(value);
-        } catch (IllegalArgumentException e) {
-            logger.debug("Unreadable value {} from device {}", value, device.getDeviceId());
-            return UnDefType.UNDEF;
+            state = converter.convertToState(value);
+        } catch (IllegalArgumentException | ClassCastException e) {
+            // DecimalType casts the infinity sign
+            state = UnDefType.UNDEF;
         }
+
+        if (state == UnDefType.UNDEF) {
+            logger.debug("Unreadable value '{}' for channel {}", value, channelUID);
+        }
+        return state;
     }
 
     private void handleEventBasedUpdate(ChannelUID channelUID, State state) {

@@ -14,6 +14,7 @@ package org.openhab.binding.freeathome.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
@@ -30,7 +31,10 @@ import java.util.Locale;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -47,6 +51,7 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
@@ -349,7 +354,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "invalid", "NaN", "" })
+    @ValueSource(strings = { "invalid", "NaN", "\u221e", "" })
     public void unreadableNumberEventMakesItsChannelsUndefined(String value)
             throws FreeAtHomeHttpCommunicationException {
         initialize(ROOM_TEMPERATURE_CONTROLLER, List.of());
@@ -361,8 +366,9 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "1, ON", "0, OFF", "2, OFF" })
-    public void onlyOneSwitchesOn(String value, OnOffType expectedState) throws FreeAtHomeHttpCommunicationException {
+    @CsvSource({ "1, ON", "1.0, ON", "0, OFF" })
+    public void switchEventIsOnOrOff(String value, OnOffType expectedState)
+            throws FreeAtHomeHttpCommunicationException {
         initialize(SWITCH_ACTUATOR, List.of());
 
         handler.onDeviceStateChanged(SWITCH_EVENT, value);
@@ -379,18 +385,21 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
         verify(callback).stateUpdated(COLOR_TEMPERATURE_CHANNEL, UnDefType.UNDEF);
     }
 
-    @Test
-    public void unreadableSwitchEventIsNotReportedAsOff() throws FreeAtHomeHttpCommunicationException {
+    @ParameterizedTest
+    @ValueSource(strings = { "invalid", "", "true", "2", "1.5", "-1" })
+    public void unknownSwitchEventIsUndefined(String value) throws FreeAtHomeHttpCommunicationException {
         initialize(SWITCH_ACTUATOR, List.of());
 
-        handler.onDeviceStateChanged(SWITCH_EVENT, "invalid");
+        handler.onDeviceStateChanged(SWITCH_EVENT, value);
 
         verify(callback).stateUpdated(SWITCH_CHANNEL, UnDefType.UNDEF);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = { "\"invalid\"", "null", "{}", "[]" })
     @SuppressWarnings("null")
-    public void unreadableValueDoesNotStopTheRestOfTheMessage() throws FreeAtHomeHttpCommunicationException {
+    public void unreadableValueDoesNotStopTheRestOfTheMessage(String value)
+            throws FreeAtHomeHttpCommunicationException {
         initialize(ROOM_TEMPERATURE_CONTROLLER, List.of());
         FreeAtHomeDeviceHandler nextDevice = mock(FreeAtHomeDeviceHandler.class);
         FreeAtHomeBridgeHandler eventSource = new FreeAtHomeBridgeHandler(bridge, mock(HttpClient.class));
@@ -399,11 +408,51 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
 
         eventSource.setDatapointOnWebsocketFeedback("""
                 { "00000000-0000-0000-0000-000000000000": { "datapoints": {
-                    "ABB700000001/ch0000/odp0009": "invalid", "ABB700000002/ch0000/odp0000": "1" } } }
-                """);
+                    "ABB700000001/ch0000/odp0009": %s, "ABB700000002/ch0000/odp0000": "1" } } }
+                """.formatted(value));
 
         verify(callback).stateUpdated(STATUS_INDICATION_CHANNEL, UnDefType.UNDEF);
         verify(nextDevice).onDeviceStateChanged("ABB700000002/ch0000/odp0000", "1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "[null], ''", "[{}], ''", "[[]], ''", "[], ''", "'[\"\"]', ''", "'[\"68\"]', 68" })
+    @SuppressWarnings("null")
+    public void onlyAPresentValueIsReadAsItsText(String values, String expectedValue) throws Exception {
+        ContentResponse response = mock(ContentResponse.class);
+        when(response.getStatus()).thenReturn(HttpStatus.OK_200);
+        when(response.getContentAsString()).thenReturn("""
+                { "00000000-0000-0000-0000-000000000000": { "values": %s } }
+                """.formatted(values));
+        Request request = mock(Request.class);
+        when(request.send()).thenReturn(response);
+        HttpClient httpClient = mock(HttpClient.class);
+        when(httpClient.newRequest(anyString())).thenReturn(request);
+
+        String value = new FreeAtHomeBridgeHandler(bridge, httpClient).getDatapoint(DEVICE_ID, "ch0000", "odp0009");
+
+        assertEquals(expectedValue, value);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "invalid", "", "2.5", "4", "-1" })
+    public void unknownMovementEventIsUndefined(String value) throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, value);
+
+        verify(callback).stateUpdated(MOVE_CHANNEL, UnDefType.UNDEF);
+        verify(callback).stateUpdated(ADJUST_CHANNEL, UnDefType.UNDEF);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "1" })
+    public void restingBlindIsStop(String value) throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, value);
+
+        verify(callback).stateUpdated(MOVE_CHANNEL, new StringType("STOP"));
     }
 
     @Test
@@ -420,7 +469,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @Test
-    public void unreadableCommandOfVirtualDeviceIsNotConfirmed() throws FreeAtHomeHttpCommunicationException {
+    public void unreadableCommandOfVirtualSwitchIsNotConfirmed() throws FreeAtHomeHttpCommunicationException {
         initialize("vdev:test", SWITCH_ACTUATOR, List.of());
 
         handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/idp0000", "invalid");
