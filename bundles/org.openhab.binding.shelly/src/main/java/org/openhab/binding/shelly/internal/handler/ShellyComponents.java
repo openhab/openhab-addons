@@ -294,6 +294,13 @@ public class ShellyComponents {
                         toQuantityType((double) (SHELLY_MAX_ROLLER_POS - pos), Units.PERCENT));
                 updated |= thingHandler.updateChannel(groupName, CHANNEL_ROL_CONTROL_POS,
                         toQuantityType((double) pos, Units.PERCENT));
+            } else if (!state.isEmpty() && !SHELLY_ALWD_ROLLER_TURN_STOP.equals(state)) {
+                // A command already changed the state of the linked Items. If the roller ends up at its previous
+                // position (e.g. reversed while moving), the cache would suppress the update and the Items would keep
+                // the wrong state. Not done when the command is sent, because the device may still report the old
+                // position until the roller starts moving.
+                thingHandler.resetChannelValue(groupName, CHANNEL_ROL_CONTROL_CONTROL);
+                thingHandler.resetChannelValue(groupName, CHANNEL_ROL_CONTROL_POS);
             }
 
             updated |= thingHandler.updateChannel(groupName, CHANNEL_ROL_CONTROL_STATE, new StringType(state));

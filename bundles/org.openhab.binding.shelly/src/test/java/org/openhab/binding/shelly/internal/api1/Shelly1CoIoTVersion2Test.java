@@ -14,6 +14,7 @@ package org.openhab.binding.shelly.internal.api1;
 
 import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.*;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.*;
@@ -57,7 +58,10 @@ public class Shelly1CoIoTVersion2Test {
     private static final double STEP = 10.0;
 
     private Shelly1CoIoTVersion2 newProtocol() {
-        ShellyThingInterface handler = mock(ShellyThingInterface.class);
+        return newProtocol(mock(ShellyThingInterface.class));
+    }
+
+    private Shelly1CoIoTVersion2 newProtocol(ShellyThingInterface handler) {
         when(handler.getProfile()).thenReturn(new ShellyDeviceProfile(THING_TYPE_SHELLY25_ROLLER));
         when(handler.getApi()).thenReturn(mock(ShellyApiInterface.class));
         Map<String, CoIotDescrBlk> blkMap = new HashMap<>();
@@ -100,6 +104,23 @@ public class Shelly1CoIoTVersion2Test {
 
         assertThat(updates.containsKey(mkChannelId(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_POS)), is(false));
         assertThat(updates.containsKey(mkChannelId(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_CONTROL)), is(false));
+    }
+
+    @Test
+    void lastRollerPositionIsForgottenWhileMoving() {
+        ShellyThingInterface handler = mock(ShellyThingInterface.class);
+        Shelly1CoIoTVersion2 v2 = newProtocol(handler);
+        CoIotSensor posSensor = rollerPosSensor(100);
+        LightModels lightModel = mock(LightModelAccessor.LightModels.class);
+
+        v2.handleStatusUpdate(List.of(rollerStateSensor("stop"), posSensor), rollerPosDesc(), 0, posSensor,
+                new HashMap<>(), lightModel);
+        verify(handler, never()).resetChannelValue(anyString(), anyString());
+
+        v2.handleStatusUpdate(List.of(rollerStateSensor("close"), posSensor), rollerPosDesc(), 0, posSensor,
+                new HashMap<>(), lightModel);
+        verify(handler).resetChannelValue(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_CONTROL);
+        verify(handler).resetChannelValue(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_POS);
     }
 
     @Test

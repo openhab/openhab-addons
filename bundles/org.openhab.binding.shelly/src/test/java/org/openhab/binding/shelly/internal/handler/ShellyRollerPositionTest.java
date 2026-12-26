@@ -16,7 +16,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLY25_ROLLER;
-import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.SHELLY_ALWD_ROLLER_TURN_STOP;
+import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
 
 import java.lang.reflect.Field;
 
@@ -38,7 +38,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Tests that the position of a roller is published again after a command, even if it did not change.
+ * Tests when the position of a roller is published after a command.
  *
  * @author Thomas Lauterbach - Initial contribution
  */
@@ -50,27 +50,41 @@ class ShellyRollerPositionTest {
     private static final String POSITION = GROUP + "#" + CHANNEL_ROL_CONTROL_POS;
 
     @ParameterizedTest
-    @ValueSource(strings = { CHANNEL_ROL_CONTROL_CONTROL, CHANNEL_ROL_CONTROL_POS })
-    void rollerReturningToPreviousPositionIsPublishedAfterCommand(String channel) throws Exception {
+    @ValueSource(strings = { SHELLY_RSTATE_CLOSE, "closing" })
+    void rollerReturningToPreviousPositionIsPublishedAfterMoving(String movingState) throws Exception {
         ShellyRelayHandler handler = prepareHandler();
-        stoppedAt(handler, 100);
+        reports(handler, SHELLY_ALWD_ROLLER_TURN_STOP, 100);
         verify(handler).publishState(eq(POSITION), eq(percent(100)));
         clearInvocations(handler);
 
-        handler.handleDeviceCommand(new ChannelUID(THING_UID, GROUP, channel), new PercentType(0));
-        stoppedAt(handler, 100);
+        reports(handler, movingState, 100);
+        reports(handler, SHELLY_ALWD_ROLLER_TURN_STOP, 100);
 
         verify(handler).publishState(eq(CONTROL), eq(percent(0)));
         verify(handler).publishState(eq(POSITION), eq(percent(100)));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { CHANNEL_ROL_CONTROL_CONTROL, CHANNEL_ROL_CONTROL_POS })
+    void oldPositionReportedBeforeRollerStartsMovingIsNotPublished(String channel) throws Exception {
+        ShellyRelayHandler handler = prepareHandler();
+        reports(handler, SHELLY_ALWD_ROLLER_TURN_STOP, 100);
+        clearInvocations(handler);
+
+        handler.handleDeviceCommand(new ChannelUID(THING_UID, GROUP, channel), new PercentType(0));
+        reports(handler, SHELLY_ALWD_ROLLER_TURN_STOP, 100);
+
+        verify(handler, never()).publishState(eq(CONTROL), any(State.class));
+        verify(handler, never()).publishState(eq(POSITION), any(State.class));
+    }
+
     @Test
     void unchangedPositionIsNotPublishedWithoutCommand() throws Exception {
         ShellyRelayHandler handler = prepareHandler();
-        stoppedAt(handler, 100);
+        reports(handler, SHELLY_ALWD_ROLLER_TURN_STOP, 100);
         clearInvocations(handler);
 
-        stoppedAt(handler, 100);
+        reports(handler, SHELLY_ALWD_ROLLER_TURN_STOP, 100);
 
         verify(handler, never()).publishState(eq(CONTROL), any(State.class));
         verify(handler, never()).publishState(eq(POSITION), any(State.class));
@@ -80,10 +94,10 @@ class ShellyRollerPositionTest {
         return new QuantityType<>((double) value, Units.PERCENT);
     }
 
-    private static void stoppedAt(ShellyRelayHandler handler, int position) throws Exception {
+    private static void reports(ShellyRelayHandler handler, String state, int position) throws Exception {
         ShellyRollerStatus status = new ShellyRollerStatus();
         status.isValid = true;
-        status.state = SHELLY_ALWD_ROLLER_TURN_STOP;
+        status.state = state;
         status.currentPos = position;
         ShellyComponents.updateRoller(handler, status, 0);
     }

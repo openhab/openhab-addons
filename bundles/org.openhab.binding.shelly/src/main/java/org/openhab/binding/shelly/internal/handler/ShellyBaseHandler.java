@@ -1727,11 +1727,8 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         }
     }
 
-    /**
-     * Forget the last published value of a channel, so the next value reported by the device is published even if it
-     * did not change.
-     */
-    protected void resetChannelValue(String group, String channel) {
+    @Override
+    public void resetChannelValue(String group, String channel) {
         cache.resetChannel(mkChannelId(group, channel));
     }
 
