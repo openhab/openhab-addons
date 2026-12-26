@@ -99,6 +99,7 @@ The interpreter can lock and unlock doors, e.g. "Unlock the front door", if you 
 It does so right away, without asking for a confirmation, so a misheard request can unlock your doors.
 
 By default, every request that would operate a lock is declined, e.g. also "Turn off the front door lock", or switching a group that contains a lock.
+This includes every Item of an equipment tagged `Lock`, e.g. a switch for automatic locking.
 
 These Items can be locked and unlocked:
 
@@ -109,6 +110,7 @@ If the options are labeled like this, the labels decide which command is sent.
 Otherwise, `ON` locks and `OFF` unlocks.
 
 Switching a lock counts as locking or unlocking: "Turn on the front door lock" locks the door, "Turn off the front door lock" unlocks it.
+Other requests that would reach a lock are declined, e.g. toggling it, or switching a group that contains a lock together with other devices.
 
 Lock requests are matched more strictly than others: a request with a word that does not fit the lock is declined, e.g. "Unlock the car door" when you only have a front door.
 If a lock is not found by the name you use, e.g. "Kellertür" for an Item labeled "Cellar Door", add that name as a [synonym](#preparing-your-items).

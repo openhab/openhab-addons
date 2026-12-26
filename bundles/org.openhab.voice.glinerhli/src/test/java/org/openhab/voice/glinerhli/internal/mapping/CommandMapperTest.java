@@ -163,9 +163,8 @@ class CommandMapperTest {
         assertThrows(InterpretationException.class, () -> mapper.mapCommand(unlock, unclear, Locale.ENGLISH));
 
         // Either value may unlock
-        assertTrue(CommandMapper.isLock(unclear, Locale.ENGLISH));
-        assertTrue(CommandMapper.isLock(tagged, Locale.ENGLISH));
-        assertFalse(CommandMapper.isLock(new SwitchItem("Light"), Locale.ENGLISH));
+        assertTrue(CommandMapper.hasLockOption(unclear, Locale.ENGLISH));
+        assertFalse(CommandMapper.hasLockOption(new SwitchItem("Light"), Locale.ENGLISH));
 
         StringItem action = spy(new StringItem("DoorAction"));
         var options = CommandDescriptionBuilder.create().withCommandOption(new CommandOption("1", "Unlock"))

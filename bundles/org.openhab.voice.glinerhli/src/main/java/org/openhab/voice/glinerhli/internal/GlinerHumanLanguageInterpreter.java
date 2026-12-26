@@ -29,6 +29,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -68,12 +69,14 @@ import org.openhab.voice.glinerhli.internal.embedding.TextEmbedder;
 import org.openhab.voice.glinerhli.internal.extraction.GlinerIntentExtractor;
 import org.openhab.voice.glinerhli.internal.extraction.IntentExtractor;
 import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
+import org.openhab.voice.glinerhli.internal.item.ItemCapabilities;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
 import org.openhab.voice.glinerhli.internal.mapping.CommandMapper;
 import org.openhab.voice.glinerhli.internal.mapping.SpokenNames;
 import org.openhab.voice.glinerhli.internal.model.ModelManager;
 import org.openhab.voice.glinerhli.internal.retrieval.PlayOption;
 import org.openhab.voice.glinerhli.internal.retrieval.ScoredItem;
+import org.openhab.voice.glinerhli.internal.retrieval.SemanticHierarchy;
 import org.openhab.voice.glinerhli.internal.retrieval.SemanticItemIndex;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.Constants;
@@ -130,6 +133,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     /** Absent when the engines are injected for testing. */
     private final @Nullable ModelManager modelManager;
     private final SpokenNames spokenNames;
+    private final SemanticHierarchy semanticHierarchy;
     private final CommandMapper commandMapper;
 
     private final ReentrantReadWriteLock engineLock = new ReentrantReadWriteLock();
@@ -166,6 +170,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         this.timeZoneProvider = timeZoneProvider;
         this.i18n = new I18nSupport(translationProvider, bundleContext.getBundle());
         this.spokenNames = new SpokenNames(itemRegistry, semanticTagRegistry);
+        this.semanticHierarchy = new SemanticHierarchy(itemRegistry, semanticTagRegistry);
         this.commandMapper = new CommandMapper(this.i18n, this.spokenNames);
         this.modelManager = new ModelManager(httpClientFactory.getCommonHttpClient());
         this.indexExecutor = ThreadPoolManager.getPoolBasedSequentialScheduledExecutorService("voice-glinerhli-index",
@@ -196,6 +201,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         this.timeZoneProvider = timeZoneProvider;
         this.i18n = i18n;
         this.spokenNames = new SpokenNames(itemRegistry, semanticTagRegistry);
+        this.semanticHierarchy = new SemanticHierarchy(itemRegistry, semanticTagRegistry);
         this.commandMapper = new CommandMapper(this.i18n, this.spokenNames);
         this.modelManager = null;
         this.indexExecutor = null;
@@ -370,9 +376,17 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             return response;
         }
 
-        if (!currentConfig.enableLockCommands && targetItems.stream().anyMatch(item -> reachesLock(item, locale))) {
-            throw new InterpretationException(
-                    i18n.getText(locale, "glinerhli.error.lock_disabled", "Controlling locks is disabled."));
+        Intent requested = parsed.intent();
+        if (!currentConfig.enableLockCommands) {
+            if (targetItems.stream().anyMatch(item -> reachesLock(item, locale, true))) {
+                throw new InterpretationException(
+                        i18n.getText(locale, "glinerhli.error.lock_disabled", "Controlling locks is disabled."));
+            }
+        } else if ((requested == null || !requested.isLockAction())
+                && targetItems.stream().anyMatch(item -> reachesLock(item, locale, false))) {
+            // Only requests to lock or unlock are matched strictly enough to operate a lock
+            throw new InterpretationException(i18n.getText(locale, "glinerhli.error.lock_action_required",
+                    "A lock can only be locked or unlocked."));
         }
 
         // Stage 3b: Control Command Resolution & Dispatch
@@ -417,10 +431,27 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
 
     /**
      * Returns whether a command to the item may operate a lock. Groups forward commands to their members.
+     *
+     * @param orPointOfLock whether any point of a lock's equipment counts, as it may operate the lock without being
+     *            tagged as one. Used while lock commands are disabled, where declining too much is the safe side.
      */
-    private static boolean reachesLock(Item item, Locale locale) {
-        return CommandMapper.isLock(item, locale) || (item instanceof GroupItem group
-                && group.getAllMembers().stream().anyMatch(member -> CommandMapper.isLock(member, locale)));
+    private boolean reachesLock(Item item, Locale locale, boolean orPointOfLock) {
+        Predicate<Item> isLock = candidate -> isLock(candidate, locale) || (orPointOfLock && isPointOfLock(candidate));
+        return isLock.test(item)
+                || (item instanceof GroupItem group && group.getAllMembers().stream().anyMatch(isLock));
+    }
+
+    /**
+     * Returns whether the item is tagged as a lock or has an option to lock or unlock. Its commands may operate a lock
+     * even if it is unclear which of them locks and which unlocks.
+     */
+    private static boolean isLock(Item item, Locale locale) {
+        return ItemCapabilities.supports(Intent.LOCK, item) || CommandMapper.hasLockOption(item, locale);
+    }
+
+    private boolean isPointOfLock(Item item) {
+        Item equipment = semanticHierarchy.parentEquipment(item);
+        return equipment != null && equipment.getTags().contains("Lock");
     }
 
     /**
@@ -562,7 +593,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     }
 
     private static boolean areLocks(List<Item> items, Locale locale) {
-        return !items.isEmpty() && items.stream().allMatch(item -> CommandMapper.isLock(item, locale));
+        return !items.isEmpty() && items.stream().allMatch(item -> isLock(item, locale));
     }
 
     /**

@@ -176,14 +176,6 @@ public class CommandMapper {
         return command;
     }
 
-    /**
-     * Returns whether the item is tagged as a lock or has an option to lock or unlock. Its commands may operate a lock
-     * even if it is unclear which of them locks and which unlocks.
-     */
-    public static boolean isLock(Item item, Locale locale) {
-        return supports(Intent.LOCK, item) || hasLockOption(item, locale);
-    }
-
     private static @Nullable Command lockCommand(Item item, Intent intent, Locale locale) {
         Command optionCommand = matchLockOption(item, intent, locale);
         if (optionCommand != null) {
@@ -193,7 +185,10 @@ public class CommandMapper {
         return supports(intent, item) && !hasLockOption(item, locale) ? OnOffType.from(intent == Intent.LOCK) : null;
     }
 
-    private static boolean hasLockOption(Item item, Locale locale) {
+    /**
+     * Returns whether the item has an option to lock or one to unlock, even if it is unclear what its other values do.
+     */
+    public static boolean hasLockOption(Item item, Locale locale) {
         return findLockOption(item, true, locale) != null || findLockOption(item, false, locale) != null;
     }
 

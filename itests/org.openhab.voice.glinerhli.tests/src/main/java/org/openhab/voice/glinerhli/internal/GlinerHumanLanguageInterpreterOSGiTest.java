@@ -327,6 +327,59 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
     }
 
     @Test
+    public void declinesPointsOfALockByDefault() throws InterpretationException {
+        GroupItem frontDoorLock = new GroupItem("IT_FrontDoor_LockEquipment");
+        frontDoorLock.setLabel("Front Door Lock");
+        frontDoorLock.addTag("Lock");
+        SwitchItem nightMode = new SwitchItem("IT_FrontDoor_NightMode");
+        nightMode.setLabel("Night Mode");
+        nightMode.addTag("Switch");
+        nightMode.addGroupName(frontDoorLock.getName());
+        registerItems(new TestItemProvider().add(frontDoorLock).add(nightMode));
+        ParsedUtterance turnOn = new ParsedUtterance(Intent.TURN_ON, 0.92f, "night mode", null, null, false);
+
+        // It is not tagged as a lock, but may operate it
+        assertLockDisabled(turnOn, "Turn on the night mode");
+
+        GlinerHliConfiguration config = new GlinerHliConfiguration();
+        config.enableLockCommands = true;
+        createInterpreter(stubExtractor(turnOn), uniformEmbedder(), config).interpret(Locale.ENGLISH,
+                "Turn on the night mode");
+        assertCommands(Map.of(nightMode.getName(), OnOffType.ON));
+    }
+
+    @Test
+    public void reachesLocksOnlyByLockingOrUnlocking() {
+        GroupItem devices = new GroupItem("IT_Porch_Devices", new SwitchItem("base"));
+        devices.setLabel("Porch Devices");
+        SwitchItem lock = new SwitchItem(FRONT_DOOR_LOCK);
+        lock.setLabel("Front Door Lock");
+        lock.addTag("Lock");
+        lock.addGroupName(devices.getName());
+        SwitchItem light = new SwitchItem("IT_Porch_Light");
+        light.setLabel("Porch Light");
+        light.addGroupName(devices.getName());
+        registerItems(new TestItemProvider().add(devices).add(lock).add(light));
+
+        assertLockActionRequired(new ParsedUtterance(Intent.TOGGLE, 0.92f, "front door lock", null, null, false),
+                "Toggle the front door lock");
+        // Forwards its commands to the lock and the light
+        assertLockActionRequired(new ParsedUtterance(Intent.TURN_OFF, 0.92f, "porch devices", null, null, false),
+                "Turn off the porch devices");
+    }
+
+    private void assertLockActionRequired(ParsedUtterance parsed, String utterance) {
+        GlinerHliConfiguration config = new GlinerHliConfiguration();
+        config.enableLockCommands = true;
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(stubExtractor(parsed), uniformEmbedder(),
+                config);
+        InterpretationException e = assertThrows(InterpretationException.class,
+                () -> interpreter.interpret(Locale.ENGLISH, utterance), utterance);
+        assertEquals("A lock can only be locked or unlocked.", e.getMessage(), utterance);
+        assertTrue(eventPublisher.getCommandEvents().isEmpty(), utterance);
+    }
+
+    @Test
     public void doesNotLockOtherSwitches() {
         GlinerHliConfiguration config = new GlinerHliConfiguration();
         config.enableLockCommands = true;
