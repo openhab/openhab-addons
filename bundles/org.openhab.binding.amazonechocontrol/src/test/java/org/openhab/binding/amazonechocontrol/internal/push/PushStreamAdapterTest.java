@@ -97,6 +97,22 @@ public class PushStreamAdapterTest {
     }
 
     @Test
+    @SuppressWarnings("null")
+    public void theLastDataFrameDemandsNoFurtherData() {
+        Stream endingStream = mock(Stream.class);
+
+        when(endingStream.readData()).thenReturn(dataOf(MESSAGE_PART.getBytes(StandardCharsets.UTF_8), false));
+        adapter.onDataAvailable(endingStream);
+        verify(endingStream).demand();
+
+        when(endingStream.readData()).thenReturn(dataOf(MESSAGE_PART.getBytes(StandardCharsets.UTF_8), true));
+        adapter.onDataAvailable(endingStream);
+        verify(endingStream).demand();
+        assertThat(receivedUpdates, hasSize(2));
+        assertThat(releasedFrames.get(), is(2));
+    }
+
+    @Test
     public void completeMessageInSingleFrameIsProcessed() {
         sendData(MESSAGE_PART);
 
@@ -272,15 +288,18 @@ public class PushStreamAdapterTest {
     }
 
     private void sendData(byte[] content) {
-        Stream.Data data = new Stream.Data(new DataFrame(1, ByteBuffer.wrap(content), false)) {
+        when(stream.readData()).thenReturn(dataOf(content, false));
+        adapter.onDataAvailable(stream);
+    }
+
+    private Stream.Data dataOf(byte[] content, boolean endStream) {
+        return new Stream.Data(new DataFrame(1, ByteBuffer.wrap(content), endStream)) {
             @Override
             public boolean release() {
                 releasedFrames.incrementAndGet();
                 return true;
             }
         };
-        when(stream.readData()).thenReturn(data);
-        adapter.onDataAvailable(stream);
     }
 
     private HeadersFrame headersFrame(String contentType) {
