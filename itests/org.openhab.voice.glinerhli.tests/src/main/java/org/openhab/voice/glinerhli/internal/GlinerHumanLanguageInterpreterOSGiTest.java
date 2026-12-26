@@ -589,14 +589,37 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         assertRoles(conversation, ConversationRole.USER, ConversationRole.TOOL_CALL, ConversationRole.TOOL_RETURN,
                 ConversationRole.OPENHAB);
         LLMToolCall call = LLMToolCall.fromJson(conversation.getMessages().get(1).content());
-        assertEquals(new LLMToolCall("item-get-state", Map.of("itemName", "IT_LivingRoom_Temp")), call);
+        assertEquals(new LLMToolCall("item-get-state", Map.of("itemNames", "IT_LivingRoom_Temp")), call);
         String result = conversation.getMessages().get(2).content();
         assertTrue(result.endsWith(" (21.48 °C)"), result);
-        // The result must match that of the actual tool of openHAB core
+        assertMatchesActualTool(call, result);
+        assertEquals(response, conversation.getMessages().get(3).content());
+    }
+
+    @Test
+    public void addsOneStateToolCallForSeveralItemsToTheConversation()
+            throws InterpretationException, ConversationException, LLMToolException {
+        ((SwitchItem) Objects.requireNonNull(itemRegistry.get(KITCHEN_CEILING_LIGHT))).setState(OnOffType.ON);
+        ((SwitchItem) Objects.requireNonNull(itemRegistry.get("IT_Kitchen_Counter_Light"))).setState(OnOffType.OFF);
+        GlinerHumanLanguageInterpreter interpreter = createReadyInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.QUERY_STATE, 0.95f, "lights", "kitchen", null, true)));
+        Conversation conversation = new Conversation("test");
+        conversation.addMessage(ConversationRole.USER, "What is the state of all lights in the kitchen?");
+        interpreter.interpret(Locale.ENGLISH, new InterpreterContext(conversation, itemTools(), null, null));
+
+        assertRoles(conversation, ConversationRole.USER, ConversationRole.TOOL_CALL, ConversationRole.TOOL_RETURN,
+                ConversationRole.OPENHAB);
+        LLMToolCall call = LLMToolCall.fromJson(conversation.getMessages().get(1).content());
+        String result = conversation.getMessages().get(2).content();
+        assertEquals(Set.of(KITCHEN_CEILING_LIGHT + ": ON", "IT_Kitchen_Counter_Light: OFF"),
+                result.lines().collect(Collectors.toSet()));
+        assertMatchesActualTool(call, result);
+    }
+
+    private void assertMatchesActualTool(LLMToolCall call, String result) throws LLMToolException {
         LLMToolRegistry toolRegistry = Objects.requireNonNull(getService(LLMToolRegistry.class));
         LLMTool tool = Objects.requireNonNull(toolRegistry.get(call.tool));
         assertEquals(tool.call(call.params, Locale.ENGLISH), result);
-        assertEquals(response, conversation.getMessages().get(3).content());
     }
 
     @Test

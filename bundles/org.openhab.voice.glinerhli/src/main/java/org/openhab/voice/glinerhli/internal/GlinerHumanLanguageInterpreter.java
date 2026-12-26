@@ -372,7 +372,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             String response = targetItems.stream().map(item -> commandMapper.formatStateResponse(item, locale, zoneId))
                     .collect(Collectors.joining(" "));
             if (conversation != null) {
-                addStateToolCalls(conversation, targetItems, locale, zoneId);
+                addStateToolCall(conversation, targetItems, locale, zoneId);
             }
             return response;
         }
@@ -463,24 +463,27 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     }
 
     /**
-     * Adds a call and result of the item state tool for each item, with the result formatted as by the actual tool.
+     * Adds a call and result of the item state tool for all items, with the result formatted as by the actual tool.
      */
-    private static void addStateToolCalls(Conversation conversation, List<Item> items, Locale locale, ZoneId zoneId)
+    private static void addStateToolCall(Conversation conversation, List<Item> items, Locale locale, ZoneId zoneId)
             throws InterpretationException {
         // Format all states before adding any message, so a failure does not leave a call without a result
-        Map<Item, String> results = new LinkedHashMap<>();
+        Map<String, String> states = new LinkedHashMap<>();
         for (Item item : items) {
             State state = item.getState();
             String rawState = state.toString();
             String displayState = ItemDisplayStateUtil.getDisplayState(item, state, locale, zoneId);
-            results.put(item, displayState == null || displayState.equals(rawState) ? rawState
+            states.put(item.getName(), displayState == null || displayState.equals(rawState) ? rawState
                     : displayState + " (" + rawState + ")");
         }
-        for (Map.Entry<Item, String> entry : results.entrySet()) {
-            addMessage(conversation, ConversationRole.TOOL_CALL,
-                    new LLMToolCall(ITEM_STATE_TOOL_ID, Map.of("itemName", entry.getKey().getName())).toJson());
-            addMessage(conversation, ConversationRole.TOOL_RETURN, entry.getValue());
-        }
+        // The tool only names the items if there are several, one per line with the line breaks of states escaped
+        String result = states.size() == 1 ? states.values().iterator().next()
+                : states.entrySet().stream()
+                        .map(entry -> entry.getKey() + ": " + entry.getValue().replaceAll("\\R", "\\\\n") + "\n")
+                        .collect(Collectors.joining());
+        addMessage(conversation, ConversationRole.TOOL_CALL,
+                new LLMToolCall(ITEM_STATE_TOOL_ID, Map.of("itemNames", String.join(",", states.keySet()))).toJson());
+        addMessage(conversation, ConversationRole.TOOL_RETURN, result);
     }
 
     /**
