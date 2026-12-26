@@ -352,7 +352,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 if (getThing().getStatus() != ThingStatus.ONLINE) {
                     updateStatus(ThingStatus.UNKNOWN);
                 }
-                parent.registerConnector(connectorId, this);
+                synchronized (lock) {
+                    parent.registerConnector(connectorId, this);
+                }
                 startPolling();
             }
         } else {

@@ -126,11 +126,12 @@ class OcppTransactionRecoveryTest {
         handler.onStartTransaction(start(1), 100);
         when(server.transactionConnector(100, "charger")).thenReturn(1);
         handler.unregisterConnector(1, connector);
+        when(connector.outlet()).thenReturn(1);
         handler.registerConnector(2, connector);
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector, never()).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(connector, never()).onTransactionStopped(any(), org.mockito.ArgumentMatchers.eq(1));
         verify(server).forgetTransaction(100);
     }
 
@@ -151,6 +152,30 @@ class OcppTransactionRecoveryTest {
 
         List<?> ids = transactionIds(connectorCallback);
         assertEquals(new DecimalType(200), ids.get(ids.size() - 1));
+    }
+
+    @Test
+    void aStopAfterAvailableStillReachesAThingEditedDuringTheCharge() {
+        AtomicReference<@Nullable Integer> stored = new AtomicReference<>(100);
+        when(server.transactionConnector(100, "charger"))
+                .thenAnswer(invocation -> stored.get() != null ? Integer.valueOf(1) : null);
+        when(server.openTransactionFor("charger", 1)).thenAnswer(invocation -> stored.get());
+        doAnswer(invocation -> {
+            stored.set(null);
+            return null;
+        }).when(server).forgetTransaction(100);
+        ThingHandlerCallback connectorCallback = mock(ThingHandlerCallback.class);
+        OcppConnectorHandler connector = realConnector(1, connectorCallback);
+        handler.onStartTransaction(start(1), 100);
+        connector.thingUpdated(connector.getThing());
+        connector.onStatusNotification(new eu.chargetime.ocpp.model.core.StatusNotificationRequest(1,
+                eu.chargetime.ocpp.model.core.ChargePointErrorCode.NoError,
+                eu.chargetime.ocpp.model.core.ChargePointStatus.Available), connector.outlet());
+
+        handler.onStopTransaction(stop(100));
+
+        verify(connectorCallback).stateUpdated(argThat(channel -> CHANNEL_TIMESTAMP_STOP.equals(channel.getId())),
+                argThat(state -> !UnDefType.UNDEF.equals(state)));
     }
 
     @Test

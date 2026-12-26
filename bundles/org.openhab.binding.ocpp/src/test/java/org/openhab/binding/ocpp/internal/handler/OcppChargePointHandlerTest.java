@@ -120,6 +120,18 @@ class OcppChargePointHandlerTest {
     }
 
     @Test
+    void aThingIsRoutedOnlyForTheConnectorItRegisteredLast() {
+        OcppConnectorHandler moved = mock(OcppConnectorHandler.class);
+        handler.registerConnector(3, moved);
+        handler.registerConnector(4, moved);
+
+        handler.onStatusNotification(
+                new StatusNotificationRequest(3, ChargePointErrorCode.NoError, ChargePointStatus.Charging));
+
+        verify(moved, never()).onStatusNotification(any(), anyInt());
+    }
+
+    @Test
     void chargePointWideMessagesAreNotRoutedToAConnector() {
         // Connector 0 addresses the charge point itself, so there is no connector to hand it to.
         handler.onStatusNotification(
