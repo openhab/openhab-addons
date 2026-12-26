@@ -240,10 +240,11 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 // Anything claimed or still to be answered is about the previous outlet.
                 lastPublishedGeneration = profileGeneration;
                 outletGeneration++;
+                cancel(profileRetryTask);
+                profileRetryTask = null;
+                profileRetries = 0;
+                forgetPreviousConnector();
             }
-        }
-        if (moved) {
-            forgetPreviousConnector();
         }
         forceTxDefaultProfile = config.forceTxDefaultProfile;
         chargePointMax = PURPOSE_CHARGE_POINT_MAX.equals(config.profilePurpose);
@@ -421,39 +422,33 @@ public class OcppConnectorHandler extends BaseThingHandler {
         switch (channelUID.getId()) {
             case CHANNEL_CHARGE_LIMIT:
                 Double limit = toAmps(command);
-                if (limit != null) {
+                // Last command wins: a once-set power-limit must not shadow every later amps command.
+                if (limit != null && record(outlet, () -> {
                     currentLimitAmps = Math.max(0, limit);
-                    // Last command wins: a once-set power-limit must not shadow every later amps command.
                     powerLimitWatts = Double.NaN;
-                    if (!paused) {
-                        applyLimit(outlet);
-                    }
+                }) && !paused) {
+                    applyLimit(outlet);
                 }
                 break;
             case CHANNEL_POWER_LIMIT:
                 Double powerWatts = toWatts(command);
-                if (powerWatts != null) {
-                    powerLimitWatts = Math.max(0, powerWatts);
-                    if (!paused) {
-                        applyLimit(outlet);
-                    }
+                if (powerWatts != null && record(outlet, () -> powerLimitWatts = Math.max(0, powerWatts)) && !paused) {
+                    applyLimit(outlet);
                 }
                 break;
             case CHANNEL_NUMBER_PHASES:
                 Integer phaseCount = toPhaseCount(command);
-                if (phaseCount != null) {
-                    numberPhasesRequested = phaseCount;
-                    // The count travels in a profile. Without a limit there is none to send, and applying "no limit"
-                    // would clear one the charger still holds from before a restart.
-                    if (!paused && hasLimit()) {
-                        applyLimit(outlet);
-                    }
+                // The count travels in a profile. Without a limit there is none to send, and applying "no limit"
+                // would clear one the charger still holds from before a restart.
+                if (phaseCount != null && record(outlet, () -> numberPhasesRequested = phaseCount) && !paused
+                        && hasLimit()) {
+                    applyLimit(outlet);
                 }
                 break;
             case CHANNEL_PAUSE:
-                if (command instanceof OnOffType onOff && !smartChargingUnsupported()) {
-                    // A pause recorded but never sent would gate every later limit, and only pause OFF clears it.
-                    paused = onOff == OnOffType.ON;
+                // A pause recorded but never sent would gate every later limit, and only pause OFF clears it.
+                if (command instanceof OnOffType onOff && !smartChargingUnsupported()
+                        && record(outlet, () -> paused = onOff == OnOffType.ON)) {
                     applyLimit(outlet);
                 }
                 break;
@@ -473,9 +468,10 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 break;
             case CHANNEL_CLEAR_LIMIT:
                 if (command == OnOffType.ON) {
-                    currentLimitAmps = Double.NaN;
-                    powerLimitWatts = Double.NaN;
-                    if (!paused) {
+                    if (record(outlet, () -> {
+                        currentLimitAmps = Double.NaN;
+                        powerLimitWatts = Double.NaN;
+                    }) && !paused) {
                         applyLimit(outlet);
                     }
                     updateState(CHANNEL_CLEAR_LIMIT, OnOffType.OFF);
@@ -498,6 +494,17 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 break;
             default:
                 break;
+        }
+    }
+
+    /** @return false when the Thing has moved on from the outlet the command was given for */
+    private boolean record(int outlet, Runnable change) {
+        synchronized (lock) {
+            if (outlet != outletGeneration) {
+                return false;
+            }
+            change.run();
+            return true;
         }
     }
 
@@ -591,12 +598,16 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     public void onChargePointReady() {
+        int outlet;
+        boolean due;
         synchronized (lock) {
             profileRetries = 0;
-        }
-        if (limitDeferred) {
+            outlet = outletGeneration;
+            due = limitDeferred;
             limitDeferred = false;
-            applyLimit();
+        }
+        if (due) {
+            applyLimit(outlet);
         }
         if (startLimit >= 0 && transactionId == null && !paused && Double.isNaN(currentLimitAmps)
                 && Double.isNaN(powerLimitWatts)) {
@@ -790,12 +801,16 @@ public class OcppConnectorHandler extends BaseThingHandler {
             OcppChargePointHandler cp = chargePoint;
             int owner = cp != null ? cp.chargePointMaxOwner().orElse(connectorId) : connectorId;
             if (owner != connectorId) {
-                refuseSecondCap(claim, owner);
+                synchronized (lock) {
+                    refuseSecondCap(claim, owner);
+                }
                 return;
             }
         }
         if (chargePointMax && ChargingProfileBuilder.wireLimit(claim.wireValue()) == 0) {
-            refuseStop(claim);
+            synchronized (lock) {
+                refuseStop(claim);
+            }
         } else if (!claim.paused() && Double.isNaN(claim.wireValue())) {
             // A 0 A profile suspends the EVSE, so 'no cap' must clear the profile.
             clearProfile(claim);
@@ -887,12 +902,16 @@ public class OcppConnectorHandler extends BaseThingHandler {
             profileRetries++;
             profileRetryTask = scheduler.schedule(() -> {
                 synchronized (lock) {
+                    if (outlet != outletGeneration) {
+                        return;
+                    }
                     profileRetryTask = null;
-                }
-                if (limitDeferred && isReadyToSend()) {
+                    if (!limitDeferred || !isReadyToSend()) {
+                        return;
+                    }
                     limitDeferred = false;
-                    applyLimit(outlet);
                 }
+                applyLimit(outlet);
             }, profileRetryMillis, TimeUnit.MILLISECONDS);
         }
     }

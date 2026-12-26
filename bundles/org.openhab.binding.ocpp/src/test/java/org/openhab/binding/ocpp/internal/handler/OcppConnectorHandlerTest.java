@@ -1366,6 +1366,33 @@ class OcppConnectorHandlerTest {
         verify(chargePoint, never()).send(any());
     }
 
+    @Test
+    void aRetryLeftFromThePreviousConnectorDoesNotSwallowTheLimitOfTheNewOne() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        handler.profileRetryMillis = 200;
+        CompletableFuture<Confirmation> late = new CompletableFuture<>();
+        when(chargePoint.send(any())).thenReturn(late);
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+        ThingUID bridgeUID = thing.getBridgeUID();
+        // The answer fails halfway through the edit, so its retry is scheduled after dispose() cancelled them.
+        when(thing.getBridgeUID()).thenAnswer(invocation -> {
+            late.completeExceptionally(new IllegalStateException("Charger charger disconnected"));
+            return bridgeUID;
+        });
+        moveToConnector(2);
+        when(chargePoint.send(any()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Charger charger disconnected")));
+
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(16));
+
+        verify(chargePoint, timeout(5000).atLeast(2))
+                .send(argThat(request -> request instanceof SetChargingProfileRequest profile
+                        && profile.getConnectorId() == 2 && sentLimit(profile) == 16.0));
+    }
+
     /** Runs in between claiming a limit and sending it: the third look a limit takes at the capabilities. */
     private void betweenClaimAndSend(OcppChargePointHandler chargePoint, Runnable action) {
         AtomicInteger looks = new AtomicInteger();
@@ -1411,6 +1438,27 @@ class OcppConnectorHandlerTest {
         verify(chargePoint).registerConnector(2, handler);
         verify(chargePoint, never()).send(argThat(request -> request instanceof SetChargingProfileRequest
                 || request instanceof ClearChargingProfileRequest));
+    }
+
+    @Test
+    void aPauseGivenWhileTheThingMovesDoesNotHoldBackTheLimitsOfTheNewConnector() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        AtomicBoolean moved = new AtomicBoolean();
+        when(chargePoint.getCapabilities()).thenAnswer(invocation -> {
+            if (moved.compareAndSet(false, true)) {
+                moveToConnector(2);
+            }
+            return ChargerCapabilities.unknown();
+        });
+
+        command(CHANNEL_PAUSE, OnOffType.ON);
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(16));
+
+        verify(chargePoint).send(argThat(request -> request instanceof SetChargingProfileRequest profile
+                && profile.getConnectorId() == 2 && sentLimit(profile) == 16.0));
     }
 
     @Test
