@@ -194,18 +194,18 @@ String    hue_sync_name                    "Name"                    <text>     
 String    hue_sync_type                    "Type"                    <text>                                    {channel="huesync:box:LivingRoom:device-information#type"}
 String    hue_sync_unique_id               "Unique ID"               <text>                                    {channel="huesync:box:LivingRoom:device-information#uniqueid"}
 String    hue_sync_api_level               "API Level"               <text>                                    {channel="huesync:box:LivingRoom:device-information#apilevel"}
-String    hue_sync_wifi_state              "WiFi State"              <text>                                    {channel="huesync:box:LivingRoom:device-information#wifistate"}
-Number    hue_sync_wifi_strength           "WiFi Strength"           <qualityofservice>                        {channel="huesync:box:LivingRoom:device-information#wifi-strength"}
-String    hue_sync_ip_address              "IP Address"             <text>                                    {channel="huesync:box:LivingRoom:device-information#ipaddress"}
+String                 hue_sync_wifi_state              "WiFi State"              <text>                                    {channel="huesync:box:LivingRoom:device-information#wifistate"}
+Number:Dimensionless   hue_sync_wifi_strength           "WiFi Strength"           <qualityofservice>                        {channel="huesync:box:LivingRoom:device-information#wifi-strength"}
+String                 hue_sync_ip_address              "IP Address"             <text>                                    {channel="huesync:box:LivingRoom:device-information#ipaddress"}
 
 // Commands
-String    huesync_mode                     "Mode"                    <switch>                                  {channel="huesync:box:LivingRoom:device-commands#mode"}
+String    huesync_mode                     "Mode"                    <text>                                  {channel="huesync:box:LivingRoom:device-commands#mode"}
 Switch    sync_active                      "Sync active"             <switch>                                  {channel="huesync:box:LivingRoom:device-commands#sync-active"}
 Switch    hdmi_active                      "HDMI active"             <switch>                                  {channel="huesync:box:LivingRoom:device-commands#hdmi-active"}
-String    hdmi_source                      "HDMI Source"             <player>                                  {channel="huesync:box:LivingRoom:device-commands#hdmi-source"}
+String    hdmi_source                      "HDMI Source"             <text>                                    {channel="huesync:box:LivingRoom:device-commands#hdmi-source"}
 Switch    huesync_power                    "Power"                   <switch>                                  {channel="huesync:box:LivingRoom:device-commands#power"}
-Number    huesync_brightness               "Brightness"              <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness"}
-Dimmer    huesync_brightness_dimmer        "Brightness Dimmer"       <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness-dimmer"}
+Number:Dimensionless   huesync_brightness               "Brightness"              <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness"}
+Dimmer                 huesync_brightness_dimmer        "Brightness Dimmer"       <slider>                                  {channel="huesync:box:LivingRoom:device-commands#brightness-dimmer"}
 String    huesync_intensity                "Intensity"               <text>                                    {channel="huesync:box:LivingRoom:device-commands#intensity"}
 String    huesync_music_intensity          "Music Intensity"         <text>                                    {channel="huesync:box:LivingRoom:device-commands#music-intensity"}
 String    huesync_music_palette            "Music Palette"           <text>                                    {channel="huesync:box:LivingRoom:device-commands#music-palette"}
@@ -224,35 +224,33 @@ sitemap demo label="Hue Sync Box" {
   Group item=firmware
  }
  Frame label="Commands" icon=settings {
-  Text item=huesync_mode                     
-  Text item=hdmi_active                    
-  Switch item=sync_active  
-  Text item=hdmi_source  
-  Buttongrid label="HDMI Source" staticIcon=player {
-   Button row=1 column=1 item=hdmi_source label="Source 1" stateless click=input1
-   Button row=2 column=1 item=hdmi_source label="Source 2" stateless click=input2
-   Button row=3 column=1 item=hdmi_source label="Source 3" stateless click=input3
-   Button row=4 column=1 item=hdmi_source label="Source 4" stateless click=input4
-  }
-  Selection item=hdmi_source mappings=[input1="Source 1", input2="Source 2", input3="Source 3", input3="Source 4"]                   
-  
+  Text item=huesync_mode
+  Switch item=hdmi_active
+  Switch item=sync_active
+  Text item=hdmi_source
+  Text item=huesync_intensity
+  Text item=huesync_music_intensity
+  Text item=huesync_music_palette
+  Text item=huesync_game_intensity
+  Text item=huesync_video_intensity
   Slider item=huesync_brightness minValue=0 maxValue=200 step=10
+  Slider item=huesync_brightness_dimmer minValue=0 maxValue=100 step=1
  }
  Frame label="HDMI Inputs 1 & 2" icon="iconify:mdi:hdmi-port" {
   Default item=hdmi_in1
 
   Group item=hdmi_in2 label="HDMI 2" icon="iconify:mdi:hdmi-port" {
-   Default item=friendly_name_input2 icon="iconify:mdi:text"
-   Default item=friendly_type_input2 icon="iconify:mdi:devices"
-   Default item=hdmi_connection_status_input2 icon="iconify:mdi:connection"
-   Default item=last_sync_mode_input2 icon="iconify:mdi:multimedia"
+   Text item=friendly_name_input2 icon="iconify:mdi:text"
+   Text item=friendly_type_input2 icon="iconify:mdi:devices"
+   Text item=hdmi_connection_status_input2 icon="iconify:mdi:connection"
+   Text item=last_sync_mode_input2 icon="iconify:mdi:multimedia"
   }
  }        
  Frame label="HDMI 3" icon=player {
-  Default item=friendly_name_input3            
-  Default item=friendly_type_input3            
-  Default item=hdmi_connection_status_input3   
-  Default item=last_sync_mode_input3 
+  Text item=friendly_name_input3
+  Text item=friendly_type_input3
+  Text item=hdmi_connection_status_input3
+  Text item=last_sync_mode_input3
  } 
  Frame label="HDMI 4" icon=player {
   Text item=friendly_name_input4            
