@@ -30,10 +30,12 @@ import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -482,6 +484,32 @@ class OcppConnectorReadinessTest {
         unanswered.completeExceptionally(new IllegalStateException("Charger charger disconnected"));
         handler.onChargePointReady();
 
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aLimitWhoseFailureIsBeingHandledWhileTheThingMovesIsNotSentToTheNewConnector() {
+        ready.set(true);
+        CompletableFuture<Confirmation> unanswered = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(unanswered);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        AtomicInteger looks = new AtomicInteger();
+
+        // The second look at the cause comes after the answer was found current and before the limit is deferred.
+        unanswered.completeExceptionally(new CompletionException("Charger charger disconnected", null) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public synchronized @Nullable Throwable getCause() {
+                if (looks.incrementAndGet() == 2) {
+                    handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+                }
+                return null;
+            }
+        });
+        handler.onChargePointReady();
+
+        verify(parent).registerConnector(2, handler);
         verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
     }
 

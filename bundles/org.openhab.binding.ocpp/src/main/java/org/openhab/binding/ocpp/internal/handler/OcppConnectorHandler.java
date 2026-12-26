@@ -784,8 +784,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             } else if (ex == null) {
                 logger.debug("SetChargingProfile on connector {} not accepted: {}", connectorId, confirmation);
             } else {
-                deferLimit(claim.generation());
-                retryProfileLater();
+                deferClaimed(claim);
             }
         });
     }
@@ -832,6 +831,18 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     applyLimit();
                 }
             }, profileRetryMillis, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    /** Checked and recorded under one lock, so a move comes either before the check or after the retry is due. */
+    private void deferClaimed(ProfileClaim claim) {
+        synchronized (lock) {
+            if (isCurrent(claim)) {
+                deferLimit(claim.generation());
+                retryProfileLater();
+            } else {
+                logger.debug("Stale charging profile failure on connector {} ignored", connectorId);
+            }
         }
     }
 
@@ -934,11 +945,8 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     } else if (ex == null) {
                         logger.debug("ClearChargingProfile on connector {} not accepted: {}", connectorId,
                                 confirmation);
-                    } else if (!isCurrent(claim)) {
-                        logger.debug("Stale ClearChargingProfile answer on connector {} ignored", connectorId);
                     } else {
-                        deferLimit(claim.generation());
-                        retryProfileLater();
+                        deferClaimed(claim);
                     }
                 });
     }
