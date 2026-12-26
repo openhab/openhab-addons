@@ -32,6 +32,9 @@ public class DwdWarningDataAccess {
     // URL of the Service
     private static final String DWD_URL = "https://maps.dwd.de/geoserver/dwd/ows?service=WFS&version=2.0.0&request=GetFeature&typeName=dwd:Warnungen_Gemeinden";
 
+    // Under load, the server can need more than 10 seconds to respond
+    private static final int TIMEOUT_MS = 15_000;
+
     /**
      * Returns the raw Data from the Endpoint.
      * In case of errors or empty cellId value, returns an empty String.
@@ -69,6 +72,6 @@ public class DwdWarningDataAccess {
     }
 
     public String getByURL(String url) throws IOException {
-        return HttpUtil.executeUrl("GET", url, 5000);
+        return HttpUtil.executeUrl("GET", url, TIMEOUT_MS);
     }
 }
