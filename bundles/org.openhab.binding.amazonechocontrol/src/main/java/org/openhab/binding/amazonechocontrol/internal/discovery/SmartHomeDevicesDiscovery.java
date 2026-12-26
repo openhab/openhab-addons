@@ -191,7 +191,8 @@ public class SmartHomeDevicesDiscovery extends AbstractThingHandlerDiscoveryServ
 
             if (thingUID != null) {
                 DiscoveryResult result = DiscoveryResultBuilder.create(thingUID).withLabel(deviceName)
-                        .withProperties(props).withBridge(bridgeThingUID).build();
+                        .withProperties(props).withRepresentationProperty(DEVICE_PROPERTY_ID).withBridge(bridgeThingUID)
+                        .build();
 
                 logger.debug("Device [{}] found.", deviceName);
 

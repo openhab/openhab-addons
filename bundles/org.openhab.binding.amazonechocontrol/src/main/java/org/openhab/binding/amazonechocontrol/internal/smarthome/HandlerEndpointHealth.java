@@ -13,6 +13,7 @@
 package org.openhab.binding.amazonechocontrol.internal.smarthome;
 
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -49,10 +50,12 @@ public class HandlerEndpointHealth extends AbstractInterfaceHandler {
             DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_LOW_BATTERY);
     private static final ChannelInfo BATTERY_LEVEL_STATE = new ChannelInfo("batteryState", "batteryLevel",
             DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_BATTERY_LEVEL);
+    private static final Set<String> KNOWN_BATTERY_STATES = Set.of("OK", "WARNING", "CRITICAL");
     private static final ChannelInfo CONNECTIVITY_STATE = new ChannelInfo("connectivity", "connectivity",
             Constants.CHANNEL_TYPE_CONNECTIVITY);
 
     private final Logger logger = LoggerFactory.getLogger(HandlerEndpointHealth.class);
+    private final Set<String> loggedUnknownStates = new HashSet<>();
 
     public HandlerEndpointHealth(SmartHomeDeviceHandler smartHomeDeviceHandler) {
         super(smartHomeDeviceHandler, List.of(INTERFACE));
@@ -81,7 +84,11 @@ public class HandlerEndpointHealth extends AbstractInterfaceHandler {
                     JsonObject healthObject = batteryHealthObject.getAsJsonObject("health");
                     if (healthObject != null) {
                         String status = healthObject.get("state").getAsString();
-                        lowBattery = OnOffType.from("OK".equals(status));
+                        if (!KNOWN_BATTERY_STATES.contains(status) && loggedUnknownStates.add(status)) {
+                            logger.warn("Unknown battery state {} of device {}, treating it as low", status,
+                                    smartHomeDeviceHandler.getId());
+                        }
+                        lowBattery = OnOffType.from(!"OK".equals(status));
                     }
                     // try if we know the percentage
                     JsonElement levelPercentage = batteryHealthObject.get("levelPercentage");

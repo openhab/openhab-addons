@@ -88,7 +88,7 @@ public class HandlerPercentageController extends AbstractInterfaceHandler {
                 if (command.equals(IncreaseDecreaseType.INCREASE)) {
                     Integer lastPercentage = this.lastPercentage;
                     if (lastPercentage != null) {
-                        int newValue = lastPercentage++;
+                        int newValue = lastPercentage + 1;
                         if (newValue > 100) {
                             newValue = 100;
                         }
@@ -100,7 +100,7 @@ public class HandlerPercentageController extends AbstractInterfaceHandler {
                 } else if (command.equals(IncreaseDecreaseType.DECREASE)) {
                     Integer lastPercentage = this.lastPercentage;
                     if (lastPercentage != null) {
-                        int newValue = lastPercentage--;
+                        int newValue = lastPercentage - 1;
                         if (newValue < 0) {
                             newValue = 0;
                         }
