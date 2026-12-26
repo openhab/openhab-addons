@@ -159,6 +159,9 @@ public class InfluxDB3RepositoryImpl implements InfluxDBRepository {
                     ResponseBody body = response.body();
                     String message = "HTTP status " + response.code() + ": " + (body != null ? body.string() : "");
                     logger.debug("Writing to database failed, {}", message);
+                    if (response.code() == 413) {
+                        return WriteResult.tooLarge(message);
+                    }
                     // InfluxDB 3 answers rejected lines, e.g. field type conflicts, with 400. A 422 means a database,
                     // table or schema limit was hit, which raising the server limits fixes, so like other statuses
                     // (authentication, missing database) the points are kept.
