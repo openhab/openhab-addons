@@ -1,0 +1,18 @@
+{
+  "filename": "models/test cube.gcode",
+  "size": 230819,
+  "slicer": "PrusaSlicer",
+  "slicer_version": "2.9.4",
+  "estimated_time": 7200,
+  "filament_total": 3200,
+  "filament_weight_total": 8.1,
+  "filament_type": "PLA",
+  "layer_height": 0.2,
+  "first_layer_height": 0.25,
+  "object_height": 20,
+  "nozzle_diameter": 0.4,
+  "thumbnails": [
+    { "size": 20, "relative_path": ".thumbs/small.png" },
+    { "size": 68, "relative_path": ".thumbs/preview.png" }
+  ]
+}

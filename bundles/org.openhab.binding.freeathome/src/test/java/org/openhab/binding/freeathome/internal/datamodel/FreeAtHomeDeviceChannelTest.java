@@ -41,6 +41,7 @@ public class FreeAtHomeDeviceChannelTest {
 
     private static final String ECO_MODE_LABEL = "pid-eco-mode-on-off-request";
     private static final String COLOR_TEMPERATURE_LABEL = "pid-color-temperature";
+    private static final String SWITCH_LABEL = "pid-switch-on-off";
     private static final String STATUS_INDICATION_LABEL = "pid-status-indication";
 
     private static final String STATUS_COMFORT = "65";
@@ -152,6 +153,38 @@ public class FreeAtHomeDeviceChannelTest {
         assertEquals(0, groupsLabelled(dimmer, COLOR_TEMPERATURE_LABEL).size());
     }
 
+    @Test
+    public void switchActuatorRefreshesFromItsOutput() throws FreeAtHomeGeneralException {
+        assertEquals("odp0000", refreshDatapointId(onlyGroupLabelled(switchActuator(), SWITCH_LABEL)));
+    }
+
+    @Test
+    public void virtualSwitchActuatorRefreshesFromItsOutput() throws FreeAtHomeGeneralException {
+        FreeAtHomeDeviceChannel channel = switchActuator();
+
+        channel.applyChangesForVirtualDevice();
+
+        assertEquals("odp0000", refreshDatapointId(onlyGroupLabelled(channel, SWITCH_LABEL)));
+    }
+
+    @Test
+    public void virtualControllerRefreshesTheEcoRequest() throws FreeAtHomeGeneralException {
+        FreeAtHomeDeviceChannel channel = roomTemperatureController("""
+                "inputs": { "idp0011": { "pairingID": 58 } },
+                "outputs": { "odp0009": { "pairingID": 54 } }
+                """);
+
+        channel.applyChangesForVirtualDevice();
+
+        assertEquals("idp0011", refreshDatapointId(onlyGroupLabelled(channel, ECO_MODE_LABEL)));
+    }
+
+    private static FreeAtHomeDeviceChannel switchActuator() {
+        return channel("7", """
+                "inputs": { "idp0000": { "pairingID": 1 } }, "outputs": { "odp0000": { "pairingID": 256 } }
+                """);
+    }
+
     private static FreeAtHomeDeviceChannel roomTemperatureController(String datapoints) {
         return channel("23", datapoints);
     }
@@ -182,6 +215,10 @@ public class FreeAtHomeDeviceChannelTest {
         List<FreeAtHomeDatapointGroup> groups = groupsLabelled(channel, label);
         assertEquals(1, groups.size());
         return groups.get(0);
+    }
+
+    private static String refreshDatapointId(FreeAtHomeDatapointGroup group) {
+        return datapointId(group.getRefreshDatapoint());
     }
 
     private static String outputDatapointId(FreeAtHomeDatapointGroup group) {

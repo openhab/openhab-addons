@@ -43,6 +43,18 @@ It requires a System Access Point with version 2.6.1 or higher.
 **Information about virtual devices**
 Virtual device in the free@home smart-home system needs continuous keep-alive signal otherwise the free@home device is marked as unresponsive.
 This keep-alive signal must be provided by a user script or set the TTL value of the virtual device to "-1" during the creation of the virtual device.
+Scenes reach a virtual device only if it was created with the same free@home user that the Binding uses, and only while the Binding is connected.
+Use a virtual switch either for scenes or for switching.
+Mixing both on one device makes its state hard to interpret.
+
+A supported virtual device with a scene input, for example a virtual switch, has a `scene` trigger channel.
+It triggers when a scene that contains the device is started, even if the same scene is started again, and the event is the number of the scene.
+A scene that starts while the Binding is not connected is not reported.
+Switching the device in the free@home app does not trigger it.
+free@home assigns the scene number.
+To find it, start the scene once and read the number from the openHAB event log.
+The Thing of a scene does not report every start, for example not when the scene is started in the free@home web interface.
+To react to a scene, add a virtual switch to it and use the `scene` channel of the switch.
 
 ## Tested SysAP Versions
 
@@ -64,8 +76,10 @@ The API is disabled by default.
 
 ### Setup and Discovery
 
-The free@home bridge shall be added manually.
-Once it is added as a Thing with correct credentials, the scan of free@home devices will be possible.
+The System Access Point is discovered automatically if it is in the same network as openHAB.
+Add it from the inbox and enter the user name and password of a free@home user.
+It can also be added manually with its IP address.
+Once it is online, the scan of free@home devices will be possible.
 
 ### free@home components as openHAB Things
 
@@ -101,14 +115,14 @@ Things are all discovered automatically and visible on the openHAB UI after push
 In order to manually configure a Thing:
 
 ```java
-Bridge freeathome:bridge:mysysap [ ipAddress="...", username="...", password="..." ]
+Bridge freeathome:gateway:mysysap [ ipAddress="...", username="...", password="..." ]
 {
-    Thing device    ABB700000001
-    Thing device    ABB700000012
+    Thing device ABB700000001 [ deviceId="ABB700000001" ]
+    Thing device ABB700000012 [ deviceId="ABB700000012" ]
 }
 ```
 
-The only parameter needed to create a Thing is the free@home device ID, which you can find as sticker on the device.
+The only parameter needed to create a Thing is `deviceId`, the free@home device ID, which you can find as sticker on the device.
 The creation of the openHAB channels to operate the free@home device is happening automatically based on the device features detected online.
 
 ### Examples for .items
@@ -138,6 +152,19 @@ Sample for a lamp with color temperature, from 0 (cold) to 100 (warm)
 Switch Livingroom_Hue                       "Livingroom Hue"                    <light>  (Livingroom)  ["Light"]   { channel="freeathome:device:312095ad75:BEED00000001:ch0000#switch-on-off" }
 Number Livingroom_Hue_Brightness            "Livingroom Hue Brightness"         <light>  (Livingroom)              { channel="freeathome:device:312095ad75:BEED00000001:ch0000#absolute-set-value" }
 Dimmer Livingroom_Hue_ColorTemperature      "Livingroom Hue Color Temperature"  <light>  (Livingroom)              { channel="freeathome:device:312095ad75:BEED00000001:ch0000#color-temperature" }
+```
+
+### Example for .rules
+
+React to the free@home scene with the number 4
+
+```java
+rule "Evening scene started"
+when
+    Channel "freeathome:device:312095ad75:600000000001:ch0000#scene" triggered "4"
+then
+    logInfo("scene", "Evening scene started")
+end
 ```
 
 ## Communities

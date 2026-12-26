@@ -206,6 +206,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private long lastPublishedGeneration;
     // Raised when the Thing moves to another outlet, so work begun for the previous one can tell.
     private volatile int outletGeneration;
+    private long deferredGeneration;
     private @Nullable ScheduledFuture<?> pendingFlush;
     private @Nullable ScheduledFuture<?> pollTask;
     private @Nullable ScheduledFuture<?> stuckTask;
@@ -358,7 +359,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             synchronized (lock) {
                 cancel(stuckTask);
                 if (pendingFlush != null) {
-                    limitDeferred = true;
+                    deferLimit(profileGeneration);
                 }
                 cancel(pendingFlush);
                 stuckTask = null;
@@ -387,6 +388,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
         synchronized (lock) {
             cancel(stuckTask);
+            if (pendingFlush != null) {
+                deferLimit(profileGeneration);
+            }
             cancel(pendingFlush);
             cancel(profileRetryTask);
             stuckTask = null;
@@ -525,9 +529,19 @@ public class OcppConnectorHandler extends BaseThingHandler {
         } else {
             synchronized (lock) {
                 if (outlet == outletGeneration) {
-                    limitDeferred = true;
+                    deferLimit(profileGeneration);
                 }
             }
+        }
+    }
+
+    /**
+     * @param generation the newest profile that did not bring the waiting limit across, so its answer settles nothing
+     */
+    private void deferLimit(long generation) {
+        synchronized (lock) {
+            limitDeferred = true;
+            deferredGeneration = Math.max(deferredGeneration, generation);
         }
     }
 
@@ -833,7 +847,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 // Under the lock, so a move waits and starts empty after this.
                 synchronized (lock) {
                     if (claimPublication(claim)) {
-                        profileLanded();
+                        profileLanded(claim);
                         publishAcceptedLimit(claim);
                         lastAccepted = claim;
                         if (persists) {
@@ -916,18 +930,24 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
     }
 
+    /** Checked and recorded under one lock, so a move comes either before the check or after the retry is due. */
     private void deferClaimed(ProfileClaim claim) {
         synchronized (lock) {
             if (isCurrent(claim)) {
-                limitDeferred = true;
+                deferLimit(claim.generation());
                 retryProfileLater(outletGeneration);
+            } else {
+                logger.debug("Stale charging profile failure on connector {} ignored", connectorId);
             }
         }
     }
 
-    private void profileLanded() {
-        limitDeferred = false;
+    private void profileLanded(ProfileClaim claim) {
         synchronized (lock) {
+            if (limitDeferred && claim.generation() <= deferredGeneration) {
+                return;
+            }
+            limitDeferred = false;
             profileRetries = 0;
             cancel(profileRetryTask);
             profileRetryTask = null;
@@ -1008,7 +1028,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     if (ex == null && isCleared(confirmation)) {
                         synchronized (lock) {
                             if (claimPublication(claim)) {
-                                profileLanded();
+                                profileLanded(claim);
                                 updateState(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
                                 updateState(CHANNEL_POWER_LIMIT, UnDefType.UNDEF);
                                 updateState(CHANNEL_PAUSE, OnOffType.OFF);
