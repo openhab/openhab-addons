@@ -122,7 +122,7 @@ class OcppConnectorHandlerTest {
 
     @Test
     void chargingReportsAnActiveSessionWithACablePresent() {
-        handler.onStatusNotification(status(ChargePointStatus.Charging));
+        handler.onStatusNotification(status(ChargePointStatus.Charging), handler.outlet());
 
         assertChannel(CHANNEL_STATUS, new StringType("Charging"));
         assertChannel(CHANNEL_CHARGING, OnOffType.ON);
@@ -131,7 +131,7 @@ class OcppConnectorHandlerTest {
 
     @Test
     void aSuspendedSessionIsStillAnActiveSession() {
-        handler.onStatusNotification(status(ChargePointStatus.SuspendedEV));
+        handler.onStatusNotification(status(ChargePointStatus.SuspendedEV), handler.outlet());
 
         assertChannel(CHANNEL_CHARGING, OnOffType.ON);
         assertChannel(CHANNEL_CABLE_CONNECTED, OnOffType.ON);
@@ -140,9 +140,9 @@ class OcppConnectorHandlerTest {
     @Test
     void availableClearsChargingEvenIfATransactionWasNeverStopped() {
         handler.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 0,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7);
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7, handler.outlet());
 
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
 
         assertChannel(CHANNEL_CHARGING, OnOffType.OFF);
         assertChannel(CHANNEL_CABLE_CONNECTED, OnOffType.OFF);
@@ -165,7 +165,7 @@ class OcppConnectorHandlerTest {
                 new org.openhab.core.library.types.QuantityType<>(1000, org.openhab.core.library.unit.Units.WATT_HOUR));
 
         handler.onTransactionStopped(new eu.chargetime.ocpp.model.core.StopTransactionRequest(1600,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7));
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7), handler.outlet());
 
         assertChannel(CHANNEL_SESSION_ENERGY,
                 new org.openhab.core.library.types.QuantityType<>(600, org.openhab.core.library.unit.Units.WATT_HOUR));
@@ -179,7 +179,8 @@ class OcppConnectorHandlerTest {
         when(chargePoint.getChargePointId()).thenReturn("charger");
         when(chargePoint.recoverTransactionId(1)).thenReturn(7);
         when(chargePoint.recoverMeterStart(7)).thenAnswer(invocation -> {
-            handler.onTransactionStopped(new StopTransactionRequest(1600, ZonedDateTime.now(ZoneOffset.UTC), 7));
+            handler.onTransactionStopped(new StopTransactionRequest(1600, ZonedDateTime.now(ZoneOffset.UTC), 7),
+                    handler.outlet());
             return 1000;
         });
         Bridge bridge = mock(Bridge.class);
@@ -213,9 +214,9 @@ class OcppConnectorHandlerTest {
     @Test
     void sessionEnergyIsPublishedAtStopAsMeterStopMinusMeterStart() {
         handler.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 100,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7);
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7, handler.outlet());
         handler.onTransactionStopped(new eu.chargetime.ocpp.model.core.StopTransactionRequest(1600,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7));
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7), handler.outlet());
 
         assertChannel(CHANNEL_SESSION_ENERGY,
                 new org.openhab.core.library.types.QuantityType<>(1500, org.openhab.core.library.unit.Units.WATT_HOUR));
@@ -224,9 +225,9 @@ class OcppConnectorHandlerTest {
     @Test
     void theSessionTotalSettlesBeforeTheTransactionIsCleared() {
         handler.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 100,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7);
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), 7, handler.outlet());
         handler.onTransactionStopped(new eu.chargetime.ocpp.model.core.StopTransactionRequest(1600,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7));
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7), handler.outlet());
 
         org.mockito.InOrder inOrder = org.mockito.Mockito.inOrder(callback);
         inOrder.verify(callback).stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_SESSION_ENERGY)),
@@ -240,7 +241,7 @@ class OcppConnectorHandlerTest {
     @Test
     void aStopWithoutAKnownMeterStartPublishesNoSessionTotal() {
         handler.onTransactionStopped(new eu.chargetime.ocpp.model.core.StopTransactionRequest(1600,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7));
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), 7), handler.outlet());
 
         assertChannel(CHANNEL_SESSION_ENERGY, UnDefType.UNDEF);
     }
@@ -304,7 +305,7 @@ class OcppConnectorHandlerTest {
 
     @Test
     void preparingMeansACableIsPluggedInButNotYetCharging() {
-        handler.onStatusNotification(status(ChargePointStatus.Preparing));
+        handler.onStatusNotification(status(ChargePointStatus.Preparing), handler.outlet());
 
         assertChannel(CHANNEL_CABLE_CONNECTED, OnOffType.ON);
         assertChannel(CHANNEL_CHARGING, OnOffType.OFF);
@@ -312,14 +313,14 @@ class OcppConnectorHandlerTest {
 
     @Test
     void unavailableIsReportedAsNotAvailable() {
-        handler.onStatusNotification(status(ChargePointStatus.Unavailable));
+        handler.onStatusNotification(status(ChargePointStatus.Unavailable), handler.outlet());
 
         assertChannel(CHANNEL_AVAILABILITY, OnOffType.OFF);
     }
 
     @Test
     void anOperationalStatusIsReportedAsAvailable() {
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
 
         assertChannel(CHANNEL_AVAILABILITY, OnOffType.ON);
     }
@@ -411,7 +412,7 @@ class OcppConnectorHandlerTest {
     void aFaultLeavesAvailabilityAlone() {
         // Faulted reports a fault, not the operator taking the connector out of service, so availability must
         // stand.
-        handler.onStatusNotification(status(ChargePointStatus.Faulted));
+        handler.onStatusNotification(status(ChargePointStatus.Faulted), handler.outlet());
 
         verify(callback, org.mockito.Mockito.never()).stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_AVAILABILITY)),
                 org.mockito.ArgumentMatchers.any());
@@ -484,7 +485,7 @@ class OcppConnectorHandlerTest {
         command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
         clearInvocations(chargePoint);
 
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
 
         assertEquals(ChargingProfilePurposeType.TxDefaultProfile,
                 lastProfile(chargePoint).getCsChargingProfiles().getChargingProfilePurpose());
@@ -998,7 +999,8 @@ class OcppConnectorHandlerTest {
         when(callback.getBridge(chargePointUID)).thenReturn(bridge);
         handler.initialize();
 
-        handler.onTransactionStopped(new StopTransactionRequest(0, ZonedDateTime.now(ZoneOffset.UTC), 7));
+        handler.onTransactionStopped(new StopTransactionRequest(0, ZonedDateTime.now(ZoneOffset.UTC), 7),
+                handler.outlet());
 
         assertChannel(CHANNEL_SESSION_ENERGY, UnDefType.UNDEF);
     }
@@ -1009,7 +1011,7 @@ class OcppConnectorHandlerTest {
         linkExternalMeter();
         externalReading("1000 kWh");
         startTransaction(7);
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
         externalReading("1005 kWh");
 
         endTransaction(7);
@@ -1024,12 +1026,12 @@ class OcppConnectorHandlerTest {
 
     private void startTransaction(int transactionId) {
         handler.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 100,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), transactionId);
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), transactionId, handler.outlet());
     }
 
     private void endTransaction(int transactionId) {
         handler.onTransactionStopped(new eu.chargetime.ocpp.model.core.StopTransactionRequest(1600,
-                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), transactionId));
+                java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC), transactionId), handler.outlet());
     }
 
     private static SetChargingProfileRequest lastProfile(OcppChargePointHandler chargePoint) {
@@ -1179,7 +1181,7 @@ class OcppConnectorHandlerTest {
         startTransaction(7);
         handler.onMeterValues(meterValues("Energy.Active.Import.Register", null, "kWh", "1.6"));
 
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
 
         assertChannel(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
         verify(callback, never()).stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_METER_STOP)), any());
@@ -1189,7 +1191,7 @@ class OcppConnectorHandlerTest {
     @Test
     void aStopThatArrivesAfterAvailableStillLogsTheSessionTotal() {
         startTransaction(7);
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
 
         endTransaction(7);
 
@@ -1201,7 +1203,7 @@ class OcppConnectorHandlerTest {
     @Test
     void aLateStopLeavesTheNextSessionRunning() {
         startTransaction(7);
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
         startTransaction(8);
         clearInvocations(callback);
 
@@ -1236,7 +1238,7 @@ class OcppConnectorHandlerTest {
     @Test
     void aRefreshAfterAvailableDoesNotReviveTheTransaction() {
         startTransaction(7);
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
         clearInvocations(callback);
 
         command(CHANNEL_TRANSACTION_ID, RefreshType.REFRESH);
@@ -1248,7 +1250,7 @@ class OcppConnectorHandlerTest {
     void aRefreshOfAChannelWithoutAHeldValueStaysQuiet() {
         attachReadyChargePoint();
         command(CHANNEL_CHARGE_LIMIT, new DecimalType(16));
-        handler.onStatusNotification(status(ChargePointStatus.Charging));
+        handler.onStatusNotification(status(ChargePointStatus.Charging), handler.outlet());
         clearInvocations(callback);
 
         command(CHANNEL_CHARGE_LIMIT, RefreshType.REFRESH);
@@ -1463,7 +1465,7 @@ class OcppConnectorHandlerTest {
         OcppChargePointHandler chargePoint = attachWithStartLimit(6);
         moveWhileTheTransactionCloses(chargePoint);
 
-        handler.onStatusNotification(status(ChargePointStatus.Available));
+        handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
 
         assertEquals(2, lastProfile(chargePoint).getConnectorId());
         assertEquals(16.0, sentLimit(lastProfile(chargePoint)));
@@ -1651,7 +1653,7 @@ class OcppConnectorHandlerTest {
         };
         racing.setCallback(callback);
         racing.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 100,
-                ZonedDateTime.now(ZoneOffset.UTC)), 7);
+                ZonedDateTime.now(ZoneOffset.UTC)), 7, racing.outlet());
         List<State> published = new CopyOnWriteArrayList<>();
         doAnswer(invocation -> published.add(invocation.getArgument(1))).when(callback)
                 .stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_TRANSACTION_ID)), any());
@@ -1661,7 +1663,8 @@ class OcppConnectorHandlerTest {
                 () -> racing.handleCommand(new ChannelUID(THING_UID, CHANNEL_TRANSACTION_ID), RefreshType.REFRESH));
         Thread stop = new Thread(() -> {
             try {
-                racing.onTransactionStopped(new StopTransactionRequest(1600, ZonedDateTime.now(ZoneOffset.UTC), 7));
+                racing.onTransactionStopped(new StopTransactionRequest(1600, ZonedDateTime.now(ZoneOffset.UTC), 7),
+                        racing.outlet());
             } finally {
                 stopFinished.countDown();
             }

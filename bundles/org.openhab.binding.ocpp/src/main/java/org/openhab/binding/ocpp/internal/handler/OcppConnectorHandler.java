@@ -1266,8 +1266,15 @@ public class OcppConnectorHandler extends BaseThingHandler {
         return value >= 0 && value <= 3 ? value : null;
     }
 
-    public void onStatusNotification(StatusNotificationRequest request) {
-        int outlet = outletGeneration;
+    /** Tells one outlet this Thing has served from the next, for a message on its way here while the Thing moves. */
+    public int outlet() {
+        return outletGeneration;
+    }
+
+    public void onStatusNotification(StatusNotificationRequest request, int outlet) {
+        if (outlet != outletGeneration) {
+            return;
+        }
         ChargePointStatus status = request.getStatus();
         if (status != null) {
             updateState(CHANNEL_STATUS, new StringType(status.name()));
@@ -1302,7 +1309,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
                     carryLimitPastTransaction(outlet);
                 }
             }
-            armStuckWatchdog(status);
+            armStuckWatchdog(status, outlet);
         }
         updateStatus(ThingStatus.ONLINE);
     }
@@ -1351,49 +1358,56 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
     }
 
-    public void onTransactionStarted(StartTransactionRequest request, int transactionId) {
-        abandonRemoteStart();
-        publishTransactionId(transactionId);
-        String idTag = request.getIdTag();
-        if (idTag != null) {
-            updateState(CHANNEL_ID_TAG, new StringType(idTag));
+    public void onTransactionStarted(StartTransactionRequest request, int transactionId, int outlet) {
+        Double external;
+        OcppChargePointHandler cp;
+        synchronized (lock) {
+            if (outlet != outletGeneration) {
+                return;
+            }
+            abandonRemoteStart();
+            publishTransactionId(transactionId);
+            String idTag = request.getIdTag();
+            if (idTag != null) {
+                updateState(CHANNEL_ID_TAG, new StringType(idTag));
+            }
+            Integer meterStart = request.getMeterStart();
+            if (meterStart != null) {
+                this.meterStart = meterStart;
+                updateState(CHANNEL_METER_START, new QuantityType<>(meterStart, Units.WATT_HOUR));
+            }
+            ZonedDateTime timestamp = request.getTimestamp();
+            if (timestamp != null) {
+                updateState(CHANNEL_TIMESTAMP_START, new DateTimeType(timestamp));
+            }
+            // Without a reading at the start the session falls back to the charger's own register.
+            external = isLinked(CHANNEL_EXTERNAL_ENERGY) ? externalEnergyWh : null;
+            externalStartWh = external;
+            cp = chargePoint;
         }
-        Integer meterStart = request.getMeterStart();
-        if (meterStart != null) {
-            this.meterStart = meterStart;
-            updateState(CHANNEL_METER_START, new QuantityType<>(meterStart, Units.WATT_HOUR));
-        }
-        ZonedDateTime timestamp = request.getTimestamp();
-        if (timestamp != null) {
-            updateState(CHANNEL_TIMESTAMP_START, new DateTimeType(timestamp));
-        }
-        // Without a reading at the start the session falls back to the charger's own register.
-        Double external = isLinked(CHANNEL_EXTERNAL_ENERGY) ? externalEnergyWh : null;
-        externalStartWh = external;
-        OcppChargePointHandler cp = chargePoint;
         if (external != null && cp != null) {
             cp.rememberExternalStart(transactionId, external);
         }
     }
 
-    public void onTransactionStopped(StopTransactionRequest request) {
-        int outlet = outletGeneration;
+    public void onTransactionStopped(StopTransactionRequest request, int outlet) {
         Integer meterStop = request.getMeterStop();
         Integer stopped = request.getTransactionId();
-        ForgottenTransaction late = forgotten;
-        if (late != null && stopped != null && late.transactionId() == stopped) {
-            forgotten = null;
-            if (meterStop != null) {
-                updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
-            }
-            if (transactionId == null) {
-                updateState(CHANNEL_SESSION_ENERGY, sessionEnergy(meterStop, late.meterStart(), late.externalStart()));
-            }
-            publishStopTimestamp(request);
-            return;
-        }
         synchronized (lock) {
             if (outlet != outletGeneration) {
+                return;
+            }
+            ForgottenTransaction late = forgotten;
+            if (late != null && stopped != null && late.transactionId() == stopped) {
+                forgotten = null;
+                if (meterStop != null) {
+                    updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
+                }
+                if (transactionId == null) {
+                    updateState(CHANNEL_SESSION_ENERGY,
+                            sessionEnergy(meterStop, late.meterStart(), late.externalStart()));
+                }
+                publishStopTimestamp(request);
                 return;
             }
             Integer start = meterStart;
@@ -1484,16 +1498,18 @@ public class OcppConnectorHandler extends BaseThingHandler {
         }
     }
 
-    private void armStuckWatchdog(ChargePointStatus status) {
+    private void armStuckWatchdog(ChargePointStatus status, int outlet) {
         // Opt-in: auto-unlocking a normal Preparing/Finishing is a physical side effect.
         if (!stuckStateRecovery) {
             return;
         }
         synchronized (lock) {
+            if (outlet != outletGeneration) {
+                return;
+            }
             cancel(stuckTask);
             stuckTask = null;
             if (TRANSIENT.contains(status)) {
-                int outlet = outletGeneration;
                 stuckTask = scheduler.schedule(() -> onStuck(status, outlet), STUCK_STATE_SECONDS, TimeUnit.SECONDS);
             }
         }

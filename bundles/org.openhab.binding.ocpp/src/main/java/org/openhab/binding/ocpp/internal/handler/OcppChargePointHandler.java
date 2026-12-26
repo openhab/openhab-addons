@@ -617,7 +617,10 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
         OcppConnectorHandler connector = connectors.get(connectorId);
         if (connector != null) {
-            connector.onStatusNotification(request);
+            int outlet = connector.outlet();
+            if (connector.equals(connectors.get(connectorId))) {
+                connector.onStatusNotification(request, outlet);
+            }
         } else {
             OcppServerBridgeHandler serverHandler = server;
             if (serverHandler != null) {
@@ -657,9 +660,14 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         int connectorId = request.getConnectorId() == null ? 0 : request.getConnectorId();
         OcppConnectorHandler connector = connectors.get(connectorId);
         if (connector != null) {
+            int outlet = connector.outlet();
             transactions.values().remove(connector);
             transactions.put(transactionId, connector);
-            connector.onTransactionStarted(request, transactionId);
+            if (connector.equals(connectors.get(connectorId))) {
+                connector.onTransactionStarted(request, transactionId, outlet);
+            } else {
+                transactions.remove(transactionId, connector);
+            }
         }
     }
 
@@ -669,7 +677,12 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         if (transactionId == null) {
             return;
         }
-        OcppConnectorHandler connector = transactions.remove(transactionId);
+        OcppConnectorHandler connector = transactions.get(transactionId);
+        // Read while the route is there: a Thing that moves gives up its routes before it serves another outlet.
+        int outlet = connector != null ? connector.outlet() : 0;
+        if (connector != null && !transactions.remove(transactionId, connector)) {
+            connector = null;
+        }
         OcppServerBridgeHandler serverHandler = server;
         // The only trace of it after a restart mid-transaction.
         Integer storedConnectorId = serverHandler != null
@@ -682,10 +695,14 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
             // Looked up after the release: a connector that still recovered the transaction is registered by now, and
             // may have replaced the handler that saw it start.
             OcppConnectorHandler registered = connectors.get(storedConnectorId);
-            connector = registered != null ? registered : connector;
+            int current = registered != null ? registered.outlet() : 0;
+            if (registered != null && registered.equals(connectors.get(storedConnectorId))) {
+                connector = registered;
+                outlet = current;
+            }
         }
         if (connector != null) {
-            connector.onTransactionStopped(request);
+            connector.onTransactionStopped(request, outlet);
         }
     }
 

@@ -101,7 +101,8 @@ class OcppTransactionRecoveryTest {
 
         handler.onStartTransaction(start(1), 100);
 
-        verify(connector).onTransactionStarted(any(), org.mockito.ArgumentMatchers.eq(100));
+        verify(connector).onTransactionStarted(any(), org.mockito.ArgumentMatchers.eq(100),
+                org.mockito.ArgumentMatchers.anyInt());
         verify(server, org.mockito.Mockito.never()).rememberTransaction(org.mockito.ArgumentMatchers.anyInt(), any(),
                 org.mockito.ArgumentMatchers.anyInt(), any());
     }
@@ -114,7 +115,7 @@ class OcppTransactionRecoveryTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector).onTransactionStopped(any());
+        verify(connector).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
         verify(server).forgetTransaction(100);
     }
 
@@ -129,8 +130,27 @@ class OcppTransactionRecoveryTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector, never()).onTransactionStopped(any());
+        verify(connector, never()).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
         verify(server).forgetTransaction(100);
+    }
+
+    @Test
+    void aStopAlreadyOnItsWayWhenTheThingMovesLeavesTheTransactionOfTheNewConnector() {
+        when(server.transactionConnector(100, "charger")).thenReturn(1);
+        when(server.openTransactionFor("charger", 2)).thenReturn(200);
+        ThingHandlerCallback connectorCallback = mock(ThingHandlerCallback.class);
+        OcppConnectorHandler connector = realConnector(1, connectorCallback);
+        handler.onStartTransaction(start(1), 100);
+        doAnswer(invocation -> {
+            when(connector.getThing().getConfiguration()).thenReturn(new Configuration(Map.of("connectorId", 2)));
+            connector.thingUpdated(connector.getThing());
+            return null;
+        }).when(server).forgetTransaction(100);
+
+        handler.onStopTransaction(stop(100));
+
+        List<?> ids = transactionIds(connectorCallback);
+        assertEquals(new DecimalType(200), ids.get(ids.size() - 1));
     }
 
     @Test
@@ -143,7 +163,7 @@ class OcppTransactionRecoveryTest {
 
         InOrder order = inOrder(server, connector);
         order.verify(server).forgetTransaction(100);
-        order.verify(connector).onTransactionStopped(any());
+        order.verify(connector).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
@@ -175,8 +195,8 @@ class OcppTransactionRecoveryTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(second).onTransactionStopped(any());
-        verify(first, never()).onTransactionStopped(any());
+        verify(second).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(first, never()).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
     }
 
     @Test
@@ -237,7 +257,7 @@ class OcppTransactionRecoveryTest {
 
         connector.onStatusNotification(new eu.chargetime.ocpp.model.core.StatusNotificationRequest(1,
                 eu.chargetime.ocpp.model.core.ChargePointErrorCode.NoError,
-                eu.chargetime.ocpp.model.core.ChargePointStatus.Available));
+                eu.chargetime.ocpp.model.core.ChargePointStatus.Available), connector.outlet());
 
         verify(server).forgetTransaction(55);
     }
