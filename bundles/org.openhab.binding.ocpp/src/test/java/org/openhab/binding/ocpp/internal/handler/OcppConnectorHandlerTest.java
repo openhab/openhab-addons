@@ -1393,6 +1393,82 @@ class OcppConnectorHandlerTest {
                         && profile.getConnectorId() == 2 && sentLimit(profile) == 16.0));
     }
 
+    @Test
+    void aFlushLeftFromThePreviousConnectorDoesNotHoldBackTheLimitOfTheNewOne() throws InterruptedException {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        when(thing.getConfiguration())
+                .thenReturn(new Configuration(Map.of("connectorId", 1, "profileMinIntervalMs", 1500)));
+        handler.thingUpdated(thing);
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+        CountDownLatch foundReady = new CountDownLatch(1);
+        CountDownLatch disposed = new CountDownLatch(1);
+        Thread previous = new Thread(() -> command(CHANNEL_CHARGE_LIMIT, new DecimalType(10)));
+        when(chargePoint.isReady()).thenAnswer(invocation -> {
+            if (previous.equals(Thread.currentThread())) {
+                foundReady.countDown();
+                disposed.await(5, TimeUnit.SECONDS);
+            }
+            return true;
+        });
+        previous.start();
+        assertTrue(foundReady.await(5, TimeUnit.SECONDS));
+        ThingUID bridgeUID = thing.getBridgeUID();
+        // The command goes on halfway through the edit, so its flush is scheduled after dispose() cancelled them.
+        when(thing.getBridgeUID()).thenAnswer(invocation -> {
+            disposed.countDown();
+            previous.join(5000);
+            return bridgeUID;
+        });
+        when(thing.getConfiguration())
+                .thenReturn(new Configuration(Map.of("connectorId", 2, "profileMinIntervalMs", 1500)));
+        handler.thingUpdated(thing);
+
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(16));
+
+        verify(chargePoint, timeout(5000)).send(argThat(request -> request instanceof SetChargingProfileRequest profile
+                && profile.getConnectorId() == 2 && sentLimit(profile) == 16.0));
+    }
+
+    /** Moves the Thing and gives the new connector a limit while the previous transaction is being closed. */
+    private void moveWhileTheTransactionCloses(OcppChargePointHandler chargePoint) {
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        startTransaction(7);
+        AtomicBoolean moved = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if (moved.compareAndSet(false, true)) {
+                when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("connectorId", 2, "startLimit", 6)));
+                handler.thingUpdated(thing);
+                command(CHANNEL_CHARGE_LIMIT, new DecimalType(16));
+            }
+            return null;
+        }).when(callback).stateUpdated(new ChannelUID(THING_UID, CHANNEL_TRANSACTION_ID), UnDefType.UNDEF);
+    }
+
+    @Test
+    void aStopHandledWhileTheThingMovesLeavesTheLimitOfTheNewConnector() {
+        OcppChargePointHandler chargePoint = attachWithStartLimit(6);
+        moveWhileTheTransactionCloses(chargePoint);
+
+        endTransaction(7);
+
+        assertEquals(2, lastProfile(chargePoint).getConnectorId());
+        assertEquals(16.0, sentLimit(lastProfile(chargePoint)));
+    }
+
+    @Test
+    void anAvailableHandledWhileTheThingMovesLeavesTheLimitOfTheNewConnector() {
+        OcppChargePointHandler chargePoint = attachWithStartLimit(6);
+        moveWhileTheTransactionCloses(chargePoint);
+
+        handler.onStatusNotification(status(ChargePointStatus.Available));
+
+        assertEquals(2, lastProfile(chargePoint).getConnectorId());
+        assertEquals(16.0, sentLimit(lastProfile(chargePoint)));
+    }
+
     /** Runs in between claiming a limit and sending it: the third look a limit takes at the capabilities. */
     private void betweenClaimAndSend(OcppChargePointHandler chargePoint, Runnable action) {
         AtomicInteger looks = new AtomicInteger();

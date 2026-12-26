@@ -241,6 +241,8 @@ public class OcppConnectorHandler extends BaseThingHandler {
                 // Anything claimed or still to be answered is about the previous outlet.
                 lastPublishedGeneration = profileGeneration;
                 outletGeneration++;
+                cancel(pendingFlush);
+                pendingFlush = null;
                 cancel(profileRetryTask);
                 profileRetryTask = null;
                 profileRetries = 0;
@@ -516,10 +518,6 @@ public class OcppConnectorHandler extends BaseThingHandler {
         return !Double.isNaN(currentLimitAmps) || !Double.isNaN(powerLimitWatts);
     }
 
-    private void applyLimit() {
-        applyLimit(outletGeneration);
-    }
-
     private void applyLimit(int outlet) {
         if (smartChargingUnsupported()) {
             return;
@@ -599,6 +597,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     /** A limit released before the charger reported its units may have gone out in one it rejects. */
     public void onCapabilitiesRead() {
+        int outlet = outletGeneration;
         ChargingRateUnitType unit = lastWireUnit;
         OcppChargePointHandler cp = chargePoint;
         if (unit == null || cp == null) {
@@ -607,7 +606,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         ChargerCapabilities caps = cp.getCapabilities();
         Optional<Boolean> allowed = unit == ChargingRateUnitType.W ? caps.allowsPowerUnit() : caps.allowsCurrentUnit();
         if (Boolean.FALSE.equals(allowed.orElse(null))) {
-            applyLimit();
+            applyLimit(outlet);
         }
     }
 
@@ -626,7 +625,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         if (startLimit >= 0 && transactionId == null && !paused && Double.isNaN(currentLimitAmps)
                 && Double.isNaN(powerLimitWatts)) {
             // Nothing of this run's own yet, so the charger starts out where every charge is meant to.
-            startAgainAtStartLimit();
+            startAgainAtStartLimit(outlet);
         }
         dropRememberedStop();
     }
@@ -1268,6 +1267,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     public void onStatusNotification(StatusNotificationRequest request) {
+        int outlet = outletGeneration;
         ChargePointStatus status = request.getStatus();
         if (status != null) {
             updateState(CHANNEL_STATUS, new StringType(status.name()));
@@ -1283,17 +1283,23 @@ public class OcppConnectorHandler extends BaseThingHandler {
             }
             if (status == ChargePointStatus.Available) {
                 // Available means no active transaction.
-                Integer stale = transactionId;
+                Integer stale;
+                OcppChargePointHandler cp;
+                synchronized (lock) {
+                    stale = outlet == outletGeneration ? transactionId : null;
+                    cp = chargePoint;
+                    if (stale != null) {
+                        forgotten = new ForgottenTransaction(stale, meterStart, externalStartWh);
+                        meterStart = null;
+                        externalStartWh = null;
+                        publishTransactionId(null);
+                    }
+                }
                 if (stale != null) {
-                    forgotten = new ForgottenTransaction(stale, meterStart, externalStartWh);
-                    meterStart = null;
-                    externalStartWh = null;
-                    publishTransactionId(null);
-                    OcppChargePointHandler cp = chargePoint;
                     if (cp != null) {
                         cp.transactionCompleted(stale);
                     }
-                    carryLimitPastTransaction();
+                    carryLimitPastTransaction(outlet);
                 }
             }
             armStuckWatchdog(status);
@@ -1371,6 +1377,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     public void onTransactionStopped(StopTransactionRequest request) {
+        int outlet = outletGeneration;
         Integer meterStop = request.getMeterStop();
         Integer stopped = request.getTransactionId();
         ForgottenTransaction late = forgotten;
@@ -1386,6 +1393,9 @@ public class OcppConnectorHandler extends BaseThingHandler {
             return;
         }
         synchronized (lock) {
+            if (outlet != outletGeneration) {
+                return;
+            }
             Integer start = meterStart;
             if (meterStop != null) {
                 updateState(CHANNEL_METER_STOP, new QuantityType<>(meterStop, Units.WATT_HOUR));
@@ -1396,7 +1406,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             publishStopTimestamp(request);
             publishTransactionId(null);
         }
-        carryLimitPastTransaction();
+        carryLimitPastTransaction(outlet);
     }
 
     /** Under the lock, so a REFRESH cannot publish an id that a concurrent start or stop has just replaced. */
@@ -1447,22 +1457,31 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     /** With the transaction gone, a re-send lands as the TxDefaultProfile the next transaction starts under. */
-    private void carryLimitPastTransaction() {
+    private void carryLimitPastTransaction(int outlet) {
+        boolean held;
+        synchronized (lock) {
+            if (outlet != outletGeneration) {
+                return;
+            }
+            held = limitHeldByTxProfile;
+            limitHeldByTxProfile = false;
+        }
         if (startLimit >= 0) {
-            limitHeldByTxProfile = false;
-            startAgainAtStartLimit();
-        } else if (limitHeldByTxProfile) {
-            limitHeldByTxProfile = false;
-            applyLimit();
+            startAgainAtStartLimit(outlet);
+        } else if (held) {
+            applyLimit(outlet);
         }
     }
 
     /** With a start limit set, every charge begins at it with pause off, whatever the last one ended on. */
-    private void startAgainAtStartLimit() {
-        paused = false;
-        currentLimitAmps = startLimit;
-        powerLimitWatts = Double.NaN;
-        applyLimit();
+    private void startAgainAtStartLimit(int outlet) {
+        if (record(outlet, () -> {
+            paused = false;
+            currentLimitAmps = startLimit;
+            powerLimitWatts = Double.NaN;
+        })) {
+            applyLimit(outlet);
+        }
     }
 
     private void armStuckWatchdog(ChargePointStatus status) {
