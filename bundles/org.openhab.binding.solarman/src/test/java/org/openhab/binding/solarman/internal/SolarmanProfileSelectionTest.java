@@ -176,7 +176,7 @@ class SolarmanProfileSelectionTest {
                             Map.entry("device-serial-number", "String"), Map.entry("device-signed-value", "Number"),
                             Map.entry("device-signed-total", "Number"), Map.entry("device-text", "String"),
                             Map.entry("device-raw", "String"), Map.entry("device-version", "String"),
-                            Map.entry("device-time", "String")),
+                            Map.entry("device-time", "String"), Map.entry("grid-total-energy-bought", "Number:Energy")),
                     actual.getChannels().stream().collect(Collectors.toMap(channel -> channel.getUID().getId(),
                             channel -> Objects.requireNonNull(channel.getAcceptedItemType()))));
             var energy = Objects.requireNonNull(actual.getChannel("battery-total-energy"));
@@ -189,6 +189,8 @@ class SolarmanProfileSelectionTest {
             var configuration = energy.getConfiguration();
             assertEquals("[0x00E1,0x00E0]", configuration.get("registers"));
             assertEquals("kWh", configuration.get("uom"));
+            assertEquals("[0x004E,0x0050]", Objects.requireNonNull(actual.getChannel("grid-total-energy-bought"))
+                    .getConfiguration().get("registers"));
             assertEquals(new BigDecimal("0.1"), configuration.get("scale"));
             assertEquals(new BigDecimal("-2"), configuration.get("offset"));
             assertEquals(new BigDecimal("3"), configuration.get("rule"));
@@ -211,7 +213,8 @@ class SolarmanProfileSelectionTest {
         var custom = ChannelBuilder.create(new ChannelUID(initial.getUID(), "custom-power"), "Number:Power")
                 .withType(new ChannelTypeUID("solarman", "custom-power")).withLabel("Custom power")
                 .withConfiguration(new Configuration(Map.of("registers", "[0xFFFA]", "uom", "W"))).build();
-        var expected = new ArrayList<>(List.of(List.of(4, 32, 40), List.of(3, 100, 223), List.of(3, 224, 250)));
+        var expected = new ArrayList<>(
+                List.of(List.of(4, 32, 40), List.of(3, 78, 80), List.of(3, 100, 223), List.of(3, 224, 250)));
         if (additional) {
             initial.getConfiguration().put("additionalRequests", "4:32-40,3:65530-65535,4:65530-65535");
             initial = ThingBuilder.create(initial).withChannel(custom).build();

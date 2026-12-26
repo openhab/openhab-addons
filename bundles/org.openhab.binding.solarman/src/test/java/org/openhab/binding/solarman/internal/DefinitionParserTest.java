@@ -72,8 +72,10 @@ public class DefinitionParserTest {
     void testDefinitionFields() {
         InverterDefinition definition = Objects.requireNonNull(definitionParser.parseDefinition("test-profile"));
         assertEquals("test-profile", definition.getInverterDefinitionId());
-        assertEquals(List.of(List.of(4, 32, 40), List.of(3, 100, 250)), definition.getRequests().stream()
-                .map(request -> List.of(request.getMbFunctioncode(), request.getStart(), request.getEnd())).toList());
+        assertEquals(List.of(List.of(4, 32, 40), List.of(3, 78, 80), List.of(3, 100, 250)),
+                definition.getRequests().stream()
+                        .map(request -> List.of(request.getMbFunctioncode(), request.getStart(), request.getEnd()))
+                        .toList());
 
         var battery = definition.getParameters().getFirst();
         assertEquals("Battery", battery.getGroup());
@@ -92,11 +94,14 @@ public class DefinitionParserTest {
         ParameterItem time = battery.getItems().get(1);
         assertEquals("h", time.getUom());
         assertEquals(1, time.getRule());
+        assertEquals(List.of(32), time.getRegisters());
         assertNull(time.getIsReadOnly());
         assertEquals(new BigDecimal("0.1"), Objects.requireNonNull(time.getValidation()).getMin());
         assertNull(Objects.requireNonNull(time.getValidation()).getMax());
 
-        assertEquals(Boolean.FALSE, battery.getItems().get(2).getIsReadOnly());
+        ParameterItem chargeLimit = battery.getItems().get(2);
+        assertEquals(Boolean.FALSE, chargeLimit.getIsReadOnly());
+        assertEquals(List.of(33), chargeLimit.getRegisters());
         ParameterItem mode = battery.getItems().get(3);
         assertTrue(mode.hasLookup());
         assertEquals(List.of(0, 1, 2), mode.getLookup().stream().map(lookup -> lookup.getKey()).toList());
@@ -108,6 +113,10 @@ public class DefinitionParserTest {
         assertEquals(Boolean.TRUE, device.getItems().getFirst().getIsstr());
         assertEquals(Boolean.TRUE, device.getItems().getFirst().getIsReadOnly());
         assertEquals(List.of(1, 8, 2, 4, 5, 6, 7, 9), device.getItems().stream().map(ParameterItem::getRule).toList());
+
+        var grid = definition.getParameters().getLast();
+        assertEquals("Grid", grid.getGroup());
+        assertEquals(List.of(78, 80), grid.getItems().getFirst().getRegisters());
     }
 
     @Test
