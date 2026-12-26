@@ -48,6 +48,7 @@ public class FreeAtHomeDatapointGroup {
     private DatapointGroupDirection datapointGroupDirection;
     private int pairingId;
     private boolean eventOutput;
+    private boolean virtualDevice;
 
     private String functionString = "";
     private @Nullable FreeAtHomeDatapoint inputDatapoint;
@@ -126,6 +127,8 @@ public class FreeAtHomeDatapointGroup {
     }
 
     public void applyChangesForVirtualDevice() {
+        virtualDevice = true;
+
         // after the swap below an eco command would write into the state indication of the virtual device
         if (maskedOutputConverter != null) {
             outputDatapoint = null;
@@ -169,7 +172,10 @@ public class FreeAtHomeDatapointGroup {
         if (datapointGroupDirection == DatapointGroupDirection.INPUT) {
             return inputDatapoint;
         }
-        return eventOutput ? null : outputDatapoint;
+        if (eventOutput) {
+            return null;
+        }
+        return virtualDevice && inputDatapoint != null ? inputDatapoint : outputDatapoint;
     }
 
     public DatapointGroupDirection getDirection() {

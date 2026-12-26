@@ -479,12 +479,6 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             return;
         }
 
-        if ((dpg.getDirection() != FreeAtHomeDatapointGroup.DatapointGroupDirection.INPUT)
-                || (dpg.getDirection() != FreeAtHomeDatapointGroup.DatapointGroupDirection.INPUTOUTPUT)) {
-            logger.debug("Handle feedback for virtual device {} - at channel {} - but wrong config",
-                    device.getDeviceId(), channelUID.getAsString());
-        }
-
         try {
             freeAtHomeBridge.setDatapoint(device.getDeviceId(), inputDatapoint.channelId,
                     inputDatapoint.getDatapointId(), valueString);
