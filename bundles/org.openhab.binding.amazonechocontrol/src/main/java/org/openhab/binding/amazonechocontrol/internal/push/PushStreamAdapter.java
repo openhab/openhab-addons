@@ -135,7 +135,9 @@ public class PushStreamAdapter implements Stream.Listener {
             // releasing the data and demanding the next replenishes the HTTP/2 flow control window,
             // without that the server can't send further data on this long-lived stream
             data.release();
-            stream.demand();
+            if (!data.frame().isEndStream()) {
+                stream.demand();
+            }
         }
     }
 
