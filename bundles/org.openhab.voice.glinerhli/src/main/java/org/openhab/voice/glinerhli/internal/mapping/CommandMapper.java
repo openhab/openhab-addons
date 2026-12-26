@@ -329,6 +329,11 @@ public class CommandMapper {
 
         if (effectiveItem instanceof NumberItem numberItem) {
             Unit<? extends Quantity<?>> itemUnit = numberItem.getUnit();
+            // Dimensionless items are commonly held in the system unit "one", where 50 would mean 5000 %. A spoken
+            // number is a percentage, as these items are presented and stepped in percent.
+            if (Units.ONE.equals(itemUnit)) {
+                return new QuantityType<>(decimal, Units.PERCENT);
+            }
             if (itemUnit != null) {
                 return new QuantityType<>(decimal, itemUnit);
             }

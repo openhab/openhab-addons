@@ -294,6 +294,22 @@ class CommandMapperTest {
     }
 
     @Test
+    void setsDimensionlessQuantitiesInPercent() throws InterpretationException {
+        when(unitProvider.getUnit(Dimensionless.class)).thenReturn(Units.ONE);
+        NumberItem volume = new NumberItem("Number:Dimensionless", "SpeakerVolume", unitProvider);
+        assertEquals(QuantityType.valueOf("50 %"), mapper.mapCommand(set("50"), volume, Locale.ENGLISH));
+        assertEquals(QuantityType.valueOf("50 %"), mapper.mapCommand(set("fifty"), volume, Locale.ENGLISH));
+        assertEquals(QuantityType.valueOf("50 %"), mapper.mapCommand(set("50 percent"), volume, Locale.ENGLISH));
+
+        // Another unit of the item is kept
+        when(unitProvider.getUnit(Dimensionless.class)).thenReturn(Units.PARTS_PER_MILLION);
+        NumberItem threshold = new NumberItem("Number:Dimensionless", "Co2Threshold", unitProvider);
+        assertEquals(QuantityType.valueOf("800 ppm"), mapper.mapCommand(set("800"), threshold, Locale.ENGLISH));
+        // So is a plain number
+        assertEquals(new DecimalType(3), mapper.mapCommand(set("3"), new NumberItem("FanSpeed"), Locale.ENGLISH));
+    }
+
+    @Test
     void mapsNumberTemperatureSetValueWithGermanCommaAndItemUnit() throws InterpretationException {
         NumberItem thermostat = new NumberItem("Number:Temperature", "LivingRoomTemp", unitProvider);
         thermostat.setLabel("Living Room Temperature");

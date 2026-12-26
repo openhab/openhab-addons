@@ -193,6 +193,7 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 command("Previous song on the living room receiver", "LivingRoom_Receiver_Playback",
                         NextPreviousType.PREVIOUS), //
                 command("Set the office speaker volume to 50%", "Office_Speaker_Volume", QuantityType.valueOf("50 %")), //
+                command("Set the office speaker volume to 50", "Office_Speaker_Volume", QuantityType.valueOf("50 %")), //
                 command("Turn down the volume in the living room", "LivingRoom_Receiver_Volume",
                         QuantityType.valueOf("24 %")), //
                 command("Turn on the kitchen speaker", "Kitchen_Speaker_Power", OnOffType.ON), //
