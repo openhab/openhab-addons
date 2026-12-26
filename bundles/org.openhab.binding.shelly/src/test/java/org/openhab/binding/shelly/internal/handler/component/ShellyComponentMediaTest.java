@@ -34,6 +34,7 @@ import org.mockito.ArgumentCaptor;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellySettingsStatus;
 import org.openhab.binding.shelly.internal.api2.Shelly2ApiRpc;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraStatus;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMediaJsonDTO.Shelly2DeviceStatusMedia;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMediaJsonDTO.Shelly2DeviceStatusMedia.Shelly2DeviceStatusMediaPlayback;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyMediaJsonDTO.Shelly2DeviceStatusMedia.Shelly2DeviceStatusMediaPlayback.Shelly2DeviceStatusMediaMeta;
@@ -123,6 +124,18 @@ public class ShellyComponentMediaTest {
         ShellyComponentMedia.updateChannels(handler, status);
 
         verify(handler).removeChannels(argThat(ids -> ids.size() == 8));
+        verify(handler, never()).updateThingChannels(any(), any());
+    }
+
+    @Test
+    void cameraStatusKeepsCameraMediaChannels() {
+        ShellyThingInterface handler = newHandler();
+        ShellySettingsStatus status = new ShellySettingsStatus();
+        status.camera = new Shelly2CameraStatus();
+
+        ShellyComponentMedia.updateChannels(handler, status);
+
+        verify(handler, never()).removeChannels(any());
         verify(handler, never()).updateThingChannels(any(), any());
     }
 

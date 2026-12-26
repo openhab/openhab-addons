@@ -15,6 +15,7 @@ package org.openhab.binding.shelly.internal.handler;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.*;
 import static org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.*;
+import static org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.*;
 import static org.openhab.binding.shelly.internal.handler.ShellyComponents.*;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.*;
 import static org.openhab.core.thing.Thing.*;
@@ -620,7 +621,9 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                     }
                     break;
                 case CHANNEL_SENSOR_MUTE:
-                    if (profile.isSmoke && ((OnOffType) command) == OnOffType.ON) {
+                    if (profile.isCamera) {
+                        update = handleDeviceCommand(channelUID, command);
+                    } else if (profile.isSmoke && command == OnOffType.ON) {
                         logger.debug("{}: Mute Smoke Alarm", thingName);
                         api.muteSmokeAlarm(0);
                         updateChannel(getString(channelUID.getGroupId()), CHANNEL_SENSOR_MUTE, OnOffType.OFF);
@@ -1859,6 +1862,13 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             properties.put(PROPERTY_UPDATE_NEW_VERS, getString(status.update.newVersion));
         }
         properties.put(PROPERTY_COIOTAUTO, String.valueOf(autoCoIoT));
+        InetAddress deviceIp = apiConfig.getDeviceIpAddress();
+        if (profile.isCamera && deviceIp != null) {
+            // credentials are never included, the device password must not end up in a Thing property
+            String rtspBase = "rtsp://" + deviceIp.getHostAddress();
+            properties.put(PROPERTY_CAMERA_RTSP_MAIN, rtspBase + SHELLY2_CAMERA_RTSP_STREAM_MAIN);
+            properties.put(PROPERTY_CAMERA_RTSP_SUB, rtspBase + SHELLY2_CAMERA_RTSP_STREAM_SUB);
+        }
 
         flushProperties(properties);
     }
@@ -2062,6 +2072,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     /**
      * Device specific handlers are overriding this method to do additional stuff
      */
+    @Override
     public boolean updateDeviceStatus(ShellySettingsStatus status) throws ShellyApiException {
         return false;
     }
