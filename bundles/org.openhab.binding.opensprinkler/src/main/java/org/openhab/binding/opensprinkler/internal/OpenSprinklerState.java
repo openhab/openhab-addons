@@ -47,7 +47,7 @@ public class OpenSprinklerState {
     }
 
     public static class JoResponse {
-        public int wl;
+        public int wl = -1;
         public int fwv = -1;
     }
 
