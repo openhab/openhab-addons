@@ -63,6 +63,9 @@ import org.osgi.framework.FrameworkUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
 /**
  * The {@link FreeAtHomeDeviceHandler} is responsible for handling the generic free@home device main communication
  * and thing updates
@@ -381,16 +384,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                     FreeAtHomeDatapointGroup dpg = mapChannelUID.get(channelUID);
 
                     if (dpg != null) {
-                        State state;
-                        state = dpg.getValueStateConverter().convertToState(valueString);
-
-                        // Handle state change
-                        handleEventBasedUpdate(channelUID, state);
-
-                        // if it is virtual device, give a feedback to free@home also
-                        if (isThingHandlesVirtualDevice()) {
-                            feedbackForVirtualDevice(channelUID, valueString);
-                        }
+                        applyValue(channelUID, dpg, valueString);
                     }
                 }
             }
@@ -399,6 +393,54 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error.general-binding-error");
         }
+    }
+
+    /**
+     * A scene reports the requested outputs of a virtual device and expects the device to confirm them. Physical
+     * devices report their new state themselves. Channels that take no command keep their value.
+     */
+    void onSceneTriggered(JsonObject channels) {
+        if (!isThingHandlesVirtualDevice()) {
+            return;
+        }
+
+        try {
+            for (Map.Entry<ChannelUID, FreeAtHomeDatapointGroup> entry : mapChannelUID.entrySet()) {
+                FreeAtHomeDatapointGroup dpg = entry.getValue();
+                String requestedValue = findRequestedValue(channels, dpg.getInputDatapoint());
+
+                if (requestedValue != null && dpg.getOutputDatapoint() != null) {
+                    applyValue(entry.getKey(), dpg, requestedValue);
+                }
+            }
+        } catch (FreeAtHomeGeneralException e) {
+            logger.debug("Scene not applied to virtual device {}: {}", device.getDeviceId(), e.getMessage());
+
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error.general-binding-error");
+        }
+    }
+
+    private @Nullable String findRequestedValue(JsonObject channels, @Nullable FreeAtHomeDatapoint datapoint) {
+        if (datapoint != null && channels.get(datapoint.channelId) instanceof JsonObject channel
+                && channel.get("outputs") instanceof JsonObject outputs
+                && outputs.get(datapoint.getDatapointId()) instanceof JsonObject output
+                && output.get("value") instanceof JsonPrimitive value && !value.getAsString().isEmpty()) {
+            return value.getAsString();
+        }
+
+        return null;
+    }
+
+    private void applyValue(ChannelUID channelUID, FreeAtHomeDatapointGroup dpg, String valueString)
+            throws FreeAtHomeGeneralException {
+        State state = dpg.getValueStateConverter().convertToState(valueString);
+
+        // if it is virtual device, give a feedback to free@home also
+        if (isThingHandlesVirtualDevice()) {
+            feedbackForVirtualDevice(channelUID, valueString);
+        }
+
+        handleEventBasedUpdate(channelUID, state);
     }
 
     private void handleEventBasedUpdate(ChannelUID channelUID, State state) {
@@ -435,12 +477,6 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         if (inputDatapoint == null) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error.inputdatapoint-invalid");
             return;
-        }
-
-        if ((dpg.getDirection() != FreeAtHomeDatapointGroup.DatapointGroupDirection.INPUT)
-                || (dpg.getDirection() != FreeAtHomeDatapointGroup.DatapointGroupDirection.INPUTOUTPUT)) {
-            logger.debug("Handle feedback for virtual device {} - at channel {} - but wrong config",
-                    device.getDeviceId(), channelUID.getAsString());
         }
 
         try {
