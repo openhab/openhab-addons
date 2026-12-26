@@ -30,6 +30,9 @@ import org.openhab.binding.huesync.internal.HueSyncConstants;
 import org.openhab.binding.huesync.internal.api.dto.device.HueSyncDevice;
 import org.openhab.binding.huesync.internal.api.dto.device.HueSyncDeviceDetailed;
 import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecution;
+import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecutionGame;
+import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecutionMusic;
+import org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecutionVideo;
 import org.openhab.binding.huesync.internal.api.dto.hdmi.HueSyncHdmi;
 import org.openhab.binding.huesync.internal.api.dto.hdmi.HueSyncHdmiConnectionInfo;
 import org.openhab.binding.huesync.internal.api.dto.registration.HueSyncRegistration;
@@ -310,17 +313,22 @@ public class HueSyncHandler extends BaseThingHandler {
     }
 
     private void updateExecutionInformation(HueSyncExecution executionStatus) {
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MODE, new StringType(executionStatus.getMode()));
+        String mode = executionStatus.getMode();
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MODE,
+                mode == null || !HueSyncExecution.KNOWN_MODES.contains(mode) ? UnDefType.UNDEF : new StringType(mode));
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.SYNCACTIVE,
                 executionStatus.syncActive ? OnOffType.ON : OnOffType.OFF);
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.HDMIACTIVE,
                 executionStatus.hdmiActive ? OnOffType.ON : OnOffType.OFF);
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.POWER,
                 executionStatus.hdmiActive ? OnOffType.ON : OnOffType.OFF);
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.HDMISOURCE, new StringType(executionStatus.hdmiSource));
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.HDMISOURCE,
+                executionStatus.hdmiSource == null
+                        || !HueSyncExecution.KNOWN_HDMI_SOURCES.contains(executionStatus.hdmiSource) ? UnDefType.UNDEF
+                                : new StringType(executionStatus.hdmiSource));
         String intensity = currentIntensity(executionStatus);
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.INTENSITY,
-                intensity == null ? UnDefType.UNDEF : new StringType(intensity));
+                enumState(intensity, HueSyncExecutionGame.KNOWN_INTENSITIES));
 
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS, new DecimalType(executionStatus.brightness));
         if (executionStatus.syncActive == false) {
@@ -333,7 +341,8 @@ public class HueSyncHandler extends BaseThingHandler {
 
         var game = executionStatus.game;
         if (game != null) {
-            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY, stringState(game.intensity));
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY,
+                    enumState(game.intensity, HueSyncExecutionGame.KNOWN_INTENSITIES));
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.GAME.BACKGROUNDLIGHTING,
                     game.backgroundLighting ? OnOffType.ON : OnOffType.OFF);
         } else {
@@ -342,15 +351,18 @@ public class HueSyncHandler extends BaseThingHandler {
         }
         var music = executionStatus.music;
         if (music != null) {
-            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY, stringState(music.intensity));
-            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE, stringState(music.palette));
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY,
+                    enumState(music.intensity, HueSyncExecutionMusic.KNOWN_INTENSITIES));
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE,
+                    enumState(music.palette, HueSyncExecutionMusic.KNOWN_PALETTES));
         } else {
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.INTENSITY, UnDefType.UNDEF);
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.MUSIC.PALETTE, UnDefType.UNDEF);
         }
         var video = executionStatus.video;
         if (video != null) {
-            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY, stringState(video.intensity));
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.INTENSITY,
+                    enumState(video.intensity, HueSyncExecutionVideo.KNOWN_INTENSITIES));
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.VIDEO.BACKGROUNDLIGHTING,
                     video.backgroundLighting ? OnOffType.ON : OnOffType.OFF);
         } else {
@@ -376,9 +388,13 @@ public class HueSyncHandler extends BaseThingHandler {
         return value == null ? UnDefType.UNDEF : new StringType(value);
     }
 
+    private State enumState(@Nullable String value, java.util.List<String> supportedValues) {
+        return value == null || !supportedValues.contains(value) ? UnDefType.UNDEF : new StringType(value);
+    }
+
     private @Nullable String currentIntensity(HueSyncExecution executionStatus) {
         if (!executionStatus.syncActive) {
-            return "not synching";
+            return null;
         }
         var game = executionStatus.game;
         if ("game".equals(executionStatus.getMode()) && game != null) {
