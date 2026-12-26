@@ -43,6 +43,9 @@ It requires a System Access Point with version 2.6.1 or higher.
 **Information about virtual devices**
 Virtual device in the free@home smart-home system needs continuous keep-alive signal otherwise the free@home device is marked as unresponsive.
 This keep-alive signal must be provided by a user script or set the TTL value of the virtual device to "-1" during the creation of the virtual device.
+Scenes reach a virtual device only if it was created with the same free@home user that the Binding uses, and only while the Binding is connected.
+Use a virtual switch either for scenes or for switching.
+Mixing both on one device makes its state hard to interpret.
 
 ## Tested SysAP Versions
 
