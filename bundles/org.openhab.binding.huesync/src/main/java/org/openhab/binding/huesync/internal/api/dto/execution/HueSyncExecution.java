@@ -35,12 +35,14 @@ public class HueSyncExecution {
 
     public static final List<String> KNOWN_MODES = Collections
             .unmodifiableList(Arrays.asList("ambient", "game", "music", "powersave", "passthrough", "video"));
+    public static final List<String> KNOWN_HDMI_SOURCES = Collections
+            .unmodifiableList(Arrays.asList("input1", "input2", "input3", "input4"));
 
     private @Nullable String mode;
 
     /**
      * 
-     * @return powersave, passthrough, video, game, music
+     * @return ambient, powersave, passthrough, video, game, or music
      */
     @JsonProperty("mode")
     public @Nullable String getMode() {
@@ -51,9 +53,9 @@ public class HueSyncExecution {
      * 
      * @apiNote More modes can be added in the future, so clients must gracefully
      *          handle modes they don’t recognize. If an unknown mode is received, a
-     *          warning will be logged and mode will fallback to "unknown"
+     *          warning will be logged and mode will be ignored
      * 
-     * @param mode powersave, passthrough, video, game, music
+     * @param mode ambient, powersave, passthrough, video, game, or music
      */
     public void setMode(String mode) {
         if (!HueSyncExecution.KNOWN_MODES.contains(mode)) {
@@ -62,7 +64,7 @@ public class HueSyncExecution {
                     mode);
         }
 
-        this.mode = HueSyncExecution.KNOWN_MODES.contains(mode) ? mode : "unknown";
+        this.mode = HueSyncExecution.KNOWN_MODES.contains(mode) ? mode : null;
     }
 
     /**

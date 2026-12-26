@@ -158,8 +158,12 @@ public class HueSyncDeviceConnection {
             target.put(key, quantityCommand.intValue());
         } else if (command instanceof OnOffType) {
             target.put(key, command == OnOffType.ON);
-        } else if (command instanceof StringType) {
-            target.put(key, command.toString());
+        } else if (command instanceof StringType stringCommand) {
+            if (!isSupportedEnumValue(key, stringCommand.toString())) {
+                this.logger.warn("Unsupported enum value [{}] for channel key [{}]", stringCommand.toString(), key);
+                return false;
+            }
+            target.put(key, stringCommand.toString());
         } else {
             this.logger.warn("Type [{}] not supported by this connection", command.getClass().getCanonicalName());
             return false;
@@ -179,6 +183,23 @@ public class HueSyncDeviceConnection {
     }
 
     // #endregion
+
+    private boolean isSupportedEnumValue(String key, String value) {
+        return switch (key) {
+            case "mode" ->
+                org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecution.KNOWN_MODES.contains(value);
+            case "hdmiSource" ->
+                org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecution.KNOWN_HDMI_SOURCES
+                        .contains(value);
+            case "intensity" ->
+                org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecutionGame.KNOWN_INTENSITIES
+                        .contains(value);
+            case "palette" ->
+                org.openhab.binding.huesync.internal.api.dto.execution.HueSyncExecutionMusic.KNOWN_PALETTES
+                        .contains(value);
+            default -> true;
+        };
+    }
 
     public boolean executeCommand(Channel channel, Command command) {
         String uid = channel.getUID().getAsString();

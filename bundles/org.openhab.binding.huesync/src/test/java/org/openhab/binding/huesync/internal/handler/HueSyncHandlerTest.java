@@ -220,6 +220,7 @@ public class HueSyncHandlerTest {
         execution.syncActive = true;
         execution.hdmiActive = true;
         execution.brightness = 125;
+        execution.hdmiSource = "input1";
         HueSyncExecutionGame game = new HueSyncExecutionGame();
         game.intensity = "high";
         game.backgroundLighting = true;
@@ -263,12 +264,12 @@ public class HueSyncHandlerTest {
         verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.HDMIACTIVE),
                 OnOffType.ON);
         verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.HDMISOURCE),
-                new StringType(execution.hdmiSource));
+                new StringType("input1"));
 
         execution.syncActive = false;
         update.invoke(h, execution);
         verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY),
-                new StringType("not synching"));
+                UnDefType.UNDEF);
         verify(thingCallback).stateUpdated(
                 new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), OnOffType.OFF);
         verify(thingCallback).stateUpdated(
