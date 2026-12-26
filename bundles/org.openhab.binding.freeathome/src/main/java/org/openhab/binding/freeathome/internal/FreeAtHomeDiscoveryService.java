@@ -86,8 +86,8 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
 
                 stopScan();
             } catch (FreeAtHomeHttpCommunicationException e) {
-                logger.debug("Communication error in device discovery with the bridge: {}",
-                        thingHandler.getThing().getLabel());
+                logger.debug("Communication error in device discovery with the bridge {}: {}",
+                        thingHandler.getThing().getLabel(), e.getMessage());
             } catch (RuntimeException e) {
                 logger.debug("Scanning interrupted");
             }

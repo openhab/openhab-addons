@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -80,6 +81,8 @@ import com.google.gson.JsonPrimitive;
 @NonNullByDefault
 public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtHomeDeviceStateListener {
 
+    private static final int INITIALIZATION_RETRY_DELAY_SECONDS = 30;
+
     private final Logger logger = LoggerFactory.getLogger(FreeAtHomeDeviceHandler.class);
     private volatile FreeAtHomeDeviceDescription device = new FreeAtHomeDeviceDescription();
     private final FreeAtHomeChannelTypeProvider channelTypeProvider;
@@ -113,11 +116,25 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             long generation = ++initializationGeneration;
             updateStatus(ThingStatus.UNKNOWN);
 
-            Future<?> previousJob = initializeJob;
-            if (previousJob != null) {
-                previousJob.cancel(true);
-            }
+            cancelInitializeJob();
             initializeJob = scheduler.submit(() -> initializeDevice(generation));
+        }
+    }
+
+    private void cancelInitializeJob() {
+        Future<?> pendingJob = initializeJob;
+        if (pendingJob != null) {
+            pendingJob.cancel(true);
+            initializeJob = null;
+        }
+    }
+
+    private void scheduleInitializationRetry(long generation) {
+        synchronized (initializeLock) {
+            if (isCurrentRun(generation)) {
+                initializeJob = scheduler.schedule(() -> initializeDevice(generation),
+                        INITIALIZATION_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+            }
         }
     }
 
@@ -191,8 +208,11 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
             logger.debug("Device created - device id: {}", description.getDeviceId());
         } catch (FreeAtHomeHttpCommunicationException e) {
+            logger.debug("Initialization of device {} failed: {}", locDeviceId, e.getMessage());
+
             publishStatus(generation, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
                     "@text/comm-error.error-in-sysap-com");
+            scheduleInitializationRetry(generation);
         } catch (FreeAtHomeGeneralException e) {
             logger.debug("General error in the binding - during initialization {}", locDeviceId);
 
@@ -213,10 +233,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 }
             } else {
                 initializationGeneration++;
-                Future<?> pendingJob = initializeJob;
-                if (pendingJob != null) {
-                    pendingJob.cancel(true);
-                }
+                cancelInitializeJob();
                 updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             }
         }
@@ -228,11 +245,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         synchronized (initializeLock) {
             disposed = true;
 
-            Future<?> pendingJob = initializeJob;
-            if (pendingJob != null) {
-                pendingJob.cancel(true);
-                initializeJob = null;
-            }
+            cancelInitializeJob();
             registeredDeviceId = device.getDeviceId();
         }
 
@@ -386,8 +399,24 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     }
 
     @Override
+    public void onDeviceAdded() {
+        synchronized (initializeLock) {
+            if (!disposed && getThing().getStatus() != ThingStatus.ONLINE) {
+                initialize();
+            }
+        }
+    }
+
+    @Override
     public void onDeviceRemoved() {
-        updateStatus(ThingStatusDetail.OFFLINE.GONE);
+        synchronized (initializeLock) {
+            if (disposed) {
+                return;
+            }
+            initializationGeneration++;
+            cancelInitializeJob();
+            updateStatus(ThingStatusDetail.OFFLINE.GONE);
+        }
     }
 
     @Override
