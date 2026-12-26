@@ -113,14 +113,14 @@ Things are all discovered automatically and visible on the openHAB UI after push
 In order to manually configure a Thing:
 
 ```java
-Bridge freeathome:bridge:mysysap [ ipAddress="...", username="...", password="..." ]
+Bridge freeathome:gateway:mysysap [ ipAddress="...", username="...", password="..." ]
 {
-    Thing device    ABB700000001
-    Thing device    ABB700000012
+    Thing device ABB700000001 [ deviceId="ABB700000001" ]
+    Thing device ABB700000012 [ deviceId="ABB700000012" ]
 }
 ```
 
-The only parameter needed to create a Thing is the free@home device ID, which you can find as sticker on the device.
+The only parameter needed to create a Thing is `deviceId`, the free@home device ID, which you can find as sticker on the device.
 The creation of the openHAB channels to operate the free@home device is happening automatically based on the device features detected online.
 
 ### Examples for .items
