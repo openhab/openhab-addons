@@ -57,6 +57,7 @@ import com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus;
 import com.daimler.mbcarkit.proto.VehicleEvents.WeeklyProfileValue;
 import com.daimler.mbcarkit.proto.VehicleEvents.WeeklySetting;
 import com.daimler.mbcarkit.proto.VehicleEvents.WeeklySettingsHeadUnitValue;
+import com.daimler.mbcarkit.proto.Vehicleapi.VehicleAPIError;
 import com.google.gson.Gson;
 import com.google.protobuf.Descriptors.FieldDescriptor;
 import com.google.protobuf.Descriptors.FieldDescriptor.JavaType;
@@ -159,6 +160,46 @@ public class Utils {
             }
         });
         return builder.build();
+    }
+
+    /**
+     * Builds the text of command errors: {@code <code>: <message>} per error, sub-errors depth first, joined with
+     * {@code "; "}, VINs masked. Attributes are deliberately never read.
+     *
+     * @param errors errors of a command status
+     * @return the text, empty if no error contributes text
+     */
+    public static String commandErrorText(List<VehicleAPIError> errors) {
+        List<String> entries = new ArrayList<>();
+        collectErrorEntries(errors, entries);
+        return maskVinsIn(String.join("; ", entries));
+    }
+
+    private static void collectErrorEntries(List<VehicleAPIError> errors, List<String> entries) {
+        for (VehicleAPIError error : errors) {
+            String code = error.getCode();
+            String message = error.getMessage();
+            if (!code.isEmpty() && !message.isEmpty()) {
+                entries.add(code + ": " + message);
+            } else if (!code.isEmpty() || !message.isEmpty()) {
+                entries.add(code + message);
+            }
+            collectErrorEntries(error.getSubErrorsList(), entries);
+        }
+    }
+
+    /**
+     * Shortens a text to at most {@code maxLength} characters. A longer text is cut and ends with {@code ...}.
+     *
+     * @param text text to shorten
+     * @param maxLength maximum length of the result, at least 3
+     * @return text itself or its first {@code maxLength - 3} characters followed by {@code ...}
+     */
+    public static String shorten(String text, int maxLength) {
+        if (text.length() <= maxLength) {
+            return text;
+        }
+        return text.substring(0, maxLength - 3) + "...";
     }
 
     /**

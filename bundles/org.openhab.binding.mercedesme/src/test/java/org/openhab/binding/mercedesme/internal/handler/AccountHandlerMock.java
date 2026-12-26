@@ -14,6 +14,8 @@ package org.openhab.binding.mercedesme.internal.handler;
 
 import static org.mockito.Mockito.mock;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -23,6 +25,7 @@ import org.eclipse.jetty.websocket.api.Session;
 import org.json.JSONObject;
 import org.openhab.binding.mercedesme.StatusTests;
 import org.openhab.binding.mercedesme.internal.Constants;
+import org.openhab.binding.mercedesme.internal.api.CommandWriteListener;
 import org.openhab.binding.mercedesme.internal.api.WebsocketMock;
 import org.openhab.binding.mercedesme.internal.config.AccountConfiguration;
 import org.openhab.binding.mercedesme.internal.discovery.MercedesMeDiscoveryService;
@@ -51,6 +54,8 @@ public class AccountHandlerMock extends AccountHandler {
     };
 
     JSONObject command = new JSONObject();
+    private final List<ClientMessage> sentMessages = new ArrayList<>();
+    private final List<CommandWriteListener> writeListeners = new ArrayList<>();
 
     public AccountHandlerMock() {
         super(mock(Bridge.class), mock(MercedesMeDiscoveryService.class), mock(HttpClient.class),
@@ -84,10 +89,10 @@ public class AccountHandlerMock extends AccountHandler {
     }
 
     @Override
-    public void sendCommand(@Nullable ClientMessage cm) {
-        if (cm != null) {
-            command = ProtoConverter.clientMessage2Json(cm);
-        }
+    public void sendCommand(ClientMessage cm, CommandWriteListener listener) {
+        sentMessages.add(cm);
+        writeListeners.add(listener);
+        command = ProtoConverter.clientMessage2Json(cm);
     }
 
     public AccountConfiguration getConfigT() {
@@ -96,6 +101,15 @@ public class AccountHandlerMock extends AccountHandler {
 
     public JSONObject getCommand() {
         return command;
+    }
+
+    public List<ClientMessage> getSentMessages() {
+        return sentMessages;
+    }
+
+    /** Listeners of the sent messages in the same order, so a test can report the write result itself. */
+    public List<CommandWriteListener> getWriteListeners() {
+        return writeListeners;
     }
 
     public void connect() {

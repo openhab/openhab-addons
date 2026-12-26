@@ -44,6 +44,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.mercedesme.internal.Constants;
+import org.openhab.binding.mercedesme.internal.api.CommandWriteListener;
 import org.openhab.binding.mercedesme.internal.api.Websocket;
 import org.openhab.binding.mercedesme.internal.api.WebsocketMock;
 import org.openhab.binding.mercedesme.internal.config.AccountConfiguration;
@@ -104,6 +105,7 @@ public class AccountHandlerTest {
     private static class ConfigurableWebsocketMock extends WebsocketMock {
         final AtomicInteger loginCount = new AtomicInteger();
         final AtomicInteger updateCount = new AtomicInteger();
+        final AtomicInteger dropCount = new AtomicInteger();
         private final boolean loginSucceeds;
         private volatile boolean authenticated;
 
@@ -131,6 +133,11 @@ public class AccountHandlerTest {
         @Override
         public void websocketUpdate() {
             updateCount.incrementAndGet();
+        }
+
+        @Override
+        public void websocketDropDiscardedCommands() {
+            dropCount.incrementAndGet();
         }
     }
 
@@ -227,6 +234,20 @@ public class AccountHandlerTest {
         assertTrue(ah.processed.await(2, TimeUnit.SECONDS), "message was not processed in time");
         verify(handlerMock, times(1)).enqueueUpdate(any());
         assertEquals(1, ws.ackCount, "an update successfully delivered to an active handler must be acknowledged");
+    }
+
+    @Test
+    void sendCommandForwardsMessageAndListenerToTheWebsocket() {
+        LatchedAccountHandler ah = new LatchedAccountHandler(mock(Bridge.class), mock(MercedesMeDiscoveryService.class),
+                mock(HttpClient.class), mock(LocaleProvider.class));
+        Websocket ws = mock(Websocket.class);
+        ah.api = ws;
+        ClientMessage message = ClientMessage.getDefaultInstance();
+        CommandWriteListener listener = mock(CommandWriteListener.class);
+
+        ah.sendCommand(message, listener);
+
+        verify(ws, times(1)).websocketAddCommand(message, listener);
     }
 
     /**
@@ -395,6 +416,26 @@ public class AccountHandlerTest {
             assertEquals(ThingStatus.OFFLINE, tcl.getThingStatus().getStatus(),
                     "a failed login must report the account offline");
             assertNotNull(ah.refreshScheduler, "a failed login must keep the regular refresh pending for a retry");
+        } finally {
+            tearDown(ah);
+        }
+    }
+
+    @Test
+    void refreshWithFailedLoginStillDropsDiscardedCommands() throws InterruptedException {
+        Utils.initialize(Utils.timeZoneProvider, Utils.localeProvider);
+        ApiInjectedAccountHandler ah = buildAccountHandler();
+        ah.setCallback(new ThingCallbackListener());
+        try {
+            ConfigurableWebsocketMock ws = new ConfigurableWebsocketMock(ah, mock(HttpClient.class), ah.config,
+                    mock(LocaleProvider.class), false);
+            ah.setApiMock(ws);
+            ah.initialize();
+
+            ah.forceUpdate("WDB1230011ANONYMIZ");
+
+            assertEquals(0, ws.updateCount.get(), "a failed login requests no vehicle data");
+            assertTrue(ws.dropCount.get() >= 1, "discarded commands are dropped although the login failed");
         } finally {
             tearDown(ah);
         }
