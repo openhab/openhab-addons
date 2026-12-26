@@ -12,14 +12,18 @@
  */
 package org.openhab.binding.lutron.internal.handler;
 
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
+import org.openhab.binding.lutron.internal.protocol.lip.LutronOperation;
 
 /**
  * Queue of the requests for a LEAP bridge. Output commands are queued with their device ID, because only the device
@@ -42,9 +46,17 @@ class LeapSendQueue {
             return Objects.equals(command.getIntegrationId(), newer.getIntegrationId())
                     && command.getOperation() == newer.getOperation() && command.getAction().equals(newer.getAction());
         }
+
+        Target target() {
+            return new Target(command.getIntegrationId(), command.getOperation());
+        }
+    }
+
+    private record Target(@Nullable Integer integrationId, LutronOperation operation) {
     }
 
     private final List<Entry> entries = new LinkedList<>();
+    private final Map<Target, OutputEntry> lastTaken = new HashMap<>();
     private boolean outputsHeld = true;
 
     synchronized void add(LeapCommand request) {
@@ -65,11 +77,23 @@ class LeapSendQueue {
     }
 
     /**
-     * Returns an entry that was taken but not sent to the head of the queue.
+     * Returns an entry that was taken but not sent to the head of the queue. An output command is dropped instead if a
+     * newer one supersedes it, because the sender of a lost connection can return its command after the next connection
+     * sent a newer one.
      */
     synchronized void putBack(Entry entry) {
+        if (entry instanceof OutputEntry output && isSuperseded(output)) {
+            return;
+        }
         entries.add(0, entry);
         notifyAll();
+    }
+
+    private boolean isSuperseded(OutputEntry output) {
+        // After a newer command was taken, even one with another action, a retry would reverse their order: a level
+        // sent after a stop starts the shade again
+        return !output.equals(lastTaken.get(output.target())) || entries.stream()
+                .anyMatch(entry -> entry instanceof OutputEntry queued && output.isReplacedBy(queued.command()));
     }
 
     /**
@@ -82,6 +106,9 @@ class LeapSendQueue {
                 Entry entry = iterator.next();
                 if (!outputsHeld || entry instanceof RequestEntry) {
                     iterator.remove();
+                    if (entry instanceof OutputEntry output) {
+                        lastTaken.put(output.target(), output);
+                    }
                     return entry;
                 }
             }
@@ -100,5 +127,6 @@ class LeapSendQueue {
 
     synchronized void clear() {
         entries.clear();
+        lastTaken.clear();
     }
 }

@@ -14,6 +14,8 @@ package org.openhab.binding.lutron.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
@@ -76,11 +78,65 @@ class LeapSendQueueTest {
         queue.add(on);
         queue.add(off);
 
-        LeapSendQueue.Entry first = queue.take();
-        assertEquals(new OutputEntry(on), first);
-        queue.putBack(first);
         assertEquals(new OutputEntry(on), queue.take());
         assertEquals(new OutputEntry(off), queue.take());
+    }
+
+    @Test
+    void unsentCommandIsRetriedBeforeCommandsItDoesNotConflictWith() throws InterruptedException {
+        queue.releaseOutputs();
+        OutputCommand level = output(LutronOperation.EXECUTE, 4, 25);
+        OutputCommand stop = stop(4);
+        OutputCommand query = output(LutronOperation.QUERY, 4, null);
+        OutputCommand otherDevice = output(LutronOperation.EXECUTE, 5, 75);
+        queue.add(level);
+        LeapSendQueue.Entry unsent = queue.take();
+        queue.add(query);
+        queue.add(otherDevice);
+        assertEquals(new OutputEntry(query), queue.take());
+        assertEquals(new OutputEntry(otherDevice), queue.take());
+        queue.add(stop);
+
+        queue.putBack(unsent);
+
+        assertEquals(new OutputEntry(level), queue.take());
+        assertEquals(new OutputEntry(stop), queue.take());
+    }
+
+    @Test
+    void unsentCommandIsDroppedWhenANewerOneWaits() throws InterruptedException {
+        queue.releaseOutputs();
+        queue.add(output(LutronOperation.EXECUTE, 4, 25));
+        LeapSendQueue.Entry unsent = queue.take();
+        OutputCommand newer = output(LutronOperation.EXECUTE, 4, 75);
+        queue.add(newer);
+
+        queue.putBack(unsent);
+
+        queue.add(end);
+        assertEquals(new OutputEntry(newer), queue.take());
+        assertEquals(new RequestEntry(end), queue.take());
+    }
+
+    @Test
+    void unsentCommandIsDroppedWhenANewerOneWasTaken() throws InterruptedException {
+        for (OutputCommand newer : List.of(output(LutronOperation.EXECUTE, 4, 75), stop(4))) {
+            queue.releaseOutputs();
+            queue.add(output(LutronOperation.EXECUTE, 4, 25));
+            LeapSendQueue.Entry unsent = queue.take();
+            queue.add(newer);
+            assertEquals(new OutputEntry(newer), queue.take());
+
+            queue.putBack(unsent);
+
+            queue.add(end);
+            assertEquals(new RequestEntry(end), queue.take());
+        }
+    }
+
+    private OutputCommand stop(int device) {
+        return new OutputCommand(TargetType.SHADE, LutronOperation.EXECUTE, device, OutputCommand.ACTION_STOP, 0, null,
+                null);
     }
 
     private OutputCommand output(LutronOperation operation, int device, @Nullable Integer level) {

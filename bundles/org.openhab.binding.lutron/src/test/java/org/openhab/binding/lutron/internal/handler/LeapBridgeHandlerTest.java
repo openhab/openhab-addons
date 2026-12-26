@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledExecutorService;
@@ -730,6 +731,60 @@ class LeapBridgeHandlerTest {
         assertLostConnection();
 
         assertOnlyLevelRequestAfterRenumbering(recovered, recoveredRequests);
+    }
+
+    @Test
+    void outputCommandWhoseWriteFailedLateDoesNotFollowANewerOne() throws Exception {
+        String oldLevel = Request.goToLevel(2, 25);
+        CompletableFuture<Thread> oldSender = new CompletableFuture<>();
+        CountDownLatch failOldWrite = new CountDownLatch(1);
+        PipedOutputStream first = addConnection(false, new OutputStream() {
+            @Override
+            public void write(int value) {
+            }
+
+            @Override
+            public void write(byte @Nullable [] bytes, int offset, int length) throws IOException {
+                if (bytes != null
+                        && (oldLevel + "\n").equals(new String(bytes, offset, length, StandardCharsets.UTF_8))) {
+                    oldSender.complete(Thread.currentThread());
+                    awaitThroughInterrupt(failOldWrite);
+                    throw new IOException("Write failed after the next connection started");
+                }
+            }
+        });
+        BlockingQueue<String> recoveredRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream recovered = addConnection(false, recordRequests(recoveredRequests));
+        startCaseta(first);
+        handler.sendCommand(setLevel(25));
+        Thread sender = oldSender.get(5, TimeUnit.SECONDS);
+
+        first.close();
+        assertLostConnection();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        recovered.write(CASETA_STARTUP_RESPONSES.getBytes(StandardCharsets.UTF_8));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        handler.sendCommand(setLevel(75));
+        awaitRequest(recoveredRequests, Request.goToLevel(2, 75));
+        failOldWrite.countDown();
+        sender.join(5000);
+        assertFalse(sender.isAlive());
+
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        assertEquals(List.of(), commandsUntilPing(recoveredRequests));
+    }
+
+    /** Waits like a socket write, which an interrupt does not end. */
+    private static void awaitThroughInterrupt(CountDownLatch latch) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (latch.getCount() > 0 && System.nanoTime() < deadline) {
+            try {
+                latch.await(1, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                // The disconnect interrupts the sender
+            }
+        }
     }
 
     /** Connects again, to a system where a project transfer moved device 4 from zone 2 to zone 7. */
