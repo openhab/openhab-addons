@@ -62,8 +62,11 @@ PATCHED_POJO_TEMPLATE="${ROOT}/${TEMPLATE_DIR}/pojo.mustache"
 POJO_TEMPLATE_PATCH="${ROOT}/${TEMPLATE_DIR}/pojo.mustache.patch"
 PATCHED_JACKSON_ANNOTATIONS_TEMPLATE="${ROOT}/${TEMPLATE_DIR}/jackson_annotations.mustache"
 JACKSON_ANNOTATIONS_TEMPLATE_PATCH="${ROOT}/${TEMPLATE_DIR}/jackson_annotations.mustache.patch"
+PATCHED_JSON_TEMPLATE="${ROOT}/${TEMPLATE_DIR}/JSON.mustache"
+JSON_TEMPLATE_PATCH="${ROOT}/${TEMPLATE_DIR}/JSON.mustache.patch"
 UPSTREAM_POJO_TEMPLATE_URL="https://raw.githubusercontent.com/OpenAPITools/openapi-generator/v${OPENAPI_GENERATOR_VERSION}/modules/openapi-generator/src/main/resources/Java/pojo.mustache"
 UPSTREAM_JACKSON_ANNOTATIONS_TEMPLATE_URL="https://raw.githubusercontent.com/OpenAPITools/openapi-generator/v${OPENAPI_GENERATOR_VERSION}/modules/openapi-generator/src/main/resources/Java/jackson_annotations.mustache"
+UPSTREAM_JSON_TEMPLATE_URL="https://raw.githubusercontent.com/OpenAPITools/openapi-generator/v${OPENAPI_GENERATOR_VERSION}/modules/openapi-generator/src/main/resources/Java/libraries/native/JSON.mustache"
 
 echo "ℹ️  - Fetch upstream Java pojo.mustache template for ${OPENAPI_GENERATOR_VERSION}"
 curl -fsSL "${UPSTREAM_POJO_TEMPLATE_URL}" > "${PATCHED_POJO_TEMPLATE}"
@@ -80,6 +83,13 @@ curl -fsSL "${UPSTREAM_JACKSON_ANNOTATIONS_TEMPLATE_URL}" > "${PATCHED_JACKSON_A
 echo "ℹ️  - Apply local jackson_annotations.mustache patch"
 if ! patch -s -u "${PATCHED_JACKSON_ANNOTATIONS_TEMPLATE}" "${JACKSON_ANNOTATIONS_TEMPLATE_PATCH}"; then
     echo "  ❌ Error: Failed to apply ${JACKSON_ANNOTATIONS_TEMPLATE_PATCH} to downloaded jackson_annotations.mustache"
+    exit 1
+fi
+
+echo "ℹ️  - Fetch and patch upstream native JSON.mustache template"
+curl -fsSL "${UPSTREAM_JSON_TEMPLATE_URL}" > "${PATCHED_JSON_TEMPLATE}"
+if ! patch -s -u "${PATCHED_JSON_TEMPLATE}" "${JSON_TEMPLATE_PATCH}"; then
+    echo "  ❌ Error: Failed to apply ${JSON_TEMPLATE_PATCH} to downloaded JSON.mustache"
     exit 1
 fi
 
@@ -233,6 +243,7 @@ rm -rf "${OUTPUT}"
 # Clean up transient patched template downloaded for this run
 rm -f "${PATCHED_POJO_TEMPLATE}"
 rm -f "${PATCHED_JACKSON_ANNOTATIONS_TEMPLATE}"
+rm -f "${PATCHED_JSON_TEMPLATE}"
 
 cd ${ROOT}
 

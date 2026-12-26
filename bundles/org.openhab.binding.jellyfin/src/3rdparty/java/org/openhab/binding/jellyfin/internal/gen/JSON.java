@@ -34,6 +34,7 @@ public class JSON {
     public JSON() {
         JsonMapper.Builder jsonMapperBuilder = JsonMapper.builder()
                 .changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_NULL))
+                .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .enable(DeserializationFeature.FAIL_ON_INVALID_SUBTYPE)
                 .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).enable(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
