@@ -61,6 +61,10 @@ public class ChatGPTApiClientTest {
             }
             """;
 
+    private static final String REASONING_EFFORT_ONLY_SUPPORTED_BY_RESPONSE = """
+            {"error":{"type":"invalid_request_error","code":"400","message":"reasoning_effort is only supported by the 'pcc' model or a --model-provider model."}}
+            """;
+
     private static final String SUCCESS_RESPONSE = """
             {
               "id": "chatcmpl-123",
@@ -162,6 +166,42 @@ public class ChatGPTApiClientTest {
 
         String payload = extractPayload(contentCaptor.getValue());
         assertFalse(payload.contains("reasoning_effort"));
+    }
+
+    @Test
+    public void testRetryWithoutReasoningEffortIfOnlySupportedByOtherModels() throws Exception {
+        when(response400.getContentAsString()).thenReturn(REASONING_EFFORT_ONLY_SUPPORTED_BY_RESPONSE);
+        when(request.send()).thenReturn(response400, response200);
+
+        ChatResponse response = client.sendPrompt("system", "Hello", null, null, null, null, "none", 10);
+
+        assertEquals("Hello! How can I help you today?",
+                response.getChoices().getFirst().getChatMessage().getContent());
+
+        // The model is cached, so the next request must succeed without another retry
+        client.sendPrompt("system", "Hello again", null, null, null, null, "none", 10);
+
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request, times(3)).body(contentCaptor.capture());
+
+        List<Request.Content> capturedProviders = contentCaptor.getAllValues();
+        assertTrue(extractPayload(capturedProviders.get(0)).contains("\"reasoning_effort\":\"none\""));
+        assertFalse(extractPayload(capturedProviders.get(1)).contains("reasoning_effort"));
+        assertFalse(extractPayload(capturedProviders.get(2)).contains("reasoning_effort"));
+    }
+
+    @Test
+    public void testStreamingIsExplicitlyDisabledOnRequestAndRetry() throws Exception {
+        when(request.send()).thenReturn(response400, response200);
+
+        client.sendPrompt("gpt-4o-mini", "Hello", null, null, null, null, "medium", 10);
+
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request, times(2)).body(contentCaptor.capture());
+
+        for (Request.Content content : contentCaptor.getAllValues()) {
+            assertTrue(extractPayload(content).contains("\"stream\":false"));
+        }
     }
 
     @Test

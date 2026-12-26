@@ -393,7 +393,9 @@ public class ChatGPTApiClient {
 
                 if (reasoningEffort != null && response.getStatus() == HttpStatus.BAD_REQUEST_400
                         && errorBody.contains("reasoning_effort")) {
-                    if (errorBody.toLowerCase().contains("unrecognized request argument")) {
+                    String lowerCaseErrorBody = errorBody.toLowerCase(Locale.ROOT);
+                    if (lowerCaseErrorBody.contains("unrecognized request argument")
+                            || lowerCaseErrorBody.contains("reasoning_effort is only supported by")) {
                         logger.debug("Model {} doesn't support reasoning_effort; caching and retrying without it",
                                 model);
                         modelsNotSupportingReasoningEffort.add(model);
@@ -406,7 +408,7 @@ public class ChatGPTApiClient {
                             logger.debug("Failed to remove reasoning_effort from payload for retry: {}",
                                     e.getMessage());
                         }
-                    } else if (errorBody.toLowerCase().contains("unsupported value")) {
+                    } else if (lowerCaseErrorBody.contains("unsupported value")) {
                         logger.warn(
                                 "ChatGPT API request failed due to invalid 'reasoningEffort' value, check your Thing/channel configuration: {}",
                                 errorBody);
