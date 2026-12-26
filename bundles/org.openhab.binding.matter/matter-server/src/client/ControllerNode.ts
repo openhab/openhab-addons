@@ -30,11 +30,13 @@ import {
 import { BasicInformationClient } from "@matter/node/behaviors/basic-information";
 import { OtaProviderEndpoint } from "@matter/node/endpoints/ota-provider";
 import { AttributeId, ClusterId, EndpointNumber, EventId, NodeId } from "@matter/types";
+import { TimeSynchronization } from "@matter/types/clusters/time-synchronization";
 import { WebSocketSession } from "../app";
 import { EventType, IcdEvent, NodeState, OtaUpdateStatus } from "../MessageTypes";
 import { printError } from "../util/error";
 import { dclSeed } from "./dclSeed";
 import { migrateLegacyCommissionedNodes, migrateLegacyControllerCredentials } from "./legacyStorageMigration";
+import { TimeSynchronizer } from "./TimeSynchronizer";
 
 const logger = Logger.get("ControllerNode");
 
@@ -89,6 +91,7 @@ export class ControllerNode {
     #structureChangeTimers = new Map<NodeId, NodeJS.Timeout>();
     private observers = new ObserverGroup();
     #services?: SharedEnvironmentServices;
+    readonly timeSynchronizer = new TimeSynchronizer();
 
     constructor(
         private readonly storageLocation: string,
@@ -157,6 +160,7 @@ export class ControllerNode {
      * Closes the controller node
      */
     async close() {
+        this.timeSynchronizer.close();
         try {
             for (const timer of this.#structureChangeTimers.values()) {
                 clearTimeout(timer);
@@ -659,6 +663,7 @@ export class ControllerNode {
         const { nodeId, observers } = active;
         observers.close();
         this.#activePeers.delete(peer.id);
+        this.timeSynchronizer.nodeRemoved(peer);
         clearTimeout(this.#structureChangeTimers.get(nodeId));
         this.#structureChangeTimers.delete(nodeId);
         logger.info(`Node ${nodeId} removed`);
@@ -671,6 +676,9 @@ export class ControllerNode {
             state: NodeConnectionState[state],
             physicalProperties: state === NodeConnectionState.Connected ? this.#physicalProperties(peer) : undefined,
         });
+        if (state === NodeConnectionState.Connected) {
+            this.timeSynchronizer.nodeConnected(peer);
+        }
     }
 
     #physicalProperties(peer: ClientNode) {
@@ -777,6 +785,9 @@ export class ControllerNode {
                     },
                     events: [{ eventNumber: number, epochTimestamp: timestamp, priority, data: payload }],
                 });
+                if (behavior.cluster.id === TimeSynchronization.id && event.propertyName === "timeFailure") {
+                    this.timeSynchronizer.nodeLostTime(peer);
+                }
                 break;
             }
         }

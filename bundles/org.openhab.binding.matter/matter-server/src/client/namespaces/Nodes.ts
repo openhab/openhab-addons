@@ -13,6 +13,7 @@ import {
     QrCode,
     QrPairingCodeCodec,
 } from "@matter/types";
+import { TimeZoneData } from "../../MessageTypes";
 import { ControllerNode } from "../ControllerNode";
 
 const logger = Logger.get("matter");
@@ -381,5 +382,13 @@ export class Nodes {
      */
     async icdStayActive(nodeId: number | string, duration: number) {
         return this.controllerNode.icdStayActive(this.controllerNode.getNode(nodeId), duration);
+    }
+
+    /**
+     * Sets the time zone that is sent to nodes, and updates the connected ones
+     * @param timeZone
+     */
+    setTimeZone(timeZone: TimeZoneData) {
+        this.controllerNode.timeSynchronizer.setTimeZone(timeZone);
     }
 }

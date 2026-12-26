@@ -106,3 +106,21 @@ export enum NodeState {
 export interface UpdateAvailableEvent extends SoftwareUpdateInfo {
     nodeId: BigInt;
 }
+
+/** A period of constant UTC offset, which is the sum of both offsets */
+export interface TimeZonePeriod {
+    /** Start in Unix time milliseconds, null if the offset has always applied */
+    start: number | null;
+    /** End in Unix time milliseconds, null if the offset applies permanently */
+    end: number | null;
+    /** Standard offset from UTC in seconds */
+    standardOffset: number;
+    /** Daylight saving offset in seconds */
+    dstOffset: number;
+}
+
+export interface TimeZoneData {
+    name: string;
+    /** Periods without gaps, in chronological order */
+    periods: TimeZonePeriod[];
+}
