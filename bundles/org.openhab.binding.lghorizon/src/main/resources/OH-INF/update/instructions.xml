@@ -8,8 +8,6 @@
 			<add-channel id="guide">
 				<type>lghorizon:guide</type>
 			</add-channel>
-		</instruction-set>
-		<instruction-set targetVersion="1">
 			<add-channel id="media-image-url">
 				<type>lghorizon:media-image-url</type>
 			</add-channel>
