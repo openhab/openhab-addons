@@ -46,6 +46,10 @@ public class WorxLandroidBindingConstants {
     public static final String GROUP_RAIN = "rain";
     public static final String GROUP_WIFI = "wifi";
     public static final String GROUP_AWS = "aws";
+    public static final String GROUP_MODULES = "modules";
+    public static final String GROUP_LOCATION = "location";
+    public static final String GROUP_FIRMWARE = "firmware";
+    public static final String GROUP_AUTO_SCHEDULE = "auto-schedule";
 
     // Configuration constants
     public static final String SERIAL_NUMBER = "serialNumber";
@@ -110,4 +114,27 @@ public class WorxLandroidBindingConstants {
 
     public static final String CHANNEL_PREFIX_ALLOCATION = "allocation-%d";
     public static final String CHANNEL_PREFIX_ZONE = "zone-%d";
+
+    // modules
+    public static final String CHANNEL_TORQUE = "torque";
+    public static final String CHANNEL_ACS = "acs";
+    public static final String CHANNEL_OFF_LIMITS = "off-limits";
+    public static final String CHANNEL_OFF_LIMITS_SHORTCUT = "off-limits-shortcut";
+    public static final String CHANNEL_POSITION_LIGHT = "position-light";
+    public static final String CHANNEL_CUTTING_HEIGHT = "cutting-height";
+    public static final String CHANNEL_CUT_OVER_BORDER = "cut-over-border";
+    public static final String CHANNEL_BORDER_DISTANCE = "border-distance";
+
+    // location
+    public static final String CHANNEL_GPS = "gps";
+
+    // firmware
+    public static final String CHANNEL_FIRMWARE_LATEST = "latest-version";
+    public static final String CHANNEL_FIRMWARE_UPDATE_AVAILABLE = "update-available";
+    public static final String CHANNEL_FIRMWARE_AUTO_UPGRADE = "auto-upgrade";
+
+    // auto-schedule
+    public static final String CHANNEL_AUTO_BOOST = "boost";
+    public static final String CHANNEL_AUTO_EXCLUDE_NIGHTS = "exclude-nights";
+    public static final String CHANNEL_AUTO_IRRIGATION = "irrigation";
 }
