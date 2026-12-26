@@ -415,8 +415,8 @@ public class ChatGPTApiClient {
                     }
                 }
 
-                throw new ChatGPTApiException(
-                        "ChatGPT API request failed with HTTP " + response.getStatus() + " " + response.getReason());
+                throw new ChatGPTApiException("ChatGPT API request failed with HTTP " + response.getStatus() + " "
+                        + response.getReason() + formatErrorMessage(errorBody));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -463,14 +463,33 @@ public class ChatGPTApiClient {
                 }
                 return modelList;
             } else {
-                throw new ChatGPTApiException(
-                        "Fetching models failed with HTTP " + response.getStatus() + " " + response.getReason());
+                throw new ChatGPTApiException("Fetching models failed with HTTP " + response.getStatus() + " "
+                        + response.getReason() + formatErrorMessage(response.getContentAsString()));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new ChatGPTApiException("Fetching models interrupted: " + e.getMessage(), e);
         } catch (TimeoutException | ExecutionException | JacksonException e) {
             throw new ChatGPTApiException("Fetching models failed: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Extracts the error message from an OpenAI API error response to append it to an exception message.
+     *
+     * @param errorBody the response body
+     * @return the error message with a leading separator, or an empty string if the body does not contain one
+     */
+    private String formatErrorMessage(@Nullable String errorBody) {
+        if (errorBody == null || errorBody.isBlank()) {
+            return "";
+        }
+        try {
+            JsonNode message = objectMapper.readTree(errorBody).path("error").path("message");
+            return message.isString() && !message.asString().isBlank() ? ": " + message.asString().trim() : "";
+        } catch (JacksonException e) {
+            // not every server or proxy in between returns a JSON body on errors
+            return "";
         }
     }
 

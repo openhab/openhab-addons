@@ -219,11 +219,28 @@ public class ChatGPTApiClientTest {
 
         when(request.send()).thenReturn(other400Response);
 
-        assertThrows(ChatGPTApiException.class, () -> {
+        ChatGPTApiException e = assertThrows(ChatGPTApiException.class, () -> {
             client.sendPrompt("invalid-model", "Hello", null, null, null, null, "medium", 10);
         });
 
+        assertTrue(String.valueOf(e.getMessage()).endsWith(": Invalid model specified"));
         verify(request, times(1)).send();
+    }
+
+    @Test
+    public void testErrorWithoutJsonMessageStillReportsHttpStatus() throws Exception {
+        ContentResponse errorResponse = mock(ContentResponse.class);
+        when(errorResponse.getStatus()).thenReturn(HttpStatus.BAD_GATEWAY_502);
+        when(errorResponse.getReason()).thenReturn("Bad Gateway");
+        when(errorResponse.getContentAsString()).thenReturn("<html>Bad Gateway</html>", "", "{\"error\":\"failed\"}");
+        when(request.send()).thenReturn(errorResponse);
+
+        for (int i = 0; i < 3; i++) {
+            ChatGPTApiException e = assertThrows(ChatGPTApiException.class, () -> {
+                client.sendPrompt("gpt-4o-mini", "Hello", null, null, null, null, "medium", 10);
+            });
+            assertEquals("ChatGPT API request failed with HTTP 502 Bad Gateway", e.getMessage());
+        }
     }
 
     private String extractPayload(Request.Content content) throws IOException {
