@@ -16,6 +16,8 @@ import java.io.IOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -30,6 +32,7 @@ import org.eclipse.jetty.websocket.api.annotations.OnWebSocketError;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketMessage;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketOpen;
 import org.eclipse.jetty.websocket.api.annotations.WebSocket;
+import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -46,10 +49,14 @@ public class WebSocketBase {
     private static final Pattern TOKEN = Pattern.compile("(\"token\"\\s*:\\s*\")[^\"]*");
     final RemoteControllerWebSocket remoteControllerWebSocket;
     final int bufferSize = 1048576; // 1 Mb
+    static final int UPGRADE_TIMEOUT_SECONDS = 20;
+    static final int UPGRADE_RETRY_DELAY_SECONDS = 2;
 
     protected @Nullable Session session;
 
+    private final Object sessionLock = new Object();
     private Optional<Future<?>> sessionFuture = Optional.empty();
+    private boolean upgradeRetried = false;
     private volatile Optional<ScheduledFuture<?>> pingJob = Optional.empty();
 
     private String host = "";
@@ -117,23 +124,61 @@ public class WebSocketBase {
 
     void connect(URI uri) throws RemoteControllerException {
         count = 0;
-        openSession(uri);
+        synchronized (sessionLock) {
+            if (!isConnectedOrConnecting()) {
+                upgradeRetried = false;
+            }
+            openSession(uri);
+        }
+    }
+
+    private boolean isConnectedOrConnecting() {
+        return isConnected() || sessionFuture.filter(sf -> !sf.isDone()).isPresent();
     }
 
     // does not reset the reconnect count, so reconnect() gives up after its retries
     private void openSession(URI uri) throws RemoteControllerException {
-        if (isConnected() || sessionFuture.map(sf -> !sf.isDone()).orElse(false)) {
-            logger.trace("{}: {} already connecting or connected", host, className);
-            return;
+        synchronized (sessionLock) {
+            if (isConnectedOrConnecting()) {
+                logger.trace("{}: {} already connecting or connected", host, className);
+                return;
+            }
+            // the query holds the websocket token, so leave it out
+            logger.debug("{}: {} connecting to: {}://{}{}", host, className, uri.getScheme(), uri.getAuthority(),
+                    uri.getPath());
+            this.uri = Optional.of(uri);
+            try {
+                ClientUpgradeRequest request = new ClientUpgradeRequest(uri);
+                request.setTimeout(UPGRADE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                CompletableFuture<Session> upgrade = remoteControllerWebSocket.client.connect(this, request);
+                sessionFuture = Optional.of(upgrade);
+                upgrade.whenComplete((s, e) -> {
+                    if (e != null && !(e instanceof CancellationException)) {
+                        logger.debug("{}: {} connection failed: {}", host, className, e.getMessage());
+                        remoteControllerWebSocket.callback.handler.getScheduler().schedule(
+                                () -> retryUpgrade(upgrade, uri), UPGRADE_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+                    }
+                });
+            } catch (IOException | IllegalStateException e) {
+                throw new RemoteControllerException(e);
+            }
         }
-        // the query holds the websocket token, so leave it out
-        logger.debug("{}: {} connecting to: {}://{}{}", host, className, uri.getScheme(), uri.getAuthority(),
-                uri.getPath());
-        this.uri = Optional.of(uri);
-        try {
-            sessionFuture = Optional.of(remoteControllerWebSocket.client.connect(this, uri));
-        } catch (IOException | IllegalStateException e) {
-            throw new RemoteControllerException(e);
+    }
+
+    /**
+     * Tries a failed upgrade once more, as a TV that is waking up sometimes never answers it.
+     */
+    private void retryUpgrade(Future<?> failed, URI uri) {
+        synchronized (sessionLock) {
+            if (upgradeRetried || !sessionFuture.equals(Optional.of(failed))) {
+                return;
+            }
+            upgradeRetried = true;
+            try {
+                openSession(uri);
+            } catch (RemoteControllerException e) {
+                logger.debug("{}: {} retry failed: {}", host, className, e.getMessage());
+            }
         }
     }
 
@@ -155,6 +200,9 @@ public class WebSocketBase {
                     .scheduleWithFixedDelay(() -> sendPing(s), 4, 4, TimeUnit.MINUTES));
         }
         count = 0;
+        synchronized (sessionLock) {
+            upgradeRetried = false;
+        }
     }
 
     /**
@@ -179,13 +227,15 @@ public class WebSocketBase {
 
     void close() {
         stopPing();
-        this.sessionFuture.ifPresent(sf -> {
-            if (!sf.isDone()) {
-                logger.trace("{}: Cancelling session Future: {}", host, sf);
-                sf.cancel(true);
-            }
-        });
-        sessionFuture = Optional.empty();
+        synchronized (sessionLock) {
+            this.sessionFuture.ifPresent(sf -> {
+                if (!sf.isDone()) {
+                    logger.trace("{}: Cancelling session Future: {}", host, sf);
+                    sf.cancel(true);
+                }
+            });
+            sessionFuture = Optional.empty();
+        }
         Optional.ofNullable(getSession()).ifPresent(s -> {
             logger.debug("{}: {} Connection close requested", host, className);
             s.close();

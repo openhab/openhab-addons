@@ -1,0 +1,196 @@
+/*
+ * Copyright (c) 2010-2026 Contributors to the openHAB project
+ *
+ * See the NOTICE file(s) distributed with this work for additional
+ * information.
+ *
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0
+ *
+ * SPDX-License-Identifier: EPL-2.0
+ */
+package org.openhab.binding.samsungtv.internal.protocol;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
+import org.eclipse.jetty.websocket.client.WebSocketClient;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.openhab.binding.samsungtv.internal.config.SamsungTvConfiguration;
+import org.openhab.binding.samsungtv.internal.handler.SamsungTvHandler;
+import org.openhab.binding.samsungtv.internal.service.RemoteControllerService;
+import org.openhab.core.io.net.http.WebSocketFactory;
+
+/**
+ * Tests for {@link WebSocketBase}
+ *
+ * @author Martin Littkovsky - Initial contribution
+ */
+@NonNullByDefault
+public class WebSocketBaseTest {
+
+    private static final URI REMOTE_URI = URI.create("wss://192.168.1.10:8002/api/v2/channels/samsung.remote.control");
+
+    private final List<ClientUpgradeRequest> requests = new ArrayList<>();
+    private final List<CompletableFuture<Session>> upgrades = new ArrayList<>();
+    private final List<Runnable> queued = new ArrayList<>();
+    private final WebSocketClient client = new WebSocketClient() {
+        @Override
+        @NonNullByDefault({})
+        public CompletableFuture<Session> connect(Object websocket, ClientUpgradeRequest request) {
+            CompletableFuture<Session> upgrade = new CompletableFuture<>();
+            requests.add(request);
+            upgrades.add(upgrade);
+            return upgrade;
+        }
+    };
+    private @NonNullByDefault({}) WebSocketRemote webSocketRemote;
+
+    @BeforeEach
+    @SuppressWarnings("null")
+    public void setUp() throws Exception {
+        SamsungTvHandler handler = mock(SamsungTvHandler.class);
+        handler.configuration = new SamsungTvConfiguration();
+        WebSocketFactory webSocketFactory = mock(WebSocketFactory.class);
+        when(webSocketFactory.createWebSocketClient(anyString(), any())).thenReturn(client);
+        when(handler.getWebSocketFactory()).thenReturn(webSocketFactory);
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        doAnswer(invocation -> {
+            queued.add(invocation.getArgument(0));
+            return mock(ScheduledFuture.class);
+        }).when(scheduler).schedule(any(Runnable.class), eq((long) WebSocketBase.UPGRADE_RETRY_DELAY_SECONDS),
+                eq(TimeUnit.SECONDS));
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
+                any());
+        when(handler.getScheduler()).thenReturn(scheduler);
+        RemoteControllerService service = new RemoteControllerService("192.168.1.10", 8002, false, handler);
+        webSocketRemote = new WebSocketRemote(
+                new RemoteControllerWebSocket("192.168.1.10", 8002, "openHAB", "openHAB", service));
+    }
+
+    @Test
+    public void upgradeRequestHasTimeout() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+
+        assertEquals(1, requests.size());
+        assertEquals(REMOTE_URI, requests.get(0).getRequestURI());
+        assertEquals(TimeUnit.SECONDS.toMillis(WebSocketBase.UPGRADE_TIMEOUT_SECONDS), requests.get(0).getTimeout());
+    }
+
+    @Test
+    public void connectWhileTheUpgradeIsPendingDoesNotConnectAgain() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        webSocketRemote.connect(REMOTE_URI);
+        assertEquals(1, requests.size());
+
+        failUpgrade(0);
+        webSocketRemote.connect(REMOTE_URI);
+        assertEquals(2, requests.size());
+
+        failUpgrade(1);
+        assertEquals(2, requests.size());
+    }
+
+    @Test
+    public void failedUpgradeIsTriedOnceMore() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        failUpgrade(0);
+        assertEquals(2, requests.size());
+
+        failUpgrade(1);
+        assertEquals(2, requests.size());
+    }
+
+    @Test
+    public void connectBeforeTheRetryReplacesIt() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        upgrades.get(0).completeExceptionally(new TimeoutException());
+        assertEquals(1, requests.size());
+
+        webSocketRemote.connect(REMOTE_URI);
+        runQueued();
+        assertEquals(2, requests.size());
+
+        failUpgrade(1);
+        assertEquals(3, requests.size());
+    }
+
+    @Test
+    public void connectAfterTheRetryFailedConnectsAgain() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        failUpgrade(0);
+        failUpgrade(1);
+        webSocketRemote.connect(REMOTE_URI);
+        failUpgrade(2);
+
+        assertEquals(4, requests.size());
+    }
+
+    @Test
+    public void failedReconnectAfterARetriedConnectIsTriedOnceMore() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        failUpgrade(0);
+        completeUpgrade(1);
+        webSocketRemote.onWebSocketClose(1006, "Disconnected");
+        assertEquals(3, requests.size());
+
+        failUpgrade(2);
+        assertEquals(4, requests.size());
+
+        failUpgrade(3);
+        assertEquals(4, requests.size());
+    }
+
+    @Test
+    public void closedUpgradeIsNotTriedAgain() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        webSocketRemote.close();
+        runQueued();
+
+        assertEquals(1, requests.size());
+    }
+
+    @Test
+    public void upgradeClosedBeforeTheRetryIsNotTriedAgain() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        upgrades.get(0).completeExceptionally(new TimeoutException());
+        webSocketRemote.close();
+        runQueued();
+
+        assertEquals(1, requests.size());
+    }
+
+    @SuppressWarnings("null")
+    private void completeUpgrade(int index) {
+        Session session = mock(Session.class, RETURNS_DEEP_STUBS);
+        webSocketRemote.onWebSocketConnect(session);
+        upgrades.get(index).complete(session);
+        runQueued();
+    }
+
+    private void failUpgrade(int index) {
+        upgrades.get(index).completeExceptionally(new TimeoutException());
+        runQueued();
+    }
+
+    private void runQueued() {
+        List<Runnable> tasks = new ArrayList<>(queued);
+        queued.clear();
+        tasks.forEach(Runnable::run);
+    }
+}
