@@ -114,6 +114,45 @@ class ItemRankerTest {
     }
 
     @Test
+    void tellsItemsApartByASingleLetter() {
+        add(new SwitchItem("KitchenSocket"), "Socket A", "Kitchen", "Switch");
+        add(new SwitchItem("LivingRoomSocket"), "Socket B", "LivingRoom", "Switch");
+
+        assertEquals("LivingRoomSocket",
+                rank(turnOn("socket B", null, false), "Turn on socket B", "Kitchen").getFirst());
+        assertEquals("KitchenSocket",
+                rank(turnOn("socket", null, false), "Turn on socket a.", "LivingRoom").getFirst());
+        assertEquals(List.of(), rank(turnOn("socket C", null, false), "Turn on socket C", "Kitchen"));
+        // An article, and the letters of contractions and abbreviations, name no item
+        assertEquals("KitchenSocket", rank(turnOn("socket", null, false), "Turn on a socket", "Kitchen").getFirst());
+        assertEquals("KitchenSocket",
+                rank(turnOn("socket", null, false), "I'd like the kitchen's socket on", "Kitchen").getFirst());
+        assertEquals(Set.of("b", "8"), TextTokens.singleCharacters("What's on at socket B at 8 p.m.?", null));
+        assertEquals(Set.of(), TextTokens.singleCharacters("Set the setpoint to 22 °C and the light to 4000 K", null));
+    }
+
+    @Test
+    void tellsItemsApartByASingleDigit() {
+        add(new SwitchItem("KitchenSocket"), "Socket 1", "Kitchen", "Switch");
+        add(new SwitchItem("LivingRoomSocket"), "Socket 2", "LivingRoom", "Switch");
+
+        // Not the socket in the speaker's location
+        assertEquals("LivingRoomSocket",
+                rank(turnOn("socket 2", null, false), "Turn on socket 2", "Kitchen").getFirst());
+        assertEquals("LivingRoomSocket", rank(turnOn("socket 2", null, false), "Turn on socket 2", null).getFirst());
+        // The device slot may miss the digit
+        assertEquals("KitchenSocket", rank(turnOn("socket", null, false), "Turn on socket 1", "LivingRoom").getFirst());
+        assertEquals(List.of(), rank(turnOn("socket 3", null, false), "Turn on socket 3", "Kitchen"));
+        // Without a digit, the speaker's location decides as before
+        assertEquals("KitchenSocket", rank(turnOn("socket", null, false), "Turn on the socket", "Kitchen").getFirst());
+
+        // The digits of the value do not name the item
+        add(new NumberItem("KitchenFan"), "Fan Speed", "Kitchen", "Control");
+        ParsedUtterance set = new ParsedUtterance(Intent.SET_VALUE, 0.9f, "fan speed", null, "3", false);
+        assertEquals("KitchenFan", rank(set, "Set the fan speed to 3", null).getFirst());
+    }
+
+    @Test
     void picksALockOnlyIfItIsTheOnlyMatch() {
         add(new SwitchItem("CellarDoorLock"), "Door 1", "Kitchen", "Lock");
         ParsedUtterance unlock = new ParsedUtterance(Intent.UNLOCK, 0.9f, "door", null, null, false);

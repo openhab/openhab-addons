@@ -20,9 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.regex.MatchResult;
-import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -68,9 +65,6 @@ final class ItemRanker {
     static final float POINT_PREFERENCE_BOOST = 0.04f;
     /** How far below the best score an item may score and still be included in an "all" request. */
     static final float ALL_SCOPE_SIMILARITY_MARGIN = 0.05f;
-
-    // Linear time RegEx
-    private static final Pattern SINGLE_DIGIT = Pattern.compile("(?<![\\p{L}\\p{Nd}])\\p{Nd}(?![\\p{L}\\p{Nd}])");
 
     private final Logger logger = LoggerFactory.getLogger(ItemRanker.class);
     private final ItemRegistry itemRegistry;
@@ -121,6 +115,10 @@ final class ItemRanker {
             Item item = itemRegistry.get(indexed.itemName());
             if (item == null) {
                 // Removed, and the removal is still queued
+                continue;
+            }
+            if (!query.nameCharacters().isEmpty()
+                    && !TextTokens.singleCharacters(indexed.documentText(), null).containsAll(query.nameCharacters())) {
                 continue;
             }
             ItemDocument.Tokens tokens = indexed.tokens();
@@ -399,19 +397,17 @@ final class ItemRanker {
         return unexplainedTerms(query.queryTerms(),
                 term -> term.hitsExactly(words)
                         || (query.language().hasCompleteSynonyms(term.token()) && term.hitsWholeAlternative(words)))
-                .isEmpty() && explainsDigits(query.rawUtterance(), candidate.scored().documentText());
+                .isEmpty() && explainsSingleCharacters(query, candidate.scored().documentText());
     }
 
     /**
-     * Returns {@code true} if the item's text has all single digits of the utterance, e.g. for "door 2". The tokenizer
-     * drops them, so {@link #unexplainedTerms} does not notice them.
+     * Returns {@code true} if the item's text has all single digits and letters of the utterance, e.g. for "door 2".
+     * The tokenizer drops them, so {@link #unexplainedTerms} does not notice them.
      */
-    private static boolean explainsDigits(@Nullable String utterance, String documentText) {
-        return utterance == null || singleDigits(documentText).containsAll(singleDigits(utterance));
-    }
-
-    private static Set<String> singleDigits(String text) {
-        return SINGLE_DIGIT.matcher(text).results().map(MatchResult::group).collect(Collectors.toSet());
+    private static boolean explainsSingleCharacters(SearchQuery query, String documentText) {
+        String utterance = query.rawUtterance();
+        return utterance == null || TextTokens.singleCharacters(documentText, null)
+                .containsAll(TextTokens.singleCharacters(utterance, query.language()));
     }
 
     /**

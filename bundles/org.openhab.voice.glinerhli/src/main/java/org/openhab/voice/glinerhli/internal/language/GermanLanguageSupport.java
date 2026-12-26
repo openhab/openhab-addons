@@ -289,6 +289,8 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             Map.entry("lichter", Set.of("light", "lights")), //
             Map.entry("lampe", Set.of("light", "lightbulb", "lamp")), //
             Map.entry("lampen", Set.of("light", "lights", "lamp")), //
+            Map.entry("steckdose", Set.of("socket", "outlet", "plug")), //
+            Map.entry("steckdosen", Set.of("socket", "sockets", "outlet", "outlets")), //
             Map.entry("deckenlicht", Set.of("ceiling light")), //
             Map.entry("deckenlampe", Set.of("ceiling light", "ceiling lamp")), //
             Map.entry("stehlampe", Set.of("floor lamp")), //

@@ -15,6 +15,8 @@ package org.openhab.voice.glinerhli.internal.retrieval;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -32,7 +34,35 @@ import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
 @NonNullByDefault
 final class TextTokens {
 
+    // Linear time RegEx. Not the letters of contractions and abbreviations, e.g. "what's" or "p.m.", nor those of
+    // units, e.g. "22 °C" or "4000 K".
+    private static final Pattern SINGLE_CHARACTER = Pattern.compile("(?<![\\p{L}\\p{Nd}'’]|\\p{L}\\.)"
+            + "(?:\\p{Nd}|(?<![\\p{Nd}°]\\s{0,2})\\p{L})(?![\\p{L}\\p{Nd}'’]|\\.\\p{L})");
+
+    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{Nd}]+");
+
     private TextTokens() {
+    }
+
+    /**
+     * Returns the lower case digits and letters of the text that stand alone, e.g. "2" in "Socket 2" or "a" in "Socket
+     * A". {@link #tokenizeInto} drops them.
+     *
+     * @param language language whose single-letter words are left out, e.g. the article "a", or {@code null} to keep
+     *            all letters
+     */
+    static Set<String> singleCharacters(String text, @Nullable LanguageSupport language) {
+        Set<String> characters = new HashSet<>();
+        Matcher single = SINGLE_CHARACTER.matcher(text);
+        Matcher word = WORD.matcher(text);
+        while (single.find()) {
+            String character = single.group().toLowerCase(Locale.ROOT);
+            if (language == null || !Character.isLetter(character.charAt(0)) || language.isNameLetter(character,
+                    word.find(single.end()) ? word.group().toLowerCase(Locale.ROOT) : null)) {
+                characters.add(character);
+            }
+        }
+        return characters;
     }
 
     /**

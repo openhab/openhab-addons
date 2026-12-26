@@ -43,6 +43,8 @@ import org.openhab.voice.glinerhli.internal.language.LanguageSupport;
  *            temperature itself. Such a request is not about the color temperature of a light.
  * @param colorValue whether the value is a color
  * @param valueQuantity the value with its unit, which the item must accept, or {@code null} if it has no unit
+ * @param nameCharacters the single digits and letters of the utterance other than those of the value, e.g. "2" in
+ *            "socket 2" or "a" in "socket A", which the item must have
  *
  * @author Florian Hotze - Initial contribution
  */
@@ -51,7 +53,8 @@ record SearchQuery(Intent intent, boolean allScope, @Nullable String rawUtteranc
         @Nullable String requiredLocation, @Nullable String preferredLocation, Set<String> locationTokens,
         Set<String> targetTokens, Set<String> utteranceTieTokens, List<QueryTerm> queryTerms,
         List<QueryTerm> locationTerms, List<QueryTerm> deviceTerms, LanguageSupport language,
-        boolean temperatureByRelatedWord, boolean colorValue, @Nullable QuantityType<?> valueQuantity) {
+        boolean temperatureByRelatedWord, boolean colorValue, @Nullable QuantityType<?> valueQuantity,
+        Set<String> nameCharacters) {
 
     /**
      * Derives the query from the extraction result.
@@ -132,6 +135,9 @@ record SearchQuery(Intent intent, boolean allScope, @Nullable String rawUtteranc
                 && (intent == Intent.SET_VALUE || intent == Intent.INCREASE || intent == Intent.DECREASE)
                         ? ValueParser.parseQuantity(language.normalizeValue(rawValue))
                         : null;
+        Set<String> nameCharacters = TextTokens.without(
+                TextTokens.singleCharacters(rawUtterance != null ? rawUtterance : targetPart, language),
+                rawValue != null ? TextTokens.singleCharacters(rawValue, null) : Set.of());
         String preferredLocation = parsed.isAllScope() ? null : speakerLocation;
         List<QueryTerm> deviceTerms = List.of();
         if (preferredLocation != null) {
@@ -144,6 +150,6 @@ record SearchQuery(Intent intent, boolean allScope, @Nullable String rawUtteranc
         }
         return new SearchQuery(intent, parsed.isAllScope(), rawUtterance, queryText, requiredLocation,
                 preferredLocation, locationTokens, targetTokens, utteranceTieTokens, queryTerms, locationTerms,
-                deviceTerms, language, temperatureByRelatedWord, colorValue, valueQuantity);
+                deviceTerms, language, temperatureByRelatedWord, colorValue, valueQuantity, nameCharacters);
     }
 }

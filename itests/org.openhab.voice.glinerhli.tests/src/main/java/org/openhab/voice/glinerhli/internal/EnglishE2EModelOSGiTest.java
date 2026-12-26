@@ -59,6 +59,11 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
         return List.of( //
                 // Lights
                 command("Turn on the garage light", "Garage_Light", OnOffType.ON), //
+                // Items that differ by a single digit or letter
+                command("Turn on socket 2", "LivingRoom_Socket2", OnOffType.ON), //
+                commandIn("gKitchen", "Turn on socket 2", "LivingRoom_Socket2", OnOffType.ON), //
+                command("Turn off socket A", "Office_SocketA", OnOffType.OFF), //
+                commandIn("gGarage", "Turn on socket A", "Office_SocketA", OnOffType.ON), //
                 command("Turn off the ground floor corridor light", "GroundFloor_Corridor_Light", OnOffType.OFF), //
                 command("Turn on the office desk light", "Office_DeskLight", OnOffType.ON), //
                 command("Switch off the kitchen shelf light", "Kitchen_ShelfLight", OnOffType.OFF), //
@@ -376,6 +381,9 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Statements about a condition instead of a request
                 reject("It is too dark in the kitchen"), //
                 reject("The kitchen shutter is open"), //
+                // Items that differ by a single digit or letter
+                reject("Turn on socket 3"), //
+                reject("Turn on socket C"), //
                 // Requests that are negated, restricted, deferred or conditional
                 reject("Don't turn off the kitchen light"), //
                 reject("Turn off all lights except the kitchen"), //

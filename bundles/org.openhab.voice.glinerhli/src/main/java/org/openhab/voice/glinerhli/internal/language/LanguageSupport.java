@@ -76,6 +76,15 @@ public interface LanguageSupport {
     boolean isQueryStopWord(String word);
 
     /**
+     * Returns {@code true} if a letter standing alone in the utterance may name an item, as "A" in "socket A", rather
+     * than be a word, as "a" in "a socket".
+     *
+     * @param letter the lowercase letter
+     * @param nextWord the lowercase word following it, or {@code null} if it is the last one
+     */
+    boolean isNameLetter(String letter, @Nullable String nextWord);
+
+    /**
      * Returns {@code true} if the location slot is part of a phrase of the utterance that means the room the speaker is
      * in, e.g. "room" in "Turn off the heating in this room".
      */

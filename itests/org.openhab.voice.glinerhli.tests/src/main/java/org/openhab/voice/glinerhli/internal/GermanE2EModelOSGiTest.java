@@ -60,6 +60,10 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Lights
                 command("Schalte das Licht im Schlafzimmer ein", "Bedroom_Light", OnOffType.ON), //
                 command("Schalte das Licht in der Garage ein", "Garage_Light", OnOffType.ON), //
+                // Items that differ by a single digit or letter
+                command("Schalte Steckdose 2 ein", "LivingRoom_Socket2", OnOffType.ON), //
+                commandIn("gKitchen", "Schalte Steckdose 2 ein", "LivingRoom_Socket2", OnOffType.ON), //
+                command("Schalte Steckdose B aus", "Garage_SocketB", OnOffType.OFF), //
                 command("Schalte das Licht in der Waschküche ein", "LaundryRoom_Light", OnOffType.ON), //
                 command("Schalte die Schreibtischlampe im Büro ein", "Office_DeskLight", OnOffType.ON), //
                 command("Schalte das Deckenlicht im Wohnzimmer ein", "LivingRoom_CeilingLight", OnOffType.ON), //
@@ -346,6 +350,9 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 // Statements about a condition instead of a request
                 reject("Es ist zu dunkel in der Küche"), //
                 reject("Der Rollladen in der Küche ist offen"), //
+                // Items that differ by a single digit or letter
+                reject("Schalte Steckdose 3 ein"), //
+                reject("Schalte Steckdose C ein"), //
                 // Requests that are negated, restricted, deferred or conditional
                 reject("Mach den Rollladen in der Küche nicht auf"), //
                 reject("Schalte das Licht in der Küche nicht aus"), //

@@ -3881,5 +3881,57 @@
       "pattern": "%.2f %unit%",
       "options": []
     }
+  },
+  {
+    "name": "Kitchen_Socket1",
+    "type": "Switch",
+    "label": "Socket 1",
+    "tags": [
+      "Switch",
+      "Power"
+    ],
+    "groupNames": [
+      "gKitchen"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "LivingRoom_Socket2",
+    "type": "Switch",
+    "label": "Socket 2",
+    "tags": [
+      "Switch",
+      "Power"
+    ],
+    "groupNames": [
+      "gLivingRoom"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "Office_SocketA",
+    "type": "Switch",
+    "label": "Socket A",
+    "tags": [
+      "Switch",
+      "Power"
+    ],
+    "groupNames": [
+      "gOffice"
+    ],
+    "state": "OFF"
+  },
+  {
+    "name": "Garage_SocketB",
+    "type": "Switch",
+    "label": "Socket B",
+    "tags": [
+      "Switch",
+      "Power"
+    ],
+    "groupNames": [
+      "gGarage"
+    ],
+    "state": "OFF"
   }
 ]

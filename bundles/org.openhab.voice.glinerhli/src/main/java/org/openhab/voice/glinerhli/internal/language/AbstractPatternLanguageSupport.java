@@ -238,6 +238,11 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     @Override
+    public boolean isNameLetter(String letter, @Nullable String nextWord) {
+        return true;
+    }
+
+    @Override
     public boolean isQueryStopWord(String word) {
         return queryStopWords().contains(word);
     }

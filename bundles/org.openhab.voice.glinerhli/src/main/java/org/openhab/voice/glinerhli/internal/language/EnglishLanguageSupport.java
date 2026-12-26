@@ -405,6 +405,16 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     }
 
     @Override
+    public boolean isNameLetter(String letter, @Nullable String nextWord) {
+        return switch (letter) {
+            case "i" -> false;
+            // The article is followed by what it refers to: "a socket", but "socket A in the office" or "socket A off"
+            case "a" -> nextWord == null || isQueryStopWord(nextWord) || isActionWord(nextWord);
+            default -> true;
+        };
+    }
+
+    @Override
     protected Pattern commandExclusions() {
         return COMMAND_EXCLUSIONS;
     }
