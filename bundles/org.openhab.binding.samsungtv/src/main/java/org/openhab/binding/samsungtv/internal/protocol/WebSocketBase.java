@@ -56,7 +56,6 @@ public class WebSocketBase {
 
     private final Object sessionLock = new Object();
     private Optional<Future<?>> sessionFuture = Optional.empty();
-    private boolean upgradeRetried = false;
     private volatile Optional<ScheduledFuture<?>> pingJob = Optional.empty();
 
     private String host = "";
@@ -111,7 +110,7 @@ public class WebSocketBase {
                         remoteControllerWebSocket.callback.handler.getScheduler().schedule(() -> {
                             reconnect();
                         }, 2000, TimeUnit.MILLISECONDS);
-                        openSession(u);
+                        openSession(u, true);
                     } catch (RemoteControllerException e) {
                         logger.warn("{} Reconnect Failed {} : {}", host, className, e.getMessage());
                     }
@@ -124,22 +123,13 @@ public class WebSocketBase {
 
     void connect(URI uri) throws RemoteControllerException {
         count = 0;
-        synchronized (sessionLock) {
-            if (!isConnectedOrConnecting()) {
-                upgradeRetried = false;
-            }
-            openSession(uri);
-        }
-    }
-
-    private boolean isConnectedOrConnecting() {
-        return isConnected() || sessionFuture.filter(sf -> !sf.isDone()).isPresent();
+        openSession(uri, true);
     }
 
     // does not reset the reconnect count, so reconnect() gives up after its retries
-    private void openSession(URI uri) throws RemoteControllerException {
+    private void openSession(URI uri, boolean retryOnFailure) throws RemoteControllerException {
         synchronized (sessionLock) {
-            if (isConnectedOrConnecting()) {
+            if (sessionFuture.filter(sf -> !sf.isDone()).isPresent() || isConnected()) {
                 logger.trace("{}: {} already connecting or connected", host, className);
                 return;
             }
@@ -155,8 +145,10 @@ public class WebSocketBase {
                 upgrade.whenComplete((s, e) -> {
                     if (e != null && !(e instanceof CancellationException)) {
                         logger.debug("{}: {} connection failed: {}", host, className, e.getMessage());
-                        remoteControllerWebSocket.callback.handler.getScheduler().schedule(
-                                () -> retryUpgrade(upgrade, uri), UPGRADE_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+                        if (retryOnFailure) {
+                            remoteControllerWebSocket.callback.handler.getScheduler().schedule(
+                                    () -> retryUpgrade(upgrade, uri), UPGRADE_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+                        }
                     }
                 });
             } catch (IOException | IllegalStateException e) {
@@ -170,12 +162,11 @@ public class WebSocketBase {
      */
     private void retryUpgrade(Future<?> failed, URI uri) {
         synchronized (sessionLock) {
-            if (upgradeRetried || !sessionFuture.equals(Optional.of(failed))) {
+            if (!sessionFuture.equals(Optional.of(failed))) {
                 return;
             }
-            upgradeRetried = true;
             try {
-                openSession(uri);
+                openSession(uri, false);
             } catch (RemoteControllerException e) {
                 logger.debug("{}: {} retry failed: {}", host, className, e.getMessage());
             }
@@ -200,9 +191,6 @@ public class WebSocketBase {
                     .scheduleWithFixedDelay(() -> sendPing(s), 4, 4, TimeUnit.MINUTES));
         }
         count = 0;
-        synchronized (sessionLock) {
-            upgradeRetried = false;
-        }
     }
 
     /**

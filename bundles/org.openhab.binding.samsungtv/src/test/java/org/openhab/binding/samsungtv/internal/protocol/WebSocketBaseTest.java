@@ -49,11 +49,23 @@ public class WebSocketBaseTest {
     private final List<ClientUpgradeRequest> requests = new ArrayList<>();
     private final List<CompletableFuture<Session>> upgrades = new ArrayList<>();
     private final List<Runnable> queued = new ArrayList<>();
+    private Runnable beforePendingCheck = () -> {
+    };
+    private Runnable afterPendingCheck = () -> {
+    };
     private final WebSocketClient client = new WebSocketClient() {
         @Override
         @NonNullByDefault({})
         public CompletableFuture<Session> connect(Object websocket, ClientUpgradeRequest request) {
-            CompletableFuture<Session> upgrade = new CompletableFuture<>();
+            CompletableFuture<Session> upgrade = new CompletableFuture<>() {
+                @Override
+                public boolean isDone() {
+                    beforePendingCheck.run();
+                    boolean done = super.isDone();
+                    afterPendingCheck.run();
+                    return done;
+                }
+            };
             requests.add(request);
             upgrades.add(upgrade);
             return upgrade;
@@ -107,6 +119,20 @@ public class WebSocketBaseTest {
     }
 
     @Test
+    public void retryFailingDuringConnectDoesNotCostTheNextRetry() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        failUpgrade(0);
+        afterPendingCheck = () -> upgrades.get(1).completeExceptionally(new TimeoutException());
+        webSocketRemote.connect(REMOTE_URI);
+        runQueued();
+        assertEquals(2, requests.size());
+
+        webSocketRemote.connect(REMOTE_URI);
+        failUpgrade(2);
+        assertEquals(4, requests.size());
+    }
+
+    @Test
     public void failedUpgradeIsTriedOnceMore() throws Exception {
         webSocketRemote.connect(REMOTE_URI);
         failUpgrade(0);
@@ -128,6 +154,29 @@ public class WebSocketBaseTest {
 
         failUpgrade(1);
         assertEquals(3, requests.size());
+    }
+
+    @Test
+    public void onlyTheLatestFailedUpgradeIsTriedAgain() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        upgrades.get(0).completeExceptionally(new TimeoutException());
+        webSocketRemote.connect(REMOTE_URI);
+        upgrades.get(1).completeExceptionally(new TimeoutException());
+
+        queued.remove(0).run();
+        assertEquals(2, requests.size());
+
+        runQueued();
+        assertEquals(3, requests.size());
+    }
+
+    @Test
+    public void upgradeOpeningDuringConnectDoesNotConnectAgain() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        beforePendingCheck = () -> completeUpgrade(0);
+        webSocketRemote.connect(REMOTE_URI);
+
+        assertEquals(1, requests.size());
     }
 
     @Test
@@ -178,6 +227,7 @@ public class WebSocketBaseTest {
     @SuppressWarnings("null")
     private void completeUpgrade(int index) {
         Session session = mock(Session.class, RETURNS_DEEP_STUBS);
+        when(session.isOpen()).thenReturn(true);
         webSocketRemote.onWebSocketConnect(session);
         upgrades.get(index).complete(session);
         runQueued();
