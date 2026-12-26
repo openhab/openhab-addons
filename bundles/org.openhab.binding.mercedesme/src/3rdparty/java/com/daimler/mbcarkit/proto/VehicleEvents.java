@@ -8096,6 +8096,141 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
   }
 
   /**
+   * Protobuf enum {@code proto.RefreshVehicleStatusUpdateState}
+   */
+  public enum RefreshVehicleStatusUpdateState
+      implements com.google.protobuf.ProtocolMessageEnum {
+    /**
+     * <code>REFRESH_VEHICLE_STATUS_UPDATE_STATE_UNKNOWN = 0;</code>
+     */
+    REFRESH_VEHICLE_STATUS_UPDATE_STATE_UNKNOWN(0),
+    /**
+     * <code>REFRESH_VEHICLE_STATUS_UPDATE_STATE_ACKED = 1;</code>
+     */
+    REFRESH_VEHICLE_STATUS_UPDATE_STATE_ACKED(1),
+    /**
+     * <code>REFRESH_VEHICLE_STATUS_UPDATE_STATE_SUCCESS = 2;</code>
+     */
+    REFRESH_VEHICLE_STATUS_UPDATE_STATE_SUCCESS(2),
+    /**
+     * <code>REFRESH_VEHICLE_STATUS_UPDATE_STATE_FAILURE = 3;</code>
+     */
+    REFRESH_VEHICLE_STATUS_UPDATE_STATE_FAILURE(3),
+    UNRECOGNIZED(-1),
+    ;
+
+    static {
+      com.google.protobuf.RuntimeVersion.validateProtobufGencodeVersion(
+        com.google.protobuf.RuntimeVersion.RuntimeDomain.PUBLIC,
+        /* major= */ 4,
+        /* minor= */ 35,
+        /* patch= */ 1,
+        /* suffix= */ "",
+        "RefreshVehicleStatusUpdateState");
+    }
+    /**
+     * <code>REFRESH_VEHICLE_STATUS_UPDATE_STATE_UNKNOWN = 0;</code>
+     */
+    public static final int REFRESH_VEHICLE_STATUS_UPDATE_STATE_UNKNOWN_VALUE = 0;
+    /**
+     * <code>REFRESH_VEHICLE_STATUS_UPDATE_STATE_ACKED = 1;</code>
+     */
+    public static final int REFRESH_VEHICLE_STATUS_UPDATE_STATE_ACKED_VALUE = 1;
+    /**
+     * <code>REFRESH_VEHICLE_STATUS_UPDATE_STATE_SUCCESS = 2;</code>
+     */
+    public static final int REFRESH_VEHICLE_STATUS_UPDATE_STATE_SUCCESS_VALUE = 2;
+    /**
+     * <code>REFRESH_VEHICLE_STATUS_UPDATE_STATE_FAILURE = 3;</code>
+     */
+    public static final int REFRESH_VEHICLE_STATUS_UPDATE_STATE_FAILURE_VALUE = 3;
+
+
+    public final int getNumber() {
+      if (this == UNRECOGNIZED) {
+        throw new java.lang.IllegalArgumentException(
+            "Can't get the number of an unknown enum value.");
+      }
+      return value;
+    }
+
+    /**
+     * @param value The numeric wire value of the corresponding enum entry.
+     * @return The enum associated with the given numeric wire value.
+     * @deprecated Use {@link #forNumber(int)} instead.
+     */
+    @java.lang.Deprecated
+    public static RefreshVehicleStatusUpdateState valueOf(int value) {
+      return forNumber(value);
+    }
+
+    /**
+     * @param value The numeric wire value of the corresponding enum entry.
+     * @return The enum associated with the given numeric wire value.
+     */
+    public static RefreshVehicleStatusUpdateState forNumber(int value) {
+      switch (value) {
+        case 0: return REFRESH_VEHICLE_STATUS_UPDATE_STATE_UNKNOWN;
+        case 1: return REFRESH_VEHICLE_STATUS_UPDATE_STATE_ACKED;
+        case 2: return REFRESH_VEHICLE_STATUS_UPDATE_STATE_SUCCESS;
+        case 3: return REFRESH_VEHICLE_STATUS_UPDATE_STATE_FAILURE;
+        default: return null;
+      }
+    }
+
+    public static com.google.protobuf.Internal.EnumLiteMap<RefreshVehicleStatusUpdateState>
+        internalGetValueMap() {
+      return internalValueMap;
+    }
+    private static final com.google.protobuf.Internal.EnumLiteMap<
+        RefreshVehicleStatusUpdateState> internalValueMap =
+          new com.google.protobuf.Internal.EnumLiteMap<RefreshVehicleStatusUpdateState>() {
+            public RefreshVehicleStatusUpdateState findValueByNumber(int number) {
+              return RefreshVehicleStatusUpdateState.forNumber(number);
+            }
+          };
+
+    public final com.google.protobuf.Descriptors.EnumValueDescriptor
+        getValueDescriptor() {
+      if (this == UNRECOGNIZED) {
+        throw new java.lang.IllegalStateException(
+            "Can't get the descriptor of an unrecognized enum value.");
+      }
+      return getDescriptor().getValue(ordinal());
+    }
+    public final com.google.protobuf.Descriptors.EnumDescriptor
+        getDescriptorForType() {
+      return getDescriptor();
+    }
+    public static com.google.protobuf.Descriptors.EnumDescriptor
+        getDescriptor() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(52);
+    }
+
+    private static final RefreshVehicleStatusUpdateState[] VALUES = values();
+
+    public static RefreshVehicleStatusUpdateState valueOf(
+        com.google.protobuf.Descriptors.EnumValueDescriptor desc) {
+      if (desc.getType() != getDescriptor()) {
+        throw new java.lang.IllegalArgumentException(
+          "EnumValueDescriptor is not for this type.");
+      }
+      if (desc.getIndex() == -1) {
+        return UNRECOGNIZED;
+      }
+      return VALUES[desc.getIndex()];
+    }
+
+    private final int value;
+
+    private RefreshVehicleStatusUpdateState(int value) {
+      this.value = value;
+    }
+
+    // @@protoc_insertion_point(enum_scope:proto.RefreshVehicleStatusUpdateState)
+  }
+
+  /**
    * Protobuf enum {@code proto.Doorstatus}
    */
   public enum Doorstatus
@@ -8186,7 +8321,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(52);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(53);
     }
 
     private static final Doorstatus[] VALUES = values();
@@ -8303,7 +8438,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(53);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(54);
     }
 
     private static final Doorlockstatus[] VALUES = values();
@@ -8438,7 +8573,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(54);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(55);
     }
 
     private static final Doorlockstatusvehicle[] VALUES = values();
@@ -8572,7 +8707,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(55);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(56);
     }
 
     private static final DoorStatusOverall[] VALUES = values();
@@ -8698,7 +8833,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(56);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(57);
     }
 
     private static final Doorstatusgas[] VALUES = values();
@@ -8950,7 +9085,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(57);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(58);
     }
 
     private static final Chargingstatus[] VALUES = values();
@@ -9103,7 +9238,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(58);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(59);
     }
 
     private static final ChargingMode[] VALUES = values();
@@ -9328,7 +9463,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(59);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(60);
     }
 
     private static final SelectedChargeProgram[] VALUES = values();
@@ -9454,7 +9589,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(60);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(61);
     }
 
     private static final SmartCharging[] VALUES = values();
@@ -9571,7 +9706,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(61);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(62);
     }
 
     private static final SmartChargingAtDeparture[] VALUES = values();
@@ -9715,7 +9850,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(62);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(63);
     }
 
     private static final ChargeCouplerStatus[] VALUES = values();
@@ -9841,7 +9976,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(63);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(64);
     }
 
     private static final ChargeCouplerLockStatus[] VALUES = values();
@@ -9967,7 +10102,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(64);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(65);
     }
 
     private static final ChargeFlapStatus[] VALUES = values();
@@ -10318,7 +10453,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(65);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(66);
     }
 
     private static final ChargingErrorDetails[] VALUES = values();
@@ -10470,7 +10605,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(66);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(67);
     }
 
     private static final Ignitionstate[] VALUES = values();
@@ -10587,7 +10722,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(67);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(68);
     }
 
     private static final EngineState[] VALUES = values();
@@ -10704,7 +10839,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(68);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(69);
     }
 
     private static final Parkbrakestatus[] VALUES = values();
@@ -10821,7 +10956,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(69);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(70);
     }
 
     private static final EngineHoodStatus[] VALUES = values();
@@ -10947,7 +11082,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(70);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(71);
     }
 
     private static final Rooftopstatus[] VALUES = values();
@@ -11082,7 +11217,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(71);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(72);
     }
 
     private static final Windowstatus[] VALUES = values();
@@ -11208,7 +11343,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(72);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(73);
     }
 
     private static final WindowStatusBlind[] VALUES = values();
@@ -11343,7 +11478,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(73);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(74);
     }
 
     private static final WindowStatusOverall[] VALUES = values();
@@ -11478,7 +11613,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(74);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(75);
     }
 
     private static final Sunroofstatus[] VALUES = values();
@@ -11613,7 +11748,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(75);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(76);
     }
 
     private static final SunroofStatusBlind[] VALUES = values();
@@ -11748,7 +11883,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(76);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(77);
     }
 
     private static final SunroofEvent[] VALUES = values();
@@ -11865,7 +12000,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(77);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(78);
     }
 
     private static final FlipWindowStatus[] VALUES = values();
@@ -12009,7 +12144,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(78);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(79);
     }
 
     private static final TireMarker[] VALUES = values();
@@ -12153,7 +12288,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(79);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(80);
     }
 
     private static final TireSensorAvailable[] VALUES = values();
@@ -12279,7 +12414,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(80);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(81);
     }
 
     private static final TireWarningLevelPrw[] VALUES = values();
@@ -12405,7 +12540,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(81);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(82);
     }
 
     private static final Tirewarninglamp[] VALUES = values();
@@ -12522,7 +12657,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(82);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(83);
     }
 
     private static final Tirewarningsprw[] VALUES = values();
@@ -12657,7 +12792,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(83);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(84);
     }
 
     private static final Tirewarningsrdk[] VALUES = values();
@@ -12828,7 +12963,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(84);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(85);
     }
 
     private static final PrecondError[] VALUES = values();
@@ -12945,7 +13080,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(85);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(86);
     }
 
     private static final PrecondNow[] VALUES = values();
@@ -13080,7 +13215,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(86);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(87);
     }
 
     private static final PrecondOperatingMode[] VALUES = values();
@@ -13197,7 +13332,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(87);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(88);
     }
 
     private static final Precondatdeparture[] VALUES = values();
@@ -13314,7 +13449,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(88);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(89);
     }
 
     private static final PrecondSeat[] VALUES = values();
@@ -13476,7 +13611,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(89);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(90);
     }
 
     private static final Auxheatstatus[] VALUES = values();
@@ -13611,7 +13746,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(90);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(91);
     }
 
     private static final Auxheattimeselection[] VALUES = values();
@@ -13737,7 +13872,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(91);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(92);
     }
 
     private static final Auxheatwarning[] VALUES = values();
@@ -13881,7 +14016,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(92);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(93);
     }
 
     private static final DepartureTimeMode[] VALUES = values();
@@ -14043,7 +14178,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(93);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(94);
     }
 
     private static final Weekday[] VALUES = values();
@@ -14160,7 +14295,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(94);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(95);
     }
 
     private static final RangeSkipIndication[] VALUES = values();
@@ -14286,7 +14421,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(95);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(96);
     }
 
     private static final FilterParticleLoading[] VALUES = values();
@@ -14727,7 +14862,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(96);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(97);
     }
 
     private static final LanguageHU[] VALUES = values();
@@ -14844,7 +14979,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(97);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(98);
     }
 
     private static final SpeedUnitFromIC[] VALUES = values();
@@ -14961,7 +15096,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(98);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(99);
     }
 
     private static final TemperatureUnitHU[] VALUES = values();
@@ -15078,7 +15213,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(99);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(100);
     }
 
     private static final TimeFormatHU[] VALUES = values();
@@ -15195,7 +15330,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(100);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(101);
     }
 
     private static final TrackingStateHu[] VALUES = values();
@@ -15312,7 +15447,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(101);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(102);
     }
 
     private static final VehicleDataConnectionState[] VALUES = values();
@@ -15438,7 +15573,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(102);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(103);
     }
 
     private static final VehicleHealthStatus[] VALUES = values();
@@ -15591,7 +15726,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(103);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(104);
     }
 
     private static final DrivingMode[] VALUES = values();
@@ -15726,7 +15861,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(104);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(105);
     }
 
     private static final OilWarningLevel[] VALUES = values();
@@ -15852,7 +15987,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(105);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(106);
     }
 
     private static final ParkEventLevel[] VALUES = values();
@@ -16041,7 +16176,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(106);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(107);
     }
 
     private static final ParkEventType[] VALUES = values();
@@ -16167,7 +16302,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(107);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(108);
     }
 
     private static final ParkEventSensorStatus[] VALUES = values();
@@ -16284,7 +16419,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(108);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(109);
     }
 
     private static final Warningwashwater[] VALUES = values();
@@ -16473,7 +16608,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(109);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(110);
     }
 
     private static final HybridWarnings[] VALUES = values();
@@ -16833,7 +16968,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(110);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(111);
     }
 
     private static final LastTheftWarningReason[] VALUES = values();
@@ -16959,7 +17094,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(111);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(112);
     }
 
     private static final HvBatteryThermalPropagationEvent[] VALUES = values();
@@ -17103,7 +17238,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(112);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(113);
     }
 
     private static final StarterBatteryState[] VALUES = values();
@@ -17256,7 +17391,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(113);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(114);
     }
 
     private static final VehiclePositionErrorCode[] VALUES = values();
@@ -17382,7 +17517,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(114);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(115);
     }
 
     private static final CalibrationRequest[] VALUES = values();
@@ -17616,7 +17751,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(115);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(116);
     }
 
     private static final AssystOilQuantity[] VALUES = values();
@@ -17778,7 +17913,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(116);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(117);
     }
 
     private static final AssystOilWarning[] VALUES = values();
@@ -17904,7 +18039,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(117);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(118);
     }
 
     private static final ProtectionActivationStatus[] VALUES = values();
@@ -18021,7 +18156,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(118);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(119);
     }
 
     private static final ProtectionSensorStatus[] VALUES = values();
@@ -18165,7 +18300,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(119);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(120);
     }
 
     private static final TcuConnectionStateLowChannel[] VALUES = values();
@@ -18291,7 +18426,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(120);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(121);
     }
 
     private static final TcuThermoShutDown[] VALUES = values();
@@ -18426,7 +18561,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(121);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(122);
     }
 
     private static final KeyActivationState[] VALUES = values();
@@ -18543,7 +18678,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(122);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(123);
     }
 
     private static final PictureTransferSelectionStatus[] VALUES = values();
@@ -18687,7 +18822,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(123);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(124);
     }
 
     private static final SeatballetPositionState[] VALUES = values();
@@ -18831,7 +18966,7 @@ public final class VehicleEvents extends com.google.protobuf.GeneratedFile {
     }
     public static com.google.protobuf.Descriptors.EnumDescriptor
         getDescriptor() {
-      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(124);
+      return com.daimler.mbcarkit.proto.VehicleEvents.getDescriptor().getEnumType(125);
     }
 
     private static final ChildPresenceDetectionOccupancyStatus[] VALUES = values();
@@ -77626,6 +77761,21 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
      */
     com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdatesOrBuilder getVehicleStatusUpdatesOrBuilder();
 
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+     * @return Whether the refreshVehicleStatusUpdate field is set.
+     */
+    boolean hasRefreshVehicleStatusUpdate();
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+     * @return The refreshVehicleStatusUpdate.
+     */
+    com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate getRefreshVehicleStatusUpdate();
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+     */
+    com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateOrBuilder getRefreshVehicleStatusUpdateOrBuilder();
+
     com.daimler.mbcarkit.proto.VehicleEvents.PushMessage.MsgCase getMsgCase();
   }
   /**
@@ -77698,6 +77848,7 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
       ASSIGNED_VEHICLES(19),
       DATA_CHANGE_EVENT(21),
       VEHICLE_STATUS_UPDATES(24),
+      REFRESH_VEHICLE_STATUS_UPDATE(26),
       MSG_NOT_SET(0);
       private final int value;
       private MsgCase(int value) {
@@ -77731,6 +77882,7 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
           case 19: return ASSIGNED_VEHICLES;
           case 21: return DATA_CHANGE_EVENT;
           case 24: return VEHICLE_STATUS_UPDATES;
+          case 26: return REFRESH_VEHICLE_STATUS_UPDATE;
           case 0: return MSG_NOT_SET;
           default: return null;
         }
@@ -78281,6 +78433,37 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
       return com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdates.getDefaultInstance();
     }
 
+    public static final int REFRESH_VEHICLE_STATUS_UPDATE_FIELD_NUMBER = 26;
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+     * @return Whether the refreshVehicleStatusUpdate field is set.
+     */
+    @java.lang.Override
+    public boolean hasRefreshVehicleStatusUpdate() {
+      return msgCase_ == 26;
+    }
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+     * @return The refreshVehicleStatusUpdate.
+     */
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate getRefreshVehicleStatusUpdate() {
+      if (msgCase_ == 26) {
+         return (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) msg_;
+      }
+      return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance();
+    }
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+     */
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateOrBuilder getRefreshVehicleStatusUpdateOrBuilder() {
+      if (msgCase_ == 26) {
+         return (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) msg_;
+      }
+      return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance();
+    }
+
     private byte memoizedIsInitialized = -1;
     @java.lang.Override
     public final boolean isInitialized() {
@@ -78345,6 +78528,9 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
       }
       if (msgCase_ == 24) {
         output.writeMessage(24, (com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdates) msg_);
+      }
+      if (msgCase_ == 26) {
+        output.writeMessage(26, (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) msg_);
       }
       getUnknownFields().writeTo(output);
     }
@@ -78416,6 +78602,10 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
       if (msgCase_ == 24) {
         size += com.google.protobuf.CodedOutputStream
           .computeMessageSize(24, (com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdates) msg_);
+      }
+      if (msgCase_ == 26) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeMessageSize(26, (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) msg_);
       }
       return size;
     }
@@ -78509,6 +78699,10 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
           if (!getVehicleStatusUpdates()
               .equals(other.getVehicleStatusUpdates())) return false;
           break;
+        case 26:
+          if (!getRefreshVehicleStatusUpdate()
+              .equals(other.getRefreshVehicleStatusUpdate())) return false;
+          break;
         case 0:
         default:
       }
@@ -78589,6 +78783,10 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
         case 24:
           hash = (37 * hash) + VEHICLE_STATUS_UPDATES_FIELD_NUMBER;
           hash = (53 * hash) + getVehicleStatusUpdates().hashCode();
+          break;
+        case 26:
+          hash = (37 * hash) + REFRESH_VEHICLE_STATUS_UPDATE_FIELD_NUMBER;
+          hash = (53 * hash) + getRefreshVehicleStatusUpdate().hashCode();
           break;
         case 0:
         default:
@@ -78778,6 +78976,9 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
         if (vehicleStatusUpdatesBuilder_ != null) {
           vehicleStatusUpdatesBuilder_.clear();
         }
+        if (refreshVehicleStatusUpdateBuilder_ != null) {
+          refreshVehicleStatusUpdateBuilder_.clear();
+        }
         msgCase_ = 0;
         msg_ = null;
         return this;
@@ -78886,6 +79087,10 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
             vehicleStatusUpdatesBuilder_ != null) {
           result.msg_ = vehicleStatusUpdatesBuilder_.build();
         }
+        if (msgCase_ == 26 &&
+            refreshVehicleStatusUpdateBuilder_ != null) {
+          result.msg_ = refreshVehicleStatusUpdateBuilder_.build();
+        }
       }
 
       @java.lang.Override
@@ -78968,6 +79173,10 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
           }
           case VEHICLE_STATUS_UPDATES: {
             mergeVehicleStatusUpdates(other.getVehicleStatusUpdates());
+            break;
+          }
+          case REFRESH_VEHICLE_STATUS_UPDATE: {
+            mergeRefreshVehicleStatusUpdate(other.getRefreshVehicleStatusUpdate());
             break;
           }
           case MSG_NOT_SET: {
@@ -79117,6 +79326,13 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
                 msgCase_ = 24;
                 break;
               } // case 194
+              case 210: {
+                input.readMessage(
+                    internalGetRefreshVehicleStatusUpdateFieldBuilder().getBuilder(),
+                    extensionRegistry);
+                msgCase_ = 26;
+                break;
+              } // case 210
               default: {
                 if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                   done = true; // was an endgroup tag
@@ -81491,6 +81707,148 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleAttributeStatus defaultValue) {
         msgCase_ = 24;
         onChanged();
         return vehicleStatusUpdatesBuilder_;
+      }
+
+      private com.google.protobuf.SingleFieldBuilder<
+          com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.Builder, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateOrBuilder> refreshVehicleStatusUpdateBuilder_;
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       * @return Whether the refreshVehicleStatusUpdate field is set.
+       */
+      @java.lang.Override
+      public boolean hasRefreshVehicleStatusUpdate() {
+        return msgCase_ == 26;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       * @return The refreshVehicleStatusUpdate.
+       */
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate getRefreshVehicleStatusUpdate() {
+        if (refreshVehicleStatusUpdateBuilder_ == null) {
+          if (msgCase_ == 26) {
+            return (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) msg_;
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance();
+        } else {
+          if (msgCase_ == 26) {
+            return refreshVehicleStatusUpdateBuilder_.getMessage();
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance();
+        }
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       */
+      public Builder setRefreshVehicleStatusUpdate(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate value) {
+        if (refreshVehicleStatusUpdateBuilder_ == null) {
+          if (value == null) {
+            throw new NullPointerException();
+          }
+          msg_ = value;
+          onChanged();
+        } else {
+          refreshVehicleStatusUpdateBuilder_.setMessage(value);
+        }
+        msgCase_ = 26;
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       */
+      public Builder setRefreshVehicleStatusUpdate(
+          com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.Builder builderForValue) {
+        if (refreshVehicleStatusUpdateBuilder_ == null) {
+          msg_ = builderForValue.build();
+          onChanged();
+        } else {
+          refreshVehicleStatusUpdateBuilder_.setMessage(builderForValue.build());
+        }
+        msgCase_ = 26;
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       */
+      public Builder mergeRefreshVehicleStatusUpdate(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate value) {
+        if (refreshVehicleStatusUpdateBuilder_ == null) {
+          if (msgCase_ == 26 &&
+              msg_ != com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance()) {
+            msg_ = com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.newBuilder((com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) msg_)
+                .mergeFrom(value).buildPartial();
+          } else {
+            msg_ = value;
+          }
+          onChanged();
+        } else {
+          if (msgCase_ == 26) {
+            refreshVehicleStatusUpdateBuilder_.mergeFrom(value);
+          } else {
+            refreshVehicleStatusUpdateBuilder_.setMessage(value);
+          }
+        }
+        msgCase_ = 26;
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       */
+      public Builder clearRefreshVehicleStatusUpdate() {
+        if (refreshVehicleStatusUpdateBuilder_ == null) {
+          if (msgCase_ == 26) {
+            msgCase_ = 0;
+            msg_ = null;
+            onChanged();
+          }
+        } else {
+          if (msgCase_ == 26) {
+            msgCase_ = 0;
+            msg_ = null;
+          }
+          refreshVehicleStatusUpdateBuilder_.clear();
+        }
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       */
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.Builder getRefreshVehicleStatusUpdateBuilder() {
+        return internalGetRefreshVehicleStatusUpdateFieldBuilder().getBuilder();
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       */
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateOrBuilder getRefreshVehicleStatusUpdateOrBuilder() {
+        if ((msgCase_ == 26) && (refreshVehicleStatusUpdateBuilder_ != null)) {
+          return refreshVehicleStatusUpdateBuilder_.getMessageOrBuilder();
+        } else {
+          if (msgCase_ == 26) {
+            return (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) msg_;
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance();
+        }
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;</code>
+       */
+      private com.google.protobuf.SingleFieldBuilder<
+          com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.Builder, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateOrBuilder> 
+          internalGetRefreshVehicleStatusUpdateFieldBuilder() {
+        if (refreshVehicleStatusUpdateBuilder_ == null) {
+          if (!(msgCase_ == 26)) {
+            msg_ = com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance();
+          }
+          refreshVehicleStatusUpdateBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+              com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.Builder, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateOrBuilder>(
+                  (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) msg_,
+                  getParentForChildren(),
+                  isClean());
+          msg_ = null;
+        }
+        msgCase_ = 26;
+        onChanged();
+        return refreshVehicleStatusUpdateBuilder_;
       }
 
       // @@protoc_insertion_point(builder_scope:proto.PushMessage)
@@ -91679,6 +92037,1614 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate defaultValue) {
 
     @java.lang.Override
     public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeVehicleStatusUpdates getDefaultInstanceForType() {
+      return DEFAULT_INSTANCE;
+    }
+
+  }
+
+  public interface RefreshVehicleStatusOrBuilder extends
+      // @@protoc_insertion_point(interface_extends:proto.RefreshVehicleStatus)
+      com.google.protobuf.MessageOrBuilder {
+
+    /**
+     * <code>string fin_or_vin = 2;</code>
+     * @return The finOrVin.
+     */
+    java.lang.String getFinOrVin();
+    /**
+     * <code>string fin_or_vin = 2;</code>
+     * @return The bytes for finOrVin.
+     */
+    com.google.protobuf.ByteString
+        getFinOrVinBytes();
+  }
+  /**
+   * <pre>
+   * Request a refresh of the vehicle status (ClientMessage field 29)
+   * </pre>
+   *
+   * Protobuf type {@code proto.RefreshVehicleStatus}
+   */
+  public static final class RefreshVehicleStatus extends
+      com.google.protobuf.GeneratedMessage implements
+      // @@protoc_insertion_point(message_implements:proto.RefreshVehicleStatus)
+      RefreshVehicleStatusOrBuilder {
+  private static final long serialVersionUID = 0L;
+    static {
+      com.google.protobuf.RuntimeVersion.validateProtobufGencodeVersion(
+        com.google.protobuf.RuntimeVersion.RuntimeDomain.PUBLIC,
+        /* major= */ 4,
+        /* minor= */ 35,
+        /* patch= */ 1,
+        /* suffix= */ "",
+        "RefreshVehicleStatus");
+    }
+    // Use RefreshVehicleStatus.newBuilder() to construct.
+    private RefreshVehicleStatus(com.google.protobuf.GeneratedMessage.Builder<?> builder) {
+      super(builder);
+    }
+    private RefreshVehicleStatus() {
+      finOrVin_ = "";
+    }
+
+    public static final com.google.protobuf.Descriptors.Descriptor
+        getDescriptor() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatus_descriptor;
+    }
+
+    @java.lang.Override
+    public com.google.protobuf.Descriptors.Descriptor getDescriptorForType() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatus_descriptor;
+    }
+
+    @java.lang.Override
+    protected com.google.protobuf.GeneratedMessage.FieldAccessorTable
+        internalGetFieldAccessorTable() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatus_fieldAccessorTable
+          .ensureFieldAccessorsInitialized(
+              com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.class, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.Builder.class);
+    }
+
+    public static final int FIN_OR_VIN_FIELD_NUMBER = 2;
+    @SuppressWarnings("serial")
+    private volatile java.lang.Object finOrVin_ = "";
+    /**
+     * <code>string fin_or_vin = 2;</code>
+     * @return The finOrVin.
+     */
+    @java.lang.Override
+    public java.lang.String getFinOrVin() {
+      java.lang.Object ref = finOrVin_;
+      if (ref instanceof java.lang.String) {
+        return (java.lang.String) ref;
+      } else {
+        com.google.protobuf.ByteString bs = 
+            (com.google.protobuf.ByteString) ref;
+        java.lang.String s = bs.toStringUtf8();
+        finOrVin_ = s;
+        return s;
+      }
+    }
+    /**
+     * <code>string fin_or_vin = 2;</code>
+     * @return The bytes for finOrVin.
+     */
+    @java.lang.Override
+    public com.google.protobuf.ByteString
+        getFinOrVinBytes() {
+      java.lang.Object ref = finOrVin_;
+      if (ref instanceof java.lang.String) {
+        com.google.protobuf.ByteString b = 
+            com.google.protobuf.ByteString.copyFromUtf8(
+                (java.lang.String) ref);
+        finOrVin_ = b;
+        return b;
+      } else {
+        return (com.google.protobuf.ByteString) ref;
+      }
+    }
+
+    private byte memoizedIsInitialized = -1;
+    @java.lang.Override
+    public final boolean isInitialized() {
+      byte isInitialized = memoizedIsInitialized;
+      if (isInitialized == 1) return true;
+      if (isInitialized == 0) return false;
+
+      memoizedIsInitialized = 1;
+      return true;
+    }
+
+    @java.lang.Override
+    public void writeTo(com.google.protobuf.CodedOutputStream output)
+                        throws java.io.IOException {
+      if (!com.google.protobuf.GeneratedMessage.isStringEmpty(finOrVin_)) {
+        com.google.protobuf.GeneratedMessage.writeString(output, 2, finOrVin_);
+      }
+      getUnknownFields().writeTo(output);
+    }
+    private int computeSerializedSize_0() {
+      int size = 0;
+      if (!com.google.protobuf.GeneratedMessage.isStringEmpty(finOrVin_)) {
+        size += com.google.protobuf.GeneratedMessage.computeStringSize(2, finOrVin_);
+      }
+      return size;
+    }
+    @java.lang.Override
+    public int getSerializedSize() {
+      int size = memoizedSize;
+      if (size != -1) return size;
+
+      size = 0;
+      size += computeSerializedSize_0();
+      size += getUnknownFields().getSerializedSize();
+      memoizedSize = size;
+      return size;
+    }
+
+    @java.lang.Override
+    public boolean equals(final java.lang.Object obj) {
+      if (obj == this) {
+       return true;
+      }
+      if (!(obj instanceof com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus)) {
+        return super.equals(obj);
+      }
+      com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus other = (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) obj;
+
+      if (!getFinOrVin()
+          .equals(other.getFinOrVin())) return false;
+      if (!getUnknownFields().equals(other.getUnknownFields())) return false;
+      return true;
+    }
+
+    @java.lang.Override
+    public int hashCode() {
+      if (memoizedHashCode != 0) {
+        return memoizedHashCode;
+      }
+      int hash = 41;
+      hash = (19 * hash) + getDescriptor().hashCode();
+      hash = (37 * hash) + FIN_OR_VIN_FIELD_NUMBER;
+      hash = (53 * hash) + getFinOrVin().hashCode();
+      hash = (29 * hash) + getUnknownFields().hashCode();
+      memoizedHashCode = hash;
+      return hash;
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(
+        java.nio.ByteBuffer data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(
+        java.nio.ByteBuffer data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(
+        com.google.protobuf.ByteString data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(
+        com.google.protobuf.ByteString data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(byte[] data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(
+        byte[] data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(java.io.InputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(
+        java.io.InputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input, extensionRegistry);
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseDelimitedFrom(java.io.InputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseDelimitedWithIOException(PARSER, input);
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseDelimitedFrom(
+        java.io.InputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseDelimitedWithIOException(PARSER, input, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(
+        com.google.protobuf.CodedInputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus parseFrom(
+        com.google.protobuf.CodedInputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input, extensionRegistry);
+    }
+
+    @java.lang.Override
+    public Builder newBuilderForType() { return newBuilder(); }
+    public static Builder newBuilder() {
+      return DEFAULT_INSTANCE.toBuilder();
+    }
+    public static Builder newBuilder(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus prototype) {
+      return DEFAULT_INSTANCE.toBuilder().mergeFrom(prototype);
+    }
+    @java.lang.Override
+    public Builder toBuilder() {
+      return this == DEFAULT_INSTANCE
+          ? new Builder() : new Builder().mergeFrom(this);
+    }
+
+    @java.lang.Override
+    protected Builder newBuilderForType(
+        com.google.protobuf.GeneratedMessage.BuilderParent parent) {
+      Builder builder = new Builder(parent);
+      return builder;
+    }
+    /**
+     * <pre>
+     * Request a refresh of the vehicle status (ClientMessage field 29)
+     * </pre>
+     *
+     * Protobuf type {@code proto.RefreshVehicleStatus}
+     */
+    public static final class Builder extends
+        com.google.protobuf.GeneratedMessage.Builder<Builder> implements
+        // @@protoc_insertion_point(builder_implements:proto.RefreshVehicleStatus)
+        com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusOrBuilder {
+      public static final com.google.protobuf.Descriptors.Descriptor
+          getDescriptor() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatus_descriptor;
+      }
+
+      @java.lang.Override
+      protected com.google.protobuf.GeneratedMessage.FieldAccessorTable
+          internalGetFieldAccessorTable() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatus_fieldAccessorTable
+            .ensureFieldAccessorsInitialized(
+                com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.class, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.Builder.class);
+      }
+
+      // Construct using com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.newBuilder()
+      private Builder() {
+
+      }
+
+      private Builder(
+          com.google.protobuf.GeneratedMessage.BuilderParent parent) {
+        super(parent);
+
+      }
+      @java.lang.Override
+      public Builder clear() {
+        super.clear();
+        bitField0_ = 0;
+        finOrVin_ = "";
+        return this;
+      }
+
+      @java.lang.Override
+      public com.google.protobuf.Descriptors.Descriptor
+          getDescriptorForType() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatus_descriptor;
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus getDefaultInstanceForType() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance();
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus build() {
+        com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus result = buildPartial();
+        if (!result.isInitialized()) {
+          throw newUninitializedMessageException(result);
+        }
+        return result;
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus buildPartial() {
+        com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus result = new com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus(this);
+        if (bitField0_ != 0) { buildPartial0(result); }
+        onBuilt();
+        return result;
+      }
+
+      private void buildPartial0(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus result) {
+        int from_bitField0_ = bitField0_;
+        if (((from_bitField0_ & 0x00000001) != 0)) {
+          result.finOrVin_ = finOrVin_;
+        }
+      }
+
+      @java.lang.Override
+      public Builder mergeFrom(com.google.protobuf.Message other) {
+        if (other instanceof com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) {
+          return mergeFrom((com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus)other);
+        } else {
+          super.mergeFrom(other);
+          return this;
+        }
+      }
+
+      public Builder mergeFrom(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus other) {
+        if (other == com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance()) return this;
+        if (!other.getFinOrVin().isEmpty()) {
+          finOrVin_ = other.finOrVin_;
+          bitField0_ |= 0x00000001;
+          onChanged();
+        }
+        this.mergeUnknownFields(other.getUnknownFields());
+        onChanged();
+        return this;
+      }
+
+      @java.lang.Override
+      public final boolean isInitialized() {
+        return true;
+      }
+
+      @java.lang.Override
+      public Builder mergeFrom(
+          com.google.protobuf.CodedInputStream input,
+          com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+          throws java.io.IOException {
+        if (extensionRegistry == null) {
+          throw new java.lang.NullPointerException();
+        }
+        try {
+          boolean done = false;
+          while (!done) {
+            int tag = input.readTag();
+            switch (tag) {
+              case 0:
+                done = true;
+                break;
+              case 18: {
+                finOrVin_ = input.readStringRequireUtf8();
+                bitField0_ |= 0x00000001;
+                break;
+              } // case 18
+              default: {
+                if (!super.parseUnknownField(input, extensionRegistry, tag)) {
+                  done = true; // was an endgroup tag
+                }
+                break;
+              } // default:
+            } // switch (tag)
+          } // while (!done)
+        } catch (com.google.protobuf.InvalidProtocolBufferException e) {
+          throw e.unwrapIOException();
+        } finally {
+          onChanged();
+        } // finally
+        return this;
+      }
+      private int bitField0_;
+
+      private java.lang.Object finOrVin_ = "";
+      /**
+       * <code>string fin_or_vin = 2;</code>
+       * @return The finOrVin.
+       */
+      public java.lang.String getFinOrVin() {
+        java.lang.Object ref = finOrVin_;
+        if (!(ref instanceof java.lang.String)) {
+          com.google.protobuf.ByteString bs =
+              (com.google.protobuf.ByteString) ref;
+          java.lang.String s = bs.toStringUtf8();
+          finOrVin_ = s;
+          return s;
+        } else {
+          return (java.lang.String) ref;
+        }
+      }
+      /**
+       * <code>string fin_or_vin = 2;</code>
+       * @return The bytes for finOrVin.
+       */
+      public com.google.protobuf.ByteString
+          getFinOrVinBytes() {
+        java.lang.Object ref = finOrVin_;
+        if (ref instanceof String) {
+          com.google.protobuf.ByteString b = 
+              com.google.protobuf.ByteString.copyFromUtf8(
+                  (java.lang.String) ref);
+          finOrVin_ = b;
+          return b;
+        } else {
+          return (com.google.protobuf.ByteString) ref;
+        }
+      }
+      /**
+       * <code>string fin_or_vin = 2;</code>
+       * @param value The finOrVin to set.
+       * @return This builder for chaining.
+       */
+      public Builder setFinOrVin(
+          java.lang.String value) {
+        if (value == null) { throw new NullPointerException(); }
+        finOrVin_ = value;
+        bitField0_ |= 0x00000001;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>string fin_or_vin = 2;</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearFinOrVin() {
+        finOrVin_ = getDefaultInstance().getFinOrVin();
+        bitField0_ = (bitField0_ & ~0x00000001);
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>string fin_or_vin = 2;</code>
+       * @param value The bytes for finOrVin to set.
+       * @return This builder for chaining.
+       */
+      public Builder setFinOrVinBytes(
+          com.google.protobuf.ByteString value) {
+        if (value == null) { throw new NullPointerException(); }
+        checkByteStringIsUtf8(value);
+        finOrVin_ = value;
+        bitField0_ |= 0x00000001;
+        onChanged();
+        return this;
+      }
+
+      // @@protoc_insertion_point(builder_scope:proto.RefreshVehicleStatus)
+    }
+
+    // @@protoc_insertion_point(class_scope:proto.RefreshVehicleStatus)
+    private static final com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus DEFAULT_INSTANCE;
+    static {
+      DEFAULT_INSTANCE = new com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus();
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus getDefaultInstance() {
+      return DEFAULT_INSTANCE;
+    }
+
+    private static final com.google.protobuf.Parser<RefreshVehicleStatus>
+        PARSER = new com.google.protobuf.AbstractParser<RefreshVehicleStatus>() {
+      @java.lang.Override
+      public RefreshVehicleStatus parsePartialFrom(
+          com.google.protobuf.CodedInputStream input,
+          com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+          throws com.google.protobuf.InvalidProtocolBufferException {
+        Builder builder = newBuilder();
+        try {
+          builder.mergeFrom(input, extensionRegistry);
+        } catch (com.google.protobuf.InvalidProtocolBufferException e) {
+          throw e.setUnfinishedMessage(builder.buildPartial());
+        } catch (com.google.protobuf.UninitializedMessageException e) {
+          throw e.asInvalidProtocolBufferException().setUnfinishedMessage(builder.buildPartial());
+        } catch (java.io.IOException e) {
+          throw new com.google.protobuf.InvalidProtocolBufferException(e)
+              .setUnfinishedMessage(builder.buildPartial());
+        }
+        return builder.buildPartial();
+      }
+    };
+
+    public static com.google.protobuf.Parser<RefreshVehicleStatus> parser() {
+      return PARSER;
+    }
+
+    @java.lang.Override
+    public com.google.protobuf.Parser<RefreshVehicleStatus> getParserForType() {
+      return PARSER;
+    }
+
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus getDefaultInstanceForType() {
+      return DEFAULT_INSTANCE;
+    }
+
+  }
+
+  public interface RefreshVehicleStatusUpdateOrBuilder extends
+      // @@protoc_insertion_point(interface_extends:proto.RefreshVehicleStatusUpdate)
+      com.google.protobuf.MessageOrBuilder {
+
+    /**
+     * <code>int64 sequence_number = 1;</code>
+     * @return The sequenceNumber.
+     */
+    long getSequenceNumber();
+
+    /**
+     * <code>int64 sequence_number_of_vep_update = 2;</code>
+     * @return The sequenceNumberOfVepUpdate.
+     */
+    long getSequenceNumberOfVepUpdate();
+
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+     * @return The enum numeric value on the wire for state.
+     */
+    int getStateValue();
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+     * @return The state.
+     */
+    com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState getState();
+  }
+  /**
+   * <pre>
+   * Progress of a requested vehicle status refresh (PushMessage field 26)
+   * </pre>
+   *
+   * Protobuf type {@code proto.RefreshVehicleStatusUpdate}
+   */
+  public static final class RefreshVehicleStatusUpdate extends
+      com.google.protobuf.GeneratedMessage implements
+      // @@protoc_insertion_point(message_implements:proto.RefreshVehicleStatusUpdate)
+      RefreshVehicleStatusUpdateOrBuilder {
+  private static final long serialVersionUID = 0L;
+    static {
+      com.google.protobuf.RuntimeVersion.validateProtobufGencodeVersion(
+        com.google.protobuf.RuntimeVersion.RuntimeDomain.PUBLIC,
+        /* major= */ 4,
+        /* minor= */ 35,
+        /* patch= */ 1,
+        /* suffix= */ "",
+        "RefreshVehicleStatusUpdate");
+    }
+    // Use RefreshVehicleStatusUpdate.newBuilder() to construct.
+    private RefreshVehicleStatusUpdate(com.google.protobuf.GeneratedMessage.Builder<?> builder) {
+      super(builder);
+    }
+    private RefreshVehicleStatusUpdate() {
+      state_ = 0;
+    }
+
+    public static final com.google.protobuf.Descriptors.Descriptor
+        getDescriptor() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatusUpdate_descriptor;
+    }
+
+    @java.lang.Override
+    public com.google.protobuf.Descriptors.Descriptor getDescriptorForType() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatusUpdate_descriptor;
+    }
+
+    @java.lang.Override
+    protected com.google.protobuf.GeneratedMessage.FieldAccessorTable
+        internalGetFieldAccessorTable() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatusUpdate_fieldAccessorTable
+          .ensureFieldAccessorsInitialized(
+              com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.class, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.Builder.class);
+    }
+
+    public static final int SEQUENCE_NUMBER_FIELD_NUMBER = 1;
+    private long sequenceNumber_ = 0L;
+    /**
+     * <code>int64 sequence_number = 1;</code>
+     * @return The sequenceNumber.
+     */
+    @java.lang.Override
+    public long getSequenceNumber() {
+      return sequenceNumber_;
+    }
+
+    public static final int SEQUENCE_NUMBER_OF_VEP_UPDATE_FIELD_NUMBER = 2;
+    private long sequenceNumberOfVepUpdate_ = 0L;
+    /**
+     * <code>int64 sequence_number_of_vep_update = 2;</code>
+     * @return The sequenceNumberOfVepUpdate.
+     */
+    @java.lang.Override
+    public long getSequenceNumberOfVepUpdate() {
+      return sequenceNumberOfVepUpdate_;
+    }
+
+    public static final int STATE_FIELD_NUMBER = 3;
+    private int state_ = 0;
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+     * @return The enum numeric value on the wire for state.
+     */
+    @java.lang.Override public int getStateValue() {
+      return state_;
+    }
+    /**
+     * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+     * @return The state.
+     */
+    @java.lang.Override public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState getState() {
+      com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState result = com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState.forNumber(state_);
+      return result == null ? com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState.UNRECOGNIZED : result;
+    }
+
+    private byte memoizedIsInitialized = -1;
+    @java.lang.Override
+    public final boolean isInitialized() {
+      byte isInitialized = memoizedIsInitialized;
+      if (isInitialized == 1) return true;
+      if (isInitialized == 0) return false;
+
+      memoizedIsInitialized = 1;
+      return true;
+    }
+
+    @java.lang.Override
+    public void writeTo(com.google.protobuf.CodedOutputStream output)
+                        throws java.io.IOException {
+      if (sequenceNumber_ != 0L) {
+        output.writeInt64(1, sequenceNumber_);
+      }
+      if (sequenceNumberOfVepUpdate_ != 0L) {
+        output.writeInt64(2, sequenceNumberOfVepUpdate_);
+      }
+      if (state_ != com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState.REFRESH_VEHICLE_STATUS_UPDATE_STATE_UNKNOWN.getNumber()) {
+        output.writeEnum(3, state_);
+      }
+      getUnknownFields().writeTo(output);
+    }
+    private int computeSerializedSize_0() {
+      int size = 0;
+      if (sequenceNumber_ != 0L) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeInt64Size(1, sequenceNumber_);
+      }
+      if (sequenceNumberOfVepUpdate_ != 0L) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeInt64Size(2, sequenceNumberOfVepUpdate_);
+      }
+      if (state_ != com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState.REFRESH_VEHICLE_STATUS_UPDATE_STATE_UNKNOWN.getNumber()) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeEnumSize(3, state_);
+      }
+      return size;
+    }
+    @java.lang.Override
+    public int getSerializedSize() {
+      int size = memoizedSize;
+      if (size != -1) return size;
+
+      size = 0;
+      size += computeSerializedSize_0();
+      size += getUnknownFields().getSerializedSize();
+      memoizedSize = size;
+      return size;
+    }
+
+    @java.lang.Override
+    public boolean equals(final java.lang.Object obj) {
+      if (obj == this) {
+       return true;
+      }
+      if (!(obj instanceof com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate)) {
+        return super.equals(obj);
+      }
+      com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate other = (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) obj;
+
+      if (getSequenceNumber()
+          != other.getSequenceNumber()) return false;
+      if (getSequenceNumberOfVepUpdate()
+          != other.getSequenceNumberOfVepUpdate()) return false;
+      if (state_ != other.state_) return false;
+      if (!getUnknownFields().equals(other.getUnknownFields())) return false;
+      return true;
+    }
+
+    @java.lang.Override
+    public int hashCode() {
+      if (memoizedHashCode != 0) {
+        return memoizedHashCode;
+      }
+      int hash = 41;
+      hash = (19 * hash) + getDescriptor().hashCode();
+      hash = (37 * hash) + SEQUENCE_NUMBER_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+          getSequenceNumber());
+      hash = (37 * hash) + SEQUENCE_NUMBER_OF_VEP_UPDATE_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+          getSequenceNumberOfVepUpdate());
+      hash = (37 * hash) + STATE_FIELD_NUMBER;
+      hash = (53 * hash) + state_;
+      hash = (29 * hash) + getUnknownFields().hashCode();
+      memoizedHashCode = hash;
+      return hash;
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(
+        java.nio.ByteBuffer data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(
+        java.nio.ByteBuffer data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(
+        com.google.protobuf.ByteString data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(
+        com.google.protobuf.ByteString data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(byte[] data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(
+        byte[] data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(java.io.InputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(
+        java.io.InputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input, extensionRegistry);
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseDelimitedFrom(java.io.InputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseDelimitedWithIOException(PARSER, input);
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseDelimitedFrom(
+        java.io.InputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseDelimitedWithIOException(PARSER, input, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(
+        com.google.protobuf.CodedInputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate parseFrom(
+        com.google.protobuf.CodedInputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input, extensionRegistry);
+    }
+
+    @java.lang.Override
+    public Builder newBuilderForType() { return newBuilder(); }
+    public static Builder newBuilder() {
+      return DEFAULT_INSTANCE.toBuilder();
+    }
+    public static Builder newBuilder(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate prototype) {
+      return DEFAULT_INSTANCE.toBuilder().mergeFrom(prototype);
+    }
+    @java.lang.Override
+    public Builder toBuilder() {
+      return this == DEFAULT_INSTANCE
+          ? new Builder() : new Builder().mergeFrom(this);
+    }
+
+    @java.lang.Override
+    protected Builder newBuilderForType(
+        com.google.protobuf.GeneratedMessage.BuilderParent parent) {
+      Builder builder = new Builder(parent);
+      return builder;
+    }
+    /**
+     * <pre>
+     * Progress of a requested vehicle status refresh (PushMessage field 26)
+     * </pre>
+     *
+     * Protobuf type {@code proto.RefreshVehicleStatusUpdate}
+     */
+    public static final class Builder extends
+        com.google.protobuf.GeneratedMessage.Builder<Builder> implements
+        // @@protoc_insertion_point(builder_implements:proto.RefreshVehicleStatusUpdate)
+        com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateOrBuilder {
+      public static final com.google.protobuf.Descriptors.Descriptor
+          getDescriptor() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatusUpdate_descriptor;
+      }
+
+      @java.lang.Override
+      protected com.google.protobuf.GeneratedMessage.FieldAccessorTable
+          internalGetFieldAccessorTable() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatusUpdate_fieldAccessorTable
+            .ensureFieldAccessorsInitialized(
+                com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.class, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.Builder.class);
+      }
+
+      // Construct using com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.newBuilder()
+      private Builder() {
+
+      }
+
+      private Builder(
+          com.google.protobuf.GeneratedMessage.BuilderParent parent) {
+        super(parent);
+
+      }
+      @java.lang.Override
+      public Builder clear() {
+        super.clear();
+        bitField0_ = 0;
+        sequenceNumber_ = 0L;
+        sequenceNumberOfVepUpdate_ = 0L;
+        state_ = 0;
+        return this;
+      }
+
+      @java.lang.Override
+      public com.google.protobuf.Descriptors.Descriptor
+          getDescriptorForType() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_RefreshVehicleStatusUpdate_descriptor;
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate getDefaultInstanceForType() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance();
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate build() {
+        com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate result = buildPartial();
+        if (!result.isInitialized()) {
+          throw newUninitializedMessageException(result);
+        }
+        return result;
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate buildPartial() {
+        com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate result = new com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate(this);
+        if (bitField0_ != 0) { buildPartial0(result); }
+        onBuilt();
+        return result;
+      }
+
+      private void buildPartial0(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate result) {
+        int from_bitField0_ = bitField0_;
+        if (((from_bitField0_ & 0x00000001) != 0)) {
+          result.sequenceNumber_ = sequenceNumber_;
+        }
+        if (((from_bitField0_ & 0x00000002) != 0)) {
+          result.sequenceNumberOfVepUpdate_ = sequenceNumberOfVepUpdate_;
+        }
+        if (((from_bitField0_ & 0x00000004) != 0)) {
+          result.state_ = state_;
+        }
+      }
+
+      @java.lang.Override
+      public Builder mergeFrom(com.google.protobuf.Message other) {
+        if (other instanceof com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate) {
+          return mergeFrom((com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate)other);
+        } else {
+          super.mergeFrom(other);
+          return this;
+        }
+      }
+
+      public Builder mergeFrom(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate other) {
+        if (other == com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate.getDefaultInstance()) return this;
+        if (other.getSequenceNumber() != 0L) {
+          setSequenceNumber(other.getSequenceNumber());
+        }
+        if (other.getSequenceNumberOfVepUpdate() != 0L) {
+          setSequenceNumberOfVepUpdate(other.getSequenceNumberOfVepUpdate());
+        }
+        if (other.state_ != 0) {
+          setStateValue(other.getStateValue());
+        }
+        this.mergeUnknownFields(other.getUnknownFields());
+        onChanged();
+        return this;
+      }
+
+      @java.lang.Override
+      public final boolean isInitialized() {
+        return true;
+      }
+
+      @java.lang.Override
+      public Builder mergeFrom(
+          com.google.protobuf.CodedInputStream input,
+          com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+          throws java.io.IOException {
+        if (extensionRegistry == null) {
+          throw new java.lang.NullPointerException();
+        }
+        try {
+          boolean done = false;
+          while (!done) {
+            int tag = input.readTag();
+            switch (tag) {
+              case 0:
+                done = true;
+                break;
+              case 8: {
+                sequenceNumber_ = input.readInt64();
+                bitField0_ |= 0x00000001;
+                break;
+              } // case 8
+              case 16: {
+                sequenceNumberOfVepUpdate_ = input.readInt64();
+                bitField0_ |= 0x00000002;
+                break;
+              } // case 16
+              case 24: {
+                state_ = input.readEnum();
+                bitField0_ |= 0x00000004;
+                break;
+              } // case 24
+              default: {
+                if (!super.parseUnknownField(input, extensionRegistry, tag)) {
+                  done = true; // was an endgroup tag
+                }
+                break;
+              } // default:
+            } // switch (tag)
+          } // while (!done)
+        } catch (com.google.protobuf.InvalidProtocolBufferException e) {
+          throw e.unwrapIOException();
+        } finally {
+          onChanged();
+        } // finally
+        return this;
+      }
+      private int bitField0_;
+
+      private long sequenceNumber_ ;
+      /**
+       * <code>int64 sequence_number = 1;</code>
+       * @return The sequenceNumber.
+       */
+      @java.lang.Override
+      public long getSequenceNumber() {
+        return sequenceNumber_;
+      }
+      /**
+       * <code>int64 sequence_number = 1;</code>
+       * @param value The sequenceNumber to set.
+       * @return This builder for chaining.
+       */
+      public Builder setSequenceNumber(long value) {
+
+        sequenceNumber_ = value;
+        bitField0_ |= 0x00000001;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>int64 sequence_number = 1;</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearSequenceNumber() {
+        bitField0_ = (bitField0_ & ~0x00000001);
+        sequenceNumber_ = 0L;
+        onChanged();
+        return this;
+      }
+
+      private long sequenceNumberOfVepUpdate_ ;
+      /**
+       * <code>int64 sequence_number_of_vep_update = 2;</code>
+       * @return The sequenceNumberOfVepUpdate.
+       */
+      @java.lang.Override
+      public long getSequenceNumberOfVepUpdate() {
+        return sequenceNumberOfVepUpdate_;
+      }
+      /**
+       * <code>int64 sequence_number_of_vep_update = 2;</code>
+       * @param value The sequenceNumberOfVepUpdate to set.
+       * @return This builder for chaining.
+       */
+      public Builder setSequenceNumberOfVepUpdate(long value) {
+
+        sequenceNumberOfVepUpdate_ = value;
+        bitField0_ |= 0x00000002;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>int64 sequence_number_of_vep_update = 2;</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearSequenceNumberOfVepUpdate() {
+        bitField0_ = (bitField0_ & ~0x00000002);
+        sequenceNumberOfVepUpdate_ = 0L;
+        onChanged();
+        return this;
+      }
+
+      private int state_ = 0;
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+       * @return The enum numeric value on the wire for state.
+       */
+      @java.lang.Override public int getStateValue() {
+        return state_;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+       * @param value The enum numeric value on the wire for state to set.
+       * @return This builder for chaining.
+       */
+      public Builder setStateValue(int value) {
+        state_ = value;
+        bitField0_ |= 0x00000004;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+       * @return The state.
+       */
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState getState() {
+        com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState result = com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState.forNumber(state_);
+        return result == null ? com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState.UNRECOGNIZED : result;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+       * @param value The state to set.
+       * @throws IllegalArgumentException if UNRECOGNIZED is provided.
+       * @return This builder for chaining.
+       */
+      public Builder setState(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdateState value) {
+        if (value == null) { throw new NullPointerException(); }
+        bitField0_ |= 0x00000004;
+        state_ = value.getNumber();
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatusUpdateState state = 3;</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearState() {
+        bitField0_ = (bitField0_ & ~0x00000004);
+        state_ = 0;
+        onChanged();
+        return this;
+      }
+
+      // @@protoc_insertion_point(builder_scope:proto.RefreshVehicleStatusUpdate)
+    }
+
+    // @@protoc_insertion_point(class_scope:proto.RefreshVehicleStatusUpdate)
+    private static final com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate DEFAULT_INSTANCE;
+    static {
+      DEFAULT_INSTANCE = new com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate();
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate getDefaultInstance() {
+      return DEFAULT_INSTANCE;
+    }
+
+    private static final com.google.protobuf.Parser<RefreshVehicleStatusUpdate>
+        PARSER = new com.google.protobuf.AbstractParser<RefreshVehicleStatusUpdate>() {
+      @java.lang.Override
+      public RefreshVehicleStatusUpdate parsePartialFrom(
+          com.google.protobuf.CodedInputStream input,
+          com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+          throws com.google.protobuf.InvalidProtocolBufferException {
+        Builder builder = newBuilder();
+        try {
+          builder.mergeFrom(input, extensionRegistry);
+        } catch (com.google.protobuf.InvalidProtocolBufferException e) {
+          throw e.setUnfinishedMessage(builder.buildPartial());
+        } catch (com.google.protobuf.UninitializedMessageException e) {
+          throw e.asInvalidProtocolBufferException().setUnfinishedMessage(builder.buildPartial());
+        } catch (java.io.IOException e) {
+          throw new com.google.protobuf.InvalidProtocolBufferException(e)
+              .setUnfinishedMessage(builder.buildPartial());
+        }
+        return builder.buildPartial();
+      }
+    };
+
+    public static com.google.protobuf.Parser<RefreshVehicleStatusUpdate> parser() {
+      return PARSER;
+    }
+
+    @java.lang.Override
+    public com.google.protobuf.Parser<RefreshVehicleStatusUpdate> getParserForType() {
+      return PARSER;
+    }
+
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusUpdate getDefaultInstanceForType() {
+      return DEFAULT_INSTANCE;
+    }
+
+  }
+
+  public interface AcknowledgeRefreshVehicleStatusUpdatesOrBuilder extends
+      // @@protoc_insertion_point(interface_extends:proto.AcknowledgeRefreshVehicleStatusUpdates)
+      com.google.protobuf.MessageOrBuilder {
+
+    /**
+     * <code>int64 sequence_number = 1;</code>
+     * @return The sequenceNumber.
+     */
+    long getSequenceNumber();
+  }
+  /**
+   * <pre>
+   * Acknowledge receipt of refresh vehicle status updates (ClientMessage field 31)
+   * </pre>
+   *
+   * Protobuf type {@code proto.AcknowledgeRefreshVehicleStatusUpdates}
+   */
+  public static final class AcknowledgeRefreshVehicleStatusUpdates extends
+      com.google.protobuf.GeneratedMessage implements
+      // @@protoc_insertion_point(message_implements:proto.AcknowledgeRefreshVehicleStatusUpdates)
+      AcknowledgeRefreshVehicleStatusUpdatesOrBuilder {
+  private static final long serialVersionUID = 0L;
+    static {
+      com.google.protobuf.RuntimeVersion.validateProtobufGencodeVersion(
+        com.google.protobuf.RuntimeVersion.RuntimeDomain.PUBLIC,
+        /* major= */ 4,
+        /* minor= */ 35,
+        /* patch= */ 1,
+        /* suffix= */ "",
+        "AcknowledgeRefreshVehicleStatusUpdates");
+    }
+    // Use AcknowledgeRefreshVehicleStatusUpdates.newBuilder() to construct.
+    private AcknowledgeRefreshVehicleStatusUpdates(com.google.protobuf.GeneratedMessage.Builder<?> builder) {
+      super(builder);
+    }
+    private AcknowledgeRefreshVehicleStatusUpdates() {
+    }
+
+    public static final com.google.protobuf.Descriptors.Descriptor
+        getDescriptor() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_descriptor;
+    }
+
+    @java.lang.Override
+    public com.google.protobuf.Descriptors.Descriptor getDescriptorForType() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_descriptor;
+    }
+
+    @java.lang.Override
+    protected com.google.protobuf.GeneratedMessage.FieldAccessorTable
+        internalGetFieldAccessorTable() {
+      return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_fieldAccessorTable
+          .ensureFieldAccessorsInitialized(
+              com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.class, com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.Builder.class);
+    }
+
+    public static final int SEQUENCE_NUMBER_FIELD_NUMBER = 1;
+    private long sequenceNumber_ = 0L;
+    /**
+     * <code>int64 sequence_number = 1;</code>
+     * @return The sequenceNumber.
+     */
+    @java.lang.Override
+    public long getSequenceNumber() {
+      return sequenceNumber_;
+    }
+
+    private byte memoizedIsInitialized = -1;
+    @java.lang.Override
+    public final boolean isInitialized() {
+      byte isInitialized = memoizedIsInitialized;
+      if (isInitialized == 1) return true;
+      if (isInitialized == 0) return false;
+
+      memoizedIsInitialized = 1;
+      return true;
+    }
+
+    @java.lang.Override
+    public void writeTo(com.google.protobuf.CodedOutputStream output)
+                        throws java.io.IOException {
+      if (sequenceNumber_ != 0L) {
+        output.writeInt64(1, sequenceNumber_);
+      }
+      getUnknownFields().writeTo(output);
+    }
+    private int computeSerializedSize_0() {
+      int size = 0;
+      if (sequenceNumber_ != 0L) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeInt64Size(1, sequenceNumber_);
+      }
+      return size;
+    }
+    @java.lang.Override
+    public int getSerializedSize() {
+      int size = memoizedSize;
+      if (size != -1) return size;
+
+      size = 0;
+      size += computeSerializedSize_0();
+      size += getUnknownFields().getSerializedSize();
+      memoizedSize = size;
+      return size;
+    }
+
+    @java.lang.Override
+    public boolean equals(final java.lang.Object obj) {
+      if (obj == this) {
+       return true;
+      }
+      if (!(obj instanceof com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates)) {
+        return super.equals(obj);
+      }
+      com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates other = (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) obj;
+
+      if (getSequenceNumber()
+          != other.getSequenceNumber()) return false;
+      if (!getUnknownFields().equals(other.getUnknownFields())) return false;
+      return true;
+    }
+
+    @java.lang.Override
+    public int hashCode() {
+      if (memoizedHashCode != 0) {
+        return memoizedHashCode;
+      }
+      int hash = 41;
+      hash = (19 * hash) + getDescriptor().hashCode();
+      hash = (37 * hash) + SEQUENCE_NUMBER_FIELD_NUMBER;
+      hash = (53 * hash) + com.google.protobuf.Internal.hashLong(
+          getSequenceNumber());
+      hash = (29 * hash) + getUnknownFields().hashCode();
+      memoizedHashCode = hash;
+      return hash;
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(
+        java.nio.ByteBuffer data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(
+        java.nio.ByteBuffer data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(
+        com.google.protobuf.ByteString data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(
+        com.google.protobuf.ByteString data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(byte[] data)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(
+        byte[] data,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws com.google.protobuf.InvalidProtocolBufferException {
+      return PARSER.parseFrom(data, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(java.io.InputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(
+        java.io.InputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input, extensionRegistry);
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseDelimitedFrom(java.io.InputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseDelimitedWithIOException(PARSER, input);
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseDelimitedFrom(
+        java.io.InputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseDelimitedWithIOException(PARSER, input, extensionRegistry);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(
+        com.google.protobuf.CodedInputStream input)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input);
+    }
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates parseFrom(
+        com.google.protobuf.CodedInputStream input,
+        com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+        throws java.io.IOException {
+      return com.google.protobuf.GeneratedMessage
+          .parseWithIOException(PARSER, input, extensionRegistry);
+    }
+
+    @java.lang.Override
+    public Builder newBuilderForType() { return newBuilder(); }
+    public static Builder newBuilder() {
+      return DEFAULT_INSTANCE.toBuilder();
+    }
+    public static Builder newBuilder(com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates prototype) {
+      return DEFAULT_INSTANCE.toBuilder().mergeFrom(prototype);
+    }
+    @java.lang.Override
+    public Builder toBuilder() {
+      return this == DEFAULT_INSTANCE
+          ? new Builder() : new Builder().mergeFrom(this);
+    }
+
+    @java.lang.Override
+    protected Builder newBuilderForType(
+        com.google.protobuf.GeneratedMessage.BuilderParent parent) {
+      Builder builder = new Builder(parent);
+      return builder;
+    }
+    /**
+     * <pre>
+     * Acknowledge receipt of refresh vehicle status updates (ClientMessage field 31)
+     * </pre>
+     *
+     * Protobuf type {@code proto.AcknowledgeRefreshVehicleStatusUpdates}
+     */
+    public static final class Builder extends
+        com.google.protobuf.GeneratedMessage.Builder<Builder> implements
+        // @@protoc_insertion_point(builder_implements:proto.AcknowledgeRefreshVehicleStatusUpdates)
+        com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdatesOrBuilder {
+      public static final com.google.protobuf.Descriptors.Descriptor
+          getDescriptor() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_descriptor;
+      }
+
+      @java.lang.Override
+      protected com.google.protobuf.GeneratedMessage.FieldAccessorTable
+          internalGetFieldAccessorTable() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_fieldAccessorTable
+            .ensureFieldAccessorsInitialized(
+                com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.class, com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.Builder.class);
+      }
+
+      // Construct using com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.newBuilder()
+      private Builder() {
+
+      }
+
+      private Builder(
+          com.google.protobuf.GeneratedMessage.BuilderParent parent) {
+        super(parent);
+
+      }
+      @java.lang.Override
+      public Builder clear() {
+        super.clear();
+        bitField0_ = 0;
+        sequenceNumber_ = 0L;
+        return this;
+      }
+
+      @java.lang.Override
+      public com.google.protobuf.Descriptors.Descriptor
+          getDescriptorForType() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_descriptor;
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates getDefaultInstanceForType() {
+        return com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance();
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates build() {
+        com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates result = buildPartial();
+        if (!result.isInitialized()) {
+          throw newUninitializedMessageException(result);
+        }
+        return result;
+      }
+
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates buildPartial() {
+        com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates result = new com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates(this);
+        if (bitField0_ != 0) { buildPartial0(result); }
+        onBuilt();
+        return result;
+      }
+
+      private void buildPartial0(com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates result) {
+        int from_bitField0_ = bitField0_;
+        if (((from_bitField0_ & 0x00000001) != 0)) {
+          result.sequenceNumber_ = sequenceNumber_;
+        }
+      }
+
+      @java.lang.Override
+      public Builder mergeFrom(com.google.protobuf.Message other) {
+        if (other instanceof com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) {
+          return mergeFrom((com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates)other);
+        } else {
+          super.mergeFrom(other);
+          return this;
+        }
+      }
+
+      public Builder mergeFrom(com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates other) {
+        if (other == com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance()) return this;
+        if (other.getSequenceNumber() != 0L) {
+          setSequenceNumber(other.getSequenceNumber());
+        }
+        this.mergeUnknownFields(other.getUnknownFields());
+        onChanged();
+        return this;
+      }
+
+      @java.lang.Override
+      public final boolean isInitialized() {
+        return true;
+      }
+
+      @java.lang.Override
+      public Builder mergeFrom(
+          com.google.protobuf.CodedInputStream input,
+          com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+          throws java.io.IOException {
+        if (extensionRegistry == null) {
+          throw new java.lang.NullPointerException();
+        }
+        try {
+          boolean done = false;
+          while (!done) {
+            int tag = input.readTag();
+            switch (tag) {
+              case 0:
+                done = true;
+                break;
+              case 8: {
+                sequenceNumber_ = input.readInt64();
+                bitField0_ |= 0x00000001;
+                break;
+              } // case 8
+              default: {
+                if (!super.parseUnknownField(input, extensionRegistry, tag)) {
+                  done = true; // was an endgroup tag
+                }
+                break;
+              } // default:
+            } // switch (tag)
+          } // while (!done)
+        } catch (com.google.protobuf.InvalidProtocolBufferException e) {
+          throw e.unwrapIOException();
+        } finally {
+          onChanged();
+        } // finally
+        return this;
+      }
+      private int bitField0_;
+
+      private long sequenceNumber_ ;
+      /**
+       * <code>int64 sequence_number = 1;</code>
+       * @return The sequenceNumber.
+       */
+      @java.lang.Override
+      public long getSequenceNumber() {
+        return sequenceNumber_;
+      }
+      /**
+       * <code>int64 sequence_number = 1;</code>
+       * @param value The sequenceNumber to set.
+       * @return This builder for chaining.
+       */
+      public Builder setSequenceNumber(long value) {
+
+        sequenceNumber_ = value;
+        bitField0_ |= 0x00000001;
+        onChanged();
+        return this;
+      }
+      /**
+       * <code>int64 sequence_number = 1;</code>
+       * @return This builder for chaining.
+       */
+      public Builder clearSequenceNumber() {
+        bitField0_ = (bitField0_ & ~0x00000001);
+        sequenceNumber_ = 0L;
+        onChanged();
+        return this;
+      }
+
+      // @@protoc_insertion_point(builder_scope:proto.AcknowledgeRefreshVehicleStatusUpdates)
+    }
+
+    // @@protoc_insertion_point(class_scope:proto.AcknowledgeRefreshVehicleStatusUpdates)
+    private static final com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates DEFAULT_INSTANCE;
+    static {
+      DEFAULT_INSTANCE = new com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates();
+    }
+
+    public static com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates getDefaultInstance() {
+      return DEFAULT_INSTANCE;
+    }
+
+    private static final com.google.protobuf.Parser<AcknowledgeRefreshVehicleStatusUpdates>
+        PARSER = new com.google.protobuf.AbstractParser<AcknowledgeRefreshVehicleStatusUpdates>() {
+      @java.lang.Override
+      public AcknowledgeRefreshVehicleStatusUpdates parsePartialFrom(
+          com.google.protobuf.CodedInputStream input,
+          com.google.protobuf.ExtensionRegistryLite extensionRegistry)
+          throws com.google.protobuf.InvalidProtocolBufferException {
+        Builder builder = newBuilder();
+        try {
+          builder.mergeFrom(input, extensionRegistry);
+        } catch (com.google.protobuf.InvalidProtocolBufferException e) {
+          throw e.setUnfinishedMessage(builder.buildPartial());
+        } catch (com.google.protobuf.UninitializedMessageException e) {
+          throw e.asInvalidProtocolBufferException().setUnfinishedMessage(builder.buildPartial());
+        } catch (java.io.IOException e) {
+          throw new com.google.protobuf.InvalidProtocolBufferException(e)
+              .setUnfinishedMessage(builder.buildPartial());
+        }
+        return builder.buildPartial();
+      }
+    };
+
+    public static com.google.protobuf.Parser<AcknowledgeRefreshVehicleStatusUpdates> parser() {
+      return PARSER;
+    }
+
+    @java.lang.Override
+    public com.google.protobuf.Parser<AcknowledgeRefreshVehicleStatusUpdates> getParserForType() {
+      return PARSER;
+    }
+
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates getDefaultInstanceForType() {
       return DEFAULT_INSTANCE;
     }
 
@@ -260083,6 +262049,21 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate defaultValue) {
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
       internal_static_proto_AcknowledgeVehicleStatusUpdates_fieldAccessorTable;
   private static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_proto_RefreshVehicleStatus_descriptor;
+  private static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_proto_RefreshVehicleStatus_fieldAccessorTable;
+  private static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_proto_RefreshVehicleStatusUpdate_descriptor;
+  private static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_proto_RefreshVehicleStatusUpdate_fieldAccessorTable;
+  private static final com.google.protobuf.Descriptors.Descriptor
+    internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_descriptor;
+  private static final 
+    com.google.protobuf.GeneratedMessage.FieldAccessorTable
+      internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_fieldAccessorTable;
+  private static final com.google.protobuf.Descriptors.Descriptor
     internal_static_proto_VSUMetadata_descriptor;
   private static final 
     com.google.protobuf.GeneratedMessage.FieldAccessorTable
@@ -261393,7 +263374,7 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate defaultValue) {
       "\t\0228\n\nattributes\030\002 \003(\0132$.proto.VehicleSta" +
       "tus.AttributesEntry\032P\n\017AttributesEntry\022\013" +
       "\n\003key\030\001 \001(\t\022,\n\005value\030\002 \001(\0132\035.proto.Vehic" +
-      "leAttributeStatus:\0028\001\"\356\007\n\013PushMessage\022\023\n" +
+      "leAttributeStatus:\0028\001\"\272\010\n\013PushMessage\022\023\n" +
       "\013tracking_id\030\005 \001(\t\022%\n\tvepUpdate\030\001 \001(\0132\020." +
       "proto.VEPUpdateH\000\022,\n\nvepUpdates\030\002 \001(\0132\026." +
       "proto.VEPUpdatesByVINH\000\022+\n\014debugMessage\030" +
@@ -261418,1780 +263399,1795 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate defaultValue) {
       "ignedVehiclesH\000\0223\n\021data_change_event\030\025 \001" +
       "(\0132\026.proto.DataChangeEventH\000\022=\n\026vehicle_" +
       "status_updates\030\030 \001(\0132\033.proto.VehicleStat" +
-      "usUpdatesH\000B\005\n\003msgJ\004\010\007\020\010J\004\010\010\020\t\"\304\001\n\rTrack" +
-      "ingEvent\022\023\n\013tracking_id\030\001 \001(\t\022\021\n\ttimesta" +
-      "mp\030\002 \001(\003\022\022\n\nevent_type\030\003 \001(\t\0222\n\007payload\030" +
-      "\004 \003(\0132!.proto.TrackingEvent.PayloadEntry" +
-      "\032C\n\014PayloadEntry\022\013\n\003key\030\001 \001(\t\022\"\n\005value\030\002" +
-      " \001(\0132\023.proto.PayloadValue:\0028\001\"p\n\014Payload" +
-      "Value\022\026\n\014string_value\030\001 \001(\tH\000\022\023\n\tint_val" +
-      "ue\030\002 \001(\005H\000\022\024\n\nbool_value\030\003 \001(\010H\000\022\026\n\014doub" +
-      "le_value\030\004 \001(\001H\000B\005\n\003msg\"4\n\025AcknowledgeVE" +
-      "PRequest\022\027\n\017sequence_number\030\001 \001(\005:\002\030\001\"5\n" +
-      "\032AcknowledgeVEPUpdatesByVIN\022\027\n\017sequence_" +
-      "number\030\001 \001(\005\"1\n\025ConfigurePingInterval\022\030\n" +
-      "\020ping_time_millis\030\001 \001(\005\"4\n\031AcknowledgeVe" +
-      "hicleUpdated\022\027\n\017sequence_number\030\001 \001(\005\";\n" +
-      " AcknowledgePreferredDealerChange\022\027\n\017seq" +
-      "uence_number\030\001 \001(\005\"e\n\016VehicleUpdated\022\027\n\017" +
-      "sequence_number\030\001 \001(\005\022\017\n\007ciam_id\030\002 \001(\t\022\013" +
-      "\n\003vin\030\003 \001(\t\022\034\n\024emit_timestamp_in_ms\030\n \001(" +
-      "\003\"l\n\025PreferredDealerChange\022\027\n\017sequence_n" +
-      "umber\030\001 \001(\005\022\017\n\007ciam_id\030\002 \001(\t\022\013\n\003vin\030\003 \001(" +
-      "\t\022\034\n\024emit_timestamp_in_ms\030\n \001(\003\"5\n\032Ackno" +
-      "wledgeDataChangeEvent\022\027\n\017sequence_number" +
-      "\030\001 \001(\005\"\364\001\n\006Scopes\022\033\n\005scope\030\001 \001(\0162\014.proto" +
-      ".Scope\022\016\n\006ciamId\030\002 \001(\t\022\013\n\003vin\030\003 \001(\t\022D\n\024a" +
-      "dditional_resources\030\004 \003(\0132&.proto.Scopes" +
-      ".AdditionalResourcesEntry\022\030\n\020resource_ci" +
-      "am_id\030\005 \001(\t\022\024\n\014resource_vin\030\006 \001(\t\032:\n\030Add" +
-      "itionalResourcesEntry\022\013\n\003key\030\001 \001(\t\022\r\n\005va" +
-      "lue\030\002 \001(\t:\0028\001\"^\n\017DataChangeEvent\022\035\n\006scop" +
-      "es\030\001 \003(\0132\r.proto.Scopes\022\023\n\013tracking_id\030\002" +
-      " \001(\t\022\027\n\017sequence_number\030\003 \001(\005\"\337\001\n\024Vehicl" +
-      "eStatusUpdates\022\027\n\017sequence_number\030\001 \001(\003\022" +
-      "U\n\026vehicle_status_updates\030\002 \003(\01325.proto." +
-      "VehicleStatusUpdates.VehicleStatusUpdate" +
-      "sEntry\032W\n\031VehicleStatusUpdatesEntry\022\013\n\003k" +
-      "ey\030\001 \001(\t\022)\n\005value\030\002 \001(\0132\032.proto.VehicleS" +
-      "tatusUpdate:\0028\001\":\n\037AcknowledgeVehicleSta" +
-      "tusUpdates\022\027\n\017sequence_number\030\001 \001(\003\"d\n\013V" +
-      "SUMetadata\022-\n\ttimestamp\030\001 \001(\0132\032.google.p" +
-      "rotobuf.Timestamp\022&\n\006status\030\002 \001(\0162\026.prot" +
-      "o.AttributeStatus\"D\n\rBoolAttribute\022\r\n\005va" +
-      "lue\030\001 \001(\010\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUM" +
-      "etadata\"E\n\016Int64Attribute\022\r\n\005value\030\001 \001(\003" +
-      "\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"F" +
-      "\n\017DoubleAttribute\022\r\n\005value\030\001 \001(\001\022$\n\010meta" +
-      "data\030\002 \001(\0132\022.proto.VSUMetadata\"I\n\022Timest" +
-      "ampAttribute\022\r\n\005value\030\001 \001(\003\022$\n\010metadata\030" +
-      "\002 \001(\0132\022.proto.VSUMetadata\"\236\001\n\026Int64Dista" +
-      "nceAttribute\022\r\n\005value\030\001 \001(\003\022$\n\010metadata\030" +
-      "\002 \001(\0132\022.proto.VSUMetadata\0228\n\004unit\030\003 \001(\0162" +
-      "*.proto.VehicleAttributeStatus.DistanceU" +
-      "nit\022\025\n\rdisplay_value\030\004 \001(\t\"\237\001\n\027DoubleDis" +
-      "tanceAttribute\022\r\n\005value\030\001 \001(\001\022$\n\010metadat" +
-      "a\030\002 \001(\0132\022.proto.VSUMetadata\0228\n\004unit\030\003 \001(" +
-      "\0162*.proto.VehicleAttributeStatus.Distanc" +
-      "eUnit\022\025\n\rdisplay_value\030\004 \001(\t\"\237\001\n\027DoubleP" +
-      "ressureAttribute\022\r\n\005value\030\001 \001(\001\022$\n\010metad" +
-      "ata\030\002 \001(\0132\022.proto.VSUMetadata\0228\n\004unit\030\003 " +
-      "\001(\0162*.proto.VehicleAttributeStatus.Press" +
-      "ureUnit\022\025\n\rdisplay_value\030\004 \001(\t\"\231\001\n\024Doubl" +
-      "eSpeedAttribute\022\r\n\005value\030\001 \001(\001\022$\n\010metada" +
-      "ta\030\002 \001(\0132\022.proto.VSUMetadata\0225\n\004unit\030\003 \001" +
-      "(\0162\'.proto.VehicleAttributeStatus.SpeedU" +
-      "nit\022\025\n\rdisplay_value\030\004 \001(\t\"\230\001\n\023Int64Spee" +
-      "dAttribute\022\r\n\005value\030\001 \001(\003\022$\n\010metadata\030\002 " +
-      "\001(\0132\022.proto.VSUMetadata\0225\n\004unit\030\003 \001(\0162\'." +
-      "proto.VehicleAttributeStatus.SpeedUnit\022\025" +
-      "\n\rdisplay_value\030\004 \001(\t\"r\n\016SpeedAlertConf\022" +
-      "1\n\rend_timestamp\030\001 \001(\0132\032.google.protobuf" +
-      ".Timestamp\022-\n\tthreshold\030\002 \001(\0132\032.proto.In" +
-      "t64SpeedAttribute\"\271\001\n$DoubleCombustionCo" +
-      "nsumptionAttribute\022\r\n\005value\030\001 \001(\001\022$\n\010met" +
-      "adata\030\002 \001(\0132\022.proto.VSUMetadata\022E\n\004unit\030" +
-      "\003 \001(\01627.proto.VehicleAttributeStatus.Com" +
-      "bustionConsumptionUnit\022\025\n\rdisplay_value\030" +
-      "\004 \001(\t\"\273\001\n%DoubleElectricityConsumptionAt" +
-      "tribute\022\r\n\005value\030\001 \001(\001\022$\n\010metadata\030\002 \001(\013" +
-      "2\022.proto.VSUMetadata\022F\n\004unit\030\003 \001(\01628.pro" +
-      "to.VehicleAttributeStatus.ElectricityCon" +
-      "sumptionUnit\022\025\n\rdisplay_value\030\004 \001(\t\"\253\001\n\035" +
-      "DoubleGasConsumptionAttribute\022\r\n\005value\030\001" +
-      " \001(\001\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
-      "ta\022>\n\004unit\030\003 \001(\01620.proto.VehicleAttribut" +
-      "eStatus.GasConsumptionUnit\022\025\n\rdisplay_va" +
-      "lue\030\004 \001(\t\"\230\001\n\023Int64RatioAttribute\022\r\n\005val" +
-      "ue\030\001 \001(\003\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
-      "tadata\0225\n\004unit\030\003 \001(\0162\'.proto.VehicleAttr" +
-      "ibuteStatus.RatioUnit\022\025\n\rdisplay_value\030\004" +
-      " \001(\t\"\231\001\n\024DoubleRatioAttribute\022\r\n\005value\030\001" +
-      " \001(\001\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
-      "ta\0225\n\004unit\030\003 \001(\0162\'.proto.VehicleAttribut" +
-      "eStatus.RatioUnit\022\025\n\rdisplay_value\030\004 \001(\t" +
-      "\"\245\001\n\032DoubleTemperatureAttribute\022\r\n\005value" +
+      "usUpdatesH\000\022J\n\035refresh_vehicle_status_up" +
+      "date\030\032 \001(\0132!.proto.RefreshVehicleStatusU" +
+      "pdateH\000B\005\n\003msgJ\004\010\007\020\010J\004\010\010\020\t\"\304\001\n\rTrackingE" +
+      "vent\022\023\n\013tracking_id\030\001 \001(\t\022\021\n\ttimestamp\030\002" +
+      " \001(\003\022\022\n\nevent_type\030\003 \001(\t\0222\n\007payload\030\004 \003(" +
+      "\0132!.proto.TrackingEvent.PayloadEntry\032C\n\014" +
+      "PayloadEntry\022\013\n\003key\030\001 \001(\t\022\"\n\005value\030\002 \001(\013" +
+      "2\023.proto.PayloadValue:\0028\001\"p\n\014PayloadValu" +
+      "e\022\026\n\014string_value\030\001 \001(\tH\000\022\023\n\tint_value\030\002" +
+      " \001(\005H\000\022\024\n\nbool_value\030\003 \001(\010H\000\022\026\n\014double_v" +
+      "alue\030\004 \001(\001H\000B\005\n\003msg\"4\n\025AcknowledgeVEPReq" +
+      "uest\022\027\n\017sequence_number\030\001 \001(\005:\002\030\001\"5\n\032Ack" +
+      "nowledgeVEPUpdatesByVIN\022\027\n\017sequence_numb" +
+      "er\030\001 \001(\005\"1\n\025ConfigurePingInterval\022\030\n\020pin" +
+      "g_time_millis\030\001 \001(\005\"4\n\031AcknowledgeVehicl" +
+      "eUpdated\022\027\n\017sequence_number\030\001 \001(\005\";\n Ack" +
+      "nowledgePreferredDealerChange\022\027\n\017sequenc" +
+      "e_number\030\001 \001(\005\"e\n\016VehicleUpdated\022\027\n\017sequ" +
+      "ence_number\030\001 \001(\005\022\017\n\007ciam_id\030\002 \001(\t\022\013\n\003vi" +
+      "n\030\003 \001(\t\022\034\n\024emit_timestamp_in_ms\030\n \001(\003\"l\n" +
+      "\025PreferredDealerChange\022\027\n\017sequence_numbe" +
+      "r\030\001 \001(\005\022\017\n\007ciam_id\030\002 \001(\t\022\013\n\003vin\030\003 \001(\t\022\034\n" +
+      "\024emit_timestamp_in_ms\030\n \001(\003\"5\n\032Acknowled" +
+      "geDataChangeEvent\022\027\n\017sequence_number\030\001 \001" +
+      "(\005\"\364\001\n\006Scopes\022\033\n\005scope\030\001 \001(\0162\014.proto.Sco" +
+      "pe\022\016\n\006ciamId\030\002 \001(\t\022\013\n\003vin\030\003 \001(\t\022D\n\024addit" +
+      "ional_resources\030\004 \003(\0132&.proto.Scopes.Add" +
+      "itionalResourcesEntry\022\030\n\020resource_ciam_i" +
+      "d\030\005 \001(\t\022\024\n\014resource_vin\030\006 \001(\t\032:\n\030Additio" +
+      "nalResourcesEntry\022\013\n\003key\030\001 \001(\t\022\r\n\005value\030" +
+      "\002 \001(\t:\0028\001\"^\n\017DataChangeEvent\022\035\n\006scopes\030\001" +
+      " \003(\0132\r.proto.Scopes\022\023\n\013tracking_id\030\002 \001(\t" +
+      "\022\027\n\017sequence_number\030\003 \001(\005\"\337\001\n\024VehicleSta" +
+      "tusUpdates\022\027\n\017sequence_number\030\001 \001(\003\022U\n\026v" +
+      "ehicle_status_updates\030\002 \003(\01325.proto.Vehi" +
+      "cleStatusUpdates.VehicleStatusUpdatesEnt" +
+      "ry\032W\n\031VehicleStatusUpdatesEntry\022\013\n\003key\030\001" +
+      " \001(\t\022)\n\005value\030\002 \001(\0132\032.proto.VehicleStatu" +
+      "sUpdate:\0028\001\":\n\037AcknowledgeVehicleStatusU" +
+      "pdates\022\027\n\017sequence_number\030\001 \001(\003\"*\n\024Refre" +
+      "shVehicleStatus\022\022\n\nfin_or_vin\030\002 \001(\t\"\223\001\n\032" +
+      "RefreshVehicleStatusUpdate\022\027\n\017sequence_n" +
+      "umber\030\001 \001(\003\022%\n\035sequence_number_of_vep_up" +
+      "date\030\002 \001(\003\0225\n\005state\030\003 \001(\0162&.proto.Refres" +
+      "hVehicleStatusUpdateState\"A\n&Acknowledge" +
+      "RefreshVehicleStatusUpdates\022\027\n\017sequence_" +
+      "number\030\001 \001(\003\"d\n\013VSUMetadata\022-\n\ttimestamp" +
+      "\030\001 \001(\0132\032.google.protobuf.Timestamp\022&\n\006st" +
+      "atus\030\002 \001(\0162\026.proto.AttributeStatus\"D\n\rBo" +
+      "olAttribute\022\r\n\005value\030\001 \001(\010\022$\n\010metadata\030\002" +
+      " \001(\0132\022.proto.VSUMetadata\"E\n\016Int64Attribu" +
+      "te\022\r\n\005value\030\001 \001(\003\022$\n\010metadata\030\002 \001(\0132\022.pr" +
+      "oto.VSUMetadata\"F\n\017DoubleAttribute\022\r\n\005va" +
+      "lue\030\001 \001(\001\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUM" +
+      "etadata\"I\n\022TimestampAttribute\022\r\n\005value\030\001" +
+      " \001(\003\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
+      "ta\"\236\001\n\026Int64DistanceAttribute\022\r\n\005value\030\001" +
+      " \001(\003\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
+      "ta\0228\n\004unit\030\003 \001(\0162*.proto.VehicleAttribut" +
+      "eStatus.DistanceUnit\022\025\n\rdisplay_value\030\004 " +
+      "\001(\t\"\237\001\n\027DoubleDistanceAttribute\022\r\n\005value" +
       "\030\001 \001(\001\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
-      "data\022;\n\004unit\030\003 \001(\0162-.proto.VehicleAttrib" +
-      "uteStatus.TemperatureUnit\022\025\n\rdisplay_val" +
-      "ue\030\004 \001(\t\"\240\001\n\027Int64ClockHourAttribute\022\r\n\005" +
-      "value\030\001 \001(\003\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
-      "UMetadata\0229\n\004unit\030\003 \001(\0162+.proto.VehicleA" +
-      "ttributeStatus.ClockHourUnit\022\025\n\rdisplay_" +
-      "value\030\004 \001(\t\"\244\001\n\033TimestampClockHourAttrib" +
-      "ute\022\r\n\005value\030\001 \001(\003\022$\n\010metadata\030\002 \001(\0132\022.p" +
-      "roto.VSUMetadata\0229\n\004unit\030\003 \001(\0162+.proto.V" +
-      "ehicleAttributeStatus.ClockHourUnit\022\025\n\rd" +
-      "isplay_value\030\004 \001(\t\"o\n\036AmgStageModeStateE" +
-      "numAttribute\022\'\n\005value\030\001 \001(\0162\030.proto.AmgS" +
-      "tageModeState\022$\n\010metadata\030\002 \001(\0132\022.proto." +
-      "VSUMetadata\"o\n\036AssystOilQuantityEnumAttr" +
-      "ibute\022\'\n\005value\030\001 \001(\0162\030.proto.AssystOilQu" +
-      "antity\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
-      "data\"m\n\035AssystOilWarningEnumAttribute\022&\n" +
-      "\005value\030\001 \001(\0162\027.proto.AssystOilWarning\022$\n" +
-      "\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"g\n\032A" +
-      "uxheatstatusEnumAttribute\022#\n\005value\030\001 \001(\016" +
-      "2\024.proto.Auxheatstatus\022$\n\010metadata\030\002 \001(\013" +
-      "2\022.proto.VSUMetadata\"u\n!Auxheattimeselec" +
-      "tionEnumAttribute\022*\n\005value\030\001 \001(\0162\033.proto" +
-      ".Auxheattimeselection\022$\n\010metadata\030\002 \001(\0132" +
-      "\022.proto.VSUMetadata\"g\n\032BatteryHealthEnum" +
-      "Attribute\022#\n\005value\030\001 \001(\0162\024.proto.Battery" +
-      "Health\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
-      "data\"q\n\037CalibrationRequestEnumAttribute\022" +
-      "(\n\005value\030\001 \001(\0162\031.proto.CalibrationReques" +
-      "t\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"" +
-      "{\n$ChargeCouplerLockStatusEnumAttribute\022" +
-      "-\n\005value\030\001 \001(\0162\036.proto.ChargeCouplerLock" +
-      "Status\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
-      "data\"s\n ChargeCouplerStatusEnumAttribute" +
-      "\022)\n\005value\030\001 \001(\0162\032.proto.ChargeCouplerSta" +
-      "tus\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadat" +
-      "a\"m\n\035ChargeFlapStatusEnumAttribute\022&\n\005va" +
-      "lue\030\001 \001(\0162\027.proto.ChargeFlapStatus\022$\n\010me" +
-      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"\201\001\n\'Cha" +
-      "rgingCompatibilityErrorEnumAttribute\0220\n\005" +
-      "value\030\001 \001(\0162!.proto.ChargingCompatibilit" +
-      "yError\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
-      "data\"\232\001\n(ChargingCouplerErrorDetailsEnum" +
-      "Attribute\022H\n\005value\030\001 \001(\01629.proto.Vehicle" +
-      "AttributeStatus.ChargingCouplerErrorDeta" +
-      "ils\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadat" +
-      "a\"u\n!ChargingErrorDetailsEnumAttribute\022*" +
-      "\n\005value\030\001 \001(\0162\033.proto.ChargingErrorDetai" +
-      "ls\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata" +
-      "\"\252\001\n0ChargingErrorImpossibleChangeTo400V" +
-      "EnumAttribute\022P\n\005value\030\001 \001(\0162A.proto.Veh" +
-      "icleAttributeStatus.ChargingErrorImpossi" +
-      "bleChangeTo400V\022$\n\010metadata\030\002 \001(\0132\022.prot" +
-      "o.VSUMetadata\"\252\001\n0ChargingErrorImpossibl" +
-      "eChangeTo800VEnumAttribute\022P\n\005value\030\001 \001(" +
-      "\0162A.proto.VehicleAttributeStatus.Chargin" +
-      "gErrorImpossibleChangeTo800V\022$\n\010metadata" +
-      "\030\002 \001(\0132\022.proto.VSUMetadata\"\246\001\n.ChargingE" +
-      "rrorVehicleNoSupport400VEnumAttribute\022N\n" +
-      "\005value\030\001 \001(\0162?.proto.VehicleAttributeSta" +
-      "tus.ChargingErrorVehicleNoSupport400V\022$\n" +
-      "\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"}\n%C" +
-      "hargingFlapErrorDetailsEnumAttribute\022.\n\005" +
-      "value\030\001 \001(\0162\037.proto.ChargingFlapErrorDet" +
-      "ails\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
-      "ta\"e\n\031ChargingModeEnumAttribute\022\"\n\005value" +
-      "\030\001 \001(\0162\023.proto.ChargingMode\022$\n\010metadata\030" +
-      "\002 \001(\0132\022.proto.VSUMetadata\"i\n\033Chargingsta" +
-      "tusEnumAttribute\022$\n\005value\030\001 \001(\0162\025.proto." +
-      "Chargingstatus\022$\n\010metadata\030\002 \001(\0132\022.proto" +
-      ".VSUMetadata\"}\n%ChargingStopErrorDetails" +
-      "EnumAttribute\022.\n\005value\030\001 \001(\0162\037.proto.Cha" +
-      "rgingStopErrorDetails\022$\n\010metadata\030\002 \001(\0132" +
-      "\022.proto.VSUMetadata\"\231\001\n3ChildPresenceDet" +
-      "ectionWarningLastEventEnumAttribute\022<\n\005v" +
-      "alue\030\001 \001(\0162-.proto.ChildPresenceDetectio" +
-      "nWarningLastEvent\022$\n\010metadata\030\002 \001(\0132\022.pr" +
-      "oto.VSUMetadata\"\221\001\n/ChildPresenceDetecti" +
-      "onWarningLevelEnumAttribute\0228\n\005value\030\001 \001" +
-      "(\0162).proto.ChildPresenceDetectionWarning" +
-      "Level\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetad" +
-      "ata\"o\n\036DcChargingProfileEnumAttribute\022\'\n" +
-      "\005value\030\001 \001(\0162\030.proto.DcChargingProfile\022$" +
-      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"o\n\036" +
-      "DepartureTimeModeEnumAttribute\022\'\n\005value\030" +
-      "\001 \001(\0162\030.proto.DepartureTimeMode\022$\n\010metad" +
-      "ata\030\002 \001(\0132\022.proto.VSUMetadata\"i\n\033Doorloc" +
-      "kstatusEnumAttribute\022$\n\005value\030\001 \001(\0162\025.pr" +
-      "oto.Doorlockstatus\022$\n\010metadata\030\002 \001(\0132\022.p" +
-      "roto.VSUMetadata\"w\n\"Doorlockstatusvehicl" +
-      "eEnumAttribute\022+\n\005value\030\001 \001(\0162\034.proto.Do" +
-      "orlockstatusvehicle\022$\n\010metadata\030\002 \001(\0132\022." +
-      "proto.VSUMetadata\"a\n\027DoorstatusEnumAttri" +
-      "bute\022 \n\005value\030\001 \001(\0162\021.proto.Doorstatus\022$" +
-      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"o\n\036" +
-      "DoorStatusOverallEnumAttribute\022\'\n\005value\030" +
-      "\001 \001(\0162\030.proto.DoorStatusOverall\022$\n\010metad" +
-      "ata\030\002 \001(\0132\022.proto.VSUMetadata\"g\n\032Doorsta" +
-      "tusgasEnumAttribute\022#\n\005value\030\001 \001(\0162\024.pro" +
-      "to.Doorstatusgas\022$\n\010metadata\030\002 \001(\0132\022.pro" +
-      "to.VSUMetadata\"c\n\030DrivingModeEnumAttribu" +
-      "te\022!\n\005value\030\001 \001(\0162\022.proto.DrivingMode\022$\n" +
-      "\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"u\n!E" +
-      "mergencyPowerSupplyEnumAttribute\022*\n\005valu" +
-      "e\030\001 \001(\0162\033.proto.EmergencyPowerSupply\022$\n\010" +
-      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"m\n\035En" +
-      "gineHoodStatusEnumAttribute\022&\n\005value\030\001 \001" +
-      "(\0162\027.proto.EngineHoodStatus\022$\n\010metadata\030" +
-      "\002 \001(\0132\022.proto.VSUMetadata\"c\n\030EngineState" +
-      "EnumAttribute\022!\n\005value\030\001 \001(\0162\022.proto.Eng" +
-      "ineState\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
-      "tadata\"m\n\035EvsePairingStateEnumAttribute\022" +
-      "&\n\005value\030\001 \001(\0162\027.proto.EvsePairingState\022" +
-      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"}\n" +
-      "%ExteriorMonitoringStatusEnumAttribute\022." +
-      "\n\005value\030\001 \001(\0162\037.proto.ExteriorMonitoring" +
-      "Status\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
-      "data\"w\n\"FilterParticleLoadingEnumAttribu" +
-      "te\022+\n\005value\030\001 \001(\0162\034.proto.FilterParticle" +
-      "Loading\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMet" +
-      "adata\"m\n\035FlipWindowStatusEnumAttribute\022&" +
-      "\n\005value\030\001 \001(\0162\027.proto.FlipWindowStatus\022$" +
-      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\205\001\n" +
-      ")HvBatteryPrecondAvailabilityEnumAttribu" +
-      "te\0222\n\005value\030\001 \001(\0162#.proto.HvBatteryPreco" +
-      "ndAvailability\022$\n\010metadata\030\002 \001(\0132\022.proto" +
-      ".VSUMetadata\"\215\001\n-HvBatteryThermalPropaga" +
-      "tionEventEnumAttribute\0226\n\005value\030\001 \001(\0162\'." +
-      "proto.HvBatteryThermalPropagationEvent\022$" +
-      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"i\n\033" +
-      "HybridWarningsEnumAttribute\022$\n\005value\030\001 \001" +
-      "(\0162\025.proto.HybridWarnings\022$\n\010metadata\030\002 " +
-      "\001(\0132\022.proto.VSUMetadata\"g\n\032Ignitionstate" +
-      "EnumAttribute\022#\n\005value\030\001 \001(\0162\024.proto.Ign" +
-      "itionstate\022$\n\010metadata\030\002 \001(\0132\022.proto.VSU" +
-      "Metadata\"}\n%InteriorMonitoringStatusEnum" +
-      "Attribute\022.\n\005value\030\001 \001(\0162\037.proto.Interio" +
-      "rMonitoringStatus\022$\n\010metadata\030\002 \001(\0132\022.pr" +
-      "oto.VSUMetadata\"\217\001\n.InteriorProtectionSe" +
-      "lectionStatusEnumAttribute\0227\n\005value\030\001 \001(" +
-      "\0162(.proto.InteriorProtectionSelectionSta" +
-      "tus\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadat" +
-      "a\"q\n\037KeyActivationStateEnumAttribute\022(\n\005" +
-      "value\030\001 \001(\0162\031.proto.KeyActivationState\022$" +
-      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"a\n\027" +
-      "LanguageHUEnumAttribute\022 \n\005value\030\001 \001(\0162\021" +
-      ".proto.LanguageHU\022$\n\010metadata\030\002 \001(\0132\022.pr" +
-      "oto.VSUMetadata\"y\n#LastTheftWarningReaso" +
-      "nEnumAttribute\022,\n\005value\030\001 \001(\0162\035.proto.La",
-      "stTheftWarningReason\022$\n\010metadata\030\002 \001(\0132\022" +
-      ".proto.VSUMetadata\"k\n\034OilWarningLevelEnu" +
-      "mAttribute\022%\n\005value\030\001 \001(\0162\026.proto.OilWar" +
-      "ningLevel\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUM" +
-      "etadata\"k\n\034ParkbrakestatusEnumAttribute\022" +
-      "%\n\005value\030\001 \001(\0162\026.proto.Parkbrakestatus\022$" +
-      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\207\001\n" +
-      "*ParkCollisionActivationStatusEnumAttrib" +
-      "ute\0223\n\005value\030\001 \001(\0162$.proto.ParkCollision" +
-      "ActivationStatus\022$\n\010metadata\030\002 \001(\0132\022.pro" +
-      "to.VSUMetadata\"\203\001\n(ParkCollisionInactive" +
-      "ReasonEnumAttribute\0221\n\005value\030\001 \001(\0162\".pro" +
-      "to.ParkCollisionInactiveReason\022$\n\010metada" +
-      "ta\030\002 \001(\0132\022.proto.VSUMetadata\"\221\001\n/ParkCol" +
-      "lisionPictureTransferStatusEnumAttribute" +
-      "\0228\n\005value\030\001 \001(\0162).proto.ParkCollisionPic" +
-      "tureTransferStatus\022$\n\010metadata\030\002 \001(\0132\022.p" +
-      "roto.VSUMetadata\"\205\001\n)ParkCollisionSelect" +
-      "ionStatusEnumAttribute\0222\n\005value\030\001 \001(\0162#." +
-      "proto.ParkCollisionSelectionStatus\022$\n\010me" +
-      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"i\n\033Park" +
-      "EventLevelEnumAttribute\022$\n\005value\030\001 \001(\0162\025" +
-      ".proto.ParkEventLevel\022$\n\010metadata\030\002 \001(\0132" +
-      "\022.proto.VSUMetadata\"\213\001\n,ParkEventPicture" +
-      "SelectionStatusEnumAttribute\0225\n\005value\030\001 " +
-      "\001(\0162&.proto.ParkEventPictureSelectionSta" +
-      "tus\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadat" +
-      "a\"\221\001\n/ParkEventPictureTransmissionStatus" +
-      "EnumAttribute\0228\n\005value\030\001 \001(\0162).proto.Par" +
-      "kEventPictureTransmissionStatus\022$\n\010metad" +
-      "ata\030\002 \001(\0132\022.proto.VSUMetadata\"w\n\"ParkEve" +
-      "ntSensorStatusEnumAttribute\022+\n\005value\030\001 \001" +
-      "(\0162\034.proto.ParkEventSensorStatus\022$\n\010meta" +
-      "data\030\002 \001(\0132\022.proto.VSUMetadata\"g\n\032ParkEv" +
-      "entTypeEnumAttribute\022#\n\005value\030\001 \001(\0162\024.pr" +
-      "oto.ParkEventType\022$\n\010metadata\030\002 \001(\0132\022.pr" +
-      "oto.VSUMetadata\"\213\001\n,PerformanceLimitatio" +
-      "nModeStatusEnumAttribute\0225\n\005value\030\001 \001(\0162" +
-      "&.proto.PerformanceLimitationModeStatus\022" +
-      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"y\n" +
-      "#PictureRecordingStatusEnumAttribute\022,\n\005" +
-      "value\030\001 \001(\0162\035.proto.PictureRecordingStat" +
-      "us\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata" +
-      "\"\211\001\n+PictureTransferSelectionStatusEnumA" +
-      "ttribute\0224\n\005value\030\001 \001(\0162%.proto.PictureT" +
-      "ransferSelectionStatus\022$\n\010metadata\030\002 \001(\013" +
-      "2\022.proto.VSUMetadata\"q\n\037Precondatdepartu" +
-      "reEnumAttribute\022(\n\005value\030\001 \001(\0162\031.proto.P" +
-      "recondatdeparture\022$\n\010metadata\030\002 \001(\0132\022.pr" +
-      "oto.VSUMetadata\"e\n\031PrecondErrorEnumAttri" +
-      "bute\022\"\n\005value\030\001 \001(\0162\023.proto.PrecondError" +
-      "\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"a" +
-      "\n\027PrecondNowEnumAttribute\022 \n\005value\030\001 \001(\016" +
-      "2\021.proto.PrecondNow\022$\n\010metadata\030\002 \001(\0132\022." +
-      "proto.VSUMetadata\"u\n!PrecondOperatingMod" +
-      "eEnumAttribute\022*\n\005value\030\001 \001(\0162\033.proto.Pr" +
-      "econdOperatingMode\022$\n\010metadata\030\002 \001(\0132\022.p" +
-      "roto.VSUMetadata\"c\n\030PrecondSeatEnumAttri" +
-      "bute\022!\n\005value\030\001 \001(\0162\022.proto.PrecondSeat\022" +
-      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\201\001" +
-      "\n\'ProtectionActivationStatusEnumAttribut" +
-      "e\0220\n\005value\030\001 \001(\0162!.proto.ProtectionActiv" +
-      "ationStatus\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
-      "UMetadata\"y\n#ProtectionSensorStatusEnumA" +
-      "ttribute\022,\n\005value\030\001 \001(\0162\035.proto.Protecti" +
-      "onSensorStatus\022$\n\010metadata\030\002 \001(\0132\022.proto" +
-      ".VSUMetadata\"s\n RangeSkipIndicationEnumA" +
-      "ttribute\022)\n\005value\030\001 \001(\0162\032.proto.RangeSki" +
-      "pIndication\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
-      "UMetadata\"g\n\032RooftopstatusEnumAttribute\022" +
-      "#\n\005value\030\001 \001(\0162\024.proto.Rooftopstatus\022$\n\010" +
-      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"w\n\"Se" +
-      "lectedChargeProgramEnumAttribute\022+\n\005valu" +
-      "e\030\001 \001(\0162\034.proto.SelectedChargeProgram\022$\n" +
-      "\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"g\n\032S" +
-      "martChargingEnumAttribute\022#\n\005value\030\001 \001(\016" +
-      "2\024.proto.SmartCharging\022$\n\010metadata\030\002 \001(\013" +
-      "2\022.proto.VSUMetadata\"}\n%SmartChargingAtD" +
-      "epartureEnumAttribute\022.\n\005value\030\001 \001(\0162\037.p" +
-      "roto.SmartChargingAtDeparture\022$\n\010metadat" +
-      "a\030\002 \001(\0132\022.proto.VSUMetadata\"\203\001\n(SohCalib" +
-      "rationNotificationsEnumAttribute\0221\n\005valu" +
-      "e\030\001 \001(\0162\".proto.SohCalibrationNotificati" +
-      "ons\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadat" +
-      "a\"w\n\"SohCalibrationPlannedEnumAttribute\022" +
-      "+\n\005value\030\001 \001(\0162\034.proto.SohCalibrationPla" +
-      "nned\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
-      "ta\"y\n#SohCalibrationRequiredEnumAttribut" +
-      "e\022,\n\005value\030\001 \001(\0162\035.proto.SohCalibrationR" +
-      "equired\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMet" +
-      "adata\"s\n SohCalibrationStateEnumAttribut" +
-      "e\022)\n\005value\030\001 \001(\0162\032.proto.SohCalibrationS" +
-      "tate\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
-      "ta\"y\n#SohFavorableConditionsEnumAttribut" +
-      "e\022,\n\005value\030\001 \001(\0162\035.proto.SohFavorableCon" +
-      "ditions\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMet" +
-      "adata\"k\n\034SpeedUnitFromICEnumAttribute\022%\n" +
-      "\005value\030\001 \001(\0162\026.proto.SpeedUnitFromIC\022$\n\010" +
-      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"s\n St" +
-      "arterBatteryStateEnumAttribute\022)\n\005value\030" +
-      "\001 \001(\0162\032.proto.StarterBatteryState\022$\n\010met" +
-      "adata\030\002 \001(\0132\022.proto.VSUMetadata\"e\n\031Sunro" +
-      "ofEventEnumAttribute\022\"\n\005value\030\001 \001(\0162\023.pr" +
-      "oto.SunroofEvent\022$\n\010metadata\030\002 \001(\0132\022.pro" +
-      "to.VSUMetadata\"g\n\032SunroofstatusEnumAttri" +
-      "bute\022#\n\005value\030\001 \001(\0162\024.proto.Sunroofstatu" +
-      "s\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"" +
-      "q\n\037SunroofStatusBlindEnumAttribute\022(\n\005va" +
-      "lue\030\001 \001(\0162\031.proto.SunroofStatusBlind\022$\n\010" +
-      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\205\001\n)T" +
-      "cuConnectionStateLowChannelEnumAttribute" +
-      "\0222\n\005value\030\001 \001(\0162#.proto.TcuConnectionSta" +
-      "teLowChannel\022$\n\010metadata\030\002 \001(\0132\022.proto.V" +
-      "SUMetadata\"o\n\036TcuThermoShutDownEnumAttri" +
-      "bute\022\'\n\005value\030\001 \001(\0162\030.proto.TcuThermoShu" +
-      "tDown\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetad" +
-      "ata\"o\n\036TemperatureUnitHUEnumAttribute\022\'\n" +
-      "\005value\030\001 \001(\0162\030.proto.TemperatureUnitHU\022$" +
-      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"e\n\031" +
-      "TimeFormatHUEnumAttribute\022\"\n\005value\030\001 \001(\016" +
-      "2\023.proto.TimeFormatHU\022$\n\010metadata\030\002 \001(\0132" +
-      "\022.proto.VSUMetadata\"a\n\027TireMarkerEnumAtt" +
-      "ribute\022 \n\005value\030\001 \001(\0162\021.proto.TireMarker" +
-      "\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"s" +
-      "\n TireSensorAvailableEnumAttribute\022)\n\005va" +
-      "lue\030\001 \001(\0162\032.proto.TireSensorAvailable\022$\n" +
-      "\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"s\n T" +
-      "ireWarningLevelPrwEnumAttribute\022)\n\005value" +
-      "\030\001 \001(\0162\032.proto.TireWarningLevelPrw\022$\n\010me" +
-      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"k\n\034Tire" +
-      "warninglampEnumAttribute\022%\n\005value\030\001 \001(\0162" +
-      "\026.proto.Tirewarninglamp\022$\n\010metadata\030\002 \001(" +
-      "\0132\022.proto.VSUMetadata\"k\n\034Tirewarningsprw" +
-      "EnumAttribute\022%\n\005value\030\001 \001(\0162\026.proto.Tir" +
-      "ewarningsprw\022$\n\010metadata\030\002 \001(\0132\022.proto.V" +
-      "SUMetadata\"k\n\034TirewarningsrdkEnumAttribu" +
-      "te\022%\n\005value\030\001 \001(\0162\026.proto.Tirewarningsrd" +
-      "k\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"" +
-      "\205\001\n)TowProtectionSelectionStatusEnumAttr" +
-      "ibute\0222\n\005value\030\001 \001(\0162#.proto.TowProtecti" +
-      "onSelectionStatus\022$\n\010metadata\030\002 \001(\0132\022.pr" +
-      "oto.VSUMetadata\"k\n\034TrackingStateHuEnumAt" +
-      "tribute\022%\n\005value\030\001 \001(\0162\026.proto.TrackingS" +
-      "tateHu\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
-      "data\"{\n$TurnOffEnginePreWarningEnumAttri" +
-      "bute\022-\n\005value\030\001 \001(\0162\036.proto.TurnOffEngin" +
-      "ePreWarning\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
-      "UMetadata\"\201\001\n\'VehicleDataConnectionState" +
-      "EnumAttribute\0220\n\005value\030\001 \001(\0162!.proto.Veh" +
-      "icleDataConnectionState\022$\n\010metadata\030\002 \001(" +
-      "\0132\022.proto.VSUMetadata\"s\n VehicleHealthSt" +
+      "data\0228\n\004unit\030\003 \001(\0162*.proto.VehicleAttrib" +
+      "uteStatus.DistanceUnit\022\025\n\rdisplay_value\030" +
+      "\004 \001(\t\"\237\001\n\027DoublePressureAttribute\022\r\n\005val" +
+      "ue\030\001 \001(\001\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
+      "tadata\0228\n\004unit\030\003 \001(\0162*.proto.VehicleAttr" +
+      "ibuteStatus.PressureUnit\022\025\n\rdisplay_valu" +
+      "e\030\004 \001(\t\"\231\001\n\024DoubleSpeedAttribute\022\r\n\005valu" +
+      "e\030\001 \001(\001\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMet" +
+      "adata\0225\n\004unit\030\003 \001(\0162\'.proto.VehicleAttri" +
+      "buteStatus.SpeedUnit\022\025\n\rdisplay_value\030\004 " +
+      "\001(\t\"\230\001\n\023Int64SpeedAttribute\022\r\n\005value\030\001 \001" +
+      "(\003\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata" +
+      "\0225\n\004unit\030\003 \001(\0162\'.proto.VehicleAttributeS" +
+      "tatus.SpeedUnit\022\025\n\rdisplay_value\030\004 \001(\t\"r" +
+      "\n\016SpeedAlertConf\0221\n\rend_timestamp\030\001 \001(\0132" +
+      "\032.google.protobuf.Timestamp\022-\n\tthreshold" +
+      "\030\002 \001(\0132\032.proto.Int64SpeedAttribute\"\271\001\n$D" +
+      "oubleCombustionConsumptionAttribute\022\r\n\005v" +
+      "alue\030\001 \001(\001\022$\n\010metadata\030\002 \001(\0132\022.proto.VSU" +
+      "Metadata\022E\n\004unit\030\003 \001(\01627.proto.VehicleAt" +
+      "tributeStatus.CombustionConsumptionUnit\022" +
+      "\025\n\rdisplay_value\030\004 \001(\t\"\273\001\n%DoubleElectri" +
+      "cityConsumptionAttribute\022\r\n\005value\030\001 \001(\001\022" +
+      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\022F\n" +
+      "\004unit\030\003 \001(\01628.proto.VehicleAttributeStat" +
+      "us.ElectricityConsumptionUnit\022\025\n\rdisplay" +
+      "_value\030\004 \001(\t\"\253\001\n\035DoubleGasConsumptionAtt" +
+      "ribute\022\r\n\005value\030\001 \001(\001\022$\n\010metadata\030\002 \001(\0132" +
+      "\022.proto.VSUMetadata\022>\n\004unit\030\003 \001(\01620.prot" +
+      "o.VehicleAttributeStatus.GasConsumptionU" +
+      "nit\022\025\n\rdisplay_value\030\004 \001(\t\"\230\001\n\023Int64Rati" +
+      "oAttribute\022\r\n\005value\030\001 \001(\003\022$\n\010metadata\030\002 " +
+      "\001(\0132\022.proto.VSUMetadata\0225\n\004unit\030\003 \001(\0162\'." +
+      "proto.VehicleAttributeStatus.RatioUnit\022\025" +
+      "\n\rdisplay_value\030\004 \001(\t\"\231\001\n\024DoubleRatioAtt" +
+      "ribute\022\r\n\005value\030\001 \001(\001\022$\n\010metadata\030\002 \001(\0132" +
+      "\022.proto.VSUMetadata\0225\n\004unit\030\003 \001(\0162\'.prot" +
+      "o.VehicleAttributeStatus.RatioUnit\022\025\n\rdi" +
+      "splay_value\030\004 \001(\t\"\245\001\n\032DoubleTemperatureA" +
+      "ttribute\022\r\n\005value\030\001 \001(\001\022$\n\010metadata\030\002 \001(" +
+      "\0132\022.proto.VSUMetadata\022;\n\004unit\030\003 \001(\0162-.pr" +
+      "oto.VehicleAttributeStatus.TemperatureUn" +
+      "it\022\025\n\rdisplay_value\030\004 \001(\t\"\240\001\n\027Int64Clock" +
+      "HourAttribute\022\r\n\005value\030\001 \001(\003\022$\n\010metadata" +
+      "\030\002 \001(\0132\022.proto.VSUMetadata\0229\n\004unit\030\003 \001(\016" +
+      "2+.proto.VehicleAttributeStatus.ClockHou" +
+      "rUnit\022\025\n\rdisplay_value\030\004 \001(\t\"\244\001\n\033Timesta" +
+      "mpClockHourAttribute\022\r\n\005value\030\001 \001(\003\022$\n\010m" +
+      "etadata\030\002 \001(\0132\022.proto.VSUMetadata\0229\n\004uni" +
+      "t\030\003 \001(\0162+.proto.VehicleAttributeStatus.C" +
+      "lockHourUnit\022\025\n\rdisplay_value\030\004 \001(\t\"o\n\036A" +
+      "mgStageModeStateEnumAttribute\022\'\n\005value\030\001" +
+      " \001(\0162\030.proto.AmgStageModeState\022$\n\010metada" +
+      "ta\030\002 \001(\0132\022.proto.VSUMetadata\"o\n\036AssystOi" +
+      "lQuantityEnumAttribute\022\'\n\005value\030\001 \001(\0162\030." +
+      "proto.AssystOilQuantity\022$\n\010metadata\030\002 \001(" +
+      "\0132\022.proto.VSUMetadata\"m\n\035AssystOilWarnin" +
+      "gEnumAttribute\022&\n\005value\030\001 \001(\0162\027.proto.As" +
+      "systOilWarning\022$\n\010metadata\030\002 \001(\0132\022.proto" +
+      ".VSUMetadata\"g\n\032AuxheatstatusEnumAttribu" +
+      "te\022#\n\005value\030\001 \001(\0162\024.proto.Auxheatstatus\022" +
+      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"u\n" +
+      "!AuxheattimeselectionEnumAttribute\022*\n\005va" +
+      "lue\030\001 \001(\0162\033.proto.Auxheattimeselection\022$" +
+      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"g\n\032" +
+      "BatteryHealthEnumAttribute\022#\n\005value\030\001 \001(" +
+      "\0162\024.proto.BatteryHealth\022$\n\010metadata\030\002 \001(" +
+      "\0132\022.proto.VSUMetadata\"q\n\037CalibrationRequ" +
+      "estEnumAttribute\022(\n\005value\030\001 \001(\0162\031.proto." +
+      "CalibrationRequest\022$\n\010metadata\030\002 \001(\0132\022.p" +
+      "roto.VSUMetadata\"{\n$ChargeCouplerLockSta" +
+      "tusEnumAttribute\022-\n\005value\030\001 \001(\0162\036.proto." +
+      "ChargeCouplerLockStatus\022$\n\010metadata\030\002 \001(" +
+      "\0132\022.proto.VSUMetadata\"s\n ChargeCouplerSt" +
       "atusEnumAttribute\022)\n\005value\030\001 \001(\0162\032.proto" +
-      ".VehicleHealthStatus\022$\n\010metadata\030\002 \001(\0132\022" +
-      ".proto.VSUMetadata\"}\n%VehiclePositionErr" +
-      "orCodeEnumAttribute\022.\n\005value\030\001 \001(\0162\037.pro" +
-      "to.VehiclePositionErrorCode\022$\n\010metadata\030" +
-      "\002 \001(\0132\022.proto.VSUMetadata\"\213\001\n,VehicleThe" +
-      "ftAlarmInactiveReasonEnumAttribute\0225\n\005va" +
-      "lue\030\001 \001(\0162&.proto.VehicleTheftAlarmInact" +
-      "iveReason\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUM" +
-      "etadata\"m\n\035WarningwashwaterEnumAttribute" +
-      "\022&\n\005value\030\001 \001(\0162\027.proto.Warningwashwater" +
-      "\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"[" +
-      "\n\024WeekdayEnumAttribute\022\035\n\005value\030\001 \001(\0162\016." +
-      "proto.Weekday\022$\n\010metadata\030\002 \001(\0132\022.proto." +
-      "VSUMetadata\"e\n\031WindowstatusEnumAttribute" +
-      "\022\"\n\005value\030\001 \001(\0162\023.proto.Windowstatus\022$\n\010" +
-      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"o\n\036Wi" +
-      "ndowStatusBlindEnumAttribute\022\'\n\005value\030\001 " +
-      "\001(\0162\030.proto.WindowStatusBlind\022$\n\010metadat" +
-      "a\030\002 \001(\0132\022.proto.VSUMetadata\"s\n WindowSta" +
-      "tusOverallEnumAttribute\022)\n\005value\030\001 \001(\0162\032" +
-      ".proto.WindowStatusOverall\022$\n\010metadata\030\002" +
-      " \001(\0132\022.proto.VSUMetadata\"q\n AmgStageMode" +
-      "ErrorObjectAttribute\022\'\n\005value\030\001 \001(\0132\030.pr" +
-      "oto.AmgStageModeError\022$\n\010metadata\030\002 \001(\0132" +
-      "\022.proto.VSUMetadata\"\202\001\n&ChargingBreakClo" +
-      "ckTimerObjectAttribute\0222\n\005value\030\001 \001(\0132#." +
-      "proto.ChargingBreakClockTimerValue\022$\n\010me" +
-      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"\215\001\n.Cha" +
-      "rgingPredictionDepartureTimeObjectAttrib" +
-      "ute\0225\n\005value\030\001 \001(\0132&.proto.ChargingPredi" +
-      "ctionDepartureTime\022$\n\010metadata\030\002 \001(\0132\022.p" +
-      "roto.VSUMetadata\"y\n$ChargingPredictionSo" +
-      "cObjectAttribute\022+\n\005value\030\001 \001(\0132\034.proto." +
-      "ChargingPredictionSoc\022$\n\010metadata\030\002 \001(\0132" +
-      "\022.proto.VSUMetadata\"{\n%ChargingScheduleA" +
-      "ctiveObjectAttribute\022,\n\005value\030\001 \001(\0132\035.pr" +
-      "oto.ChargingScheduleActive\022$\n\010metadata\030\002" +
-      " \001(\0132\022.proto.VSUMetadata\"\201\001\n(ChargingSch" +
-      "eduleRequestedObjectAttribute\022/\n\005value\030\001" +
-      " \001(\0132 .proto.ChargingScheduleRequested\022$" +
-      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\207\001\n" +
-      "+HvBatteryPrecondRequestStateObjectAttri" +
-      "bute\0222\n\005value\030\001 \001(\0132#.proto.HvBatteryPre" +
-      "condRequestState\022$\n\010metadata\030\002 \001(\0132\022.pro" +
-      "to.VSUMetadata\"y\n$HvBatteryPrecondStateO" +
-      "bjectAttribute\022+\n\005value\030\001 \001(\0132\034.proto.Hv" +
-      "BatteryPrecondState\022$\n\010metadata\030\002 \001(\0132\022." +
-      "proto.VSUMetadata\"\200\001\n%KeylineActivationS" +
-      "tateObjectAttribute\0221\n\005value\030\001 \001(\0132\".pro" +
-      "to.KeylineActivationStateValue\022$\n\010metada" +
-      "ta\030\002 \001(\0132\022.proto.VSUMetadata\"\310\001\n NextDep" +
-      "artureTimeObjectAttribute\022,\n\005value\030\001 \001(\013" +
-      "2\035.proto.NextDepartureTimeValue\022$\n\010metad" +
-      "ata\030\002 \001(\0132\022.proto.VSUMetadata\0229\n\004unit\030\003 " +
-      "\001(\0162+.proto.VehicleAttributeStatus.Clock" +
-      "HourUnit\022\025\n\rdisplay_value\030\004 \001(\t\"}\n&Preco" +
-      "ndOperabilityStateObjectAttribute\022-\n\005val" +
-      "ue\030\001 \001(\0132\036.proto.PrecondOperabilityState" +
-      "\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"g" +
-      "\n\033PrecondStateObjectAttribute\022\"\n\005value\030\001" +
-      " \001(\0132\023.proto.PrecondState\022$\n\010metadata\030\002 " +
-      "\001(\0132\022.proto.VSUMetadata\"}\n&RemoteUpdateS" +
-      "tartStatusObjectAttribute\022-\n\005value\030\001 \001(\013" +
-      "2\036.proto.RemoteUpdateStartStatus\022$\n\010meta" +
-      "data\030\002 \001(\0132\022.proto.VSUMetadata\"i\n\034Weekly" +
-      "ProfileObjectAttribute\022#\n\005value\030\001 \001(\0132\024." +
-      "proto.WeeklyProfile\022$\n\010metadata\030\002 \001(\0132\022." +
-      "proto.VSUMetadata\"k\n\035AuxheatwarningsArra" +
-      "yAttribute\022$\n\005value\030\001 \003(\0162\025.proto.Auxhea" +
-      "twarning\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
-      "tadata\"i\n\031ChargeFlapsArrayAttribute\022&\n\005v" +
-      "alue\030\001 \003(\0132\027.proto.ChargeFlapsEntry\022$\n\010m" +
-      "etadata\030\002 \001(\0132\022.proto.VSUMetadata\"k\n\032Cha" +
-      "rgeInletsArrayAttribute\022\'\n\005value\030\001 \003(\0132\030" +
-      ".proto.ChargeInletsEntry\022$\n\010metadata\030\002 \001" +
-      "(\0132\022.proto.VSUMetadata\"s\n\034ChargePrograms" +
-      "ArrayAttribute\022-\n\005value\030\001 \003(\0132\036.proto.Ch" +
-      "argeProgramParameters\022$\n\010metadata\030\002 \001(\0132" +
-      "\022.proto.VSUMetadata\"~\n&ChargingPowerRest" +
-      "rictionArrayAttribute\022.\n\005value\030\001 \003(\0162\037.p" +
-      "roto.ChargingPowerRestriction\022$\n\010metadat" +
-      "a\030\002 \001(\0132\022.proto.VSUMetadata\"m\n\033ChargingT" +
-      "imerArrayAttribute\022(\n\005value\030\001 \003(\0132\031.prot" +
-      "o.ChargingTimerEntry\022$\n\010metadata\030\002 \001(\0132\022" +
-      ".proto.VSUMetadata\"e\n\030SocprofileArrayAtt" +
-      "ribute\022#\n\005value\030\001 \003(\0132\024.proto.StateOfCha" +
-      "rge\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadat" +
-      "a\"j\n\034SpeedAlertConfArrayAttribute\022$\n\005val" +
-      "ue\030\001 \003(\0132\025.proto.SpeedAlertConf\022$\n\010metad" +
-      "ata\030\002 \001(\0132\022.proto.VSUMetadata\"\365\003\n\037Temper" +
-      "aturePointsArrayAttribute\022F\n\005value\030\001 \003(\013" +
-      "27.proto.TemperaturePointsArrayAttribute" +
-      ".TemperaturePoint\022$\n\010metadata\030\002 \001(\0132\022.pr" +
-      "oto.VSUMetadata\032\343\002\n\020TemperaturePoint\022P\n\004" +
-      "zone\030\001 \001(\0162<.proto.TemperaturePointsArra" +
-      "yAttribute.TemperaturePoint.ZoneR\004zone\022C" +
-      "\n\013temperature\030\002 \001(\0132!.proto.DoubleTemper" +
-      "atureAttributeR\013temperature\022\026\n\006active\030\003 " +
-      "\001(\010R\006active\"\237\001\n\004Zone\022\016\n\nFRONT_LEFT\020\000\022\020\n\014" +
-      "FRONT_CENTER\020\001\022\017\n\013FRONT_RIGHT\020\002\022\r\n\tREAR_" +
-      "LEFT\020\003\022\017\n\013REAR_CENTER\020\004\022\016\n\nREAR_RIGHT\020\005\022" +
-      "\017\n\013REAR_2_LEFT\020\006\022\021\n\rREAR_2_CENTER\020\007\022\020\n\014R" +
-      "EAR_2_RIGHT\020\010\"f\n\031WeeklySetHUArrayAttribu" +
-      "te\022#\n\005value\030\001 \003(\0132\024.proto.WeeklySetting\022" +
-      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\271\n" +
-      "\n\007PetMode\022%\n\006status\030\001 \001(\0162\025.proto.PetMod" +
-      "e.Status\022+\n\007endtime\030\002 \001(\0132\032.google.proto" +
-      "buf.Timestamp\022!\n\004info\030\003 \001(\0132\023.proto.PetM" +
-      "ode.Info\022-\n\tstarttime\030\004 \001(\0132\032.google.pro" +
-      "tobuf.Timestamp\032\261\007\n\004Info\022(\n\005level\030\001 \001(\0162" +
-      "\031.proto.PetMode.Info.Level\022&\n\004type\030\002 \001(\016" +
-      "2\030.proto.PetMode.Info.Type\"b\n\005Level\022\034\n\030P" +
-      "ET_MODE_INFO_LEVEL_INFO\020\000\022\034\n\030PET_MODE_IN" +
-      "FO_LEVEL_WARN\020\001\022\035\n\031PET_MODE_INFO_LEVEL_E" +
-      "RROR\020\002\"\362\005\n\004Type\022*\n&PET_MODE_INFO_TYPE_TE" +
-      "MPERATURE_WARNING\020\000\0221\n-PET_MODE_INFO_TYP" +
-      "E_RUNTIME_WARNING_10_MINUTES\020\001\0221\n-PET_MO" +
-      "DE_INFO_TYPE_RUNTIME_WARNING_30_MINUTES\020" +
-      "\002\0221\n-PET_MODE_INFO_TYPE_RUNTIME_WARNING_" +
-      "60_MINUTES\020\003\0221\n-PET_MODE_INFO_TYPE_RUNTI" +
-      "ME_WARNING_90_MINUTES\020\004\0222\n.PET_MODE_INFO" +
-      "_TYPE_RUNTIME_WARNING_120_MINUTES\020\005\0222\n.P" +
-      "ET_MODE_INFO_TYPE_RUNTIME_WARNING_150_MI" +
-      "NUTES\020\006\0222\n.PET_MODE_INFO_TYPE_RUNTIME_WA" +
-      "RNING_180_MINUTES\020\007\0220\n,PET_MODE_INFO_TYP" +
-      "E_RUNTIME_NOTICE_60_MINUTES\020\010\0220\n,PET_MOD" +
-      "E_INFO_TYPE_RUNTIME_NOTICE_90_MINUTES\020\t\022" +
-      "1\n-PET_MODE_INFO_TYPE_RUNTIME_NOTICE_120" +
-      "_MINUTES\020\n\0221\n-PET_MODE_INFO_TYPE_RUNTIME" +
-      "_NOTICE_150_MINUTES\020\013\0222\n.PET_MODE_INFO_T" +
-      "YPE_RANGE_WARNING_55_KILOMETERS\020\014\0222\n.PET" +
-      "_MODE_INFO_TYPE_RANGE_WARNING_50_KILOMET" +
-      "ERS\020\r\022$\n PET_MODE_INFO_TYPE_ERROR_WARNIN" +
-      "G\020\016\"\323\001\n\006Status\022\034\n\030PET_MODE_STATUS_INACTI" +
-      "VE\020\000\022$\n PET_MODE_STATUS_PARTIALLY_ACTIVE" +
-      "\020\001\022\032\n\026PET_MODE_STATUS_ACTIVE\020\002\022$\n PET_MO" +
-      "DE_STATUS_RUNTIME_EXCEEDED\020\003\022\"\n\036PET_MODE" +
-      "_STATUS_RANGE_EXCEEDED\020\004\022\037\n\033PET_MODE_STA" +
-      "TUS_MALFUNCTION\020\005\"]\n\026PetModeObjectAttrib" +
-      "ute\022\035\n\005value\030\001 \001(\0132\016.proto.PetMode\022$\n\010me" +
-      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"{\n$Seat" +
-      "balletPositionStateEnumAttribute\022-\n\005valu" +
-      "e\030\001 \001(\0162\036.proto.SeatballetPositionState\022" +
-      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\227\001" +
-      "\n2ChildPresenceDetectionOccupancyStatusE" +
-      "numAttribute\022;\n\005value\030\001 \001(\0162,.proto.Chil" +
-      "dPresenceDetectionOccupancyStatus\022$\n\010met" +
-      "adata\030\002 \001(\0132\022.proto.VSUMetadata\"\347\221\001\n\023Veh" +
-      "icleStatusUpdate\022\022\n\nfin_or_vin\030\001 \001(\t\022\023\n\013" +
-      "full_update\030\002 \001(\010\022E\n\024amg_stage_mode_erro" +
-      "r\030\003 \001(\0132\'.proto.AmgStageModeErrorObjectA" +
-      "ttribute\022C\n\024amg_stage_mode_state\030\004 \001(\0132%" +
-      ".proto.AmgStageModeStateEnumAttribute\022B\n" +
-      "\023assyst_oil_quantity\030\005 \001(\0132%.proto.Assys" +
-      "tOilQuantityEnumAttribute\022@\n\022assyst_oil_" +
-      "warning\030\006 \001(\0132$.proto.AssystOilWarningEn" +
-      "umAttribute\022,\n\016auxheat_active\030\007 \001(\0132\024.pr" +
-      "oto.BoolAttribute\022-\n\016auxheatruntime\030\010 \001(" +
-      "\0132\025.proto.Int64Attribute\0228\n\rauxheatstatu" +
-      "s\030\t \001(\0132!.proto.AuxheatstatusEnumAttribu" +
-      "te\0224\n\014auxheattime1\030\n \001(\0132\036.proto.Int64Cl" +
-      "ockHourAttribute\0224\n\014auxheattime2\030\013 \001(\0132\036" +
-      ".proto.Int64ClockHourAttribute\0224\n\014auxhea" +
-      "ttime3\030\014 \001(\0132\036.proto.Int64ClockHourAttri" +
-      "bute\022F\n\024auxheattimeselection\030\r \001(\0132(.pro" +
-      "to.AuxheattimeselectionEnumAttribute\022=\n\017" +
-      "auxheatwarnings\030\016 \001(\0132$.proto.Auxheatwar" +
-      "ningsArrayAttribute\0228\n\023average_speed_res" +
-      "et\030\017 \001(\0132\033.proto.DoubleSpeedAttribute\0228\n" +
-      "\023average_speed_start\030\020 \001(\0132\033.proto.Doubl" +
-      "eSpeedAttribute\0229\n\016battery_health\030\021 \001(\0132" +
-      "!.proto.BatteryHealthEnumAttribute\022;\n\035bi" +
-      "directional_charging_active\030\022 \001(\0132\024.prot" +
-      "o.BoolAttribute\022S\n\036charge_coupler_a_c_lo" +
-      "ck_status\030\023 \001(\0132+.proto.ChargeCouplerLoc" +
-      "kStatusEnumAttribute\022J\n\031charge_coupler_a" +
-      "_c_status\030\024 \001(\0132\'.proto.ChargeCouplerSta" +
-      "tusEnumAttribute\022S\n\036charge_coupler_d_c_l" +
-      "ock_status\030\025 \001(\0132+.proto.ChargeCouplerLo" +
-      "ckStatusEnumAttribute\022J\n\031charge_coupler_" +
-      "d_c_status\030\026 \001(\0132\'.proto.ChargeCouplerSt" +
-      "atusEnumAttribute\022D\n\026charge_flap_a_c_sta" +
-      "tus\030\027 \001(\0132$.proto.ChargeFlapStatusEnumAt" +
-      "tribute\022D\n\026charge_flap_d_c_status\030\030 \001(\0132" +
-      "$.proto.ChargeFlapStatusEnumAttribute\0226\n" +
-      "\014charge_flaps\030\031 \001(\0132 .proto.ChargeFlapsA" +
-      "rrayAttribute\0228\n\rcharge_inlets\030\032 \001(\0132!.p" +
-      "roto.ChargeInletsArrayAttribute\022<\n\017charg" +
-      "e_programs\030\033 \001(\0132#.proto.ChargeProgramsA" +
-      "rrayAttribute\022Q\n\032charging_break_clock_ti" +
-      "mer\030\034 \001(\0132-.proto.ChargingBreakClockTime" +
-      "rObjectAttribute\022T\n\034charging_compatibili" +
-      "ty_error\030\035 \001(\0132..proto.ChargingCompatibi" +
-      "lityErrorEnumAttribute\022W\n\036charging_coupl" +
-      "er_error_details\030\036 \001(\0132/.proto.ChargingC" +
-      "ouplerErrorDetailsEnumAttribute\022H\n\026charg" +
-      "ing_error_details\030\037 \001(\0132(.proto.Charging" +
-      "ErrorDetailsEnumAttribute\022i\n(charging_er" +
-      "ror_impossible_change_to400_v\030  \001(\01327.pr" +
-      "oto.ChargingErrorImpossibleChangeTo400VE" +
-      "numAttribute\022i\n(charging_error_impossibl" +
-      "e_change_to800_v\030! \001(\01327.proto.ChargingE" +
-      "rrorImpossibleChangeTo800VEnumAttribute\022" +
-      "e\n&charging_error_vehicle_no_support400_" +
-      "v\030\" \001(\01325.proto.ChargingErrorVehicleNoSu" +
-      "pport400VEnumAttribute\022Q\n\033charging_flap_" +
-      "error_details\030# \001(\0132,.proto.ChargingFlap" +
-      "ErrorDetailsEnumAttribute\0227\n\rcharging_mo" +
-      "de\030$ \001(\0132 .proto.ChargingModeEnumAttribu" +
-      "te\022.\n\016charging_power\030% \001(\0132\026.proto.Doubl" +
-      "eAttribute\0227\n\030charging_power_eco_limit\030&" +
-      " \001(\0132\025.proto.Int64Attribute\022Q\n\032charging_" +
-      "power_restriction\030\' \001(\0132-.proto.Charging" +
-      "PowerRestrictionArrayAttribute\022a\n\"chargi" +
-      "ng_prediction_departure_time\030( \001(\01325.pro" +
-      "to.ChargingPredictionDepartureTimeObject" +
-      "Attribute\022Q\n\034charging_prediction_full_so" +
-      "c\030) \001(\0132+.proto.ChargingPredictionSocObj" +
-      "ectAttribute\022P\n\033charging_prediction_max_" +
-      "soc\030* \001(\0132+.proto.ChargingPredictionSocO" +
-      "bjectAttribute\022P\n\033charging_prediction_mi" +
-      "n_soc\030+ \001(\0132+.proto.ChargingPredictionSo" +
-      "cObjectAttribute\022S\n\036charging_prediction_" +
-      "target_soc\030, \001(\0132+.proto.ChargingPredict" +
-      "ionSocObjectAttribute\022N\n\030charging_schedu" +
-      "le_active\030- \001(\0132,.proto.ChargingSchedule" +
-      "ActiveObjectAttribute\022T\n\033charging_schedu" +
-      "le_requested\030. \001(\0132/.proto.ChargingSched" +
-      "uleRequestedObjectAttribute\022Q\n\033charging_" +
-      "stop_error_details\030/ \001(\0132,.proto.Chargin" +
-      "gStopErrorDetailsEnumAttribute\022:\n\016chargi" +
-      "ng_timer\0300 \001(\0132\".proto.ChargingTimerArra" +
-      "yAttribute\022,\n\016chargingactive\0301 \001(\0132\024.pro" +
-      "to.BoolAttribute\022:\n\016chargingstatus\0302 \001(\013" +
-      "2\".proto.ChargingstatusEnumAttribute\022G\n(" +
-      "child_presence_detection_warning_counter" +
-      "\0303 \001(\0132\025.proto.Int64Attribute\022o\n+child_p" +
-      "resence_detection_warning_last_event\0304 \001" +
-      "(\0132:.proto.ChildPresenceDetectionWarning" +
-      "LastEventEnumAttribute\022f\n&child_presence" +
-      "_detection_warning_level\0305 \001(\01326.proto.C" +
-      "hildPresenceDetectionWarningLevelEnumAtt" +
-      "ribute\022B\n\023dc_charging_profile\0306 \001(\0132%.pr" +
-      "oto.DcChargingProfileEnumAttribute\0225\n\rde" +
-      "cklidstatus\0307 \001(\0132\036.proto.DoorstatusEnum" +
-      "Attribute\022B\n\023departure_time_mode\0308 \001(\0132%" +
-      ".proto.DepartureTimeModeEnumAttribute\022;\n" +
-      "\026departure_time_weekday\0309 \001(\0132\033.proto.We",
-      "ekdayEnumAttribute\0225\n\rdeparturetime\030: \001(" +
-      "\0132\036.proto.Int64ClockHourAttribute\0224\n\020dep" +
-      "arturetimesoc\030; \001(\0132\032.proto.Int64RatioAt" +
-      "tribute\022A\n\031distance_electrical_reset\030< \001" +
-      "(\0132\036.proto.DoubleDistanceAttribute\022A\n\031di" +
-      "stance_electrical_start\030= \001(\0132\036.proto.Do" +
-      "ubleDistanceAttribute\022:\n\022distance_gas_re" +
-      "set\030> \001(\0132\036.proto.DoubleDistanceAttribut" +
-      "e\022:\n\022distance_gas_start\030? \001(\0132\036.proto.Do" +
-      "ubleDistanceAttribute\0226\n\016distance_reset\030" +
-      "@ \001(\0132\036.proto.DoubleDistanceAttribute\0226\n" +
-      "\016distance_start\030A \001(\0132\036.proto.DoubleDist" +
-      "anceAttribute\022:\n\022distance_z_e_reset\030B \001(" +
-      "\0132\036.proto.DoubleDistanceAttribute\022:\n\022dis" +
-      "tance_z_e_start\030C \001(\0132\036.proto.DoubleDist" +
-      "anceAttribute\022A\n\025doorlockstatusdecklid\030D" +
-      " \001(\0132\".proto.DoorlockstatusEnumAttribute" +
-      "\022C\n\027doorlockstatusfrontleft\030E \001(\0132\".prot" +
-      "o.DoorlockstatusEnumAttribute\022D\n\030doorloc" +
-      "kstatusfrontright\030F \001(\0132\".proto.Doorlock" +
-      "statusEnumAttribute\022=\n\021doorlockstatusgas" +
-      "\030G \001(\0132\".proto.DoorlockstatusEnumAttribu" +
-      "te\022B\n\026doorlockstatusrearleft\030H \001(\0132\".pro" +
-      "to.DoorlockstatusEnumAttribute\022C\n\027doorlo" +
-      "ckstatusrearright\030I \001(\0132\".proto.Doorlock" +
-      "statusEnumAttribute\022H\n\025doorlockstatusveh" +
-      "icle\030J \001(\0132).proto.Doorlockstatusvehicle" +
-      "EnumAttribute\022;\n\023doorstatusfrontleft\030K \001" +
-      "(\0132\036.proto.DoorstatusEnumAttribute\022<\n\024do" +
-      "orstatusfrontright\030L \001(\0132\036.proto.Doorsta" +
-      "tusEnumAttribute\0228\n\rdoorstatusgas\030M \001(\0132" +
-      "!.proto.DoorstatusgasEnumAttribute\022:\n\022do" +
-      "orstatusrearleft\030N \001(\0132\036.proto.Doorstatu" +
-      "sEnumAttribute\022;\n\023doorstatusrearright\030O " +
-      "\001(\0132\036.proto.DoorstatusEnumAttribute\0220\n\021d" +
-      "riven_time_reset\030P \001(\0132\025.proto.Int64Attr" +
-      "ibute\0220\n\021driven_time_start\030Q \001(\0132\025.proto" +
-      ".Int64Attribute\0224\n\025driven_time_z_e_reset" +
-      "\030R \001(\0132\025.proto.Int64Attribute\0224\n\025driven_" +
-      "time_z_e_start\030S \001(\0132\025.proto.Int64Attrib" +
-      "ute\0221\n\recoscoreaccel\030T \001(\0132\032.proto.Int64" +
-      "RatioAttribute\022:\n\022ecoscorebonusrange\030U \001" +
-      "(\0132\036.proto.DoubleDistanceAttribute\0221\n\rec" +
-      "oscoreconst\030V \001(\0132\032.proto.Int64RatioAttr" +
-      "ibute\0223\n\017ecoscorefreewhl\030W \001(\0132\032.proto.I" +
-      "nt64RatioAttribute\0221\n\recoscoretotal\030X \001(" +
-      "\0132\032.proto.Int64RatioAttribute\0229\n\024electri" +
-      "c_ratio_reset\030Y \001(\0132\033.proto.DoubleRatioA" +
-      "ttribute\0229\n\024electric_ratio_start\030Z \001(\0132\033" +
-      ".proto.DoubleRatioAttribute\022Q\n electrica" +
-      "l_range_skip_indication\030[ \001(\0132\'.proto.Ra" +
-      "ngeSkipIndicationEnumAttribute\022N\n\030electr" +
-      "icconsumptionreset\030\\ \001(\0132,.proto.DoubleE" +
-      "lectricityConsumptionAttribute\022N\n\030electr" +
-      "icconsumptionstart\030] \001(\0132,.proto.DoubleE" +
-      "lectricityConsumptionAttribute\022H\n\026emerge" +
-      "ncy_power_supply\030^ \001(\0132(.proto.Emergency" +
-      "PowerSupplyEnumAttribute\022>\n\031endof_charge" +
-      "_time_weekday\030_ \001(\0132\033.proto.WeekdayEnumA" +
-      "ttribute\0227\n\017endofchargetime\030` \001(\0132\036.prot" +
-      "o.Int64ClockHourAttribute\022@\n\022engine_hood" +
-      "_status\030a \001(\0132$.proto.EngineHoodStatusEn" +
-      "umAttribute\0225\n\014engine_state\030b \001(\0132\037.prot" +
-      "o.EngineStateEnumAttribute\022B\n\036ev_range_a" +
-      "ssist_drive_on_s_o_c\030c \001(\0132\032.proto.Int64" +
-      "RatioAttribute\022<\n\035ev_range_assist_drive_" +
-      "on_time\030d \001(\0132\025.proto.Int64Attribute\022@\n\022" +
-      "evse_pairing_state\030e \001(\0132$.proto.EvsePai" +
-      "ringStateEnumAttribute\022A\n\036exterior_monit" +
-      "oring_last_event\030f \001(\0132\031.proto.Timestamp" +
-      "Attribute\022P\n\032exterior_monitoring_status\030" +
-      "g \001(\0132,.proto.ExteriorMonitoringStatusEn" +
-      "umAttribute\022J\n\027filter_particle_loading\030h" +
-      " \001(\0132).proto.FilterParticleLoadingEnumAt" +
-      "tribute\022@\n\022flip_window_status\030i \001(\0132$.pr" +
-      "oto.FlipWindowStatusEnumAttribute\022K\n$gai" +
-      "ned_range_since_start_of_charging\030j \001(\0132" +
-      "\035.proto.Int64DistanceAttribute\022.\n\016gas_ta" +
-      "nk_level\030k \001(\0132\026.proto.DoubleAttribute\022;" +
-      "\n\026gas_tank_level_percent\030l \001(\0132\033.proto.D" +
-      "oubleRatioAttribute\0226\n\016gas_tank_range\030m " +
-      "\001(\0132\036.proto.DoubleDistanceAttribute\022A\n\023g" +
-      "asconsumptionreset\030n \001(\0132$.proto.DoubleG" +
-      "asConsumptionAttribute\022A\n\023gasconsumption" +
-      "start\030o \001(\0132$.proto.DoubleGasConsumption" +
-      "Attribute\022Y\n\037hv_battery_precond_availabi" +
-      "lity\030p \001(\01320.proto.HvBatteryPrecondAvail" +
-      "abilityEnumAttribute\022:\n\033hv_battery_preco" +
-      "nd_duration\030q \001(\0132\025.proto.Int64Attribute" +
-      "\022\\\n hv_battery_precond_request_state\030r \001" +
-      "(\01322.proto.HvBatteryPrecondRequestStateO" +
-      "bjectAttribute\022M\n\030hv_battery_precond_sta" +
-      "te\030s \001(\0132+.proto.HvBatteryPrecondStateOb" +
-      "jectAttribute\0229\n\032hv_battery_state_of_hea" +
-      "lth\030t \001(\0132\025.proto.Int64Attribute\022I\n*hv_b" +
-      "attery_state_of_health_distance_update\030u" +
-      " \001(\0132\025.proto.Int64Attribute\022K\n+hv_batter" +
-      "y_state_of_health_reserve_capacity\030v \001(\013" +
-      "2\026.proto.DoubleAttribute\022b\n$hv_battery_t" +
-      "hermal_propagation_event\030w \001(\01324.proto.H" +
-      "vBatteryThermalPropagationEventEnumAttri" +
-      "bute\022;\n\017hybrid_warnings\030x \001(\0132\".proto.Hy" +
-      "bridWarningsEnumAttribute\0228\n\rignitionsta" +
-      "te\030y \001(\0132!.proto.IgnitionstateEnumAttrib" +
-      "ute\022A\n\036interior_monitoring_last_event\030z " +
-      "\001(\0132\031.proto.TimestampAttribute\022P\n\032interi" +
-      "or_monitoring_status\030{ \001(\0132,.proto.Inter" +
-      "iorMonitoringStatusEnumAttribute\022]\n%inte" +
-      "rior_protection_activation_status\030| \001(\0132" +
-      "..proto.ProtectionActivationStatusEnumAt" +
-      "tribute\022c\n$interior_protection_selection" +
-      "_status\030} \001(\01325.proto.InteriorProtection" +
-      "SelectionStatusEnumAttribute\022U\n!interior" +
-      "_protection_sensor_status\030~ \001(\0132*.proto." +
-      "ProtectionSensorStatusEnumAttribute\022D\n\024k" +
-      "ey_activation_state\030\177 \001(\0132&.proto.KeyAct" +
-      "ivationStateEnumAttribute\022O\n\030keyline_act" +
-      "ivation_state\030\200\001 \001(\0132,.proto.KeylineActi" +
-      "vationStateObjectAttribute\0225\n\014language_h" +
-      "_u\030\201\001 \001(\0132\036.proto.LanguageHUEnumAttribut" +
-      "e\022<\n\017last_park_event\030\202\001 \001(\0132\".proto.Time" +
-      "stampClockHourAttribute\0222\n\022last_park_eve" +
-      "nt_id\030\203\001 \001(\0132\025.proto.Int64Attribute\022<\n\035l" +
-      "ast_park_event_not_confirmed\030\204\001 \001(\0132\024.pr" +
-      "oto.BoolAttribute\0226\n\022last_theft_warning\030" +
-      "\205\001 \001(\0132\031.proto.TimestampAttribute\022N\n\031las" +
-      "t_theft_warning_reason\030\206\001 \001(\0132*.proto.La" +
-      "stTheftWarningReasonEnumAttribute\022N\n\034liq" +
-      "uid_range_skip_indication\030\207\001 \001(\0132\'.proto" +
-      ".RangeSkipIndicationEnumAttribute\022L\n\026liq" +
-      "uidconsumptionreset\030\210\001 \001(\0132+.proto.Doubl" +
-      "eCombustionConsumptionAttribute\022L\n\026liqui" +
-      "dconsumptionstart\030\211\001 \001(\0132+.proto.DoubleC" +
-      "ombustionConsumptionAttribute\022,\n\007max_soc" +
-      "\030\212\001 \001(\0132\032.proto.Int64RatioAttribute\0228\n\023m" +
-      "ax_soc_lower_limit\030\213\001 \001(\0132\032.proto.Int64R" +
-      "atioAttribute\0228\n\023max_soc_upper_limit\030\214\001 " +
-      "\001(\0132\032.proto.Int64RatioAttribute\0220\n\010maxra" +
-      "nge\030\215\001 \001(\0132\035.proto.Int64DistanceAttribut" +
-      "e\022,\n\007min_soc\030\216\001 \001(\0132\032.proto.Int64RatioAt" +
-      "tribute\0228\n\023min_soc_lower_limit\030\217\001 \001(\0132\032." +
-      "proto.Int64RatioAttribute\0228\n\023min_soc_upp" +
-      "er_limit\030\220\001 \001(\0132\032.proto.Int64RatioAttrib" +
-      "ute\022E\n\023next_departure_time\030\221\001 \001(\0132\'.prot" +
-      "o.NextDepartureTimeObjectAttribute\022A\n\033ne" +
-      "xt_departure_time_weekday\030\222\001 \001(\0132\033.proto" +
-      ".WeekdayEnumAttribute\022+\n\003odo\030\223\001 \001(\0132\035.pr" +
-      "oto.Int64DistanceAttribute\022.\n\toil_level\030" +
-      "\224\001 \001(\0132\032.proto.Int64RatioAttribute\022?\n\021oi" +
-      "l_warning_level\030\225\001 \001(\0132#.proto.OilWarnin" +
-      "gLevelEnumAttribute\0221\n\022panic_alarm_activ" +
-      "e\030\226\001 \001(\0132\024.proto.BoolAttribute\022\\\n park_c" +
-      "ollision_activation_status\030\227\001 \001(\01321.prot" +
-      "o.ParkCollisionActivationStatusEnumAttri" +
-      "bute\022X\n\036park_collision_inactive_reason\030\230" +
-      "\001 \001(\0132/.proto.ParkCollisionInactiveReaso" +
-      "nEnumAttribute\022g\n&park_collision_picture" +
-      "_transfer_status\030\231\001 \001(\01326.proto.ParkColl" +
-      "isionPictureTransferStatusEnumAttribute\022" +
-      "Z\n\037park_collision_selection_status\030\232\001 \001(" +
-      "\01320.proto.ParkCollisionSelectionStatusEn" +
-      "umAttribute\022=\n\020park_event_level\030\233\001 \001(\0132\"" +
-      ".proto.ParkEventLevelEnumAttribute\022a\n#pa" +
-      "rk_event_picture_selection_status\030\234\001 \001(\013" +
-      "23.proto.ParkEventPictureSelectionStatus" +
-      "EnumAttribute\022g\n&park_event_picture_tran" +
-      "smission_status\030\235\001 \001(\01326.proto.ParkEvent" +
-      "PictureTransmissionStatusEnumAttribute\022L" +
-      "\n\030park_event_sensor_status\030\236\001 \001(\0132).prot" +
-      "o.ParkEventSensorStatusEnumAttribute\022;\n\017" +
-      "park_event_type\030\237\001 \001(\0132!.proto.ParkEvent" +
-      "TypeEnumAttribute\022=\n\017parkbrakestatus\030\240\001 " +
-      "\001(\0132#.proto.ParkbrakestatusEnumAttribute" +
-      "\022`\n\"performance_limitation_mode_status\030\241" +
-      "\001 \001(\01323.proto.PerformanceLimitationModeS" +
-      "tatusEnumAttribute\022M\n\030picture_recording_" +
-      "status\030\242\001 \001(\0132*.proto.PictureRecordingSt" +
-      "atusEnumAttribute\022^\n!picture_transfer_se" +
-      "lection_status\030\243\001 \001(\01322.proto.PictureTra" +
-      "nsferSelectionStatusEnumAttribute\0221\n\020pos" +
-      "ition_heading\030\244\001 \001(\0132\026.proto.DoubleAttri" +
-      "bute\022-\n\014position_lat\030\245\001 \001(\0132\026.proto.Doub" +
-      "leAttribute\022.\n\rposition_long\030\246\001 \001(\0132\026.pr" +
-      "oto.DoubleAttribute\022-\n\016precond_active\030\247\001" +
-      " \001(\0132\024.proto.BoolAttribute\022;\n\034precond_at" +
-      "_departure_disable\030\250\001 \001(\0132\024.proto.BoolAt" +
-      "tribute\0220\n\020precond_duration\030\251\001 \001(\0132\025.pro" +
-      "to.Int64Attribute\0228\n\rprecond_error\030\252\001 \001(" +
-      "\0132 .proto.PrecondErrorEnumAttribute\0224\n\013p" +
-      "recond_now\030\253\001 \001(\0132\036.proto.PrecondNowEnum" +
-      "Attribute\022<\n\021precond_now_error\030\254\001 \001(\0132 ." +
-      "proto.PrecondErrorEnumAttribute\022Q\n\031preco" +
-      "nd_operability_state\030\255\001 \001(\0132-.proto.Prec" +
-      "ondOperabilityStateObjectAttribute\022I\n\026pr" +
-      "econd_operating_mode\030\256\001 \001(\0132(.proto.Prec" +
-      "ondOperatingModeEnumAttribute\022A\n\027precond" +
-      "_seat_front_left\030\257\001 \001(\0132\037.proto.PrecondS" +
-      "eatEnumAttribute\022B\n\030precond_seat_front_r" +
-      "ight\030\260\001 \001(\0132\037.proto.PrecondSeatEnumAttri" +
-      "bute\022@\n\026precond_seat_rear_left\030\261\001 \001(\0132\037." +
-      "proto.PrecondSeatEnumAttribute\022A\n\027precon" +
-      "d_seat_rear_right\030\262\001 \001(\0132\037.proto.Precond" +
-      "SeatEnumAttribute\022:\n\rprecond_state\030\263\001 \001(" +
-      "\0132\".proto.PrecondStateObjectAttribute\022C\n" +
-      "\022precondatdeparture\030\264\001 \001(\0132&.proto.Preco" +
-      "ndatdepartureEnumAttribute\0225\n\rrange_ad_b" +
-      "lue\030\265\001 \001(\0132\035.proto.Int64DistanceAttribut" +
-      "e\022;\n\023range_electric_wltp\030\266\001 \001(\0132\035.proto." +
-      "Int64DistanceAttribute\0225\n\rrangeelectric\030" +
-      "\267\001 \001(\0132\035.proto.Int64DistanceAttribute\0223\n" +
-      "\013rangeliquid\030\270\001 \001(\0132\035.proto.Int64Distanc" +
-      "eAttribute\0222\n\023remote_start_active\030\271\001 \001(\013" +
-      "2\024.proto.BoolAttribute\0224\n\024remote_start_e" +
-      "ndtime\030\272\001 \001(\0132\025.proto.Int64Attribute\022D\n\030" +
-      "remote_start_temperature\030\273\001 \001(\0132!.proto." +
-      "DoubleTemperatureAttribute\022R\n\032remote_upd" +
-      "ate_start_status\030\274\001 \001(\0132-.proto.RemoteUp" +
-      "dateStartStatusObjectAttribute\0229\n\rroofto" +
-      "pstatus\030\275\001 \001(\0132!.proto.RooftopstatusEnum" +
-      "Attribute\022K\n\027selected_charge_program\030\276\001 " +
-      "\001(\0132).proto.SelectedChargeProgramEnumAtt" +
-      "ribute\0223\n\023serviceintervaldays\030\277\001 \001(\0132\025.p" +
-      "roto.Int64Attribute\022?\n\027serviceintervaldi" +
-      "stance\030\300\001 \001(\0132\035.proto.Int64DistanceAttri" +
-      "bute\022:\n\016smart_charging\030\301\001 \001(\0132!.proto.Sm" +
-      "artChargingEnumAttribute\022R\n\033smart_chargi" +
-      "ng_at_departure\030\302\001 \001(\0132,.proto.SmartChar" +
-      "gingAtDepartureEnumAttribute\022S\n\034smart_ch" +
-      "arging_at_departure2\030\303\001 \001(\0132,.proto.Smar" +
-      "tChargingAtDepartureEnumAttribute\022(\n\003soc" +
-      "\030\304\001 \001(\0132\032.proto.Int64RatioAttribute\022H\n\027s" +
-      "oc_calibration_request\030\305\001 \001(\0132&.proto.Ca" +
-      "librationRequestEnumAttribute\0224\n\nsocprof" +
-      "ile\030\306\001 \001(\0132\037.proto.SocprofileArrayAttrib" +
-      "ute\022W\n\035soh_calibration_notifications\030\307\001 " +
-      "\001(\0132/.proto.SohCalibrationNotificationsE" +
-      "numAttribute\022K\n\027soh_calibration_planned\030" +
-      "\310\001 \001(\0132).proto.SohCalibrationPlannedEnum" +
-      "Attribute\022H\n\027soh_calibration_request\030\311\001 " +
-      "\001(\0132&.proto.CalibrationRequestEnumAttrib" +
-      "ute\022M\n\030soh_calibration_required\030\312\001 \001(\0132*" +
-      ".proto.SohCalibrationRequiredEnumAttribu" +
-      "te\022G\n\025soh_calibration_state\030\313\001 \001(\0132\'.pro" +
-      "to.SohCalibrationStateEnumAttribute\0229\n\031s" +
-      "oh_charge_time_extension\030\314\001 \001(\0132\025.proto." +
-      "Int64Attribute\022M\n\030soh_favorable_conditio" +
-      "ns\030\315\001 \001(\0132*.proto.SohFavorableConditions" +
-      "EnumAttribute\022>\n\020speed_alert_conf\030\316\001 \001(\013" +
-      "2#.proto.SpeedAlertConfArrayAttribute\022A\n" +
-      "\023speed_unit_from_i_c\030\317\001 \001(\0132#.proto.Spee" +
-      "dUnitFromICEnumAttribute\0228\n\rsunroof_even" +
-      "t\030\320\001 \001(\0132 .proto.SunroofEventEnumAttribu" +
-      "te\0223\n\024sunroof_event_active\030\321\001 \001(\0132\024.prot" +
-      "o.BoolAttribute\022K\n\032sunroof_status_front_" +
-      "blind\030\322\001 \001(\0132&.proto.SunroofStatusBlindE" +
-      "numAttribute\022J\n\031sunroof_status_rear_blin" +
-      "d\030\323\001 \001(\0132&.proto.SunroofStatusBlindEnumA" +
-      "ttribute\0229\n\rsunroofstatus\030\324\001 \001(\0132!.proto" +
-      ".SunroofstatusEnumAttribute\0227\n\022tank_leve" +
-      "l_ad_blue\030\325\001 \001(\0132\032.proto.Int64RatioAttri" +
-      "bute\0225\n\020tanklevelpercent\030\326\001 \001(\0132\032.proto." +
-      "Int64RatioAttribute\022/\n\ntarget_soc\030\327\001 \001(\013" +
-      "2\032.proto.Int64RatioAttribute\022[\n tcu_conn" +
-      "ection_state_low_channel\030\330\001 \001(\01320.proto." +
-      "TcuConnectionStateLowChannelEnumAttribut" +
-      "e\022D\n\024tcu_thermo_shut_down\030\331\001 \001(\0132%.proto" +
-      ".TcuThermoShutDownEnumAttribute\022>\n\024teena" +
-      "ge_driving_mode\030\332\001 \001(\0132\037.proto.DrivingMo" +
-      "deEnumAttribute\022C\n\022temperature_points\030\333\001" +
-      " \001(\0132&.proto.TemperaturePointsArrayAttri" +
-      "bute\022D\n\024temperature_unit_h_u\030\334\001 \001(\0132%.pr" +
-      "oto.TemperatureUnitHUEnumAttribute\0221\n\022th" +
-      "eft_alarm_active\030\335\001 \001(\0132\024.proto.BoolAttr" +
-      "ibute\0221\n\022theft_system_armed\030\336\001 \001(\0132\024.pro" +
-      "to.BoolAttribute\022:\n\017time_format_h_u\030\337\001 \001" +
-      "(\0132 .proto.TimeFormatHUEnumAttribute\022?\n\026" +
-      "tire_marker_front_left\030\340\001 \001(\0132\036.proto.Ti" +
-      "reMarkerEnumAttribute\022@\n\027tire_marker_fro" +
-      "nt_right\030\341\001 \001(\0132\036.proto.TireMarkerEnumAt" +
-      "tribute\022D\n\033tire_marker_inner_rear_left\030\342" +
-      "\001 \001(\0132\036.proto.TireMarkerEnumAttribute\022E\n" +
-      "\034tire_marker_inner_rear_right\030\343\001 \001(\0132\036.p" +
-      "roto.TireMarkerEnumAttribute\022>\n\025tire_mar" +
-      "ker_rear_left\030\344\001 \001(\0132\036.proto.TireMarkerE" +
-      "numAttribute\022?\n\026tire_marker_rear_right\030\345" +
-      "\001 \001(\0132\036.proto.TireMarkerEnumAttribute\022F\n" +
-      "\035tire_pressure_inner_rear_left\030\346\001 \001(\0132\036." +
-      "proto.DoublePressureAttribute\022G\n\036tire_pr" +
-      "essure_inner_rear_right\030\347\001 \001(\0132\036.proto.D" +
-      "oublePressureAttribute\022G\n\025tire_sensor_av" +
-      "ailable\030\350\001 \001(\0132\'.proto.TireSensorAvailab" +
-      "leEnumAttribute\022H\n\026tire_warning_level_pr" +
-      "w\030\351\001 \001(\0132\'.proto.TireWarningLevelPrwEnum" +
-      "Attribute\022@\n\027tirepressure_front_left\030\352\001 " +
-      "\001(\0132\036.proto.DoublePressureAttribute\022A\n\030t" +
-      "irepressure_front_right\030\353\001 \001(\0132\036.proto.D" +
-      "oublePressureAttribute\022?\n\026tirepressure_r" +
-      "ear_left\030\354\001 \001(\0132\036.proto.DoublePressureAt" +
-      "tribute\022@\n\027tirepressure_rear_right\030\355\001 \001(" +
-      "\0132\036.proto.DoublePressureAttribute\022=\n\017tir" +
-      "ewarninglamp\030\356\001 \001(\0132#.proto.Tirewarningl" +
-      "ampEnumAttribute\022=\n\017tirewarningsprw\030\357\001 \001" +
-      "(\0132#.proto.TirewarningsprwEnumAttribute\022" +
-      "=\n\017tirewarningsrdk\030\360\001 \001(\0132#.proto.Tirewa" +
-      "rningsrdkEnumAttribute\022Y\n tow_protection" +
-      "_activation_status\030\361\001 \001(\0132..proto.Protec" +
-      "tionActivationStatusEnumAttribute\022Z\n\037tow" +
-      "_protection_selection_status\030\362\001 \001(\01320.pr" +
-      "oto.TowProtectionSelectionStatusEnumAttr" +
-      "ibute\022Q\n\034tow_protection_sensor_status\030\363\001" +
-      " \001(\0132*.proto.ProtectionSensorStatusEnumA" +
-      "ttribute\022@\n\022tracking_state_h_u\030\364\001 \001(\0132#." +
-      "proto.TrackingStateHuEnumAttribute\022Q\n\033tu" +
-      "rn_off_engine_pre_warning\030\365\001 \001(\0132+.proto" +
-      ".TurnOffEnginePreWarningEnumAttribute\022@\n" +
-      " turn_off_engine_pre_warning_time\030\366\001 \001(\013" +
-      "2\025.proto.Int64Attribute\022<\n\022valet_driving" +
-      "_mode\030\367\001 \001(\0132\037.proto.DrivingModeEnumAttr" +
-      "ibute\022V\n\035vehicle_data_connection_state\030\370" +
-      "\001 \001(\0132..proto.VehicleDataConnectionState" +
-      "EnumAttribute\022G\n\025vehicle_health_status\030\371" +
-      "\001 \001(\0132\'.proto.VehicleHealthStatusEnumAtt" +
-      "ribute\022a\n#vehicle_theft_alarm_inactive_r" +
-      "eason\030\372\001 \001(\01323.proto.VehicleTheftAlarmIn" +
-      "activeReasonEnumAttribute\022%\n\005vtime\030\373\001 \001(" +
-      "\0132\025.proto.Int64Attribute\0220\n\021warningbrake" +
-      "fluid\030\374\001 \001(\0132\024.proto.BoolAttribute\0225\n\026wa" +
-      "rningbrakeliningwear\030\375\001 \001(\0132\024.proto.Bool" +
-      "Attribute\0225\n\026warningcoolantlevellow\030\376\001 \001" +
-      "(\0132\024.proto.BoolAttribute\0221\n\022warningengin" +
-      "elight\030\377\001 \001(\0132\024.proto.BoolAttribute\022?\n\020w" +
-      "arningwashwater\030\200\002 \001(\0132$.proto.Warningwa" +
-      "shwaterEnumAttribute\022<\n\016weekly_profile\030\201" +
-      "\002 \001(\0132#.proto.WeeklyProfileObjectAttribu" +
-      "te\0229\n\016weekly_set_h_u\030\202\002 \001(\0132 .proto.Week" +
-      "lySetHUArrayAttribute\022H\n\030window_status_r" +
-      "ear_blind\030\203\002 \001(\0132%.proto.WindowStatusBli" +
-      "ndEnumAttribute\022M\n\035window_status_rear_le" +
-      "ft_blind\030\204\002 \001(\0132%.proto.WindowStatusBlin" +
-      "dEnumAttribute\022N\n\036window_status_rear_rig" +
-      "ht_blind\030\205\002 \001(\0132%.proto.WindowStatusBlin" +
-      "dEnumAttribute\022@\n\025windowstatusfrontleft\030" +
-      "\206\002 \001(\0132 .proto.WindowstatusEnumAttribute" +
-      "\022A\n\026windowstatusfrontright\030\207\002 \001(\0132 .prot" +
-      "o.WindowstatusEnumAttribute\022?\n\024windowsta" +
-      "tusrearleft\030\210\002 \001(\0132 .proto.WindowstatusE" +
-      "numAttribute\022@\n\025windowstatusrearright\030\211\002" +
-      " \001(\0132 .proto.WindowstatusEnumAttribute\022C" +
-      "\n\023door_status_overall\030\212\002 \001(\0132%.proto.Doo" +
-      "rStatusOverallEnumAttribute\0226\n\roverall_r" +
-      "ange\030\213\002 \001(\0132\036.proto.DoubleDistanceAttrib" +
-      "ute\022R\n3proximity_calculation_for_vehicle" +
-      "_position_required\030\214\002 \001(\0132\024.proto.BoolAt" +
-      "tribute\022G\n\025starter_battery_state\030\215\002 \001(\0132" +
-      "\'.proto.StarterBatteryStateEnumAttribute" +
-      "\0229\n\031tire_press_meas_timestamp\030\216\002 \001(\0132\025.p" +
-      "roto.Int64Attribute\022R\n\033vehicle_position_" +
-      "error_code\030\217\002 \001(\0132,.proto.VehiclePositio" +
-      "nErrorCodeEnumAttribute\022G\n\025window_status" +
-      "_overall\030\220\002 \001(\0132\'.proto.WindowStatusOver" +
-      "allEnumAttribute\0220\n\010pet_mode\030\221\002 \001(\0132\035.pr" +
-      "oto.PetModeObjectAttribute\022O\n\031seatballet" +
-      "_position_state\030\222\002 \001(\0132+.proto.Seatballe" +
-      "tPositionStateEnumAttribute\022m\n)child_pre" +
-      "sence_detection_occupancy_status\030\223\002 \001(\0132" +
-      "9.proto.ChildPresenceDetectionOccupancyS" +
-      "tatusEnumAttribute*\235\002\n\021AmgStageModeState" +
-      "\022+\n\'AMG_STAGE_MODE_STATE_STAGING_NOT_ACT" +
-      "IVE\020\000\022.\n*AMG_STAGE_MODE_STATE_REVERTING_" +
-      "IN_PROGRESS\020\001\022>\n:AMG_STAGE_MODE_STATE_TR" +
-      "ANSFORMING_FINISHED_TRANSFORMED_POS\020\002\022:\n" +
-      "6AMG_STAGE_MODE_STATE_TRANSFORMING_FINIS" +
-      "HED_DEFAULT_POS\020\003\022/\n+AMG_STAGE_MODE_STAT" +
-      "E_TRANSFORMATION_ABORTED\020\004*\264\003\n\"ChildPres" +
-      "enceDetectionWarningLevel\022\016\n\nNO_WARNING\020" +
-      "\000\022\013\n\007INITIAL\020\001\022\016\n\nESCALATION\020\002\022\025\n\021SILENT" +
-      "_ESCALATION\020\003\022#\n\037WARNING_LEVEL_DEACTIVAT" +
-      "ED_ERROR\020\004\022#\n\037WARNING_LEVEL_ACTIVE_ECALL" +
-      "_SOON\020\005\022*\n&WARNING_LEVEL_ACTIVE_ECALL_TR" +
-      "ANSMITTED\020\006\022,\n(WARNING_LEVEL_ACTIVE_ECAL" +
-      "L_NOT_AVAILABLE\020\007\022\031\n\025WARNING_LEVEL_DELAY" +
-      "ED\020\010\022)\n%WARNING_LEVEL_ACTIVE_NO_ECALL_SI" +
-      "L_ESC\020\t\022%\n!WARNING_LEVEL_ACTIVE_NO_ECALL" +
-      "_ESC\020\n\0229\n5WARNING_LEVEL_ACTIVE_ECALL_NOT" +
-      "_AVAILABLE_SECOND_STAGE\020\013*\232\004\n&ChildPrese" +
-      "nceDetectionWarningLastEvent\022\026\n\022NO_WARNI" +
-      "NG_INITIAL\020\000\022\'\n#WARNING_ACTIVE_TEMPERATU" +
-      "RE_DECREASE\020\001\022\'\n#WARNING_ACTIVE_TEMPERAT" +
-      "URE_INCREASE\020\002\022\036\n\032WARNING_ACTIVE_BATTERY" +
-      "_LOW\020\003\022\035\n\031WARNING_ACTIVE_ECALL_SOON\020\004\022$\n" +
-      " WARNING_ACTIVE_ECALL_TRANSMITTED\020\005\022\027\n\023W" +
-      "ARNING_DEACTIVATED\020\006\022\027\n\023NO_WARNING_NO_EV" +
-      "ENT\020\007\022\023\n\017WARNING_DELAYED\020\010\022\037\n\033WARNING_DE" +
-      "ACTIVATED_BATTERY\020\t\022\035\n\031WARNING_DEACTIVAT" +
-      "ED_ERROR\020\n\022\036\n\032WARNING_DEACTIVATED_UNLOCK" +
-      "\020\013\022&\n\"WARNING_ACTIVE_ECALL_NOT_AVAILABLE" +
-      "\020\014\0228\n4WARNING_ACTIVE_ECALL_NOT_AVAILABLE" +
-      "_PUSH_NOTIFICATION\020\r\022\030\n\024CAMERA_NOT_AVAIL" +
-      "ABLE\020\016*\177\n\027KeylineActivationStates\022$\n UNK" +
-      "NOWN_KEYLINE_ACTIVATION_STATE\020\000\022\016\n\nALL_A",
-      "CTIVE\020\001\022\031\n\025SELECTIVE_DEACTIVATED\020\002\022\023\n\017AL" +
-      "L_DEACTIVATED\020\003*\267\001\n\037PerformanceLimitatio" +
-      "nModeStatus\022\022\n\016PLM_NO_WARNING\020\000\022\025\n\021SVH_E" +
-      "VENT_MANAGED\020\001\022\021\n\rPLM_REQUESTED\020\002\022\034\n\030PLM" +
-      "_SUCCESSFUL_REQUESTED\020\003\022\026\n\022PLM_NOT_AUTHO" +
-      "RIZED\020\004\022\r\n\tPLM_ERROR\020\005\022\021\n\rPLM_INCAPABLE\020" +
-      "\006*\252\002\n\030ExteriorMonitoringStatus\022\014\n\010EXM_ID" +
-      "LE\020\000\022\017\n\013EXM_WAKE_UP\020\001\022\031\n\025EXM_REQUEST_SUB" +
-      "MITTED\020\002\022\021\n\rEXM_RECORDING\020\003\022\020\n\014EXM_ANNOU" +
-      "NCE\020\004\022\021\n\rEXM_UPLOADING\020\005\022\021\n\rEXM_COMPLETE" +
-      "D\020\006\022\031\n\025EXM_AE_REQUEST_DENIED\020e\022\024\n\020EXM_AE" +
-      "_INCAPABLE\020j\022\024\n\020EXM_AE_OVERRULED\020l\022!\n\035EX" +
-      "M_AE_PLAY_PROTECTION_ACTIVE\020n\022\037\n\033EXM_AE_" +
-      "PRECONDITION_MISSING\020o*\303\002\n\030InteriorMonit" +
-      "oringStatus\022\014\n\010INM_IDLE\020\000\022\017\n\013INM_WAKE_UP" +
-      "\020\001\022\021\n\rINM_RECORDING\020\002\022\025\n\021INM_PICTURE_TAK" +
-      "EN\020\003\022\020\n\014INM_ANNOUNCE\020\004\022\021\n\rINM_UPLOADING\020" +
-      "\005\022\021\n\rINM_COMPLETED\020\006\022\025\n\021INM_CAMERA_BROKE" +
-      "N\020e\022\023\n\017INM_MEMORY_FULL\020g\022\033\n\027INM_PRIVACY_" +
-      "MODE_ACTIVE\020i\022\037\n\033INM_PICTURE_TAKING_DISA" +
-      "BLED\020j\022\030\n\024INM_ACTIVE_BURSTMODE\020l\022\"\n\036INM_" +
-      "PICTURE_TAKING_INTERRUPTED\020n*\321\001\n\014UpdateS" +
-      "tatus\022\031\n\025UPDATE_STATUS_UNKNOWN\020\000\022\027\n\023AWAI" +
-      "T_REPROGRAMMING\020\001\022!\n\035AWAIT_REPROGRAMMING" +
-      "_STARTABLE\020\002\022\021\n\rREPROG_ACTIVE\020\003\022\r\n\tPOSTP" +
-      "ONED\020\004\022\016\n\nSUCCESSFUL\020\005\022\013\n\007FAILURE\020\006\022\t\n\005P" +
-      "ANIC\020\007\022\t\n\005ERROR\020\010\022\025\n\021CONFIRMED_STARTED\020\t" +
-      "*U\n\025SohCalibrationPlanned\022\037\n\033SOH_CALIBRA" +
-      "TION_NOT_PLANNED\020\000\022\033\n\027SOH_CALIBRATION_PL" +
-      "ANNED\020\001*\211\002\n\021DcChargingProfile\022\037\n\033DC_CHAR" +
-      "GING_PROFILE_UNKNOWN\020\000\022 \n\034DC_CHARGING_PR" +
-      "OFILE_STANDARD\020\001\022%\n!DC_CHARGING_PROFILE_" +
-      "SILENT_OR_ECO\020\002\022!\n\035DC_CHARGING_PROFILE_U" +
-      "LTRAFAST\020\003\022\037\n\033DC_CHARGING_PROFILE_PITSTO" +
-      "P\020\004\022\"\n\036DC_CHARGING_PROFILE_FAST_ECO_1\020\005\022" +
-      "\"\n\036DC_CHARGING_PROFILE_FAST_ECO_2\020\006*\236\003\n\"" +
-      "ParkEventPictureTransmissionStatus\022/\n+PA" +
-      "RK_EVENT_PICTURE_TRANSMISSION_STATUS_IDL" +
-      "E\020\000\0222\n.PARK_EVENT_PICTURE_TRANSMISSION_S" +
-      "TATUS_WAKE_UP\020\001\022<\n8PARK_EVENT_PICTURE_TR" +
-      "ANSMISSION_STATUS_REQUEST_SUBMITTED\020\002\0224\n" +
-      "0PARK_EVENT_PICTURE_TRANSMISSION_STATUS_" +
-      "RECORDING\020\003\0223\n/PARK_EVENT_PICTURE_TRANSM" +
-      "ISSION_STATUS_ANNOUNCE\020\004\0224\n0PARK_EVENT_P" +
-      "ICTURE_TRANSMISSION_STATUS_UPLOADING\020\005\0224" +
-      "\n0PARK_EVENT_PICTURE_TRANSMISSION_STATUS" +
-      "_COMPLETED\020\006*\223\016\n\031ChargingScheduleUseCase" +
-      "Id\0220\n,CHARGING_SCHEDULE_USE_CASE_ID_SMAR" +
-      "T_CHARGING\020\000\022?\n;CHARGING_SCHEDULE_USE_CA" +
-      "SE_ID_MERCEDES_INTELLIGENT_CHARGING\020\001\0229\n" +
-      "5CHARGING_SCHEDULE_USE_CASE_ID_BETA_COMM" +
-      "UNITY_CHARGING\020\002\0220\n,CHARGING_SCHEDULE_US" +
-      "E_CASE_ID_SOLAR_CHARGING\020\n\0220\n,CHARGING_S" +
-      "CHEDULE_USE_CASE_ID_GREEN_CHARGING\020\013\0224\n0" +
-      "CHARGING_SCHEDULE_USE_CASE_ID_EFFICIENT_" +
-      "CHARGING\020\014\0227\n3CHARGING_SCHEDULE_USE_CASE" +
-      "_ID_ECO_FRIENDLY_CHARGING\020\r\0226\n2CHARGING_" +
-      "SCHEDULE_USE_CASE_ID_SUSTAINABLE_CHARGIN" +
-      "G\020\016\0226\n2CHARGING_SCHEDULE_USE_CASE_ID_INT" +
-      "ELLIGENT_CHARGING\020\017\0229\n5CHARGING_SCHEDULE" +
-      "_USE_CASE_ID_WORKPLACE_CHARGING_PLAN\020\020\0224" +
-      "\n0CHARGING_SCHEDULE_USE_CASE_ID_HOME_CHA" +
-      "RGING_PLAN\020\021\0228\n4CHARGING_SCHEDULE_USE_CA" +
-      "SE_ID_FLEET_MANAGED_CHARGING\020\022\022:\n6CHARGI" +
-      "NG_SCHEDULE_USE_CASE_ID_PRICE_OPTIMIZED_" +
-      "CHARGING\020\023\022;\n7CHARGING_SCHEDULE_USE_CASE" +
-      "_ID_BATTERY_FRIENDLY_CHARGING\020\024\022C\n?CHARG" +
-      "ING_SCHEDULE_USE_CASE_ID_EXTERNAL_NOISE_" +
-      "OPTIMIZED_CHARGING\020\025\022C\n?CHARGING_SCHEDUL" +
-      "E_USE_CASE_ID_VIDEO_WATCHING_OPTIMIZED_C" +
-      "HARGING\020\026\022:\n6CHARGING_SCHEDULE_USE_CASE_" +
-      "ID_TIME_CONTROLLED_CHARGING\020\027\0227\n3CHARGIN" +
-      "G_SCHEDULE_USE_CASE_ID_PEAK_SHAVING_CHAR" +
-      "GING\020\030\022@\n<CHARGING_SCHEDULE_USE_CASE_ID_" +
-      "DYNAMIC_LOAD_BALANCED_CHARGING\020\031\022<\n8CHAR" +
-      "GING_SCHEDULE_USE_CASE_ID_BUSINESS_SPECI" +
-      "FIC_CHARGING\020\032\022:\n6CHARGING_SCHEDULE_USE_" +
-      "CASE_ID_PREFERRED_CHARGING_TIMES\020\033\022\'\n#CH" +
-      "ARGING_SCHEDULE_USE_CASE_ID_ENPAL\020d\022(\n$C" +
-      "HARGING_SCHEDULE_USE_CASE_ID_TIBBER\020e\0224\n" +
-      "0CHARGING_SCHEDULE_USE_CASE_ID_THE_MOBIL" +
-      "ITY_HOUSE\020f\022)\n%CHARGING_SCHEDULE_USE_CAS" +
-      "E_ID_AWATTAR\020g\022)\n%CHARGING_SCHEDULE_USE_" +
-      "CASE_ID_TRONITY\020h\022&\n!CHARGING_SCHEDULE_U" +
-      "SE_CASE_ID_DPD\020\310\001\0220\n+CHARGING_SCHEDULE_U" +
-      "SE_CASE_ID_DEUTSCHE_POST\020\311\001\022,\n\'CHARGING_" +
-      "SCHEDULE_USE_CASE_ID_HACKATHON\020\372\001\022/\n*CHA" +
-      "RGING_SCHEDULE_USE_CASE_ID_SANDBOX_MODE\020" +
-      "\373\001\0221\n,CHARGING_SCHEDULE_USE_CASE_ID_DEVE" +
-      "LOPER_MODE\020\374\001\022,\n\'CHARGING_SCHEDULE_USE_C" +
-      "ASE_ID_TEST_MODE\020\375\001\022-\n(CHARGING_SCHEDULE" +
-      "_USE_CASE_ID_DEBUG_MODE\020\376\001*S\n\020ScheduleId" +
-      "Status\022\036\n\032SCHEDULE_ID_STATUS_INITIAL\020\000\022\037" +
-      "\n\032SCHEDULE_ID_STATUS_DELETED\020\322\001*\222\001\n\025SocC" +
-      "alibrationRequest\022&\n\"SOC_CALIBRATION_REQ" +
-      "UEST_NO_REQUEST\020\000\022\'\n#SOC_CALIBRATION_REQ" +
-      "UEST_LOW_REQUEST\020\001\022(\n$SOC_CALIBRATION_RE" +
-      "QUEST_HIGH_REQUEST\020\002*\246\001\n\026SohFavorableCon" +
-      "ditions\022*\n&SOH_FAVORABLE_CONDITIONS_NOT_" +
-      "FAVORABLE\020\000\022/\n+SOH_FAVORABLE_CONDITIONS_" +
-      "FAVOURABLE_LEVEL_1\020\001\022/\n+SOH_FAVORABLE_CO" +
-      "NDITIONS_FAVOURABLE_LEVEL_2\020\002*\217\001\n\030Chargi" +
-      "ngStopErrorDetails\0228\n4CHARGING_STOP_ERRO" +
-      "R_DETAILS_NO_INFO_OR_ERROR_MESSAGE\020\000\0229\n5" +
-      "CHARGING_STOP_ERROR_DETAILS_CHARGE_STOP_" +
-      "BUTTON_DEFECT\020\001*\376\004\n\023SohCalibrationState\022" +
-      "$\n SOH_CALIBRATION_STATE_NOT_ACTIVE\020\000\022 \n" +
-      "\034SOH_CALIBRATION_STATE_ACTIVE\020\001\022$\n SOH_C" +
-      "ALIBRATION_STATE_SUCCESSFUL\020\002\022-\n)SOH_CAL" +
-      "IBRATION_STATE_BMS_UNDEFINED_ERROR\020\003\022/\n+" +
-      "SOH_CALIBRATION_STATE_BMS_TEMPERATURE_ER" +
-      "ROR\020\004\0226\n2SOH_CALIBRATION_STATE_NO_CUSTOM" +
-      "ER_PERMISSION_ERROR\020\005\022?\n;SOH_CALIBRATION" +
-      "_STATE_NOT_ENOUGH_TIME_UNTIL_DEPARTURE_E" +
-      "RROR\020\006\022.\n*SOH_CALIBRATION_STATE_USER_CAN" +
-      "CELLED_ERROR\020\007\022:\n6SOH_CALIBRATION_STATE_" +
-      "CHARGING_PROCESS_CANCELLED_ERROR\020\010\022@\n<SO" +
-      "H_CALIBRATION_STATE_CHARGING_INFRASTRUCT" +
-      "URE_PROTOCOL_ERROR\020\t\022G\nCSOH_CALIBRATION_" +
-      "STATE_CHARGING_INFRASTRUCTURE_POWER_REDU" +
-      "CTION_ERROR\020\n\022)\n%SOH_CALIBRATION_STATE_U" +
-      "NDEFINED_ERROR\020\013*X\n\026SohCalibrationRequir" +
-      "ed\022 \n\034SOH_CALIBRATION_NOT_REQUIRED\020\000\022\034\n\030" +
-      "SOH_CALIBRATION_REQUIRED\020\001*\222\001\n\025SohCalibr" +
-      "ationRequest\022&\n\"SOH_CALIBRATION_REQUEST_" +
-      "NO_REQUEST\020\000\022\'\n#SOH_CALIBRATION_REQUEST_" +
-      "LOW_REQUEST\020\001\022(\n$SOH_CALIBRATION_REQUEST" +
-      "_HIGH_REQUEST\020\002*\217\001\n\027TurnOffEnginePreWarn" +
-      "ing\022\025\n\021NO_MESSAGE_ACTIVE\020\000\022,\n(VEHICLE_RE" +
-      "ADY_AUTOMATIC_SHUTDOWN_ON_LOCK\020\001\022/\n+VEHI" +
-      "CLE_READY_AUTOMATIC_SHUTDOWN_ON_TIMEOUT\020" +
-      "\002*\321\002\n\033SohCalibrationNotifications\022>\n:SOH" +
-      "_CALIBRATION_NOTIFICATIONS_NO_SOH_CALIBR" +
-      "ATION_NECESSARY\020\000\022;\n7SOH_CALIBRATION_NOT" +
-      "IFICATIONS_SEND_NOTIFICATION_LEVEL_1\020\001\022;" +
-      "\n7SOH_CALIBRATION_NOTIFICATIONS_SEND_NOT" +
-      "IFICATION_LEVEL_2\020\002\022;\n7SOH_CALIBRATION_N" +
-      "OTIFICATIONS_SEND_NOTIFICATION_LEVEL_3\020\003" +
-      "\022;\n7SOH_CALIBRATION_NOTIFICATIONS_SEND_N" +
-      "OTIFICATION_LEVEL_4\020\004*\345\002\n!HvBatteryPreco" +
-      "ndStatesDischarging\022\030\n\024DISCHARGING_INACT" +
-      "IVE\020\000\022\036\n\032DISCHARGING_HEATING_ACTIVE\020\001\022\"\n" +
-      "\036DISCHARGING_HEATING_SUCCESSFUL\020\002\022&\n\"DIS" +
-      "CHARGING_HEATING_NOT_SUFFICIENT\020\003\022&\n\"DIS" +
-      "CHARGING_HEATING_RECOMMENDATION\020\004\022\036\n\032DIS" +
-      "CHARGING_COOLING_ACTIVE\020\005\022\"\n\036DISCHARGING" +
-      "_COOLING_SUCCESSFUL\020\006\022&\n\"DISCHARGING_COO" +
-      "LING_NOT_SUFFICIENT\020\007\022&\n\"DISCHARGING_COO" +
-      "LING_RECOMMENDATION\020\010*\317\002\n\036HvBatteryPreco" +
-      "ndStatesCharging\022\035\n\031CHARGING_HEATING_INA" +
-      "CTIVE\020\000\022\033\n\027CHARGING_HEATING_ACTIVE\020\001\022\037\n\033" +
-      "CHARGING_HEATING_SUCCESSFUL\020\002\022#\n\037CHARGIN" +
-      "G_HEATING_NOT_SUFFICIENT\020\003\022#\n\037CHARGING_H" +
-      "EATING_RECOMMENDATION\020\004\022\033\n\027CHARGING_COOL" +
-      "ING_ACTIVE\020\005\022\037\n\033CHARGING_COOLING_SUCCESS" +
-      "FUL\020\006\022#\n\037CHARGING_COOLING_NOT_SUFFICIENT" +
-      "\020\007\022#\n\037CHARGING_COOLING_RECOMMENDATION\020\010*" +
-      "\303\001\n\014MainCategory\022\030\n\024MAIN_CATEGORY_SERVER" +
-      "\020\000\022\025\n\021MAIN_CATEGORY_HMI\020\001\022 \n\034MAIN_CATEGO" +
-      "RY_VEHICLE_SYSTEM\020\002\022\035\n\031MAIN_CATEGORY_DIA" +
-      "GNOSTICS\020\003\022\030\n\024MAIN_CATEGORY_REMOTE\020\004\022\'\n#" +
-      "MAIN_CATEGORY_CONTAINER_APPLICATION\020\005*N\n" +
-      "\013SubCategory\022\030\n\024SUB_CATEGORY_UNKNOWN\020\000\022%" +
-      "\n!SUB_CATEGORY_BATTERY_CONDITIONING\020\001*_\n" +
-      "\020SpecificCategory\022\035\n\031SPECIFIC_CATEGORY_U" +
-      "NKNOWN\020\000\022,\n(SPECIFIC_CATEGORY_PRECONDITI" +
-      "ONING_BUTTON\020\001*\241\001\n\006Method\022(\n$METHOD_COND" +
-      "_REQ_TO_REACH_TARGET_TEMP\020\000\022)\n%METHOD_CO" +
-      "ND_REQ_TO_REACH_TARGET_POWER\020\001\022$\n METHOD" +
-      "_OMIT_CONDITIONING_REQUEST\020\002\022\034\n\030METHOD_S" +
-      "ET_CONFIGURATION\020\003*\225\001\n\006Status\022\014\n\010STATE_O" +
-      "K\020\000\022\033\n\027STATE_UNSPECIFIED_ERROR\020\001\022$\n STAT" +
-      "E_CONDITIONING_NOT_NECESSARY\020\002\022\035\n\031STATE_" +
-      "TIME_NOT_SUFFICIENT\020\003\022\033\n\027STATE_BATTERY_L" +
-      "EVEL_LOW\020\004*\272\004\n\034HvBatteryPrecondAvailabil" +
-      "ity\0221\n-HV_BATTERY_PRECOND_AVAILABILITY_N" +
-      "OT_AVAILABLE\020\000\0223\n/HV_BATTERY_PRECOND_AVA" +
-      "ILABILITY_FULLY_AVAILABLE\020\001\022E\nAHV_BATTER" +
-      "Y_PRECOND_AVAILABILITY_TEMPORARILY_NOT_A" +
-      "VAILABLE_LOW_SOC\020\002\022J\nFHV_BATTERY_PRECOND" +
-      "_AVAILABILITY_TEMPORARILY_NOT_AVAILABLE_" +
-      "MECHATRONICS\020\003\022Q\nMHV_BATTERY_PRECOND_AVA" +
-      "ILABILITY_TEMPORARILY_NOT_AVAILABLE_BATT" +
-      "ERY_TEMPERATURE\020\004\022=\n9HV_BATTERY_PRECOND_" +
-      "AVAILABILITY_LIMITED_AVAILABLE_LOW_SOC\020\005" +
-      "\022B\n>HV_BATTERY_PRECOND_AVAILABILITY_LIMI" +
-      "TED_AVAILABLE_MECHATRONICS\020\006\022I\nEHV_BATTE" +
-      "RY_PRECOND_AVAILABILITY_LIMITED_AVAILABL" +
-      "E_BATTERY_TEMPERATURE\020\007*\341\003\n\020EvsePairingS" +
-      "tate\022\033\n\027EVSE_PAIRING_STATE_IDLE\020\000\022\037\n\033EVS" +
-      "E_PAIRING_STATE_FINISHED\020\001\022\'\n#EVSE_PAIRI" +
-      "NG_STATE_FAILED_TLS_ERROR\020\002\022%\n!EVSE_PAIR" +
-      "ING_STATE_FAILED_TIMEOUT\020\003\0220\n,EVSE_PAIRI" +
-      "NG_STATE_FAILED_NO_INDEX_AVAILABLE\020\004\022&\n\"" +
-      "EVSE_PAIRING_STATE_PROCESS_ONGOING\020\005\022&\n\"" +
-      "EVSE_PAIRING_STATE_PROCESS_STOPPED\020\006\0220\n," +
-      "EVSE_PAIRING_STATE_CERTIFICATE_NOT_INSTA" +
-      "LLED\020\007\022:\n6EVSE_PAIRING_STATE_PAIRING_SER" +
-      "VICE_NOT_OFFERED_BY_EVSE\020\010\022O\nKEVSE_PAIRI" +
-      "NG_STATE_BIDIRECTIONAL_POWER_TRANSFER_SE" +
-      "RVICE_NOT_OFFERED_BY_EVSE\020\t*U\n\024Emergency" +
-      "PowerSupply\022\036\n\032EMERGENCY_POWER_SUPPLY_OF" +
-      "F\020\000\022\035\n\031EMERGENCY_POWER_SUPPLY_ON\020\001*\217\001\n\"P" +
-      "arkCollisionPictureTransferStatus\0224\n0PAR" +
-      "K_COLLISION_PICTURE_TRANSFER_STATUS_DESE" +
-      "LETED\020\000\0223\n/PARK_COLLISION_PICTURE_TRANSF" +
-      "ER_STATUS_SELECTED\020\001*f\n\026PictureRecording" +
-      "Status\022\'\n#PICTURE_RECORDING_STATUS_NOT_A" +
-      "CTIVE\020\000\022#\n\037PICTURE_RECORDING_STATUS_ACTI" +
-      "VE\020\001*\226\004\n\033ParkCollisionInactiveReason\022+\n\'" +
-      "PARK_COLLISION_INACTIVE_REASON_DISABLED\020" +
-      "\000\022=\n9PARK_COLLISION_INACTIVE_REASON_WAIT" +
-      "_FOR_SYSTEM_ACTIVATION\020\001\0220\n,PARK_COLLISI" +
-      "ON_INACTIVE_REASON_SYSTEM_ACTIVE\020\002\0225\n1PA" +
-      "RK_COLLISION_INACTIVE_REASON_TRUNK_OR_DO" +
-      "OR_OPEN\020\003\022-\n)PARK_COLLISION_INACTIVE_REA" +
-      "SON_DESELECTED\020\004\0222\n.PARK_COLLISION_INACT" +
-      "IVE_REASON_COLLISION_LIMIT\020\005\0222\n.PARK_COL" +
-      "LISION_INACTIVE_REASON_MONITORING_TIME\020\006" +
-      "\0227\n3PARK_COLLISION_INACTIVE_REASON_CONVE" +
-      "RTIBLE_TOP_OPEN\020\007\022(\n$PARK_COLLISION_INAC" +
-      "TIVE_REASON_TEST1\020\010\022(\n$PARK_COLLISION_IN" +
-      "ACTIVE_REASON_TEST2\020\t*{\n\034ParkCollisionSe" +
-      "lectionStatus\022-\n)PARK_COLLISION_SELECTIO" +
-      "N_STATUS_DESELETED\020\000\022,\n(PARK_COLLISION_S" +
-      "ELECTION_STATUS_SELECTED\020\001*\351\001\n\037VehicleTh" +
-      "eftAlarmInactiveReason\0220\n,VEHICLE_THEFT_" +
-      "ALARM_INACTIVE_REASON_NO_ERROR\020\000\0221\n-VEHI" +
-      "CLE_THEFT_ALARM_INACTIVE_REASON_SIREN_CO" +
-      "M\020\001\0221\n-VEHICLE_THEFT_ALARM_INACTIVE_REAS" +
-      "ON_SIREN_BAT\020\002\022.\n*VEHICLE_THEFT_ALARM_IN" +
-      "ACTIVE_REASON_SENSOR\020\003*\235\001\n\035TowProtection" +
-      "ActivationStatus\022(\n$TOW_PROTECTION_ACTIV" +
-      "ATION_STATUS_OFF\020\000\022\'\n#TOW_PROTECTION_ACT" +
-      "IVATION_STATUS_ON\020\001\022)\n%TOW_PROTECTION_AC" +
-      "TIVATION_STATUS_INIT\020\002*{\n\034TowProtectionS" +
-      "electionStatus\022-\n)TOW_PROTECTION_SELECTI" +
-      "ON_STATUS_DESELETED\020\000\022,\n(TOW_PROTECTION_" +
-      "SELECTION_STATUS_SELECTED\020\001*\261\001\n\"Interior" +
-      "ProtectionActivationStatus\022-\n)INTERIOR_P" +
-      "ROTECTION_ACTIVATION_STATUS_OFF\020\000\022,\n(INT" +
-      "ERIOR_PROTECTION_ACTIVATION_STATUS_ON\020\001\022" +
-      ".\n*INTERIOR_PROTECTION_ACTIVATION_STATUS" +
-      "_INIT\020\002*\212\001\n!InteriorProtectionSelectionS" +
-      "tatus\0222\n.INTERIOR_PROTECTION_SELECTION_S" +
-      "TATUS_DESELETED\020\000\0221\n-INTERIOR_PROTECTION" +
-      "_SELECTION_STATUS_SELECTED\020\001*^\n\020PanicAla" +
-      "rmActive\022 \n\034PANIC_ALARM_ACTIVE_CONFIRMED" +
-      "\020\000\022(\n$PANIC_ALARM_ACTIVE_NOT_YET_CONFIRM" +
-      "ED\020\001*\211\001\n\037ParkEventPictureSelectionStatus" +
-      "\0224\n0PARK_EVENT_PICTURE_SELECTION_STATUS_" +
-      "NOT_SELECTED\020\000\0220\n,PARK_EVENT_PICTURE_SEL" +
-      "ECTION_STATUS_SELECTED\020\001*\235\001\n\035ParkCollisi" +
-      "onActivationStatus\022(\n$PARK_COLLISION_ACT" +
-      "IVATION_STATUS_OFF\020\000\022\'\n#PARK_COLLISION_A" +
-      "CTIVATION_STATUS_ON\020\001\022)\n%PARK_COLLISION_" +
-      "ACTIVATION_STATUS_INIT\020\002*\360\003\n\032ChargingCom" +
-      "patibilityError\022(\n$CHARGING_COMPATIBILIT" +
-      "Y_ERROR_DEFAULT\020\000\0223\n/CHARGING_COMPATIBIL" +
-      "ITY_ERROR_FULL_COMPATIBILITY\020\001\022L\nHCHARGI" +
-      "NG_COMPATIBILITY_ERROR_FULL_COMPATIBILIT" +
-      "Y_WITH_ADDITIONAL_HARDWARE\020\002\0220\n,CHARGING" +
-      "_COMPATIBILITY_PARTIAL_COMPATIBILITY\020\003\022G" +
-      "\nCCHARGING_COMPATIBILITY_PARTIAL_COMPATI" +
-      "BILITY_WITH_ADDITIONAL_DEVICE\020\004\0221\n-CHARG" +
-      "ING_COMPATIBILITY_ERROR_NO_COMPATIBILITY" +
-      "\020\005\022@\n<CHARGING_COMPATIBILITY_ERROR_BIDI_" +
-      "DISCHARGING_NOT_COMPATIBLE\020\006\0225\n1CHARGING" +
-      "_COMPATIBILITY_ERROR_EVSE_MINIMUM_CURREN" +
-      "T\020\007*\254\003\n\030ChargingFlapErrorDetails\0228\n4CHAR" +
-      "GING_FLAP_ERROR_DETAILS_NO_INFO_OR_ERROR" +
-      "_MESSAGE\020\000\022>\n:CHARGING_FLAP_ERROR_DETAIL" +
-      "S_OPENING_DEFECT_SEARCH_WORKSHOP\020\001\022\'\n#CH" +
-      "ARGING_FLAP_ERROR_DETAILS_BLOCKED\020\002\022<\n8C" +
-      "HARGING_FLAP_ERROR_DETAILS_DRIVING_POSIT" +
-      "ION_NOT_PARKING\020\004\022-\n)CHARGING_FLAP_ERROR" +
-      "_DETAILS_STATE_UNKNOWN\020\005\0228\n4CHARGING_FLA" +
-      "P_ERROR_DETAILS_PRESSED_DETECTION_DEFECT" +
-      "\020\006\022@\n<CHARGING_FLAP_ERROR_DETAILS_CLOSIN" +
-      "G_OF_AUTOMATED_FLAP_DEFECT\020\007\"\004\010\003\020\003*\350\001\n\030C" +
-      "hargeFlapsPositionState\022\'\n#CHARGE_FLAPS_" +
-      "POSITION_STATE_DEFAULT\020\000\022$\n CHARGE_FLAPS" +
-      "_POSITION_STATE_OPEN\020\001\022&\n\"CHARGE_FLAPS_P" +
-      "OSITION_STATE_CLOSED\020\002\022,\n(CHARGE_FLAPS_P" +
-      "OSITION_STATE_FLAP_PRESSED\020\003\022\'\n#CHARGE_F" +
-      "LAPS_POSITION_STATE_UNKNOWN\020\004*\264\005\n\030Chargi" +
-      "ngPowerRestriction\022-\n)CHARGING_POWER_RES" +
-      "TRICTION_NO_RESTRICTION\020\000\0222\n.CHARGING_PO" +
-      "WER_RESTRICTION_ECO_CHARGING_ACTIVE\020\001\022>\n" +
-      ":CHARGING_POWER_RESTRICTION_REDUCED_DUE_" +
-      "TO_CUSTOMER_SETTING\020\002\022E\nACHARGING_POWER_" +
-      "RESTRICTION_REDUCED_DUE_TO_VEHICLE_CHARG" +
-      "ING_SYSTEM\020\003\022<\n8CHARGING_POWER_RESTRICTI" +
-      "ON_REDUCED_DUE_TO_REMOTE_CONTROL\020\004\022E\nACH" +
-      "ARGING_POWER_RESTRICTION_REDUCED_DUE_TO_" +
-      "CHARGING_INFRASTRUCTURE\020\005\022?\n;CHARGING_PO" +
-      "WER_RESTRICTION_REDUCED_DUE_TO_CHARGING_" +
-      "STRATEGY\020\006\0226\n2CHARGING_POWER_RESTRICTION" +
-      "_STATE_OF_CHARGE_TOO_LOW\020\007\0227\n3CHARGING_P" +
-      "OWER_RESTRICTION_STATE_OF_CHARGE_TOO_HIG" +
-      "H\020\010\022:\n6CHARGING_POWER_RESTRICTION_BATTER" +
-      "Y_TEMPERATURE_TOO_LOW\020\t\022;\n7CHARGING_POWE" +
-      "R_RESTRICTION_BATTERY_TEMPERATURE_TOO_HI" +
-      "GH\020\n*\316\002\n\rBatteryHealth\022\027\n\023BATTERY_GREEN_" +
-      "STATE\020\000\022\030\n\024BATTERY_YELLOW_STATE\020\001\022\025\n\021BAT" +
-      "TERY_RED_STATE\020\002\022\036\n\032ISSUE_WITH_DATA_EVAL" +
-      "UATION\020\003\022\032\n\026NO_EVALUATION_POSSIBLE\020\004\022\023\n\017" +
-      "BATTERY_CHANGED\020\005\022\'\n#BATTERY_HEALTH_CANN" +
-      "OT_BE_CALCULATED\020\006\022\032\n\026NO_MB_ORIGINAL_BAT" +
-      "TERY\020\007\022%\n!TECHNICAL_LIMITATION_FROM_VEHI" +
-      "CLE\020\010\022\033\n\027GENERAL_TECHNICAL_ERROR\020\t\022\031\n\025GE" +
-      "NERAL_PROCESS_ERROR\020\n*\261\001\n\020PrecondStateTy" +
-      "pe\022 \n\034PRECOND_STATE_TYPE_ON_UNLOCK\020\000\022(\n$" +
-      "PRECOND_STATE_TYPE_AT_DEPARTURE_TIME\020\001\022 " +
-      "\n\034PRECOND_STATE_TYPE_IMMEDIATE\020\002\022/\n+PREC" +
-      "OND_STATE_TYPE_CHILD_PRESENCE_DETECTION\020" +
-      "\003*y\n\rChargeProgram\022\032\n\026DEFAULT_CHARGE_PRO" +
-      "GRAM\020\000\022\032\n\026INSTANT_CHARGE_PROGRAM\020\001\022\027\n\023HO" +
-      "ME_CHARGE_PROGRAM\020\002\022\027\n\023WORK_CHARGE_PROGR" +
-      "AM\020\003*f\n\017AttributeStatus\022\017\n\013VALUE_VALID\020\000" +
-      "\022\026\n\022VALUE_NOT_RECEIVED\020\001\022\021\n\rVALUE_INVALI" +
-      "D\020\003\022\027\n\023VALUE_NOT_AVAILABLE\020\004*g\n\005Scope\022\010\n" +
-      "\004USER\020\000\022\022\n\016ONBOARD_FENCES\020\001\022\014\n\010USER_PIN\020" +
-      "\003\022\030\n\024SERVICE_PREREQUISITE\020\004\022\030\n\024USER_PROF" +
-      "ILE_PICTURE\020\005*8\n\nDoorstatus\022\025\n\021DOORSTATU" +
-      "S_CLOSED\020\000\022\023\n\017DOORSTATUS_OPEN\020\001*H\n\016Doorl" +
-      "ockstatus\022\031\n\025DOORLOCKSTATUS_LOCKED\020\000\022\033\n\027" +
-      "DOORLOCKSTATUS_UNLOCKED\020\001*\277\001\n\025Doorlockst" +
-      "atusvehicle\022\"\n\036DOORLOCKSTATUSVEHICLE_UNL" +
-      "OCKED\020\000\022)\n%DOORLOCKSTATUSVEHICLE_INTERNA" +
-      "L_LOCKED\020\001\022)\n%DOORLOCKSTATUSVEHICLE_EXTE" +
-      "RNAL_LOCKED\020\002\022,\n(DOORLOCKSTATUSVEHICLE_S" +
-      "ELECTIVE_UNLOCKED\020\003*\205\001\n\021DoorStatusOveral" +
-      "l\022%\n!DOOR_STATUS_OVERALL_ANY_DOOR_OPEN\020\000" +
-      "\022(\n$DOOR_STATUS_OVERALL_ALL_DOORS_CLOSED" +
-      "\020\001\022\037\n\033DOOR_STATUS_OVERALL_UNKNOWN\020\003*Z\n\rD" +
-      "oorstatusgas\022\030\n\024DOORSTATUSGAS_CLOSED\020\000\022\026" +
-      "\n\022DOORSTATUSGAS_OPEN\020\001\022\027\n\023DOORSTATUSGAS_" +
-      "ERROR\020\002*\323\005\n\016Chargingstatus\022\033\n\027CHARGINGST" +
-      "ATUS_CHARGING\020\000\022 \n\034CHARGINGSTATUS_END_OF" +
-      "_CHARGE\020\001\022\037\n\033CHARGINGSTATUS_CHARGE_BREAK" +
-      "\020\002\022)\n%CHARGINGSTATUS_CHARGE_CABLE_UNPLUG" +
-      "GED\020\003\022!\n\035CHARGINGSTATUS_CHARGING_ERROR\020\004" +
-      "\022 \n\034CHARGINGSTATUS_SLOW_CHARGING\020\005\022 \n\034CH" +
-      "ARGINGSTATUS_FAST_CHARGING\020\006\022\036\n\032CHARGING" +
-      "STATUS_DISCHARGING\020\007\022\036\n\032CHARGINGSTATUS_N" +
-      "O_CHARGING\020\010\022;\n7CHARGINGSTATUS_SLOW_CHAR" +
-      "GING_AFTER_REACHING_TRIP_TARGET\020\t\0226\n2CHA" +
-      "RGINGSTATUS_CHARGING_AFTER_REACHING_TRIP" +
-      "_TARGET\020\n\022;\n7CHARGINGSTATUS_FAST_CHARGIN" +
-      "G_AFTER_REACHING_TRIP_TARGET\020\013\022@\n<CHARGI" +
-      "NGSTATUS_COMMUNICATION_WITH_EVSE_ACTIVE_" +
-      "NO_ENERGY_FLOW\020\014\022%\n!CHARGINGSTATUS_AC_CH" +
-      "ARGING_ACTIVE\020\r\022%\n!CHARGINGSTATUS_DC_CHA" +
-      "RGING_ACTIVE\020\016\0221\n-CHARGINGSTATUS_SOH_BAT" +
-      "TERY_CALIBRATION_ACTIVE\020\017\022\032\n\026CHARGINGSTA" +
-      "TUS_UNKNOWN\020\020*\343\001\n\014ChargingMode\022\026\n\022CHARGI" +
-      "NG_MODE_NONE\020\000\022\037\n\033CHARGING_MODE_CONDUCTI" +
-      "VE_AC\020\001\022\033\n\027CHARGING_MODE_INDUCTIVE\020\002\022-\n)" +
-      "CHARGING_MODE_CONDUCTIVE_AC_AND_INDUCTIV" +
-      "E\020\003\022\037\n\033CHARGING_MODE_CONDUCTIVE_DC\020\004\022-\n)" +
-      "CHARGING_MODE_CONDUCTIVE_DC_AND_INDUCTIV" +
-      "E\020\005*\300\005\n\025SelectedChargeProgram\022#\n\037SELECTE" +
-      "D_CHARGE_PROGRAM_DEFAULT\020\000\022#\n\037SELECTED_C" +
-      "HARGE_PROGRAM_INSTANT\020\001\022 \n\034SELECTED_CHAR" +
-      "GE_PROGRAM_HOME\020\002\022 \n\034SELECTED_CHARGE_PRO" +
-      "GRAM_WORK\020\003\022*\n&SELECTED_CHARGE_PROGRAM_A" +
-      "C_DC_STANDARD\020\004\022@\n<SELECTED_CHARGE_PROGR" +
-      "AM_AC_DC_STANDARD_V1X_RANGE_ASSIST_MODE\020" +
-      "\005\022-\n)SELECTED_CHARGE_PROGRAM_DC_CP_V2X_C" +
-      "HADEMO\020\006\022:\n6SELECTED_CHARGE_PROGRAM_DC_C" +
-      "P_V2X_ISO_15118_20_DYNAMIC\020\007\022<\n8SELECTED" +
-      "_CHARGE_PROGRAM_DC_CP_V2X_ISO_15118_20_S" +
-      "CHEDULED\020\010\0221\n-SELECTED_CHARGE_PROGRAM_AC" +
-      "_DC_OPPORTUNITY_V1X\020\t\022\'\n#SELECTED_CHARGE" +
-      "_PROGRAM_AC_EV_TIMER\020\n\022;\n7SELECTED_CHARG" +
-      "E_PROGRAM_AC_DC_DIN_ISO_15118_2_SCHEDULE" +
-      "D\020\013\0222\n.SELECTED_CHARGE_PROGRAM_AC_API_RE" +
-      "MOTE_SCHEDULE\020\014\0225\n1SELECTED_CHARGE_PROGR" +
-      "AM_AC_DC_BATTERY_CALIBRATION\020\r*\212\001\n\rSmart" +
-      "Charging\022!\n\035SMART_CHARGING_WALLBOX_ACTIV" +
-      "E\020\000\022\'\n#SMART_CHARGING_COMMUNICATION_ACTI" +
-      "VE\020\001\022-\n)SMART_CHARGING_ON_OFF_PEAK_SETTI" +
-      "NG_ACTIVE\020\002*n\n\030SmartChargingAtDeparture\022" +
-      "*\n&SMART_CHARGING_AT_DEPARTURE_NOT_ACTIV" +
-      "E\020\000\022&\n\"SMART_CHARGING_AT_DEPARTURE_ACTIV" +
-      "E\020\001*\370\001\n\023ChargeCouplerStatus\022,\n(CHARGE_CO" +
-      "UPLER_STATUS_PLUGGED_BOTH_SIDES\020\000\022.\n*CHA" +
-      "RGE_COUPLER_STATUS_PLUGGED_VEHICLE_SIDE\020" +
-      "\001\0222\n.CHARGE_COUPLER_STATUS_NOT_PLUGGED_V" +
-      "EHICLE_SIDE\020\002\022!\n\035CHARGE_COUPLER_STATUS_U" +
-      "NKNOWN\020\003\022,\n(CHARGE_COUPLER_STATUS_UNKNOW" +
-      "N_DUE_DEFECT\020\004*\223\001\n\027ChargeCouplerLockStat" +
-      "us\022%\n!CHARGE_COUPLER_LOCK_STATUS_LOCKED\020" +
-      "\000\022\'\n#CHARGE_COUPLER_LOCK_STATUS_UNLOCKED" +
-      "\020\001\022(\n$CHARGE_COUPLER_LOCK_STATUS_NOT_CLE" +
-      "AR\020\002*s\n\020ChargeFlapStatus\022\033\n\027CHARGE_FLAP_" +
-      "STATUS_OPEN\020\000\022\035\n\031CHARGE_FLAP_STATUS_CLOS" +
-      "ED\020\001\022#\n\037CHARGE_FLAP_STATUS_FLAP_PRESSED\020" +
-      "\002*\301\014\n\024ChargingErrorDetails\022#\n\037CHARGING_E",
-      "RROR_DETAILS_NO_ERROR\020\000\022-\n)CHARGING_ERRO" +
-      "R_DETAILS_INLET_UNLOCK_ERROR\020\001\022>\n:CHARGI" +
-      "NG_ERROR_DETAILS_EVSE_DEFECT_CHANGE_CHAR" +
-      "GING_STATION\020\002\022F\nBCHARGING_ERROR_DETAILS" +
-      "_EVSE_DEFECT_MALFUNCTION_OF_CHARGING_STA" +
-      "TION\020\003\0224\n0CHARGING_ERROR_DETAILS_CHARGE_" +
-      "TYPE_NOT_AVAILABLE\020\004\0225\n1CHARGING_ERROR_D" +
-      "ETAILS_CHADEMO_INLET_UNLOCK_ERROR\020\005\0227\n3C" +
-      "HARGING_ERROR_DETAILS_DC_INTERNAL_COMPON" +
-      "ENT_DEFECT\020\006\0227\n3CHARGING_ERROR_DETAILS_A" +
-      "C_INTERNAL_COMPONENT_DEFECT\020\007\022/\n+CHARGIN" +
-      "G_ERROR_DETAILS_AUTHORIZATION_FAILED\020\010\022-" +
-      "\n)CHARGING_ERROR_DETAILS_MESSAGE_9_RESER" +
-      "VED\020\t\022.\n*CHARGING_ERROR_DETAILS_MESSAGE_" +
-      "10_RESERVED\020\n\022.\n*CHARGING_ERROR_DETAILS_" +
-      "MESSAGE_11_RESERVED\020\013\022.\n*CHARGING_ERROR_" +
-      "DETAILS_MESSAGE_12_RESERVED\020\014\022.\n*CHARGIN" +
-      "G_ERROR_DETAILS_MESSAGE_13_RESERVED\020\r\0223\n" +
-      "/CHARGING_ERROR_DETAILS_NO_INFO_OR_ERROR" +
-      "_MESSAGE\020\016\0221\n-CHARGING_ERROR_DETAILS_CHA" +
-      "RGING_SYSTEM_DEFECT\020\017\022-\n)CHARGING_ERROR_" +
-      "DETAILS_DC_CHARGING_DEFECT\020\020\022-\n)CHARGING" +
-      "_ERROR_DETAILS_AC_CHARGING_DEFECT\020\021\0220\n,C" +
-      "HARGING_ERROR_DETAILS_REPLUG_CHARGING_CA" +
-      "BLE\020\022\022:\n6CHARGING_ERROR_DETAILS_EVSE_DOE" +
-      "S_NOT_RESPOND_RECONNECT\020\023\022K\nGCHARGING_ER" +
-      "ROR_DETAILS_EVSE_DOES_NOT_RESPOND_USE_OT" +
-      "HER_AUTHENTIFICATION\020\024\022<\n8CHARGING_ERROR" +
-      "_DETAILS_EVSE_DOES_NOT_RESPOND_EVSE_DEFE" +
-      "CT\020\025\022?\n;CHARGING_ERROR_DETAILS_EVSE_DOES" +
-      "_NOT_RESPOND_TRY_OTHER_EVSE\020\026\022N\nJCHARGIN" +
-      "G_ERROR_DETAILS_EV_INITIATED_SHUTDOWN_LO" +
-      "NG_TIME_USAGE_LIMIT_REACHED\020\027\022I\nECHARGIN" +
-      "G_ERROR_DETAILS_NO_VALID_PLUG_AND_CHARGE" +
-      "_CERTIFICATE_AVAILABLE\020\030\022:\n6CHARGING_ERR" +
-      "OR_DETAILS_UNKNOWN_CHARGING_ERROR_OCCURR" +
-      "ED\020\031\022E\nACHARGING_ERROR_DETAILS_NACS_ERRO" +
-      "R_CHARGING_STATION_NOT_COMPATIBLE\020\032\0220\n,C" +
-      "HARGING_ERROR_DETAILS_PLAYPROTECTION_ACT" +
-      "IVE\020\033*\212\001\n\rIgnitionstate\022\026\n\022IGNITIONSTATE" +
-      "_LOCK\020\000\022\025\n\021IGNITIONSTATE_OFF\020\001\022\033\n\027IGNITI" +
-      "ONSTATE_ACCESSORY\020\002\022\024\n\020IGNITIONSTATE_ON\020" +
-      "\004\022\027\n\023IGNITIONSTATE_START\020\005*E\n\013EngineStat" +
-      "e\022\034\n\030ENGINE_STATE_NOT_RUNNING\020\000\022\030\n\024ENGIN" +
-      "E_STATE_RUNNING\020\001*O\n\017Parkbrakestatus\022\037\n\033" +
-      "PARKBRAKESTATUS_NOT_ENGAGED\020\000\022\033\n\027PARKBRA" +
-      "KESTATUS_ENGAGED\020\001*N\n\020EngineHoodStatus\022\035" +
-      "\n\031ENGINE_HOOD_STATUS_CLOSED\020\000\022\033\n\027ENGINE_" +
-      "HOOD_STATUS_OPEN\020\001*s\n\rRooftopstatus\022\032\n\026R" +
-      "OOFTOPSTATUS_UNLOCKED\020\000\022!\n\035ROOFTOPSTATUS" +
-      "_OPEN_AND_LOCKED\020\001\022#\n\037ROOFTOPSTATUS_CLOS" +
-      "ED_AND_LOCKED\020\002*\227\001\n\014Windowstatus\022\035\n\031WIND" +
-      "OWSTATUS_INTERMEDIATE\020\000\022\"\n\036WINDOWSTATUS_" +
-      "COMPLETELY_OPENED\020\001\022\"\n\036WINDOWSTATUS_COMP" +
-      "LETELY_CLOSED\020\002\022 \n\034WINDOWSTATUS_AIRING_P" +
-      "OSITION\020\003*\217\001\n\021WindowStatusBlind\022$\n WINDO" +
-      "W_STATUS_BLIND_INTERMEDIATE\020\000\022)\n%WINDOW_" +
-      "STATUS_BLIND_COMPLETELY_OPENED\020\001\022)\n%WIND" +
-      "OW_STATUS_BLIND_COMPLETELY_CLOSED\020\002*\244\001\n\023" +
-      "WindowStatusOverall\022\036\n\032WINDOW_STATUS_OVE" +
-      "RALL_OPEN\020\000\022 \n\034WINDOW_STATUS_OVERALL_CLO" +
-      "SED\020\001\022)\n%WINDOW_STATUS_OVERALL_COMPLETEL" +
-      "Y_OPEN\020\002\022 \n\034WINDOW_STATUS_OVERALL_AIRING" +
-      "\020\003*\205\001\n\rSunroofstatus\022\030\n\024SUNROOFSTATUS_CL" +
-      "OSED\020\000\022\037\n\033SUNROOFSTATUS_COMPLETE_OPEN\020\001\022" +
-      "\036\n\032SUNROOFSTATUS_LIFTING_OPEN\020\002\022\031\n\025SUNRO" +
-      "OFSTATUS_RUNNING\020\003*\265\001\n\022SunroofStatusBlin" +
-      "d\022%\n!SUNROOF_STATUS_BLIND_INTERMEDIATE\020\000" +
-      "\022*\n&SUNROOF_STATUS_BLIND_COMPLETELY_OPEN" +
-      "ED\020\001\022*\n&SUNROOF_STATUS_BLIND_COMPLETELY_" +
-      "CLOSED\020\002\022 \n\034SUNROOF_STATUS_BLIND_OPENING" +
-      "\020\003*\237\001\n\014SunroofEvent\022\026\n\022SUNROOF_EVENT_NON" +
-      "E\020\000\022$\n SUNROOF_EVENT_RAIN_LIFT_POSITION\020" +
-      "\001\022)\n%SUNROOF_EVENT_AUTOMATIC_LIFT_POSITI" +
-      "ON\020\002\022&\n\"SUNROOF_EVENT_VENTILATION_POSITI" +
-      "ON\020\003*N\n\020FlipWindowStatus\022\035\n\031FLIP_WINDOW_" +
-      "STATUS_CLOSED\020\000\022\033\n\027FLIP_WINDOW_STATUS_OP" +
-      "EN\020\001*\225\001\n\nTireMarker\022\032\n\026TIRE_MARKER_NO_WA" +
-      "RNING\020\000\022\034\n\030TIRE_MARKER_SOFT_WARNING\020\001\022\034\n" +
-      "\030TIRE_MARKER_LOW_PRESSURE\020\002\022\031\n\025TIRE_MARK" +
-      "ER_DEFLATION\020\003\022\024\n\020TIRE_MARKER_MARK\020\004*\347\001\n" +
-      "\023TireSensorAvailable\022%\n!TIRE_SENSOR_AVAI" +
-      "LABLE_ALL_LOCATED\020\000\022.\n*TIRE_SENSOR_AVAIL" +
-      "ABLE_ONE_TO_THREE_MISSING\020\001\022%\n!TIRE_SENS" +
-      "OR_AVAILABLE_ALL_MISSING\020\002\022&\n\"TIRE_SENSO" +
-      "R_AVAILABLE_SYSTEM_ERROR\020\003\022*\n&TIRE_SENSO" +
-      "R_AVAILABLE_AUTOLOCATE_ERROR\020\004*\213\001\n\023TireW" +
-      "arningLevelPrw\022%\n!TIRE_WARNING_LEVEL_PRW" +
-      "_NO_WARNING\020\000\022\"\n\036TIRE_WARNING_LEVEL_PRW_" +
-      "WARNING\020\001\022)\n%TIRE_WARNING_LEVEL_PRW_GO_T" +
-      "O_WORKSHOP\020\002*\207\001\n\017Tirewarninglamp\022$\n TIRE" +
-      "WARNINGLAMP_NO_COMBI_MESSAGE\020\000\022\"\n\036TIREWA" +
-      "RNINGLAMP_CONSTANT_LIGHT\020\001\022*\n&TIREWARNIN" +
-      "GLAMP_BLINKING_THEN_CONSTANT\020\002*N\n\017Tirewa" +
-      "rningsprw\022\036\n\032TIREWARNINGSPRW_NO_WARNING\020" +
-      "\000\022\033\n\027TIREWARNINGSPRW_WARNING\020\001*\224\001\n\017Tirew" +
-      "arningsrdk\022\036\n\032TIREWARNINGSRDK_NO_WARNING" +
-      "\020\000\022 \n\034TIREWARNINGSRDK_SOFT_WARNING\020\001\022 \n\034" +
-      "TIREWARNINGSRDK_LOW_PRESSURE\020\002\022\035\n\031TIREWA" +
-      "RNINGSRDK_DEFLATION\020\003*\273\002\n\014PrecondError\022\032" +
-      "\n\026PRECOND_ERROR_NO_ERROR\020\000\022&\n\"PRECOND_ER" +
-      "ROR_BATTERY_LOW_FUEL_LOW\020\001\022!\n\035PRECOND_ER" +
-      "ROR_PLAY_PROTECTION\020\002\022\'\n#PRECOND_ERROR_C" +
-      "HARGING_NOT_FINISHED\020\003\022 \n\034PRECOND_ERROR_" +
-      "INTERNAL_ERROR\020\004\022#\n\037PRECOND_ERROR_ENERGY" +
-      "_BUDGET_LOW\020\005\022$\n PRECOND_ERROR_OPEN_WIND" +
-      "OWS_DOORS\020\006\022.\n*PRECOND_ERROR_REGULAR_CLI" +
-      "MATIZATION_ACTIVE\020\007*>\n\nPrecondNow\022\030\n\024PRE" +
-      "COND_NOW_INACTIVE\020\000\022\026\n\022PRECOND_NOW_ACTIV" +
-      "E\020\001*\236\001\n\024PrecondOperatingMode\022\036\n\032PRECOND_" +
-      "OPERATING_MODE_OFF\020\000\022\037\n\033PRECOND_OPERATIN" +
-      "G_MODE_HEAT\020\001\022\037\n\033PRECOND_OPERATING_MODE_" +
-      "COOL\020\002\022$\n PRECOND_OPERATING_MODE_VENTILA" +
-      "TE\020\003*T\n\022Precondatdeparture\022\037\n\033PRECONDATD" +
-      "EPARTURE_INACTIVE\020\000\022\035\n\031PRECONDATDEPARTUR" +
-      "E_ACTIVE\020\001*8\n\013PrecondSeat\022\024\n\020PRECOND_SEA" +
-      "T_OFF\020\000\022\023\n\017PRECOND_SEAT_ON\020\001*\223\002\n\rAuxheat" +
-      "status\022\032\n\026AUXHEATSTATUS_INACTIVE\020\000\022%\n!AU" +
-      "XHEATSTATUS_HEATING_NORMAL_MODE\020\001\022)\n%AUX" +
-      "HEATSTATUS_VENTILATING_NORMAL_MODE\020\002\022 \n\034" +
-      "AUXHEATSTATUS_HEATING_MANUAL\020\003\022&\n\"AUXHEA" +
-      "TSTATUS_POST_RUNNING_HEATING\020\004\022*\n&AUXHEA" +
-      "TSTATUS_POST_RUNNING_VENTILATING\020\005\022\036\n\032AU" +
-      "XHEATSTATUS_HEATING_AUTO\020\006*\237\001\n\024Auxheatti" +
-      "meselection\022!\n\035AUXHEATTIMESELECTION_NO_T" +
-      "IMER\020\000\022 \n\034AUXHEATTIMESELECTION_TIMER_1\020\001" +
-      "\022 \n\034AUXHEATTIMESELECTION_TIMER_2\020\002\022 \n\034AU" +
-      "XHEATTIMESELECTION_TIMER_3\020\003*m\n\016Auxheatw" +
-      "arning\022\027\n\023AUXHEATWARNING_NONE\020\000\022\037\n\033AUXHE" +
-      "ATWARNING_CONFIRMATION\020\001\022!\n\035AUXHEATWARNI" +
-      "NG_CONFIRMATION_2\020\002*\326\001\n\021DepartureTimeMod" +
-      "e\022 \n\034DEPARTURE_TIME_MODE_INACTIVE\020\000\022$\n D" +
-      "EPARTURE_TIME_MODE_ADHOC_ACTIVE\020\001\022(\n$DEP" +
-      "ARTURE_TIME_MODE_WEEKLYSET_ACTIVE\020\002\022\"\n\036D" +
-      "EPARTURE_TIME_MODE_TIMER_ACTV\020\003\022+\n\'DEPAR" +
-      "TURE_TIME_MODE_INTELLIGENT_DP_ACTV\020\004*\235\001\n" +
-      "\007Weekday\022\022\n\016WEEKDAY_MONDAY\020\000\022\023\n\017WEEKDAY_" +
-      "TUESDAY\020\001\022\025\n\021WEEKDAY_WEDNESDAY\020\002\022\024\n\020WEEK" +
-      "DAY_THURSDAY\020\003\022\022\n\016WEEKDAY_FRIDAY\020\004\022\024\n\020WE" +
-      "EKDAY_SATURDAY\020\005\022\022\n\016WEEKDAY_SUNDAY\020\006*X\n\023" +
-      "RangeSkipIndication\022!\n\035RANGE_SKIP_INDICA" +
-      "TION_DISPLAY\020\000\022\036\n\032RANGE_SKIP_INDICATION_" +
-      "SKIP\020\001*~\n\025FilterParticleLoading\022 \n\034FILTE" +
-      "R_PARTICLE_LOADING_HIGH\020\000\022\"\n\036FILTER_PART" +
-      "ICLE_LOADING_MEDIUM\020\001\022\037\n\033FILTER_PARTICLE" +
-      "_LOADING_LOW\020\002*\354\007\n\nLanguageHU\022\026\n\022LANGUAG" +
-      "E_HU_GERMAN\020\000\022\033\n\027LANGUAGE_HU_ENGLISH_IMP" +
-      "\020\001\022\026\n\022LANGUAGE_HU_FRENCH\020\002\022\027\n\023LANGUAGE_H" +
-      "U_ITALIAN\020\003\022\027\n\023LANGUAGE_HU_SPANISH\020\004\022\030\n\024" +
-      "LANGUAGE_HU_JAPANESE\020\005\022\033\n\027LANGUAGE_HU_EN" +
-      "GLISH_MET\020\006\022\025\n\021LANGUAGE_HU_DUTCH\020\007\022\026\n\022LA" +
-      "NGUAGE_HU_DANISH\020\010\022\027\n\023LANGUAGE_HU_SWEDIS" +
-      "H\020\t\022\027\n\023LANGUAGE_HU_TURKISH\020\n\022\032\n\026LANGUAGE" +
-      "_HU_PORTUGUESE\020\013\022\027\n\023LANGUAGE_HU_RUSSIAN\020" +
-      "\014\022\026\n\022LANGUAGE_HU_ARABIC\020\r\022\027\n\023LANGUAGE_HU" +
-      "_CHINESE\020\016\022\032\n\026LANGUAGE_HU_ENGLISH_AM\020\017\022\034" +
-      "\n\030LANGUAGE_HU_TRAD_CHINESE\020\020\022\026\n\022LANGUAGE" +
-      "_HU_KOREAN\020\021\022\027\n\023LANGUAGE_HU_FINNISH\020\022\022\026\n" +
-      "\022LANGUAGE_HU_POLISH\020\023\022\025\n\021LANGUAGE_HU_CZE" +
-      "CH\020\024\022!\n\035LANGUAGE_HU_PORTUGUESE_BRAZIL\020\025\022" +
-      "\031\n\025LANGUAGE_HU_NORWEGIAN\020\026\022\024\n\020LANGUAGE_H" +
-      "U_THAI\020\027\022\032\n\026LANGUAGE_HU_INDONESIAN\020\030\022\031\n\025" +
-      "LANGUAGE_HU_BULGARIAN\020\031\022\031\n\025LANGUAGE_HU_S" +
-      "LOVAKIAN\020\032\022\030\n\024LANGUAGE_HU_CROATIAN\020\033\022\027\n\023" +
-      "LANGUAGE_HU_SERBIAN\020\034\022\031\n\025LANGUAGE_HU_HUN" +
-      "GARIAN\020\035\022\031\n\025LANGUAGE_HU_UKRAINIAN\020\036\022\027\n\023L" +
-      "ANGUAGE_HU_MALAYAN\020\037\022\032\n\026LANGUAGE_HU_VIET" +
-      "NAMESE\020 \022\030\n\024LANGUAGE_HU_ROMANIAN\020!\022\037\n\033LA" +
-      "NGUAGE_HU_TRAD_CHINESE_TW\020\"\022\026\n\022LANGUAGE_" +
-      "HU_HEBREW\020#\022\025\n\021LANGUAGE_HU_GREEK\020$\022\031\n\025LA" +
-      "NGUAGE_HU_SLOVENIAN\020%*J\n\017SpeedUnitFromIC" +
-      "\022\033\n\027SPEED_UNIT_FROM_IC_KM_H\020\000\022\032\n\026SPEED_U" +
-      "NIT_FROM_IC_MPH\020\001*X\n\021TemperatureUnitHU\022\037" +
-      "\n\033TEMPERATURE_UNIT_HU_CELSIUS\020\000\022\"\n\036TEMPE" +
-      "RATURE_UNIT_HU_FAHRENHEIT\020\001*H\n\014TimeForma" +
-      "tHU\022\033\n\027TIME_FORMAT_HU_12_HOURS\020\000\022\033\n\027TIME" +
-      "_FORMAT_HU_24_HOURS\020\001*F\n\017TrackingStateHu" +
-      "\022\031\n\025TRACKING_STATE_HU_OFF\020\000\022\030\n\024TRACKING_" +
-      "STATE_HU_ON\020\001*y\n\032VehicleDataConnectionSt" +
-      "ate\022.\n*VEHICLE_DATA_CONNECTION_STATE_DIS" +
-      "CONNECTED\020\000\022+\n\'VEHICLE_DATA_CONNECTION_S" +
-      "TATE_CONNECTED\020\001*w\n\023VehicleHealthStatus\022" +
-      "\037\n\033VEHICLE_HEALTH_STATUS_GREEN\020\000\022 \n\034VEHI" +
-      "CLE_HEALTH_STATUS_YELLOW\020\001\022\035\n\031VEHICLE_HE" +
-      "ALTH_STATUS_RED\020\002*\245\001\n\013DrivingMode\022\030\n\024DRI" +
-      "VING_MODE_UNKNOWN\020\000\022\024\n\020DRIVING_MODE_OFF\020" +
-      "\001\022\023\n\017DRIVING_MODE_ON\020\002\022\034\n\030DRIVING_MODE_P" +
-      "ENDING_OFF\020\003\022\033\n\027DRIVING_MODE_PENDING_ON\020" +
-      "\004\022\026\n\022DRIVING_MODE_ERROR\020\005*\221\001\n\017OilWarning" +
-      "Level\022\036\n\032OIL_WARNING_LEVEL_OVERFILL\020\000\022\030\n" +
-      "\024OIL_WARNING_LEVEL_OK\020\001\022\037\n\033OIL_WARNING_L" +
-      "EVEL_UNDERFILL\020\002\022#\n\037OIL_WARNING_LEVEL_NO" +
-      "T_AVAILABLE\020\003*b\n\016ParkEventLevel\022\030\n\024PARK_" +
-      "EVENT_LEVEL_LOW\020\000\022\033\n\027PARK_EVENT_LEVEL_ME" +
-      "DIUM\020\001\022\031\n\025PARK_EVENT_LEVEL_HIGH\020\002*\310\002\n\rPa" +
-      "rkEventType\022\030\n\024PARK_EVENT_TYPE_IDLE\020\000\022\036\n" +
-      "\032PARK_EVENT_TYPE_FRONT_LEFT\020\001\022 \n\034PARK_EV" +
-      "ENT_TYPE_FRONT_MIDDLE\020\002\022\037\n\033PARK_EVENT_TY" +
-      "PE_FRONT_RIGHT\020\003\022\031\n\025PARK_EVENT_TYPE_RIGH" +
-      "T\020\004\022\036\n\032PARK_EVENT_TYPE_REAR_RIGHT\020\005\022\037\n\033P" +
-      "ARK_EVENT_TYPE_REAR_MIDDLE\020\006\022\035\n\031PARK_EVE" +
-      "NT_TYPE_REAR_LEFT\020\007\022\030\n\024PARK_EVENT_TYPE_L" +
-      "EFT\020\010\022%\n!PARK_EVENT_TYPE_DIRECTION_UNKNO" +
-      "WN\020\t*\242\001\n\025ParkEventSensorStatus\0220\n,PARK_E" +
-      "VENT_SENSOR_STATUS_NOT_ACTIVE_SELECTED\020\000" +
-      "\0222\n.PARK_EVENT_SENSOR_STATUS_NOT_ACTIVE_" +
-      "UNSELECTED\020\001\022#\n\037PARK_EVENT_SENSOR_STATUS" +
-      "_ACTIVE\020\002*Q\n\020Warningwashwater\022\035\n\031WARNING" +
-      "WASHWATER_INACTIVE\020\000\022\036\n\032WARNINGWASHWATER" +
-      "_TRIGGERED\020\001*\363\002\n\016HybridWarnings\022\030\n\024HYBRI" +
-      "D_WARNINGS_NONE\020\000\022 \n\034HYBRID_WARNINGS_SEE" +
-      "K_SERVICE\020\001\022&\n\"HYBRID_WARNINGS_HIGH_VOLT" +
-      "AGE_FAULT\020\002\022%\n!HYBRID_WARNINGS_POWER_TRA" +
-      "IN_FAULT\020\003\022#\n\037HYBRID_WARNINGS_STARTER_BA" +
-      "TTERY\020\004\022 \n\034HYBRID_WARNINGS_STOP_VEHICLE\020" +
-      "\005\022\037\n\033HYBRID_WARNINGS_PLUGIN_ONLY\020\006\022\'\n#HY" +
-      "BRID_WARNINGS_PLUGIN_STILL_ACTIVE\020\007\022 \n\034H" +
-      "YBRID_WARNINGS_POWER_REDUCE\020\010\022#\n\037HYBRID_" +
-      "WARNINGS_STOP_ENGINE_OFF\020\t*\315\t\n\026LastTheft" +
-      "WarningReason\022&\n\"LAST_THEFT_WARNING_REAS" +
-      "ON_NO_ALARM\020\000\022)\n%LAST_THEFT_WARNING_REAS" +
-      "ON_BASIS_ALARM\020\020\022-\n)LAST_THEFT_WARNING_R" +
-      "EASON_DOOR_FRONT_LEFT\020\021\022.\n*LAST_THEFT_WA" +
-      "RNING_REASON_DOOR_FRONT_RIGHT\020\022\022,\n(LAST_" +
-      "THEFT_WARNING_REASON_DOOR_REAR_LEFT\020\023\022-\n" +
-      ")LAST_THEFT_WARNING_REASON_DOOR_REAR_RIG" +
-      "HT\020\024\022\"\n\036LAST_THEFT_WARNING_REASON_HOOD\020\025" +
-      "\022%\n!LAST_THEFT_WARNING_REASON_DECKLID\020\026\022" +
-      "+\n\'LAST_THEFT_WARNING_REASON_COMMON_ALM_" +
-      "IN\020\027\022#\n\037LAST_THEFT_WARNING_REASON_PANIC\020" +
-      "\032\022&\n\"LAST_THEFT_WARNING_REASON_GLOVEBOX\020" +
-      "\033\022\'\n#LAST_THEFT_WARNING_REASON_CENTERBOX" +
-      "\020\034\022%\n!LAST_THEFT_WARNING_REASON_REARBOX\020" +
-      "\035\022)\n%LAST_THEFT_WARNING_REASON_FLIP_WIND" +
-      "OW\020\036\022(\n$LAST_THEFT_WARNING_REASON_SENSOR" +
-      "_VTA\020 \022!\n\035LAST_THEFT_WARNING_REASON_ITS\020" +
-      "!\022%\n!LAST_THEFT_WARNING_REASON_ITS_SLV\020\"" +
-      "\022!\n\035LAST_THEFT_WARNING_REASON_TPS\020#\022#\n\037L" +
-      "AST_THEFT_WARNING_REASON_SIREN\020$\022&\n\"LAST" +
-      "_THEFT_WARNING_REASON_HOLD_COM\020%\022$\n LAST" +
-      "_THEFT_WARNING_REASON_REMOTE\020&\022\'\n#LAST_T" +
-      "HEFT_WARNING_REASON_EXT_ITS_1\020*\022\'\n#LAST_" +
-      "THEFT_WARNING_REASON_EXT_ITS_2\020+\022\'\n#LAST" +
-      "_THEFT_WARNING_REASON_EXT_ITS_3\020,\022\'\n#LAS" +
-      "T_THEFT_WARNING_REASON_EXT_ITS_4\020-\022.\n*LA" +
-      "ST_THEFT_WARNING_REASON_CHILD_PRESENCE_1" +
-      "\020.\022.\n*LAST_THEFT_WARNING_REASON_CHILD_PR" +
-      "ESENCE_2\020/\022-\n)LAST_THEFT_WARNING_REASON_" +
-      "CENTRAL_LOCKING\0200\022\'\n#LAST_THEFT_WARNING_" +
-      "REASON_AMBIGUOUS\020<*\255\001\n HvBatteryThermalP" +
-      "ropagationEvent\022-\n)HV_BATTERY_THERMAL_PR" +
-      "OPAGATION_NO_WARNING\020\000\022,\n(HV_BATTERY_THE" +
-      "RMAL_PROPAGATION_WARNING_1\020\001\022,\n(HV_BATTE" +
-      "RY_THERMAL_PROPAGATION_WARNING_2\020\002*\301\001\n\023S" +
-      "tarterBatteryState\022\037\n\033STARTER_BATTERY_ST" +
-      "ATE_GREEN\020\000\022 \n\034STARTER_BATTERY_STATE_YEL" +
-      "LOW\020\001\022\035\n\031STARTER_BATTERY_STATE_RED\020\002\022 \n\034" +
-      "STARTER_BATTERY_STATE_ORANGE\020\003\022&\n\"STARTE" +
-      "R_BATTERY_STATE_GREEN_YELLOW\020\004*\241\002\n\030Vehic" +
-      "lePositionErrorCode\022\'\n#VEHICLE_POSITION_" +
-      "ERROR_CODE_UNKNOWN\020\000\0220\n,VEHICLE_POSITION" +
-      "_ERROR_CODE_SERVICE_INACTIVE\020\001\0221\n-VEHICL" +
-      "E_POSITION_ERROR_CODE_TRACKING_INACTIVE\020" +
-      "\002\022&\n\"VEHICLE_POSITION_ERROR_CODE_PARKED\020" +
-      "\003\022+\n\'VEHICLE_POSITION_ERROR_CODE_IGNITIO" +
-      "N_ON\020\004\022\"\n\036VEHICLE_POSITION_ERROR_CODE_OK" +
-      "\020\005*s\n\022CalibrationRequest\022\"\n\036CALIBRATION_" +
-      "REQUEST_NO_REQUEST\020\000\022\033\n\027CALIBRATION_REQU" +
-      "EST_LOW\020\001\022\034\n\030CALIBRATION_REQUEST_HIGH\020\002*" +
-      "\210\005\n\021AssystOilQuantity\022&\n\"ASSYST_OIL_QUAN" +
-      "TITY_NO_MEASUREMENT\020\000\0225\n1ASSYST_OIL_QUAN" +
-      "TITY_NO_MEASUREMENT_ENGINE_RUNNING\020\001\022/\n+" +
-      "ASSYST_OIL_QUANTITY_MEASUREMENT_IGNITION" +
-      "_ON\020\002\022\034\n\030ASSYST_OIL_QUANTITY_WAIT\020\003\022*\n&A" +
-      "SSYST_OIL_QUANTITY_MEASUREMENT_ACTIVE\020\004\022" +
-      "\036\n\032ASSYST_OIL_QUANTITY_OIL_OK\020\005\022#\n\037ASSYS" +
-      "T_OIL_QUANTITY_OIL_REDUCED\020\006\022#\n\037ASSYST_O" +
-      "IL_QUANTITY_REFILL_1LTR\020\007\022%\n!ASSYST_OIL_" +
-      "QUANTITY_REFILL_1_5LTR\020\010\022#\n\037ASSYST_OIL_Q" +
-      "UANTITY_REFILL_2LTR\020\t\022%\n!ASSYST_OIL_QUAN" +
-      "TITY_REFILL_0_5LTR\020\n\022-\n)ASSYST_OIL_QUANT" +
-      "ITY_ENGINE_START_REQUIRED\020\013\022.\n*ASSYST_OI" +
-      "L_QUANTITY_ENGINE_WARMUP_REQUIRED\020\014\022.\n*A" +
-      "SSYST_OIL_QUANTITY_VEHICLE_NOT_HORIZONTA" +
-      "L\020\r\022-\n)ASSYST_OIL_QUANTITY_NO_MEASUREMEN" +
-      "T_RESULT\020\016*\201\002\n\020AssystOilWarning\022\033\n\027ASSYS" +
-      "T_OIL_WARNING_IDLE\020\000\022!\n\035ASSYST_OIL_WARNI" +
-      "NG_REFILL_LTR\020\001\022\"\n\036ASSYST_OIL_WARNING_NO" +
-      "T_DEFINED\020\002\022!\n\035ASSYST_OIL_WARNING_OVERFI" +
-      "LL_1\020\003\022#\n\037ASSYST_OIL_WARNING_SENSOR_FAUL" +
-      "T\020\004\022 \n\034ASSYST_OIL_WARNING_SWTCH_MIN\020\005\022\037\n" +
-      "\033ASSYST_OIL_WARNING_ENG_STOP\020\006*\216\001\n\032Prote" +
-      "ctionActivationStatus\022$\n PROTECTION_ACTI" +
-      "VATION_STATUS_OFF\020\000\022#\n\037PROTECTION_ACTIVA" +
-      "TION_STATUS_ON\020\001\022%\n!PROTECTION_ACTIVATIO" +
-      "N_STATUS_INIT\020\002*f\n\026ProtectionSensorStatu" +
-      "s\022\'\n#PROTECTION_SENSOR_STATUS_NOT_ACTIVE" +
-      "\020\000\022#\n\037PROTECTION_SENSOR_STATUS_ACTIVE\020\001*" +
-      "\250\002\n\034TcuConnectionStateLowChannel\022,\n(TCU_" +
-      "CONNECTION_STATE_LOW_CHANNEL_UNKNOWN\020\000\0228" +
-      "\n4TCU_CONNECTION_STATE_LOW_CHANNEL_INITI" +
-      "ALLY_CONNECTED\020\001\0220\n,TCU_CONNECTION_STATE" +
-      "_LOW_CHANNEL_RECONNECTED\020\002\0221\n-TCU_CONNEC" +
-      "TION_STATE_LOW_CHANNEL_DISCONNECTED\020\003\022;\n" +
-      "7TCU_CONNECTION_STATE_LOW_CHANNEL_UNPLAN" +
-      "NED_DISCONNECTED\020\004*{\n\021TcuThermoShutDown\022" +
-      " \n\034TCU_THERMO_SHUT_DOWN_UNKNOWN\020\000\022#\n\037TCU" +
-      "_THERMO_SHUT_DOWN_NOT_ACTIVE\020\001\022\037\n\033TCU_TH" +
-      "ERMO_SHUT_DOWN_ACTIVE\020\002*\265\001\n\022KeyActivatio" +
-      "nState\022 \n\034KEY_ACTIVATION_STATE_UNKNOWN\020\000" +
-      "\022#\n\037KEY_ACTIVATION_STATE_ALL_ACTIVE\020\001\022.\n" +
-      "*KEY_ACTIVATION_STATE_SELECTIVE_DEACTIVA" +
-      "TED\020\002\022(\n$KEY_ACTIVATION_STATE_ALL_DEACTI" +
-      "VATED\020\003*\204\001\n\036PictureTransferSelectionStat" +
-      "us\0222\n.PICTURE_TRANSFER_SELECTION_STATUS_" +
-      "NOT_SELECTED\020\000\022.\n*PICTURE_TRANSFER_SELEC" +
-      "TION_STATUS_SELECTED\020\001*\317\001\n\027SeatballetPos" +
-      "itionState\022!\n\035SEATBALLET_POSITION_STATE_" +
-      "OFF\020\000\022!\n\035SEATBALLET_POSITION_STATE_RUN\020\001" +
-      "\022#\n\037SEATBALLET_POSITION_STATE_ABORT\020\002\022&\n" +
-      "\"SEATBALLET_POSITION_STATE_FINISHED\020\003\022!\n" +
-      "\035SEATBALLET_POSITION_STATE_GET\020\004*\303\002\n%Chi" +
-      "ldPresenceDetectionOccupancyStatus\0222\n.CH" +
-      "ILD_PRESENCE_DETECTION_OCCUPANCY_STATUS_" +
-      "IDLE\020\000\0225\n1CHILD_PRESENCE_DETECTION_OCCUP" +
-      "ANCY_STATUS_PENDING\020\001\0223\n/CHILD_PRESENCE_" +
-      "DETECTION_OCCUPANCY_STATUS_EMPTY\020\002\022<\n8CH" +
-      "ILD_PRESENCE_DETECTION_OCCUPANCY_STATUS_" +
-      "OCCUPIED_CHILD\020\003\022<\n8CHILD_PRESENCE_DETEC" +
-      "TION_OCCUPANCY_STATUS_OCCUPIED_ADULT\020\004B\034" +
-      "\n\032com.daimler.mbcarkit.protob\006proto3"
+      ".ChargeCouplerStatus\022$\n\010metadata\030\002 \001(\0132\022" +
+      ".proto.VSUMetadata\"m\n\035ChargeFlapStatusEn" +
+      "umAttribute\022&\n\005value\030\001 \001(\0162\027.proto.Charg" +
+      "eFlapStatus\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
+      "UMetadata\"\201\001\n\'ChargingCompatibilityError" +
+      "EnumAttribute\0220\n\005value\030\001 \001(\0162!.proto.Cha" +
+      "rgingCompatibilityError\022$\n\010metadata\030\002 \001(" +
+      "\0132\022.proto.VSUMetadata\"\232\001\n(ChargingCouple" +
+      "rErrorDetailsEnumAttribute\022H\n\005value\030\001 \001(" +
+      "\01629.proto.VehicleAttributeStatus.Chargin" +
+      "gCouplerErrorDetails\022$\n\010metadata\030\002 \001(\0132\022" +
+      ".proto.VSUMetadata\"u\n!ChargingErrorDetai" +
+      "lsEnumAttribute\022*\n\005value\030\001 \001(\0162\033.proto.C" +
+      "hargingErrorDetails\022$\n\010metadata\030\002 \001(\0132\022." +
+      "proto.VSUMetadata\"\252\001\n0ChargingErrorImpos" +
+      "sibleChangeTo400VEnumAttribute\022P\n\005value\030" +
+      "\001 \001(\0162A.proto.VehicleAttributeStatus.Cha" +
+      "rgingErrorImpossibleChangeTo400V\022$\n\010meta" +
+      "data\030\002 \001(\0132\022.proto.VSUMetadata\"\252\001\n0Charg" +
+      "ingErrorImpossibleChangeTo800VEnumAttrib" +
+      "ute\022P\n\005value\030\001 \001(\0162A.proto.VehicleAttrib" +
+      "uteStatus.ChargingErrorImpossibleChangeT" +
+      "o800V\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetad" +
+      "ata\"\246\001\n.ChargingErrorVehicleNoSupport400" +
+      "VEnumAttribute\022N\n\005value\030\001 \001(\0162?.proto.Ve" +
+      "hicleAttributeStatus.ChargingErrorVehicl" +
+      "eNoSupport400V\022$\n\010metadata\030\002 \001(\0132\022.proto" +
+      ".VSUMetadata\"}\n%ChargingFlapErrorDetails" +
+      "EnumAttribute\022.\n\005value\030\001 \001(\0162\037.proto.Cha" +
+      "rgingFlapErrorDetails\022$\n\010metadata\030\002 \001(\0132" +
+      "\022.proto.VSUMetadata\"e\n\031ChargingModeEnumA" +
+      "ttribute\022\"\n\005value\030\001 \001(\0162\023.proto.Charging" +
+      "Mode\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
+      "ta\"i\n\033ChargingstatusEnumAttribute\022$\n\005val" +
+      "ue\030\001 \001(\0162\025.proto.Chargingstatus\022$\n\010metad" +
+      "ata\030\002 \001(\0132\022.proto.VSUMetadata\"}\n%Chargin" +
+      "gStopErrorDetailsEnumAttribute\022.\n\005value\030" +
+      "\001 \001(\0162\037.proto.ChargingStopErrorDetails\022$" +
+      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\231\001\n" +
+      "3ChildPresenceDetectionWarningLastEventE" +
+      "numAttribute\022<\n\005value\030\001 \001(\0162-.proto.Chil" +
+      "dPresenceDetectionWarningLastEvent\022$\n\010me" +
+      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"\221\001\n/Chi" +
+      "ldPresenceDetectionWarningLevelEnumAttri" +
+      "bute\0228\n\005value\030\001 \001(\0162).proto.ChildPresenc" +
+      "eDetectionWarningLevel\022$\n\010metadata\030\002 \001(\013" +
+      "2\022.proto.VSUMetadata\"o\n\036DcChargingProfil" +
+      "eEnumAttribute\022\'\n\005value\030\001 \001(\0162\030.proto.Dc" +
+      "ChargingProfile\022$\n\010metadata\030\002 \001(\0132\022.prot" +
+      "o.VSUMetadata\"o\n\036DepartureTimeModeEnumAt" +
+      "tribute\022\'\n\005value\030\001 \001(\0162\030.proto.Departure" +
+      "TimeMode\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
+      "tadata\"i\n\033DoorlockstatusEnumAttribute\022$\n" +
+      "\005value\030\001 \001(\0162\025.proto.Doorlockstatus\022$\n\010m" +
+      "etadata\030\002 \001(\0132\022.proto.VSUMetadata\"w\n\"Doo" +
+      "rlockstatusvehicleEnumAttribute\022+\n\005value" +
+      "\030\001 \001(\0162\034.proto.Doorlockstatusvehicle\022$\n\010" +
+      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"a\n\027Do" +
+      "orstatusEnumAttribute\022 \n\005value\030\001 \001(\0162\021.p" +
+      "roto.Doorstatus\022$\n\010metadata\030\002 \001(\0132\022.prot" +
+      "o.VSUMetadata\"o\n\036DoorStatusOverallEnumAt" +
+      "tribute\022\'\n\005value\030\001 \001(\0162\030.proto.DoorStatu" +
+      "sOverall\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
+      "tadata\"g\n\032DoorstatusgasEnumAttribute\022#\n\005" +
+      "value\030\001 \001(\0162\024.proto.Doorstatusgas\022$\n\010met" +
+      "adata\030\002 \001(\0132\022.proto.VSUMetadata\"c\n\030Drivi" +
+      "ngModeEnumAttribute\022!\n\005value\030\001 \001(\0162\022.pro" +
+      "to.DrivingMode\022$\n\010metadata\030\002 \001(\0132\022.proto" +
+      ".VSUMetadata\"u\n!EmergencyPowerSupplyEnum" +
+      "Attribute\022*\n\005value\030\001 \001(\0162\033.proto.Emergen" +
+      "cyPowerSupply\022$\n\010metadata\030\002 \001(\0132\022.proto." +
+      "VSUMetadata\"m\n\035EngineHoodStatusEnumAttri" +
+      "bute\022&\n\005value\030\001 \001(\0162\027.proto.EngineHoodSt" +
+      "atus\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
+      "ta\"c\n\030EngineStateEnumAttribute\022!\n\005value\030" +
+      "\001 \001(\0162\022.proto.EngineState\022$\n\010metadata\030\002 " +
+      "\001(\0132\022.proto.VSUMetadata\"m\n\035EvsePairingSt" +
+      "ateEnumAttribute\022&\n\005value\030\001 \001(\0162\027.proto." +
+      "EvsePairingState\022$\n\010metadata\030\002 \001(\0132\022.pro" +
+      "to.VSUMetadata\"}\n%ExteriorMonitoringStat" +
+      "usEnumAttribute\022.\n\005value\030\001 \001(\0162\037.proto.E" +
+      "xteriorMonitoringStatus\022$\n\010metadata\030\002 \001(" +
+      "\0132\022.proto.VSUMetadata\"w\n\"FilterParticleL" +
+      "oadingEnumAttribute\022+\n\005value\030\001 \001(\0162\034.pro" +
+      "to.FilterParticleLoading\022$\n\010metadata\030\002 \001" +
+      "(\0132\022.proto.VSUMetadata\"m\n\035FlipWindowStat" +
+      "usEnumAttribute\022&\n\005value\030\001 \001(\0162\027.proto.F" +
+      "lipWindowStatus\022$\n\010metadata\030\002 \001(\0132\022.prot" +
+      "o.VSUMetadata\"\205\001\n)HvBatteryPrecondAvaila" +
+      "bilityEnumAttribute\0222\n\005value\030\001 \001(\0162#.pro" +
+      "to.HvBatteryPrecondAvailability\022$\n\010metad" +
+      "ata\030\002 \001(\0132\022.proto.VSUMetadata\"\215\001\n-HvBatt" +
+      "eryThermalPropagationEventEnumAttribute\022" +
+      "6\n\005value\030\001 \001(\0162\'.proto.HvBatteryThermalP" +
+      "ropagationEvent\022$\n\010metadata\030\002 \001(\0132\022.prot" +
+      "o.VSUMetadata\"i\n\033HybridWarningsEnumAttri" +
+      "bute\022$\n\005value\030\001 \001(\0162\025.proto.HybridWarnin" +
+      "gs\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata" +
+      "\"g\n\032IgnitionstateEnumAttribute\022#\n\005value\030" +
+      "\001 \001(\0162\024.proto.Ignitionstate\022$\n\010metadata\030" +
+      "\002 \001(\0132\022.proto.VSUMetadata\"}\n%InteriorMon" +
+      "itoringStatusEnumAttribute\022.\n\005value\030\001 \001(" +
+      "\0162\037.proto.InteriorMonitoringStatus\022$\n\010me" +
+      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"\217\001\n.Int" +
+      "eriorProtectionSelectionStatusEnumAttrib" +
+      "ute\0227\n\005value\030\001 \001(\0162(.proto.InteriorProte",
+      "ctionSelectionStatus\022$\n\010metadata\030\002 \001(\0132\022" +
+      ".proto.VSUMetadata\"q\n\037KeyActivationState" +
+      "EnumAttribute\022(\n\005value\030\001 \001(\0162\031.proto.Key" +
+      "ActivationState\022$\n\010metadata\030\002 \001(\0132\022.prot" +
+      "o.VSUMetadata\"a\n\027LanguageHUEnumAttribute" +
+      "\022 \n\005value\030\001 \001(\0162\021.proto.LanguageHU\022$\n\010me" +
+      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"y\n#Last" +
+      "TheftWarningReasonEnumAttribute\022,\n\005value" +
+      "\030\001 \001(\0162\035.proto.LastTheftWarningReason\022$\n" +
+      "\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"k\n\034O" +
+      "ilWarningLevelEnumAttribute\022%\n\005value\030\001 \001" +
+      "(\0162\026.proto.OilWarningLevel\022$\n\010metadata\030\002" +
+      " \001(\0132\022.proto.VSUMetadata\"k\n\034Parkbrakesta" +
+      "tusEnumAttribute\022%\n\005value\030\001 \001(\0162\026.proto." +
+      "Parkbrakestatus\022$\n\010metadata\030\002 \001(\0132\022.prot" +
+      "o.VSUMetadata\"\207\001\n*ParkCollisionActivatio" +
+      "nStatusEnumAttribute\0223\n\005value\030\001 \001(\0162$.pr" +
+      "oto.ParkCollisionActivationStatus\022$\n\010met" +
+      "adata\030\002 \001(\0132\022.proto.VSUMetadata\"\203\001\n(Park" +
+      "CollisionInactiveReasonEnumAttribute\0221\n\005" +
+      "value\030\001 \001(\0162\".proto.ParkCollisionInactiv" +
+      "eReason\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMet" +
+      "adata\"\221\001\n/ParkCollisionPictureTransferSt" +
+      "atusEnumAttribute\0228\n\005value\030\001 \001(\0162).proto" +
+      ".ParkCollisionPictureTransferStatus\022$\n\010m" +
+      "etadata\030\002 \001(\0132\022.proto.VSUMetadata\"\205\001\n)Pa" +
+      "rkCollisionSelectionStatusEnumAttribute\022" +
+      "2\n\005value\030\001 \001(\0162#.proto.ParkCollisionSele" +
+      "ctionStatus\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
+      "UMetadata\"i\n\033ParkEventLevelEnumAttribute" +
+      "\022$\n\005value\030\001 \001(\0162\025.proto.ParkEventLevel\022$" +
+      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\213\001\n" +
+      ",ParkEventPictureSelectionStatusEnumAttr" +
+      "ibute\0225\n\005value\030\001 \001(\0162&.proto.ParkEventPi" +
+      "ctureSelectionStatus\022$\n\010metadata\030\002 \001(\0132\022" +
+      ".proto.VSUMetadata\"\221\001\n/ParkEventPictureT" +
+      "ransmissionStatusEnumAttribute\0228\n\005value\030" +
+      "\001 \001(\0162).proto.ParkEventPictureTransmissi" +
+      "onStatus\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
+      "tadata\"w\n\"ParkEventSensorStatusEnumAttri" +
+      "bute\022+\n\005value\030\001 \001(\0162\034.proto.ParkEventSen" +
+      "sorStatus\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUM" +
+      "etadata\"g\n\032ParkEventTypeEnumAttribute\022#\n" +
+      "\005value\030\001 \001(\0162\024.proto.ParkEventType\022$\n\010me" +
+      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"\213\001\n,Per" +
+      "formanceLimitationModeStatusEnumAttribut" +
+      "e\0225\n\005value\030\001 \001(\0162&.proto.PerformanceLimi" +
+      "tationModeStatus\022$\n\010metadata\030\002 \001(\0132\022.pro" +
+      "to.VSUMetadata\"y\n#PictureRecordingStatus" +
+      "EnumAttribute\022,\n\005value\030\001 \001(\0162\035.proto.Pic" +
+      "tureRecordingStatus\022$\n\010metadata\030\002 \001(\0132\022." +
+      "proto.VSUMetadata\"\211\001\n+PictureTransferSel" +
+      "ectionStatusEnumAttribute\0224\n\005value\030\001 \001(\016" +
+      "2%.proto.PictureTransferSelectionStatus\022" +
+      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"q\n" +
+      "\037PrecondatdepartureEnumAttribute\022(\n\005valu" +
+      "e\030\001 \001(\0162\031.proto.Precondatdeparture\022$\n\010me" +
+      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"e\n\031Prec" +
+      "ondErrorEnumAttribute\022\"\n\005value\030\001 \001(\0162\023.p" +
+      "roto.PrecondError\022$\n\010metadata\030\002 \001(\0132\022.pr" +
+      "oto.VSUMetadata\"a\n\027PrecondNowEnumAttribu" +
+      "te\022 \n\005value\030\001 \001(\0162\021.proto.PrecondNow\022$\n\010" +
+      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"u\n!Pr" +
+      "econdOperatingModeEnumAttribute\022*\n\005value" +
+      "\030\001 \001(\0162\033.proto.PrecondOperatingMode\022$\n\010m" +
+      "etadata\030\002 \001(\0132\022.proto.VSUMetadata\"c\n\030Pre" +
+      "condSeatEnumAttribute\022!\n\005value\030\001 \001(\0162\022.p" +
+      "roto.PrecondSeat\022$\n\010metadata\030\002 \001(\0132\022.pro" +
+      "to.VSUMetadata\"\201\001\n\'ProtectionActivationS" +
+      "tatusEnumAttribute\0220\n\005value\030\001 \001(\0162!.prot" +
+      "o.ProtectionActivationStatus\022$\n\010metadata" +
+      "\030\002 \001(\0132\022.proto.VSUMetadata\"y\n#Protection" +
+      "SensorStatusEnumAttribute\022,\n\005value\030\001 \001(\016" +
+      "2\035.proto.ProtectionSensorStatus\022$\n\010metad" +
+      "ata\030\002 \001(\0132\022.proto.VSUMetadata\"s\n RangeSk" +
+      "ipIndicationEnumAttribute\022)\n\005value\030\001 \001(\016" +
+      "2\032.proto.RangeSkipIndication\022$\n\010metadata" +
+      "\030\002 \001(\0132\022.proto.VSUMetadata\"g\n\032Rooftopsta" +
+      "tusEnumAttribute\022#\n\005value\030\001 \001(\0162\024.proto." +
+      "Rooftopstatus\022$\n\010metadata\030\002 \001(\0132\022.proto." +
+      "VSUMetadata\"w\n\"SelectedChargeProgramEnum" +
+      "Attribute\022+\n\005value\030\001 \001(\0162\034.proto.Selecte" +
+      "dChargeProgram\022$\n\010metadata\030\002 \001(\0132\022.proto" +
+      ".VSUMetadata\"g\n\032SmartChargingEnumAttribu" +
+      "te\022#\n\005value\030\001 \001(\0162\024.proto.SmartCharging\022" +
+      "$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"}\n" +
+      "%SmartChargingAtDepartureEnumAttribute\022." +
+      "\n\005value\030\001 \001(\0162\037.proto.SmartChargingAtDep" +
+      "arture\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
+      "data\"\203\001\n(SohCalibrationNotificationsEnum" +
+      "Attribute\0221\n\005value\030\001 \001(\0162\".proto.SohCali" +
+      "brationNotifications\022$\n\010metadata\030\002 \001(\0132\022" +
+      ".proto.VSUMetadata\"w\n\"SohCalibrationPlan" +
+      "nedEnumAttribute\022+\n\005value\030\001 \001(\0162\034.proto." +
+      "SohCalibrationPlanned\022$\n\010metadata\030\002 \001(\0132" +
+      "\022.proto.VSUMetadata\"y\n#SohCalibrationReq" +
+      "uiredEnumAttribute\022,\n\005value\030\001 \001(\0162\035.prot" +
+      "o.SohCalibrationRequired\022$\n\010metadata\030\002 \001" +
+      "(\0132\022.proto.VSUMetadata\"s\n SohCalibration" +
+      "StateEnumAttribute\022)\n\005value\030\001 \001(\0162\032.prot" +
+      "o.SohCalibrationState\022$\n\010metadata\030\002 \001(\0132" +
+      "\022.proto.VSUMetadata\"y\n#SohFavorableCondi" +
+      "tionsEnumAttribute\022,\n\005value\030\001 \001(\0162\035.prot" +
+      "o.SohFavorableConditions\022$\n\010metadata\030\002 \001" +
+      "(\0132\022.proto.VSUMetadata\"k\n\034SpeedUnitFromI" +
+      "CEnumAttribute\022%\n\005value\030\001 \001(\0162\026.proto.Sp" +
+      "eedUnitFromIC\022$\n\010metadata\030\002 \001(\0132\022.proto." +
+      "VSUMetadata\"s\n StarterBatteryStateEnumAt" +
+      "tribute\022)\n\005value\030\001 \001(\0162\032.proto.StarterBa" +
+      "tteryState\022$\n\010metadata\030\002 \001(\0132\022.proto.VSU" +
+      "Metadata\"e\n\031SunroofEventEnumAttribute\022\"\n" +
+      "\005value\030\001 \001(\0162\023.proto.SunroofEvent\022$\n\010met" +
+      "adata\030\002 \001(\0132\022.proto.VSUMetadata\"g\n\032Sunro" +
+      "ofstatusEnumAttribute\022#\n\005value\030\001 \001(\0162\024.p" +
+      "roto.Sunroofstatus\022$\n\010metadata\030\002 \001(\0132\022.p" +
+      "roto.VSUMetadata\"q\n\037SunroofStatusBlindEn" +
+      "umAttribute\022(\n\005value\030\001 \001(\0162\031.proto.Sunro" +
+      "ofStatusBlind\022$\n\010metadata\030\002 \001(\0132\022.proto." +
+      "VSUMetadata\"\205\001\n)TcuConnectionStateLowCha" +
+      "nnelEnumAttribute\0222\n\005value\030\001 \001(\0162#.proto" +
+      ".TcuConnectionStateLowChannel\022$\n\010metadat" +
+      "a\030\002 \001(\0132\022.proto.VSUMetadata\"o\n\036TcuThermo" +
+      "ShutDownEnumAttribute\022\'\n\005value\030\001 \001(\0162\030.p" +
+      "roto.TcuThermoShutDown\022$\n\010metadata\030\002 \001(\013" +
+      "2\022.proto.VSUMetadata\"o\n\036TemperatureUnitH" +
+      "UEnumAttribute\022\'\n\005value\030\001 \001(\0162\030.proto.Te" +
+      "mperatureUnitHU\022$\n\010metadata\030\002 \001(\0132\022.prot" +
+      "o.VSUMetadata\"e\n\031TimeFormatHUEnumAttribu" +
+      "te\022\"\n\005value\030\001 \001(\0162\023.proto.TimeFormatHU\022$" +
+      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"a\n\027" +
+      "TireMarkerEnumAttribute\022 \n\005value\030\001 \001(\0162\021" +
+      ".proto.TireMarker\022$\n\010metadata\030\002 \001(\0132\022.pr" +
+      "oto.VSUMetadata\"s\n TireSensorAvailableEn" +
+      "umAttribute\022)\n\005value\030\001 \001(\0162\032.proto.TireS" +
+      "ensorAvailable\022$\n\010metadata\030\002 \001(\0132\022.proto" +
+      ".VSUMetadata\"s\n TireWarningLevelPrwEnumA" +
+      "ttribute\022)\n\005value\030\001 \001(\0162\032.proto.TireWarn" +
+      "ingLevelPrw\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
+      "UMetadata\"k\n\034TirewarninglampEnumAttribut" +
+      "e\022%\n\005value\030\001 \001(\0162\026.proto.Tirewarninglamp" +
+      "\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"k" +
+      "\n\034TirewarningsprwEnumAttribute\022%\n\005value\030" +
+      "\001 \001(\0162\026.proto.Tirewarningsprw\022$\n\010metadat" +
+      "a\030\002 \001(\0132\022.proto.VSUMetadata\"k\n\034Tirewarni" +
+      "ngsrdkEnumAttribute\022%\n\005value\030\001 \001(\0162\026.pro" +
+      "to.Tirewarningsrdk\022$\n\010metadata\030\002 \001(\0132\022.p" +
+      "roto.VSUMetadata\"\205\001\n)TowProtectionSelect" +
+      "ionStatusEnumAttribute\0222\n\005value\030\001 \001(\0162#." +
+      "proto.TowProtectionSelectionStatus\022$\n\010me" +
+      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\"k\n\034Trac" +
+      "kingStateHuEnumAttribute\022%\n\005value\030\001 \001(\0162" +
+      "\026.proto.TrackingStateHu\022$\n\010metadata\030\002 \001(" +
+      "\0132\022.proto.VSUMetadata\"{\n$TurnOffEnginePr" +
+      "eWarningEnumAttribute\022-\n\005value\030\001 \001(\0162\036.p" +
+      "roto.TurnOffEnginePreWarning\022$\n\010metadata" +
+      "\030\002 \001(\0132\022.proto.VSUMetadata\"\201\001\n\'VehicleDa" +
+      "taConnectionStateEnumAttribute\0220\n\005value\030" +
+      "\001 \001(\0162!.proto.VehicleDataConnectionState" +
+      "\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"s" +
+      "\n VehicleHealthStatusEnumAttribute\022)\n\005va" +
+      "lue\030\001 \001(\0162\032.proto.VehicleHealthStatus\022$\n" +
+      "\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"}\n%V" +
+      "ehiclePositionErrorCodeEnumAttribute\022.\n\005" +
+      "value\030\001 \001(\0162\037.proto.VehiclePositionError" +
+      "Code\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetada" +
+      "ta\"\213\001\n,VehicleTheftAlarmInactiveReasonEn" +
+      "umAttribute\0225\n\005value\030\001 \001(\0162&.proto.Vehic" +
+      "leTheftAlarmInactiveReason\022$\n\010metadata\030\002" +
+      " \001(\0132\022.proto.VSUMetadata\"m\n\035Warningwashw" +
+      "aterEnumAttribute\022&\n\005value\030\001 \001(\0162\027.proto" +
+      ".Warningwashwater\022$\n\010metadata\030\002 \001(\0132\022.pr" +
+      "oto.VSUMetadata\"[\n\024WeekdayEnumAttribute\022" +
+      "\035\n\005value\030\001 \001(\0162\016.proto.Weekday\022$\n\010metada" +
+      "ta\030\002 \001(\0132\022.proto.VSUMetadata\"e\n\031Windowst" +
+      "atusEnumAttribute\022\"\n\005value\030\001 \001(\0162\023.proto" +
+      ".Windowstatus\022$\n\010metadata\030\002 \001(\0132\022.proto." +
+      "VSUMetadata\"o\n\036WindowStatusBlindEnumAttr" +
+      "ibute\022\'\n\005value\030\001 \001(\0162\030.proto.WindowStatu" +
+      "sBlind\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
+      "data\"s\n WindowStatusOverallEnumAttribute" +
+      "\022)\n\005value\030\001 \001(\0162\032.proto.WindowStatusOver" +
+      "all\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadat" +
+      "a\"q\n AmgStageModeErrorObjectAttribute\022\'\n" +
+      "\005value\030\001 \001(\0132\030.proto.AmgStageModeError\022$" +
+      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\202\001\n" +
+      "&ChargingBreakClockTimerObjectAttribute\022" +
+      "2\n\005value\030\001 \001(\0132#.proto.ChargingBreakCloc" +
+      "kTimerValue\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
+      "UMetadata\"\215\001\n.ChargingPredictionDepartur" +
+      "eTimeObjectAttribute\0225\n\005value\030\001 \001(\0132&.pr" +
+      "oto.ChargingPredictionDepartureTime\022$\n\010m" +
+      "etadata\030\002 \001(\0132\022.proto.VSUMetadata\"y\n$Cha" +
+      "rgingPredictionSocObjectAttribute\022+\n\005val" +
+      "ue\030\001 \001(\0132\034.proto.ChargingPredictionSoc\022$" +
+      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"{\n%" +
+      "ChargingScheduleActiveObjectAttribute\022,\n" +
+      "\005value\030\001 \001(\0132\035.proto.ChargingScheduleAct" +
+      "ive\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadat" +
+      "a\"\201\001\n(ChargingScheduleRequestedObjectAtt" +
+      "ribute\022/\n\005value\030\001 \001(\0132 .proto.ChargingSc" +
+      "heduleRequested\022$\n\010metadata\030\002 \001(\0132\022.prot" +
+      "o.VSUMetadata\"\207\001\n+HvBatteryPrecondReques" +
+      "tStateObjectAttribute\0222\n\005value\030\001 \001(\0132#.p" +
+      "roto.HvBatteryPrecondRequestState\022$\n\010met" +
+      "adata\030\002 \001(\0132\022.proto.VSUMetadata\"y\n$HvBat" +
+      "teryPrecondStateObjectAttribute\022+\n\005value" +
+      "\030\001 \001(\0132\034.proto.HvBatteryPrecondState\022$\n\010" +
+      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"\200\001\n%K" +
+      "eylineActivationStateObjectAttribute\0221\n\005" +
+      "value\030\001 \001(\0132\".proto.KeylineActivationSta" +
+      "teValue\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMet" +
+      "adata\"\310\001\n NextDepartureTimeObjectAttribu" +
+      "te\022,\n\005value\030\001 \001(\0132\035.proto.NextDepartureT" +
+      "imeValue\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
+      "tadata\0229\n\004unit\030\003 \001(\0162+.proto.VehicleAttr" +
+      "ibuteStatus.ClockHourUnit\022\025\n\rdisplay_val" +
+      "ue\030\004 \001(\t\"}\n&PrecondOperabilityStateObjec" +
+      "tAttribute\022-\n\005value\030\001 \001(\0132\036.proto.Precon" +
+      "dOperabilityState\022$\n\010metadata\030\002 \001(\0132\022.pr" +
+      "oto.VSUMetadata\"g\n\033PrecondStateObjectAtt" +
+      "ribute\022\"\n\005value\030\001 \001(\0132\023.proto.PrecondSta" +
+      "te\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata" +
+      "\"}\n&RemoteUpdateStartStatusObjectAttribu" +
+      "te\022-\n\005value\030\001 \001(\0132\036.proto.RemoteUpdateSt" +
+      "artStatus\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUM" +
+      "etadata\"i\n\034WeeklyProfileObjectAttribute\022" +
+      "#\n\005value\030\001 \001(\0132\024.proto.WeeklyProfile\022$\n\010" +
+      "metadata\030\002 \001(\0132\022.proto.VSUMetadata\"k\n\035Au" +
+      "xheatwarningsArrayAttribute\022$\n\005value\030\001 \003" +
+      "(\0162\025.proto.Auxheatwarning\022$\n\010metadata\030\002 " +
+      "\001(\0132\022.proto.VSUMetadata\"i\n\031ChargeFlapsAr" +
+      "rayAttribute\022&\n\005value\030\001 \003(\0132\027.proto.Char" +
+      "geFlapsEntry\022$\n\010metadata\030\002 \001(\0132\022.proto.V" +
+      "SUMetadata\"k\n\032ChargeInletsArrayAttribute" +
+      "\022\'\n\005value\030\001 \003(\0132\030.proto.ChargeInletsEntr" +
+      "y\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"" +
+      "s\n\034ChargeProgramsArrayAttribute\022-\n\005value" +
+      "\030\001 \003(\0132\036.proto.ChargeProgramParameters\022$" +
+      "\n\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"~\n&" +
+      "ChargingPowerRestrictionArrayAttribute\022." +
+      "\n\005value\030\001 \003(\0162\037.proto.ChargingPowerRestr" +
+      "iction\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMeta" +
+      "data\"m\n\033ChargingTimerArrayAttribute\022(\n\005v" +
+      "alue\030\001 \003(\0132\031.proto.ChargingTimerEntry\022$\n" +
+      "\010metadata\030\002 \001(\0132\022.proto.VSUMetadata\"e\n\030S" +
+      "ocprofileArrayAttribute\022#\n\005value\030\001 \003(\0132\024" +
+      ".proto.StateOfCharge\022$\n\010metadata\030\002 \001(\0132\022" +
+      ".proto.VSUMetadata\"j\n\034SpeedAlertConfArra" +
+      "yAttribute\022$\n\005value\030\001 \003(\0132\025.proto.SpeedA" +
+      "lertConf\022$\n\010metadata\030\002 \001(\0132\022.proto.VSUMe" +
+      "tadata\"\365\003\n\037TemperaturePointsArrayAttribu" +
+      "te\022F\n\005value\030\001 \003(\01327.proto.TemperaturePoi" +
+      "ntsArrayAttribute.TemperaturePoint\022$\n\010me" +
+      "tadata\030\002 \001(\0132\022.proto.VSUMetadata\032\343\002\n\020Tem" +
+      "peraturePoint\022P\n\004zone\030\001 \001(\0162<.proto.Temp" +
+      "eraturePointsArrayAttribute.TemperatureP" +
+      "oint.ZoneR\004zone\022C\n\013temperature\030\002 \001(\0132!.p" +
+      "roto.DoubleTemperatureAttributeR\013tempera" +
+      "ture\022\026\n\006active\030\003 \001(\010R\006active\"\237\001\n\004Zone\022\016\n" +
+      "\nFRONT_LEFT\020\000\022\020\n\014FRONT_CENTER\020\001\022\017\n\013FRONT" +
+      "_RIGHT\020\002\022\r\n\tREAR_LEFT\020\003\022\017\n\013REAR_CENTER\020\004" +
+      "\022\016\n\nREAR_RIGHT\020\005\022\017\n\013REAR_2_LEFT\020\006\022\021\n\rREA" +
+      "R_2_CENTER\020\007\022\020\n\014REAR_2_RIGHT\020\010\"f\n\031Weekly" +
+      "SetHUArrayAttribute\022#\n\005value\030\001 \003(\0132\024.pro" +
+      "to.WeeklySetting\022$\n\010metadata\030\002 \001(\0132\022.pro" +
+      "to.VSUMetadata\"\271\n\n\007PetMode\022%\n\006status\030\001 \001" +
+      "(\0162\025.proto.PetMode.Status\022+\n\007endtime\030\002 \001" +
+      "(\0132\032.google.protobuf.Timestamp\022!\n\004info\030\003" +
+      " \001(\0132\023.proto.PetMode.Info\022-\n\tstarttime\030\004" +
+      " \001(\0132\032.google.protobuf.Timestamp\032\261\007\n\004Inf" +
+      "o\022(\n\005level\030\001 \001(\0162\031.proto.PetMode.Info.Le" +
+      "vel\022&\n\004type\030\002 \001(\0162\030.proto.PetMode.Info.T" +
+      "ype\"b\n\005Level\022\034\n\030PET_MODE_INFO_LEVEL_INFO" +
+      "\020\000\022\034\n\030PET_MODE_INFO_LEVEL_WARN\020\001\022\035\n\031PET_" +
+      "MODE_INFO_LEVEL_ERROR\020\002\"\362\005\n\004Type\022*\n&PET_" +
+      "MODE_INFO_TYPE_TEMPERATURE_WARNING\020\000\0221\n-" +
+      "PET_MODE_INFO_TYPE_RUNTIME_WARNING_10_MI" +
+      "NUTES\020\001\0221\n-PET_MODE_INFO_TYPE_RUNTIME_WA" +
+      "RNING_30_MINUTES\020\002\0221\n-PET_MODE_INFO_TYPE" +
+      "_RUNTIME_WARNING_60_MINUTES\020\003\0221\n-PET_MOD" +
+      "E_INFO_TYPE_RUNTIME_WARNING_90_MINUTES\020\004" +
+      "\0222\n.PET_MODE_INFO_TYPE_RUNTIME_WARNING_1" +
+      "20_MINUTES\020\005\0222\n.PET_MODE_INFO_TYPE_RUNTI" +
+      "ME_WARNING_150_MINUTES\020\006\0222\n.PET_MODE_INF" +
+      "O_TYPE_RUNTIME_WARNING_180_MINUTES\020\007\0220\n," +
+      "PET_MODE_INFO_TYPE_RUNTIME_NOTICE_60_MIN" +
+      "UTES\020\010\0220\n,PET_MODE_INFO_TYPE_RUNTIME_NOT" +
+      "ICE_90_MINUTES\020\t\0221\n-PET_MODE_INFO_TYPE_R" +
+      "UNTIME_NOTICE_120_MINUTES\020\n\0221\n-PET_MODE_" +
+      "INFO_TYPE_RUNTIME_NOTICE_150_MINUTES\020\013\0222" +
+      "\n.PET_MODE_INFO_TYPE_RANGE_WARNING_55_KI" +
+      "LOMETERS\020\014\0222\n.PET_MODE_INFO_TYPE_RANGE_W" +
+      "ARNING_50_KILOMETERS\020\r\022$\n PET_MODE_INFO_" +
+      "TYPE_ERROR_WARNING\020\016\"\323\001\n\006Status\022\034\n\030PET_M" +
+      "ODE_STATUS_INACTIVE\020\000\022$\n PET_MODE_STATUS" +
+      "_PARTIALLY_ACTIVE\020\001\022\032\n\026PET_MODE_STATUS_A" +
+      "CTIVE\020\002\022$\n PET_MODE_STATUS_RUNTIME_EXCEE" +
+      "DED\020\003\022\"\n\036PET_MODE_STATUS_RANGE_EXCEEDED\020" +
+      "\004\022\037\n\033PET_MODE_STATUS_MALFUNCTION\020\005\"]\n\026Pe" +
+      "tModeObjectAttribute\022\035\n\005value\030\001 \001(\0132\016.pr" +
+      "oto.PetMode\022$\n\010metadata\030\002 \001(\0132\022.proto.VS" +
+      "UMetadata\"{\n$SeatballetPositionStateEnum" +
+      "Attribute\022-\n\005value\030\001 \001(\0162\036.proto.Seatbal" +
+      "letPositionState\022$\n\010metadata\030\002 \001(\0132\022.pro" +
+      "to.VSUMetadata\"\227\001\n2ChildPresenceDetectio" +
+      "nOccupancyStatusEnumAttribute\022;\n\005value\030\001" +
+      " \001(\0162,.proto.ChildPresenceDetectionOccup" +
+      "ancyStatus\022$\n\010metadata\030\002 \001(\0132\022.proto.VSU" +
+      "Metadata\"\347\221\001\n\023VehicleStatusUpdate\022\022\n\nfin" +
+      "_or_vin\030\001 \001(\t\022\023\n\013full_update\030\002 \001(\010\022E\n\024am" +
+      "g_stage_mode_error\030\003 \001(\0132\'.proto.AmgStag" +
+      "eModeErrorObjectAttribute\022C\n\024amg_stage_m" +
+      "ode_state\030\004 \001(\0132%.proto.AmgStageModeStat" +
+      "eEnumAttribute\022B\n\023assyst_oil_quantity\030\005 " +
+      "\001(\0132%.proto.AssystOilQuantityEnumAttribu" +
+      "te\022@\n\022assyst_oil_warning\030\006 \001(\0132$.proto.A" +
+      "ssystOilWarningEnumAttribute\022,\n\016auxheat_" +
+      "active\030\007 \001(\0132\024.proto.BoolAttribute\022-\n\016au" +
+      "xheatruntime\030\010 \001(\0132\025.proto.Int64Attribut" +
+      "e\0228\n\rauxheatstatus\030\t \001(\0132!.proto.Auxheat" +
+      "statusEnumAttribute\0224\n\014auxheattime1\030\n \001(" +
+      "\0132\036.proto.Int64ClockHourAttribute\0224\n\014aux" +
+      "heattime2\030\013 \001(\0132\036.proto.Int64ClockHourAt" +
+      "tribute\0224\n\014auxheattime3\030\014 \001(\0132\036.proto.In" +
+      "t64ClockHourAttribute\022F\n\024auxheattimesele" +
+      "ction\030\r \001(\0132(.proto.Auxheattimeselection" +
+      "EnumAttribute\022=\n\017auxheatwarnings\030\016 \001(\0132$" +
+      ".proto.AuxheatwarningsArrayAttribute\0228\n\023" +
+      "average_speed_reset\030\017 \001(\0132\033.proto.Double" +
+      "SpeedAttribute\0228\n\023average_speed_start\030\020 " +
+      "\001(\0132\033.proto.DoubleSpeedAttribute\0229\n\016batt" +
+      "ery_health\030\021 \001(\0132!.proto.BatteryHealthEn" +
+      "umAttribute\022;\n\035bidirectional_charging_ac" +
+      "tive\030\022 \001(\0132\024.proto.BoolAttribute\022S\n\036char" +
+      "ge_coupler_a_c_lock_status\030\023 \001(\0132+.proto" +
+      ".ChargeCouplerLockStatusEnumAttribute\022J\n" +
+      "\031charge_coupler_a_c_status\030\024 \001(\0132\'.proto" +
+      ".ChargeCouplerStatusEnumAttribute\022S\n\036cha" +
+      "rge_coupler_d_c_lock_status\030\025 \001(\0132+.prot" +
+      "o.ChargeCouplerLockStatusEnumAttribute\022J" +
+      "\n\031charge_coupler_d_c_status\030\026 \001(\0132\'.prot" +
+      "o.ChargeCouplerStatusEnumAttribute\022D\n\026ch" +
+      "arge_flap_a_c_status\030\027 \001(\0132$.proto.Charg" +
+      "eFlapStatusEnumAttribute\022D\n\026charge_flap_" +
+      "d_c_status\030\030 \001(\0132$.proto.ChargeFlapStatu" +
+      "sEnumAttribute\0226\n\014charge_flaps\030\031 \001(\0132 .p" +
+      "roto.ChargeFlapsArrayAttribute\0228\n\rcharge" +
+      "_inlets\030\032 \001(\0132!.proto.ChargeInletsArrayA" +
+      "ttribute\022<\n\017charge_programs\030\033 \001(\0132#.prot" +
+      "o.ChargeProgramsArrayAttribute\022Q\n\032chargi" +
+      "ng_break_clock_timer\030\034 \001(\0132-.proto.Charg" +
+      "ingBreakClockTimerObjectAttribute\022T\n\034cha" +
+      "rging_compatibility_error\030\035 \001(\0132..proto." +
+      "ChargingCompatibilityErrorEnumAttribute\022" +
+      "W\n\036charging_coupler_error_details\030\036 \001(\0132" +
+      "/.proto.ChargingCouplerErrorDetailsEnumA" +
+      "ttribute\022H\n\026charging_error_details\030\037 \001(\013" +
+      "2(.proto.ChargingErrorDetailsEnumAttribu" +
+      "te\022i\n(charging_error_impossible_change_t" +
+      "o400_v\030  \001(\01327.proto.ChargingErrorImposs" +
+      "ibleChangeTo400VEnumAttribute\022i\n(chargin" +
+      "g_error_impossible_change_to800_v\030! \001(\0132" +
+      "7.proto.ChargingErrorImpossibleChangeTo8" +
+      "00VEnumAttribute\022e\n&charging_error_vehic" +
+      "le_no_support400_v\030\" \001(\01325.proto.Chargin" +
+      "gErrorVehicleNoSupport400VEnumAttribute\022" +
+      "Q\n\033charging_flap_error_details\030# \001(\0132,.p" +
+      "roto.ChargingFlapErrorDetailsEnumAttribu" +
+      "te\0227\n\rcharging_mode\030$ \001(\0132 .proto.Chargi" +
+      "ngModeEnumAttribute\022.\n\016charging_power\030% " +
+      "\001(\0132\026.proto.DoubleAttribute\0227\n\030charging_" +
+      "power_eco_limit\030& \001(\0132\025.proto.Int64Attri" +
+      "bute\022Q\n\032charging_power_restriction\030\' \001(\013" +
+      "2-.proto.ChargingPowerRestrictionArrayAt" +
+      "tribute\022a\n\"charging_prediction_departure" +
+      "_time\030( \001(\01325.proto.ChargingPredictionDe" +
+      "partureTimeObjectAttribute\022Q\n\034charging_p" +
+      "rediction_full_soc\030) \001(\0132+.proto.Chargin" +
+      "gPredictionSocObjectAttribute\022P\n\033chargin" +
+      "g_prediction_max_soc\030* \001(\0132+.proto.Charg" +
+      "ingPredictionSocObjectAttribute\022P\n\033charg" +
+      "ing_prediction_min_soc\030+ \001(\0132+.proto.Cha" +
+      "rgingPredictionSocObjectAttribute\022S\n\036cha" +
+      "rging_prediction_target_soc\030, \001(\0132+.prot" +
+      "o.ChargingPredictionSocObjectAttribute\022N" +
+      "\n\030charging_schedule_active\030- \001(\0132,.proto" +
+      ".ChargingScheduleActiveObjectAttribute\022T" +
+      "\n\033charging_schedule_requested\030. \001(\0132/.pr" +
+      "oto.ChargingScheduleRequestedObjectAttri" +
+      "bute\022Q\n\033charging_stop_error_details\030/ \001(" +
+      "\0132,.proto.ChargingStopErrorDetailsEnumAt" +
+      "tribute\022:\n\016charging_timer\0300 \001(\0132\".proto." +
+      "ChargingTimerArrayAttribute\022,\n\016charginga" +
+      "ctive\0301 \001(\0132\024.proto.BoolAttribute\022:\n\016cha" +
+      "rgingstatus\0302 \001(\0132\".proto.Chargingstatus" +
+      "EnumAttribute\022G\n(child_presence_detectio" +
+      "n_warning_counter\0303 \001(\0132\025.proto.Int64Att" +
+      "ribute\022o\n+child_presence_detection_warni" +
+      "ng_last_event\0304 \001(\0132:.proto.ChildPresenc" +
+      "eDetectionWarningLastEventEnumAttribute\022",
+      "f\n&child_presence_detection_warning_leve" +
+      "l\0305 \001(\01326.proto.ChildPresenceDetectionWa" +
+      "rningLevelEnumAttribute\022B\n\023dc_charging_p" +
+      "rofile\0306 \001(\0132%.proto.DcChargingProfileEn" +
+      "umAttribute\0225\n\rdecklidstatus\0307 \001(\0132\036.pro" +
+      "to.DoorstatusEnumAttribute\022B\n\023departure_" +
+      "time_mode\0308 \001(\0132%.proto.DepartureTimeMod" +
+      "eEnumAttribute\022;\n\026departure_time_weekday" +
+      "\0309 \001(\0132\033.proto.WeekdayEnumAttribute\0225\n\rd" +
+      "eparturetime\030: \001(\0132\036.proto.Int64ClockHou" +
+      "rAttribute\0224\n\020departuretimesoc\030; \001(\0132\032.p" +
+      "roto.Int64RatioAttribute\022A\n\031distance_ele" +
+      "ctrical_reset\030< \001(\0132\036.proto.DoubleDistan" +
+      "ceAttribute\022A\n\031distance_electrical_start" +
+      "\030= \001(\0132\036.proto.DoubleDistanceAttribute\022:" +
+      "\n\022distance_gas_reset\030> \001(\0132\036.proto.Doubl" +
+      "eDistanceAttribute\022:\n\022distance_gas_start" +
+      "\030? \001(\0132\036.proto.DoubleDistanceAttribute\0226" +
+      "\n\016distance_reset\030@ \001(\0132\036.proto.DoubleDis" +
+      "tanceAttribute\0226\n\016distance_start\030A \001(\0132\036" +
+      ".proto.DoubleDistanceAttribute\022:\n\022distan" +
+      "ce_z_e_reset\030B \001(\0132\036.proto.DoubleDistanc" +
+      "eAttribute\022:\n\022distance_z_e_start\030C \001(\0132\036" +
+      ".proto.DoubleDistanceAttribute\022A\n\025doorlo" +
+      "ckstatusdecklid\030D \001(\0132\".proto.Doorlockst" +
+      "atusEnumAttribute\022C\n\027doorlockstatusfront" +
+      "left\030E \001(\0132\".proto.DoorlockstatusEnumAtt" +
+      "ribute\022D\n\030doorlockstatusfrontright\030F \001(\013" +
+      "2\".proto.DoorlockstatusEnumAttribute\022=\n\021" +
+      "doorlockstatusgas\030G \001(\0132\".proto.Doorlock" +
+      "statusEnumAttribute\022B\n\026doorlockstatusrea" +
+      "rleft\030H \001(\0132\".proto.DoorlockstatusEnumAt" +
+      "tribute\022C\n\027doorlockstatusrearright\030I \001(\013" +
+      "2\".proto.DoorlockstatusEnumAttribute\022H\n\025" +
+      "doorlockstatusvehicle\030J \001(\0132).proto.Door" +
+      "lockstatusvehicleEnumAttribute\022;\n\023doorst" +
+      "atusfrontleft\030K \001(\0132\036.proto.DoorstatusEn" +
+      "umAttribute\022<\n\024doorstatusfrontright\030L \001(" +
+      "\0132\036.proto.DoorstatusEnumAttribute\0228\n\rdoo" +
+      "rstatusgas\030M \001(\0132!.proto.DoorstatusgasEn" +
+      "umAttribute\022:\n\022doorstatusrearleft\030N \001(\0132" +
+      "\036.proto.DoorstatusEnumAttribute\022;\n\023doors" +
+      "tatusrearright\030O \001(\0132\036.proto.DoorstatusE" +
+      "numAttribute\0220\n\021driven_time_reset\030P \001(\0132" +
+      "\025.proto.Int64Attribute\0220\n\021driven_time_st" +
+      "art\030Q \001(\0132\025.proto.Int64Attribute\0224\n\025driv" +
+      "en_time_z_e_reset\030R \001(\0132\025.proto.Int64Att" +
+      "ribute\0224\n\025driven_time_z_e_start\030S \001(\0132\025." +
+      "proto.Int64Attribute\0221\n\recoscoreaccel\030T " +
+      "\001(\0132\032.proto.Int64RatioAttribute\022:\n\022ecosc" +
+      "orebonusrange\030U \001(\0132\036.proto.DoubleDistan" +
+      "ceAttribute\0221\n\recoscoreconst\030V \001(\0132\032.pro" +
+      "to.Int64RatioAttribute\0223\n\017ecoscorefreewh" +
+      "l\030W \001(\0132\032.proto.Int64RatioAttribute\0221\n\re" +
+      "coscoretotal\030X \001(\0132\032.proto.Int64RatioAtt" +
+      "ribute\0229\n\024electric_ratio_reset\030Y \001(\0132\033.p" +
+      "roto.DoubleRatioAttribute\0229\n\024electric_ra" +
+      "tio_start\030Z \001(\0132\033.proto.DoubleRatioAttri" +
+      "bute\022Q\n electrical_range_skip_indication" +
+      "\030[ \001(\0132\'.proto.RangeSkipIndicationEnumAt" +
+      "tribute\022N\n\030electricconsumptionreset\030\\ \001(" +
+      "\0132,.proto.DoubleElectricityConsumptionAt" +
+      "tribute\022N\n\030electricconsumptionstart\030] \001(" +
+      "\0132,.proto.DoubleElectricityConsumptionAt" +
+      "tribute\022H\n\026emergency_power_supply\030^ \001(\0132" +
+      "(.proto.EmergencyPowerSupplyEnumAttribut" +
+      "e\022>\n\031endof_charge_time_weekday\030_ \001(\0132\033.p" +
+      "roto.WeekdayEnumAttribute\0227\n\017endofcharge" +
+      "time\030` \001(\0132\036.proto.Int64ClockHourAttribu" +
+      "te\022@\n\022engine_hood_status\030a \001(\0132$.proto.E" +
+      "ngineHoodStatusEnumAttribute\0225\n\014engine_s" +
+      "tate\030b \001(\0132\037.proto.EngineStateEnumAttrib" +
+      "ute\022B\n\036ev_range_assist_drive_on_s_o_c\030c " +
+      "\001(\0132\032.proto.Int64RatioAttribute\022<\n\035ev_ra" +
+      "nge_assist_drive_on_time\030d \001(\0132\025.proto.I" +
+      "nt64Attribute\022@\n\022evse_pairing_state\030e \001(" +
+      "\0132$.proto.EvsePairingStateEnumAttribute\022" +
+      "A\n\036exterior_monitoring_last_event\030f \001(\0132" +
+      "\031.proto.TimestampAttribute\022P\n\032exterior_m" +
+      "onitoring_status\030g \001(\0132,.proto.ExteriorM" +
+      "onitoringStatusEnumAttribute\022J\n\027filter_p" +
+      "article_loading\030h \001(\0132).proto.FilterPart" +
+      "icleLoadingEnumAttribute\022@\n\022flip_window_" +
+      "status\030i \001(\0132$.proto.FlipWindowStatusEnu" +
+      "mAttribute\022K\n$gained_range_since_start_o" +
+      "f_charging\030j \001(\0132\035.proto.Int64DistanceAt" +
+      "tribute\022.\n\016gas_tank_level\030k \001(\0132\026.proto." +
+      "DoubleAttribute\022;\n\026gas_tank_level_percen" +
+      "t\030l \001(\0132\033.proto.DoubleRatioAttribute\0226\n\016" +
+      "gas_tank_range\030m \001(\0132\036.proto.DoubleDista" +
+      "nceAttribute\022A\n\023gasconsumptionreset\030n \001(" +
+      "\0132$.proto.DoubleGasConsumptionAttribute\022" +
+      "A\n\023gasconsumptionstart\030o \001(\0132$.proto.Dou" +
+      "bleGasConsumptionAttribute\022Y\n\037hv_battery" +
+      "_precond_availability\030p \001(\01320.proto.HvBa" +
+      "tteryPrecondAvailabilityEnumAttribute\022:\n" +
+      "\033hv_battery_precond_duration\030q \001(\0132\025.pro" +
+      "to.Int64Attribute\022\\\n hv_battery_precond_" +
+      "request_state\030r \001(\01322.proto.HvBatteryPre" +
+      "condRequestStateObjectAttribute\022M\n\030hv_ba" +
+      "ttery_precond_state\030s \001(\0132+.proto.HvBatt" +
+      "eryPrecondStateObjectAttribute\0229\n\032hv_bat" +
+      "tery_state_of_health\030t \001(\0132\025.proto.Int64" +
+      "Attribute\022I\n*hv_battery_state_of_health_" +
+      "distance_update\030u \001(\0132\025.proto.Int64Attri" +
+      "bute\022K\n+hv_battery_state_of_health_reser" +
+      "ve_capacity\030v \001(\0132\026.proto.DoubleAttribut" +
+      "e\022b\n$hv_battery_thermal_propagation_even" +
+      "t\030w \001(\01324.proto.HvBatteryThermalPropagat" +
+      "ionEventEnumAttribute\022;\n\017hybrid_warnings" +
+      "\030x \001(\0132\".proto.HybridWarningsEnumAttribu" +
+      "te\0228\n\rignitionstate\030y \001(\0132!.proto.Igniti" +
+      "onstateEnumAttribute\022A\n\036interior_monitor" +
+      "ing_last_event\030z \001(\0132\031.proto.TimestampAt" +
+      "tribute\022P\n\032interior_monitoring_status\030{ " +
+      "\001(\0132,.proto.InteriorMonitoringStatusEnum" +
+      "Attribute\022]\n%interior_protection_activat" +
+      "ion_status\030| \001(\0132..proto.ProtectionActiv" +
+      "ationStatusEnumAttribute\022c\n$interior_pro" +
+      "tection_selection_status\030} \001(\01325.proto.I" +
+      "nteriorProtectionSelectionStatusEnumAttr" +
+      "ibute\022U\n!interior_protection_sensor_stat" +
+      "us\030~ \001(\0132*.proto.ProtectionSensorStatusE" +
+      "numAttribute\022D\n\024key_activation_state\030\177 \001" +
+      "(\0132&.proto.KeyActivationStateEnumAttribu" +
+      "te\022O\n\030keyline_activation_state\030\200\001 \001(\0132,." +
+      "proto.KeylineActivationStateObjectAttrib" +
+      "ute\0225\n\014language_h_u\030\201\001 \001(\0132\036.proto.Langu" +
+      "ageHUEnumAttribute\022<\n\017last_park_event\030\202\001" +
+      " \001(\0132\".proto.TimestampClockHourAttribute" +
+      "\0222\n\022last_park_event_id\030\203\001 \001(\0132\025.proto.In" +
+      "t64Attribute\022<\n\035last_park_event_not_conf" +
+      "irmed\030\204\001 \001(\0132\024.proto.BoolAttribute\0226\n\022la" +
+      "st_theft_warning\030\205\001 \001(\0132\031.proto.Timestam" +
+      "pAttribute\022N\n\031last_theft_warning_reason\030" +
+      "\206\001 \001(\0132*.proto.LastTheftWarningReasonEnu" +
+      "mAttribute\022N\n\034liquid_range_skip_indicati" +
+      "on\030\207\001 \001(\0132\'.proto.RangeSkipIndicationEnu" +
+      "mAttribute\022L\n\026liquidconsumptionreset\030\210\001 " +
+      "\001(\0132+.proto.DoubleCombustionConsumptionA" +
+      "ttribute\022L\n\026liquidconsumptionstart\030\211\001 \001(" +
+      "\0132+.proto.DoubleCombustionConsumptionAtt" +
+      "ribute\022,\n\007max_soc\030\212\001 \001(\0132\032.proto.Int64Ra" +
+      "tioAttribute\0228\n\023max_soc_lower_limit\030\213\001 \001" +
+      "(\0132\032.proto.Int64RatioAttribute\0228\n\023max_so" +
+      "c_upper_limit\030\214\001 \001(\0132\032.proto.Int64RatioA" +
+      "ttribute\0220\n\010maxrange\030\215\001 \001(\0132\035.proto.Int6" +
+      "4DistanceAttribute\022,\n\007min_soc\030\216\001 \001(\0132\032.p" +
+      "roto.Int64RatioAttribute\0228\n\023min_soc_lowe" +
+      "r_limit\030\217\001 \001(\0132\032.proto.Int64RatioAttribu" +
+      "te\0228\n\023min_soc_upper_limit\030\220\001 \001(\0132\032.proto" +
+      ".Int64RatioAttribute\022E\n\023next_departure_t" +
+      "ime\030\221\001 \001(\0132\'.proto.NextDepartureTimeObje" +
+      "ctAttribute\022A\n\033next_departure_time_weekd" +
+      "ay\030\222\001 \001(\0132\033.proto.WeekdayEnumAttribute\022+" +
+      "\n\003odo\030\223\001 \001(\0132\035.proto.Int64DistanceAttrib" +
+      "ute\022.\n\toil_level\030\224\001 \001(\0132\032.proto.Int64Rat" +
+      "ioAttribute\022?\n\021oil_warning_level\030\225\001 \001(\0132" +
+      "#.proto.OilWarningLevelEnumAttribute\0221\n\022" +
+      "panic_alarm_active\030\226\001 \001(\0132\024.proto.BoolAt" +
+      "tribute\022\\\n park_collision_activation_sta" +
+      "tus\030\227\001 \001(\01321.proto.ParkCollisionActivati" +
+      "onStatusEnumAttribute\022X\n\036park_collision_" +
+      "inactive_reason\030\230\001 \001(\0132/.proto.ParkColli" +
+      "sionInactiveReasonEnumAttribute\022g\n&park_" +
+      "collision_picture_transfer_status\030\231\001 \001(\013" +
+      "26.proto.ParkCollisionPictureTransferSta" +
+      "tusEnumAttribute\022Z\n\037park_collision_selec" +
+      "tion_status\030\232\001 \001(\01320.proto.ParkCollision" +
+      "SelectionStatusEnumAttribute\022=\n\020park_eve" +
+      "nt_level\030\233\001 \001(\0132\".proto.ParkEventLevelEn" +
+      "umAttribute\022a\n#park_event_picture_select" +
+      "ion_status\030\234\001 \001(\01323.proto.ParkEventPictu" +
+      "reSelectionStatusEnumAttribute\022g\n&park_e" +
+      "vent_picture_transmission_status\030\235\001 \001(\0132" +
+      "6.proto.ParkEventPictureTransmissionStat" +
+      "usEnumAttribute\022L\n\030park_event_sensor_sta" +
+      "tus\030\236\001 \001(\0132).proto.ParkEventSensorStatus" +
+      "EnumAttribute\022;\n\017park_event_type\030\237\001 \001(\0132" +
+      "!.proto.ParkEventTypeEnumAttribute\022=\n\017pa" +
+      "rkbrakestatus\030\240\001 \001(\0132#.proto.Parkbrakest" +
+      "atusEnumAttribute\022`\n\"performance_limitat" +
+      "ion_mode_status\030\241\001 \001(\01323.proto.Performan" +
+      "ceLimitationModeStatusEnumAttribute\022M\n\030p" +
+      "icture_recording_status\030\242\001 \001(\0132*.proto.P" +
+      "ictureRecordingStatusEnumAttribute\022^\n!pi" +
+      "cture_transfer_selection_status\030\243\001 \001(\01322" +
+      ".proto.PictureTransferSelectionStatusEnu" +
+      "mAttribute\0221\n\020position_heading\030\244\001 \001(\0132\026." +
+      "proto.DoubleAttribute\022-\n\014position_lat\030\245\001" +
+      " \001(\0132\026.proto.DoubleAttribute\022.\n\rposition" +
+      "_long\030\246\001 \001(\0132\026.proto.DoubleAttribute\022-\n\016" +
+      "precond_active\030\247\001 \001(\0132\024.proto.BoolAttrib" +
+      "ute\022;\n\034precond_at_departure_disable\030\250\001 \001" +
+      "(\0132\024.proto.BoolAttribute\0220\n\020precond_dura" +
+      "tion\030\251\001 \001(\0132\025.proto.Int64Attribute\0228\n\rpr" +
+      "econd_error\030\252\001 \001(\0132 .proto.PrecondErrorE" +
+      "numAttribute\0224\n\013precond_now\030\253\001 \001(\0132\036.pro" +
+      "to.PrecondNowEnumAttribute\022<\n\021precond_no" +
+      "w_error\030\254\001 \001(\0132 .proto.PrecondErrorEnumA" +
+      "ttribute\022Q\n\031precond_operability_state\030\255\001" +
+      " \001(\0132-.proto.PrecondOperabilityStateObje" +
+      "ctAttribute\022I\n\026precond_operating_mode\030\256\001" +
+      " \001(\0132(.proto.PrecondOperatingModeEnumAtt" +
+      "ribute\022A\n\027precond_seat_front_left\030\257\001 \001(\013" +
+      "2\037.proto.PrecondSeatEnumAttribute\022B\n\030pre" +
+      "cond_seat_front_right\030\260\001 \001(\0132\037.proto.Pre" +
+      "condSeatEnumAttribute\022@\n\026precond_seat_re" +
+      "ar_left\030\261\001 \001(\0132\037.proto.PrecondSeatEnumAt" +
+      "tribute\022A\n\027precond_seat_rear_right\030\262\001 \001(" +
+      "\0132\037.proto.PrecondSeatEnumAttribute\022:\n\rpr" +
+      "econd_state\030\263\001 \001(\0132\".proto.PrecondStateO" +
+      "bjectAttribute\022C\n\022precondatdeparture\030\264\001 " +
+      "\001(\0132&.proto.PrecondatdepartureEnumAttrib" +
+      "ute\0225\n\rrange_ad_blue\030\265\001 \001(\0132\035.proto.Int6" +
+      "4DistanceAttribute\022;\n\023range_electric_wlt" +
+      "p\030\266\001 \001(\0132\035.proto.Int64DistanceAttribute\022" +
+      "5\n\rrangeelectric\030\267\001 \001(\0132\035.proto.Int64Dis" +
+      "tanceAttribute\0223\n\013rangeliquid\030\270\001 \001(\0132\035.p" +
+      "roto.Int64DistanceAttribute\0222\n\023remote_st" +
+      "art_active\030\271\001 \001(\0132\024.proto.BoolAttribute\022" +
+      "4\n\024remote_start_endtime\030\272\001 \001(\0132\025.proto.I" +
+      "nt64Attribute\022D\n\030remote_start_temperatur" +
+      "e\030\273\001 \001(\0132!.proto.DoubleTemperatureAttrib" +
+      "ute\022R\n\032remote_update_start_status\030\274\001 \001(\013" +
+      "2-.proto.RemoteUpdateStartStatusObjectAt" +
+      "tribute\0229\n\rrooftopstatus\030\275\001 \001(\0132!.proto." +
+      "RooftopstatusEnumAttribute\022K\n\027selected_c" +
+      "harge_program\030\276\001 \001(\0132).proto.SelectedCha" +
+      "rgeProgramEnumAttribute\0223\n\023serviceinterv" +
+      "aldays\030\277\001 \001(\0132\025.proto.Int64Attribute\022?\n\027" +
+      "serviceintervaldistance\030\300\001 \001(\0132\035.proto.I" +
+      "nt64DistanceAttribute\022:\n\016smart_charging\030" +
+      "\301\001 \001(\0132!.proto.SmartChargingEnumAttribut" +
+      "e\022R\n\033smart_charging_at_departure\030\302\001 \001(\0132" +
+      ",.proto.SmartChargingAtDepartureEnumAttr" +
+      "ibute\022S\n\034smart_charging_at_departure2\030\303\001" +
+      " \001(\0132,.proto.SmartChargingAtDepartureEnu" +
+      "mAttribute\022(\n\003soc\030\304\001 \001(\0132\032.proto.Int64Ra" +
+      "tioAttribute\022H\n\027soc_calibration_request\030" +
+      "\305\001 \001(\0132&.proto.CalibrationRequestEnumAtt" +
+      "ribute\0224\n\nsocprofile\030\306\001 \001(\0132\037.proto.Socp" +
+      "rofileArrayAttribute\022W\n\035soh_calibration_" +
+      "notifications\030\307\001 \001(\0132/.proto.SohCalibrat" +
+      "ionNotificationsEnumAttribute\022K\n\027soh_cal" +
+      "ibration_planned\030\310\001 \001(\0132).proto.SohCalib" +
+      "rationPlannedEnumAttribute\022H\n\027soh_calibr" +
+      "ation_request\030\311\001 \001(\0132&.proto.Calibration" +
+      "RequestEnumAttribute\022M\n\030soh_calibration_" +
+      "required\030\312\001 \001(\0132*.proto.SohCalibrationRe" +
+      "quiredEnumAttribute\022G\n\025soh_calibration_s" +
+      "tate\030\313\001 \001(\0132\'.proto.SohCalibrationStateE" +
+      "numAttribute\0229\n\031soh_charge_time_extensio" +
+      "n\030\314\001 \001(\0132\025.proto.Int64Attribute\022M\n\030soh_f" +
+      "avorable_conditions\030\315\001 \001(\0132*.proto.SohFa" +
+      "vorableConditionsEnumAttribute\022>\n\020speed_" +
+      "alert_conf\030\316\001 \001(\0132#.proto.SpeedAlertConf" +
+      "ArrayAttribute\022A\n\023speed_unit_from_i_c\030\317\001" +
+      " \001(\0132#.proto.SpeedUnitFromICEnumAttribut" +
+      "e\0228\n\rsunroof_event\030\320\001 \001(\0132 .proto.Sunroo" +
+      "fEventEnumAttribute\0223\n\024sunroof_event_act" +
+      "ive\030\321\001 \001(\0132\024.proto.BoolAttribute\022K\n\032sunr" +
+      "oof_status_front_blind\030\322\001 \001(\0132&.proto.Su" +
+      "nroofStatusBlindEnumAttribute\022J\n\031sunroof" +
+      "_status_rear_blind\030\323\001 \001(\0132&.proto.Sunroo" +
+      "fStatusBlindEnumAttribute\0229\n\rsunroofstat" +
+      "us\030\324\001 \001(\0132!.proto.SunroofstatusEnumAttri" +
+      "bute\0227\n\022tank_level_ad_blue\030\325\001 \001(\0132\032.prot" +
+      "o.Int64RatioAttribute\0225\n\020tanklevelpercen" +
+      "t\030\326\001 \001(\0132\032.proto.Int64RatioAttribute\022/\n\n" +
+      "target_soc\030\327\001 \001(\0132\032.proto.Int64RatioAttr" +
+      "ibute\022[\n tcu_connection_state_low_channe" +
+      "l\030\330\001 \001(\01320.proto.TcuConnectionStateLowCh" +
+      "annelEnumAttribute\022D\n\024tcu_thermo_shut_do" +
+      "wn\030\331\001 \001(\0132%.proto.TcuThermoShutDownEnumA" +
+      "ttribute\022>\n\024teenage_driving_mode\030\332\001 \001(\0132" +
+      "\037.proto.DrivingModeEnumAttribute\022C\n\022temp" +
+      "erature_points\030\333\001 \001(\0132&.proto.Temperatur" +
+      "ePointsArrayAttribute\022D\n\024temperature_uni" +
+      "t_h_u\030\334\001 \001(\0132%.proto.TemperatureUnitHUEn" +
+      "umAttribute\0221\n\022theft_alarm_active\030\335\001 \001(\013" +
+      "2\024.proto.BoolAttribute\0221\n\022theft_system_a" +
+      "rmed\030\336\001 \001(\0132\024.proto.BoolAttribute\022:\n\017tim" +
+      "e_format_h_u\030\337\001 \001(\0132 .proto.TimeFormatHU" +
+      "EnumAttribute\022?\n\026tire_marker_front_left\030" +
+      "\340\001 \001(\0132\036.proto.TireMarkerEnumAttribute\022@" +
+      "\n\027tire_marker_front_right\030\341\001 \001(\0132\036.proto" +
+      ".TireMarkerEnumAttribute\022D\n\033tire_marker_" +
+      "inner_rear_left\030\342\001 \001(\0132\036.proto.TireMarke" +
+      "rEnumAttribute\022E\n\034tire_marker_inner_rear" +
+      "_right\030\343\001 \001(\0132\036.proto.TireMarkerEnumAttr" +
+      "ibute\022>\n\025tire_marker_rear_left\030\344\001 \001(\0132\036." +
+      "proto.TireMarkerEnumAttribute\022?\n\026tire_ma" +
+      "rker_rear_right\030\345\001 \001(\0132\036.proto.TireMarke" +
+      "rEnumAttribute\022F\n\035tire_pressure_inner_re" +
+      "ar_left\030\346\001 \001(\0132\036.proto.DoublePressureAtt" +
+      "ribute\022G\n\036tire_pressure_inner_rear_right" +
+      "\030\347\001 \001(\0132\036.proto.DoublePressureAttribute\022" +
+      "G\n\025tire_sensor_available\030\350\001 \001(\0132\'.proto." +
+      "TireSensorAvailableEnumAttribute\022H\n\026tire" +
+      "_warning_level_prw\030\351\001 \001(\0132\'.proto.TireWa" +
+      "rningLevelPrwEnumAttribute\022@\n\027tirepressu" +
+      "re_front_left\030\352\001 \001(\0132\036.proto.DoublePress" +
+      "ureAttribute\022A\n\030tirepressure_front_right" +
+      "\030\353\001 \001(\0132\036.proto.DoublePressureAttribute\022" +
+      "?\n\026tirepressure_rear_left\030\354\001 \001(\0132\036.proto" +
+      ".DoublePressureAttribute\022@\n\027tirepressure" +
+      "_rear_right\030\355\001 \001(\0132\036.proto.DoublePressur" +
+      "eAttribute\022=\n\017tirewarninglamp\030\356\001 \001(\0132#.p" +
+      "roto.TirewarninglampEnumAttribute\022=\n\017tir" +
+      "ewarningsprw\030\357\001 \001(\0132#.proto.Tirewarnings" +
+      "prwEnumAttribute\022=\n\017tirewarningsrdk\030\360\001 \001" +
+      "(\0132#.proto.TirewarningsrdkEnumAttribute\022" +
+      "Y\n tow_protection_activation_status\030\361\001 \001" +
+      "(\0132..proto.ProtectionActivationStatusEnu" +
+      "mAttribute\022Z\n\037tow_protection_selection_s" +
+      "tatus\030\362\001 \001(\01320.proto.TowProtectionSelect" +
+      "ionStatusEnumAttribute\022Q\n\034tow_protection" +
+      "_sensor_status\030\363\001 \001(\0132*.proto.Protection" +
+      "SensorStatusEnumAttribute\022@\n\022tracking_st" +
+      "ate_h_u\030\364\001 \001(\0132#.proto.TrackingStateHuEn" +
+      "umAttribute\022Q\n\033turn_off_engine_pre_warni" +
+      "ng\030\365\001 \001(\0132+.proto.TurnOffEnginePreWarnin" +
+      "gEnumAttribute\022@\n turn_off_engine_pre_wa" +
+      "rning_time\030\366\001 \001(\0132\025.proto.Int64Attribute" +
+      "\022<\n\022valet_driving_mode\030\367\001 \001(\0132\037.proto.Dr" +
+      "ivingModeEnumAttribute\022V\n\035vehicle_data_c" +
+      "onnection_state\030\370\001 \001(\0132..proto.VehicleDa" +
+      "taConnectionStateEnumAttribute\022G\n\025vehicl" +
+      "e_health_status\030\371\001 \001(\0132\'.proto.VehicleHe" +
+      "althStatusEnumAttribute\022a\n#vehicle_theft" +
+      "_alarm_inactive_reason\030\372\001 \001(\01323.proto.Ve" +
+      "hicleTheftAlarmInactiveReasonEnumAttribu" +
+      "te\022%\n\005vtime\030\373\001 \001(\0132\025.proto.Int64Attribut" +
+      "e\0220\n\021warningbrakefluid\030\374\001 \001(\0132\024.proto.Bo" +
+      "olAttribute\0225\n\026warningbrakeliningwear\030\375\001" +
+      " \001(\0132\024.proto.BoolAttribute\0225\n\026warningcoo" +
+      "lantlevellow\030\376\001 \001(\0132\024.proto.BoolAttribut" +
+      "e\0221\n\022warningenginelight\030\377\001 \001(\0132\024.proto.B" +
+      "oolAttribute\022?\n\020warningwashwater\030\200\002 \001(\0132" +
+      "$.proto.WarningwashwaterEnumAttribute\022<\n" +
+      "\016weekly_profile\030\201\002 \001(\0132#.proto.WeeklyPro" +
+      "fileObjectAttribute\0229\n\016weekly_set_h_u\030\202\002" +
+      " \001(\0132 .proto.WeeklySetHUArrayAttribute\022H" +
+      "\n\030window_status_rear_blind\030\203\002 \001(\0132%.prot" +
+      "o.WindowStatusBlindEnumAttribute\022M\n\035wind" +
+      "ow_status_rear_left_blind\030\204\002 \001(\0132%.proto" +
+      ".WindowStatusBlindEnumAttribute\022N\n\036windo" +
+      "w_status_rear_right_blind\030\205\002 \001(\0132%.proto" +
+      ".WindowStatusBlindEnumAttribute\022@\n\025windo" +
+      "wstatusfrontleft\030\206\002 \001(\0132 .proto.Windowst" +
+      "atusEnumAttribute\022A\n\026windowstatusfrontri" +
+      "ght\030\207\002 \001(\0132 .proto.WindowstatusEnumAttri" +
+      "bute\022?\n\024windowstatusrearleft\030\210\002 \001(\0132 .pr" +
+      "oto.WindowstatusEnumAttribute\022@\n\025windows" +
+      "tatusrearright\030\211\002 \001(\0132 .proto.Windowstat" +
+      "usEnumAttribute\022C\n\023door_status_overall\030\212" +
+      "\002 \001(\0132%.proto.DoorStatusOverallEnumAttri" +
+      "bute\0226\n\roverall_range\030\213\002 \001(\0132\036.proto.Dou" +
+      "bleDistanceAttribute\022R\n3proximity_calcul" +
+      "ation_for_vehicle_position_required\030\214\002 \001" +
+      "(\0132\024.proto.BoolAttribute\022G\n\025starter_batt" +
+      "ery_state\030\215\002 \001(\0132\'.proto.StarterBatteryS" +
+      "tateEnumAttribute\0229\n\031tire_press_meas_tim" +
+      "estamp\030\216\002 \001(\0132\025.proto.Int64Attribute\022R\n\033" +
+      "vehicle_position_error_code\030\217\002 \001(\0132,.pro" +
+      "to.VehiclePositionErrorCodeEnumAttribute" +
+      "\022G\n\025window_status_overall\030\220\002 \001(\0132\'.proto" +
+      ".WindowStatusOverallEnumAttribute\0220\n\010pet" +
+      "_mode\030\221\002 \001(\0132\035.proto.PetModeObjectAttrib" +
+      "ute\022O\n\031seatballet_position_state\030\222\002 \001(\0132" +
+      "+.proto.SeatballetPositionStateEnumAttri" +
+      "bute\022m\n)child_presence_detection_occupan" +
+      "cy_status\030\223\002 \001(\01329.proto.ChildPresenceDe" +
+      "tectionOccupancyStatusEnumAttribute*\235\002\n\021" +
+      "AmgStageModeState\022+\n\'AMG_STAGE_MODE_STAT" +
+      "E_STAGING_NOT_ACTIVE\020\000\022.\n*AMG_STAGE_MODE" +
+      "_STATE_REVERTING_IN_PROGRESS\020\001\022>\n:AMG_ST" +
+      "AGE_MODE_STATE_TRANSFORMING_FINISHED_TRA" +
+      "NSFORMED_POS\020\002\022:\n6AMG_STAGE_MODE_STATE_T" +
+      "RANSFORMING_FINISHED_DEFAULT_POS\020\003\022/\n+AM" +
+      "G_STAGE_MODE_STATE_TRANSFORMATION_ABORTE" +
+      "D\020\004*\264\003\n\"ChildPresenceDetectionWarningLev" +
+      "el\022\016\n\nNO_WARNING\020\000\022\013\n\007INITIAL\020\001\022\016\n\nESCAL" +
+      "ATION\020\002\022\025\n\021SILENT_ESCALATION\020\003\022#\n\037WARNIN" +
+      "G_LEVEL_DEACTIVATED_ERROR\020\004\022#\n\037WARNING_L" +
+      "EVEL_ACTIVE_ECALL_SOON\020\005\022*\n&WARNING_LEVE" +
+      "L_ACTIVE_ECALL_TRANSMITTED\020\006\022,\n(WARNING_" +
+      "LEVEL_ACTIVE_ECALL_NOT_AVAILABLE\020\007\022\031\n\025WA" +
+      "RNING_LEVEL_DELAYED\020\010\022)\n%WARNING_LEVEL_A" +
+      "CTIVE_NO_ECALL_SIL_ESC\020\t\022%\n!WARNING_LEVE" +
+      "L_ACTIVE_NO_ECALL_ESC\020\n\0229\n5WARNING_LEVEL" +
+      "_ACTIVE_ECALL_NOT_AVAILABLE_SECOND_STAGE" +
+      "\020\013*\232\004\n&ChildPresenceDetectionWarningLast" +
+      "Event\022\026\n\022NO_WARNING_INITIAL\020\000\022\'\n#WARNING" +
+      "_ACTIVE_TEMPERATURE_DECREASE\020\001\022\'\n#WARNIN" +
+      "G_ACTIVE_TEMPERATURE_INCREASE\020\002\022\036\n\032WARNI" +
+      "NG_ACTIVE_BATTERY_LOW\020\003\022\035\n\031WARNING_ACTIV" +
+      "E_ECALL_SOON\020\004\022$\n WARNING_ACTIVE_ECALL_T" +
+      "RANSMITTED\020\005\022\027\n\023WARNING_DEACTIVATED\020\006\022\027\n",
+      "\023NO_WARNING_NO_EVENT\020\007\022\023\n\017WARNING_DELAYE" +
+      "D\020\010\022\037\n\033WARNING_DEACTIVATED_BATTERY\020\t\022\035\n\031" +
+      "WARNING_DEACTIVATED_ERROR\020\n\022\036\n\032WARNING_D" +
+      "EACTIVATED_UNLOCK\020\013\022&\n\"WARNING_ACTIVE_EC" +
+      "ALL_NOT_AVAILABLE\020\014\0228\n4WARNING_ACTIVE_EC" +
+      "ALL_NOT_AVAILABLE_PUSH_NOTIFICATION\020\r\022\030\n" +
+      "\024CAMERA_NOT_AVAILABLE\020\016*\177\n\027KeylineActiva" +
+      "tionStates\022$\n UNKNOWN_KEYLINE_ACTIVATION" +
+      "_STATE\020\000\022\016\n\nALL_ACTIVE\020\001\022\031\n\025SELECTIVE_DE" +
+      "ACTIVATED\020\002\022\023\n\017ALL_DEACTIVATED\020\003*\267\001\n\037Per" +
+      "formanceLimitationModeStatus\022\022\n\016PLM_NO_W" +
+      "ARNING\020\000\022\025\n\021SVH_EVENT_MANAGED\020\001\022\021\n\rPLM_R" +
+      "EQUESTED\020\002\022\034\n\030PLM_SUCCESSFUL_REQUESTED\020\003" +
+      "\022\026\n\022PLM_NOT_AUTHORIZED\020\004\022\r\n\tPLM_ERROR\020\005\022" +
+      "\021\n\rPLM_INCAPABLE\020\006*\252\002\n\030ExteriorMonitorin" +
+      "gStatus\022\014\n\010EXM_IDLE\020\000\022\017\n\013EXM_WAKE_UP\020\001\022\031" +
+      "\n\025EXM_REQUEST_SUBMITTED\020\002\022\021\n\rEXM_RECORDI" +
+      "NG\020\003\022\020\n\014EXM_ANNOUNCE\020\004\022\021\n\rEXM_UPLOADING\020" +
+      "\005\022\021\n\rEXM_COMPLETED\020\006\022\031\n\025EXM_AE_REQUEST_D" +
+      "ENIED\020e\022\024\n\020EXM_AE_INCAPABLE\020j\022\024\n\020EXM_AE_" +
+      "OVERRULED\020l\022!\n\035EXM_AE_PLAY_PROTECTION_AC" +
+      "TIVE\020n\022\037\n\033EXM_AE_PRECONDITION_MISSING\020o*" +
+      "\303\002\n\030InteriorMonitoringStatus\022\014\n\010INM_IDLE" +
+      "\020\000\022\017\n\013INM_WAKE_UP\020\001\022\021\n\rINM_RECORDING\020\002\022\025" +
+      "\n\021INM_PICTURE_TAKEN\020\003\022\020\n\014INM_ANNOUNCE\020\004\022" +
+      "\021\n\rINM_UPLOADING\020\005\022\021\n\rINM_COMPLETED\020\006\022\025\n" +
+      "\021INM_CAMERA_BROKEN\020e\022\023\n\017INM_MEMORY_FULL\020" +
+      "g\022\033\n\027INM_PRIVACY_MODE_ACTIVE\020i\022\037\n\033INM_PI" +
+      "CTURE_TAKING_DISABLED\020j\022\030\n\024INM_ACTIVE_BU" +
+      "RSTMODE\020l\022\"\n\036INM_PICTURE_TAKING_INTERRUP" +
+      "TED\020n*\321\001\n\014UpdateStatus\022\031\n\025UPDATE_STATUS_" +
+      "UNKNOWN\020\000\022\027\n\023AWAIT_REPROGRAMMING\020\001\022!\n\035AW" +
+      "AIT_REPROGRAMMING_STARTABLE\020\002\022\021\n\rREPROG_" +
+      "ACTIVE\020\003\022\r\n\tPOSTPONED\020\004\022\016\n\nSUCCESSFUL\020\005\022" +
+      "\013\n\007FAILURE\020\006\022\t\n\005PANIC\020\007\022\t\n\005ERROR\020\010\022\025\n\021CO" +
+      "NFIRMED_STARTED\020\t*U\n\025SohCalibrationPlann" +
+      "ed\022\037\n\033SOH_CALIBRATION_NOT_PLANNED\020\000\022\033\n\027S" +
+      "OH_CALIBRATION_PLANNED\020\001*\211\002\n\021DcChargingP" +
+      "rofile\022\037\n\033DC_CHARGING_PROFILE_UNKNOWN\020\000\022" +
+      " \n\034DC_CHARGING_PROFILE_STANDARD\020\001\022%\n!DC_" +
+      "CHARGING_PROFILE_SILENT_OR_ECO\020\002\022!\n\035DC_C" +
+      "HARGING_PROFILE_ULTRAFAST\020\003\022\037\n\033DC_CHARGI" +
+      "NG_PROFILE_PITSTOP\020\004\022\"\n\036DC_CHARGING_PROF" +
+      "ILE_FAST_ECO_1\020\005\022\"\n\036DC_CHARGING_PROFILE_" +
+      "FAST_ECO_2\020\006*\236\003\n\"ParkEventPictureTransmi" +
+      "ssionStatus\022/\n+PARK_EVENT_PICTURE_TRANSM" +
+      "ISSION_STATUS_IDLE\020\000\0222\n.PARK_EVENT_PICTU" +
+      "RE_TRANSMISSION_STATUS_WAKE_UP\020\001\022<\n8PARK" +
+      "_EVENT_PICTURE_TRANSMISSION_STATUS_REQUE" +
+      "ST_SUBMITTED\020\002\0224\n0PARK_EVENT_PICTURE_TRA" +
+      "NSMISSION_STATUS_RECORDING\020\003\0223\n/PARK_EVE" +
+      "NT_PICTURE_TRANSMISSION_STATUS_ANNOUNCE\020" +
+      "\004\0224\n0PARK_EVENT_PICTURE_TRANSMISSION_STA" +
+      "TUS_UPLOADING\020\005\0224\n0PARK_EVENT_PICTURE_TR" +
+      "ANSMISSION_STATUS_COMPLETED\020\006*\223\016\n\031Chargi" +
+      "ngScheduleUseCaseId\0220\n,CHARGING_SCHEDULE" +
+      "_USE_CASE_ID_SMART_CHARGING\020\000\022?\n;CHARGIN" +
+      "G_SCHEDULE_USE_CASE_ID_MERCEDES_INTELLIG" +
+      "ENT_CHARGING\020\001\0229\n5CHARGING_SCHEDULE_USE_" +
+      "CASE_ID_BETA_COMMUNITY_CHARGING\020\002\0220\n,CHA" +
+      "RGING_SCHEDULE_USE_CASE_ID_SOLAR_CHARGIN" +
+      "G\020\n\0220\n,CHARGING_SCHEDULE_USE_CASE_ID_GRE" +
+      "EN_CHARGING\020\013\0224\n0CHARGING_SCHEDULE_USE_C" +
+      "ASE_ID_EFFICIENT_CHARGING\020\014\0227\n3CHARGING_" +
+      "SCHEDULE_USE_CASE_ID_ECO_FRIENDLY_CHARGI" +
+      "NG\020\r\0226\n2CHARGING_SCHEDULE_USE_CASE_ID_SU" +
+      "STAINABLE_CHARGING\020\016\0226\n2CHARGING_SCHEDUL" +
+      "E_USE_CASE_ID_INTELLIGENT_CHARGING\020\017\0229\n5" +
+      "CHARGING_SCHEDULE_USE_CASE_ID_WORKPLACE_" +
+      "CHARGING_PLAN\020\020\0224\n0CHARGING_SCHEDULE_USE" +
+      "_CASE_ID_HOME_CHARGING_PLAN\020\021\0228\n4CHARGIN" +
+      "G_SCHEDULE_USE_CASE_ID_FLEET_MANAGED_CHA" +
+      "RGING\020\022\022:\n6CHARGING_SCHEDULE_USE_CASE_ID" +
+      "_PRICE_OPTIMIZED_CHARGING\020\023\022;\n7CHARGING_" +
+      "SCHEDULE_USE_CASE_ID_BATTERY_FRIENDLY_CH" +
+      "ARGING\020\024\022C\n?CHARGING_SCHEDULE_USE_CASE_I" +
+      "D_EXTERNAL_NOISE_OPTIMIZED_CHARGING\020\025\022C\n" +
+      "?CHARGING_SCHEDULE_USE_CASE_ID_VIDEO_WAT" +
+      "CHING_OPTIMIZED_CHARGING\020\026\022:\n6CHARGING_S" +
+      "CHEDULE_USE_CASE_ID_TIME_CONTROLLED_CHAR" +
+      "GING\020\027\0227\n3CHARGING_SCHEDULE_USE_CASE_ID_" +
+      "PEAK_SHAVING_CHARGING\020\030\022@\n<CHARGING_SCHE" +
+      "DULE_USE_CASE_ID_DYNAMIC_LOAD_BALANCED_C" +
+      "HARGING\020\031\022<\n8CHARGING_SCHEDULE_USE_CASE_" +
+      "ID_BUSINESS_SPECIFIC_CHARGING\020\032\022:\n6CHARG" +
+      "ING_SCHEDULE_USE_CASE_ID_PREFERRED_CHARG" +
+      "ING_TIMES\020\033\022\'\n#CHARGING_SCHEDULE_USE_CAS" +
+      "E_ID_ENPAL\020d\022(\n$CHARGING_SCHEDULE_USE_CA" +
+      "SE_ID_TIBBER\020e\0224\n0CHARGING_SCHEDULE_USE_" +
+      "CASE_ID_THE_MOBILITY_HOUSE\020f\022)\n%CHARGING" +
+      "_SCHEDULE_USE_CASE_ID_AWATTAR\020g\022)\n%CHARG" +
+      "ING_SCHEDULE_USE_CASE_ID_TRONITY\020h\022&\n!CH" +
+      "ARGING_SCHEDULE_USE_CASE_ID_DPD\020\310\001\0220\n+CH" +
+      "ARGING_SCHEDULE_USE_CASE_ID_DEUTSCHE_POS" +
+      "T\020\311\001\022,\n\'CHARGING_SCHEDULE_USE_CASE_ID_HA" +
+      "CKATHON\020\372\001\022/\n*CHARGING_SCHEDULE_USE_CASE" +
+      "_ID_SANDBOX_MODE\020\373\001\0221\n,CHARGING_SCHEDULE" +
+      "_USE_CASE_ID_DEVELOPER_MODE\020\374\001\022,\n\'CHARGI" +
+      "NG_SCHEDULE_USE_CASE_ID_TEST_MODE\020\375\001\022-\n(" +
+      "CHARGING_SCHEDULE_USE_CASE_ID_DEBUG_MODE" +
+      "\020\376\001*S\n\020ScheduleIdStatus\022\036\n\032SCHEDULE_ID_S" +
+      "TATUS_INITIAL\020\000\022\037\n\032SCHEDULE_ID_STATUS_DE" +
+      "LETED\020\322\001*\222\001\n\025SocCalibrationRequest\022&\n\"SO" +
+      "C_CALIBRATION_REQUEST_NO_REQUEST\020\000\022\'\n#SO" +
+      "C_CALIBRATION_REQUEST_LOW_REQUEST\020\001\022(\n$S" +
+      "OC_CALIBRATION_REQUEST_HIGH_REQUEST\020\002*\246\001" +
+      "\n\026SohFavorableConditions\022*\n&SOH_FAVORABL" +
+      "E_CONDITIONS_NOT_FAVORABLE\020\000\022/\n+SOH_FAVO" +
+      "RABLE_CONDITIONS_FAVOURABLE_LEVEL_1\020\001\022/\n" +
+      "+SOH_FAVORABLE_CONDITIONS_FAVOURABLE_LEV" +
+      "EL_2\020\002*\217\001\n\030ChargingStopErrorDetails\0228\n4C" +
+      "HARGING_STOP_ERROR_DETAILS_NO_INFO_OR_ER" +
+      "ROR_MESSAGE\020\000\0229\n5CHARGING_STOP_ERROR_DET" +
+      "AILS_CHARGE_STOP_BUTTON_DEFECT\020\001*\376\004\n\023Soh" +
+      "CalibrationState\022$\n SOH_CALIBRATION_STAT" +
+      "E_NOT_ACTIVE\020\000\022 \n\034SOH_CALIBRATION_STATE_" +
+      "ACTIVE\020\001\022$\n SOH_CALIBRATION_STATE_SUCCES" +
+      "SFUL\020\002\022-\n)SOH_CALIBRATION_STATE_BMS_UNDE" +
+      "FINED_ERROR\020\003\022/\n+SOH_CALIBRATION_STATE_B" +
+      "MS_TEMPERATURE_ERROR\020\004\0226\n2SOH_CALIBRATIO" +
+      "N_STATE_NO_CUSTOMER_PERMISSION_ERROR\020\005\022?" +
+      "\n;SOH_CALIBRATION_STATE_NOT_ENOUGH_TIME_" +
+      "UNTIL_DEPARTURE_ERROR\020\006\022.\n*SOH_CALIBRATI" +
+      "ON_STATE_USER_CANCELLED_ERROR\020\007\022:\n6SOH_C" +
+      "ALIBRATION_STATE_CHARGING_PROCESS_CANCEL" +
+      "LED_ERROR\020\010\022@\n<SOH_CALIBRATION_STATE_CHA" +
+      "RGING_INFRASTRUCTURE_PROTOCOL_ERROR\020\t\022G\n" +
+      "CSOH_CALIBRATION_STATE_CHARGING_INFRASTR" +
+      "UCTURE_POWER_REDUCTION_ERROR\020\n\022)\n%SOH_CA" +
+      "LIBRATION_STATE_UNDEFINED_ERROR\020\013*X\n\026Soh" +
+      "CalibrationRequired\022 \n\034SOH_CALIBRATION_N" +
+      "OT_REQUIRED\020\000\022\034\n\030SOH_CALIBRATION_REQUIRE" +
+      "D\020\001*\222\001\n\025SohCalibrationRequest\022&\n\"SOH_CAL" +
+      "IBRATION_REQUEST_NO_REQUEST\020\000\022\'\n#SOH_CAL" +
+      "IBRATION_REQUEST_LOW_REQUEST\020\001\022(\n$SOH_CA" +
+      "LIBRATION_REQUEST_HIGH_REQUEST\020\002*\217\001\n\027Tur" +
+      "nOffEnginePreWarning\022\025\n\021NO_MESSAGE_ACTIV" +
+      "E\020\000\022,\n(VEHICLE_READY_AUTOMATIC_SHUTDOWN_" +
+      "ON_LOCK\020\001\022/\n+VEHICLE_READY_AUTOMATIC_SHU" +
+      "TDOWN_ON_TIMEOUT\020\002*\321\002\n\033SohCalibrationNot" +
+      "ifications\022>\n:SOH_CALIBRATION_NOTIFICATI" +
+      "ONS_NO_SOH_CALIBRATION_NECESSARY\020\000\022;\n7SO" +
+      "H_CALIBRATION_NOTIFICATIONS_SEND_NOTIFIC" +
+      "ATION_LEVEL_1\020\001\022;\n7SOH_CALIBRATION_NOTIF" +
+      "ICATIONS_SEND_NOTIFICATION_LEVEL_2\020\002\022;\n7" +
+      "SOH_CALIBRATION_NOTIFICATIONS_SEND_NOTIF" +
+      "ICATION_LEVEL_3\020\003\022;\n7SOH_CALIBRATION_NOT" +
+      "IFICATIONS_SEND_NOTIFICATION_LEVEL_4\020\004*\345" +
+      "\002\n!HvBatteryPrecondStatesDischarging\022\030\n\024" +
+      "DISCHARGING_INACTIVE\020\000\022\036\n\032DISCHARGING_HE" +
+      "ATING_ACTIVE\020\001\022\"\n\036DISCHARGING_HEATING_SU" +
+      "CCESSFUL\020\002\022&\n\"DISCHARGING_HEATING_NOT_SU" +
+      "FFICIENT\020\003\022&\n\"DISCHARGING_HEATING_RECOMM" +
+      "ENDATION\020\004\022\036\n\032DISCHARGING_COOLING_ACTIVE" +
+      "\020\005\022\"\n\036DISCHARGING_COOLING_SUCCESSFUL\020\006\022&" +
+      "\n\"DISCHARGING_COOLING_NOT_SUFFICIENT\020\007\022&" +
+      "\n\"DISCHARGING_COOLING_RECOMMENDATION\020\010*\317" +
+      "\002\n\036HvBatteryPrecondStatesCharging\022\035\n\031CHA" +
+      "RGING_HEATING_INACTIVE\020\000\022\033\n\027CHARGING_HEA" +
+      "TING_ACTIVE\020\001\022\037\n\033CHARGING_HEATING_SUCCES" +
+      "SFUL\020\002\022#\n\037CHARGING_HEATING_NOT_SUFFICIEN" +
+      "T\020\003\022#\n\037CHARGING_HEATING_RECOMMENDATION\020\004" +
+      "\022\033\n\027CHARGING_COOLING_ACTIVE\020\005\022\037\n\033CHARGIN" +
+      "G_COOLING_SUCCESSFUL\020\006\022#\n\037CHARGING_COOLI" +
+      "NG_NOT_SUFFICIENT\020\007\022#\n\037CHARGING_COOLING_" +
+      "RECOMMENDATION\020\010*\303\001\n\014MainCategory\022\030\n\024MAI" +
+      "N_CATEGORY_SERVER\020\000\022\025\n\021MAIN_CATEGORY_HMI" +
+      "\020\001\022 \n\034MAIN_CATEGORY_VEHICLE_SYSTEM\020\002\022\035\n\031" +
+      "MAIN_CATEGORY_DIAGNOSTICS\020\003\022\030\n\024MAIN_CATE" +
+      "GORY_REMOTE\020\004\022\'\n#MAIN_CATEGORY_CONTAINER" +
+      "_APPLICATION\020\005*N\n\013SubCategory\022\030\n\024SUB_CAT" +
+      "EGORY_UNKNOWN\020\000\022%\n!SUB_CATEGORY_BATTERY_" +
+      "CONDITIONING\020\001*_\n\020SpecificCategory\022\035\n\031SP" +
+      "ECIFIC_CATEGORY_UNKNOWN\020\000\022,\n(SPECIFIC_CA" +
+      "TEGORY_PRECONDITIONING_BUTTON\020\001*\241\001\n\006Meth" +
+      "od\022(\n$METHOD_COND_REQ_TO_REACH_TARGET_TE" +
+      "MP\020\000\022)\n%METHOD_COND_REQ_TO_REACH_TARGET_" +
+      "POWER\020\001\022$\n METHOD_OMIT_CONDITIONING_REQU" +
+      "EST\020\002\022\034\n\030METHOD_SET_CONFIGURATION\020\003*\225\001\n\006" +
+      "Status\022\014\n\010STATE_OK\020\000\022\033\n\027STATE_UNSPECIFIE" +
+      "D_ERROR\020\001\022$\n STATE_CONDITIONING_NOT_NECE" +
+      "SSARY\020\002\022\035\n\031STATE_TIME_NOT_SUFFICIENT\020\003\022\033" +
+      "\n\027STATE_BATTERY_LEVEL_LOW\020\004*\272\004\n\034HvBatter" +
+      "yPrecondAvailability\0221\n-HV_BATTERY_PRECO" +
+      "ND_AVAILABILITY_NOT_AVAILABLE\020\000\0223\n/HV_BA" +
+      "TTERY_PRECOND_AVAILABILITY_FULLY_AVAILAB" +
+      "LE\020\001\022E\nAHV_BATTERY_PRECOND_AVAILABILITY_" +
+      "TEMPORARILY_NOT_AVAILABLE_LOW_SOC\020\002\022J\nFH" +
+      "V_BATTERY_PRECOND_AVAILABILITY_TEMPORARI" +
+      "LY_NOT_AVAILABLE_MECHATRONICS\020\003\022Q\nMHV_BA" +
+      "TTERY_PRECOND_AVAILABILITY_TEMPORARILY_N" +
+      "OT_AVAILABLE_BATTERY_TEMPERATURE\020\004\022=\n9HV" +
+      "_BATTERY_PRECOND_AVAILABILITY_LIMITED_AV" +
+      "AILABLE_LOW_SOC\020\005\022B\n>HV_BATTERY_PRECOND_" +
+      "AVAILABILITY_LIMITED_AVAILABLE_MECHATRON" +
+      "ICS\020\006\022I\nEHV_BATTERY_PRECOND_AVAILABILITY" +
+      "_LIMITED_AVAILABLE_BATTERY_TEMPERATURE\020\007" +
+      "*\341\003\n\020EvsePairingState\022\033\n\027EVSE_PAIRING_ST" +
+      "ATE_IDLE\020\000\022\037\n\033EVSE_PAIRING_STATE_FINISHE" +
+      "D\020\001\022\'\n#EVSE_PAIRING_STATE_FAILED_TLS_ERR" +
+      "OR\020\002\022%\n!EVSE_PAIRING_STATE_FAILED_TIMEOU" +
+      "T\020\003\0220\n,EVSE_PAIRING_STATE_FAILED_NO_INDE" +
+      "X_AVAILABLE\020\004\022&\n\"EVSE_PAIRING_STATE_PROC" +
+      "ESS_ONGOING\020\005\022&\n\"EVSE_PAIRING_STATE_PROC" +
+      "ESS_STOPPED\020\006\0220\n,EVSE_PAIRING_STATE_CERT" +
+      "IFICATE_NOT_INSTALLED\020\007\022:\n6EVSE_PAIRING_" +
+      "STATE_PAIRING_SERVICE_NOT_OFFERED_BY_EVS" +
+      "E\020\010\022O\nKEVSE_PAIRING_STATE_BIDIRECTIONAL_" +
+      "POWER_TRANSFER_SERVICE_NOT_OFFERED_BY_EV" +
+      "SE\020\t*U\n\024EmergencyPowerSupply\022\036\n\032EMERGENC" +
+      "Y_POWER_SUPPLY_OFF\020\000\022\035\n\031EMERGENCY_POWER_" +
+      "SUPPLY_ON\020\001*\217\001\n\"ParkCollisionPictureTran" +
+      "sferStatus\0224\n0PARK_COLLISION_PICTURE_TRA" +
+      "NSFER_STATUS_DESELETED\020\000\0223\n/PARK_COLLISI" +
+      "ON_PICTURE_TRANSFER_STATUS_SELECTED\020\001*f\n" +
+      "\026PictureRecordingStatus\022\'\n#PICTURE_RECOR" +
+      "DING_STATUS_NOT_ACTIVE\020\000\022#\n\037PICTURE_RECO" +
+      "RDING_STATUS_ACTIVE\020\001*\226\004\n\033ParkCollisionI" +
+      "nactiveReason\022+\n\'PARK_COLLISION_INACTIVE" +
+      "_REASON_DISABLED\020\000\022=\n9PARK_COLLISION_INA" +
+      "CTIVE_REASON_WAIT_FOR_SYSTEM_ACTIVATION\020" +
+      "\001\0220\n,PARK_COLLISION_INACTIVE_REASON_SYST" +
+      "EM_ACTIVE\020\002\0225\n1PARK_COLLISION_INACTIVE_R" +
+      "EASON_TRUNK_OR_DOOR_OPEN\020\003\022-\n)PARK_COLLI" +
+      "SION_INACTIVE_REASON_DESELECTED\020\004\0222\n.PAR" +
+      "K_COLLISION_INACTIVE_REASON_COLLISION_LI" +
+      "MIT\020\005\0222\n.PARK_COLLISION_INACTIVE_REASON_" +
+      "MONITORING_TIME\020\006\0227\n3PARK_COLLISION_INAC" +
+      "TIVE_REASON_CONVERTIBLE_TOP_OPEN\020\007\022(\n$PA" +
+      "RK_COLLISION_INACTIVE_REASON_TEST1\020\010\022(\n$" +
+      "PARK_COLLISION_INACTIVE_REASON_TEST2\020\t*{" +
+      "\n\034ParkCollisionSelectionStatus\022-\n)PARK_C" +
+      "OLLISION_SELECTION_STATUS_DESELETED\020\000\022,\n" +
+      "(PARK_COLLISION_SELECTION_STATUS_SELECTE" +
+      "D\020\001*\351\001\n\037VehicleTheftAlarmInactiveReason\022" +
+      "0\n,VEHICLE_THEFT_ALARM_INACTIVE_REASON_N" +
+      "O_ERROR\020\000\0221\n-VEHICLE_THEFT_ALARM_INACTIV" +
+      "E_REASON_SIREN_COM\020\001\0221\n-VEHICLE_THEFT_AL" +
+      "ARM_INACTIVE_REASON_SIREN_BAT\020\002\022.\n*VEHIC" +
+      "LE_THEFT_ALARM_INACTIVE_REASON_SENSOR\020\003*" +
+      "\235\001\n\035TowProtectionActivationStatus\022(\n$TOW" +
+      "_PROTECTION_ACTIVATION_STATUS_OFF\020\000\022\'\n#T" +
+      "OW_PROTECTION_ACTIVATION_STATUS_ON\020\001\022)\n%" +
+      "TOW_PROTECTION_ACTIVATION_STATUS_INIT\020\002*" +
+      "{\n\034TowProtectionSelectionStatus\022-\n)TOW_P" +
+      "ROTECTION_SELECTION_STATUS_DESELETED\020\000\022," +
+      "\n(TOW_PROTECTION_SELECTION_STATUS_SELECT" +
+      "ED\020\001*\261\001\n\"InteriorProtectionActivationSta" +
+      "tus\022-\n)INTERIOR_PROTECTION_ACTIVATION_ST" +
+      "ATUS_OFF\020\000\022,\n(INTERIOR_PROTECTION_ACTIVA" +
+      "TION_STATUS_ON\020\001\022.\n*INTERIOR_PROTECTION_" +
+      "ACTIVATION_STATUS_INIT\020\002*\212\001\n!InteriorPro" +
+      "tectionSelectionStatus\0222\n.INTERIOR_PROTE" +
+      "CTION_SELECTION_STATUS_DESELETED\020\000\0221\n-IN" +
+      "TERIOR_PROTECTION_SELECTION_STATUS_SELEC" +
+      "TED\020\001*^\n\020PanicAlarmActive\022 \n\034PANIC_ALARM" +
+      "_ACTIVE_CONFIRMED\020\000\022(\n$PANIC_ALARM_ACTIV" +
+      "E_NOT_YET_CONFIRMED\020\001*\211\001\n\037ParkEventPictu" +
+      "reSelectionStatus\0224\n0PARK_EVENT_PICTURE_" +
+      "SELECTION_STATUS_NOT_SELECTED\020\000\0220\n,PARK_" +
+      "EVENT_PICTURE_SELECTION_STATUS_SELECTED\020" +
+      "\001*\235\001\n\035ParkCollisionActivationStatus\022(\n$P" +
+      "ARK_COLLISION_ACTIVATION_STATUS_OFF\020\000\022\'\n" +
+      "#PARK_COLLISION_ACTIVATION_STATUS_ON\020\001\022)" +
+      "\n%PARK_COLLISION_ACTIVATION_STATUS_INIT\020" +
+      "\002*\360\003\n\032ChargingCompatibilityError\022(\n$CHAR" +
+      "GING_COMPATIBILITY_ERROR_DEFAULT\020\000\0223\n/CH" +
+      "ARGING_COMPATIBILITY_ERROR_FULL_COMPATIB" +
+      "ILITY\020\001\022L\nHCHARGING_COMPATIBILITY_ERROR_" +
+      "FULL_COMPATIBILITY_WITH_ADDITIONAL_HARDW" +
+      "ARE\020\002\0220\n,CHARGING_COMPATIBILITY_PARTIAL_" +
+      "COMPATIBILITY\020\003\022G\nCCHARGING_COMPATIBILIT" +
+      "Y_PARTIAL_COMPATIBILITY_WITH_ADDITIONAL_" +
+      "DEVICE\020\004\0221\n-CHARGING_COMPATIBILITY_ERROR" +
+      "_NO_COMPATIBILITY\020\005\022@\n<CHARGING_COMPATIB" +
+      "ILITY_ERROR_BIDI_DISCHARGING_NOT_COMPATI" +
+      "BLE\020\006\0225\n1CHARGING_COMPATIBILITY_ERROR_EV" +
+      "SE_MINIMUM_CURRENT\020\007*\254\003\n\030ChargingFlapErr" +
+      "orDetails\0228\n4CHARGING_FLAP_ERROR_DETAILS" +
+      "_NO_INFO_OR_ERROR_MESSAGE\020\000\022>\n:CHARGING_" +
+      "FLAP_ERROR_DETAILS_OPENING_DEFECT_SEARCH" +
+      "_WORKSHOP\020\001\022\'\n#CHARGING_FLAP_ERROR_DETAI" +
+      "LS_BLOCKED\020\002\022<\n8CHARGING_FLAP_ERROR_DETA" +
+      "ILS_DRIVING_POSITION_NOT_PARKING\020\004\022-\n)CH" +
+      "ARGING_FLAP_ERROR_DETAILS_STATE_UNKNOWN\020" +
+      "\005\0228\n4CHARGING_FLAP_ERROR_DETAILS_PRESSED" +
+      "_DETECTION_DEFECT\020\006\022@\n<CHARGING_FLAP_ERR" +
+      "OR_DETAILS_CLOSING_OF_AUTOMATED_FLAP_DEF" +
+      "ECT\020\007\"\004\010\003\020\003*\350\001\n\030ChargeFlapsPositionState" +
+      "\022\'\n#CHARGE_FLAPS_POSITION_STATE_DEFAULT\020" +
+      "\000\022$\n CHARGE_FLAPS_POSITION_STATE_OPEN\020\001\022" +
+      "&\n\"CHARGE_FLAPS_POSITION_STATE_CLOSED\020\002\022" +
+      ",\n(CHARGE_FLAPS_POSITION_STATE_FLAP_PRES" +
+      "SED\020\003\022\'\n#CHARGE_FLAPS_POSITION_STATE_UNK" +
+      "NOWN\020\004*\264\005\n\030ChargingPowerRestriction\022-\n)C" +
+      "HARGING_POWER_RESTRICTION_NO_RESTRICTION" +
+      "\020\000\0222\n.CHARGING_POWER_RESTRICTION_ECO_CHA" +
+      "RGING_ACTIVE\020\001\022>\n:CHARGING_POWER_RESTRIC" +
+      "TION_REDUCED_DUE_TO_CUSTOMER_SETTING\020\002\022E" +
+      "\nACHARGING_POWER_RESTRICTION_REDUCED_DUE" +
+      "_TO_VEHICLE_CHARGING_SYSTEM\020\003\022<\n8CHARGIN" +
+      "G_POWER_RESTRICTION_REDUCED_DUE_TO_REMOT" +
+      "E_CONTROL\020\004\022E\nACHARGING_POWER_RESTRICTIO" +
+      "N_REDUCED_DUE_TO_CHARGING_INFRASTRUCTURE" +
+      "\020\005\022?\n;CHARGING_POWER_RESTRICTION_REDUCED" +
+      "_DUE_TO_CHARGING_STRATEGY\020\006\0226\n2CHARGING_" +
+      "POWER_RESTRICTION_STATE_OF_CHARGE_TOO_LO" +
+      "W\020\007\0227\n3CHARGING_POWER_RESTRICTION_STATE_" +
+      "OF_CHARGE_TOO_HIGH\020\010\022:\n6CHARGING_POWER_R" +
+      "ESTRICTION_BATTERY_TEMPERATURE_TOO_LOW\020\t" +
+      "\022;\n7CHARGING_POWER_RESTRICTION_BATTERY_T" +
+      "EMPERATURE_TOO_HIGH\020\n*\316\002\n\rBatteryHealth\022" +
+      "\027\n\023BATTERY_GREEN_STATE\020\000\022\030\n\024BATTERY_YELL" +
+      "OW_STATE\020\001\022\025\n\021BATTERY_RED_STATE\020\002\022\036\n\032ISS" +
+      "UE_WITH_DATA_EVALUATION\020\003\022\032\n\026NO_EVALUATI" +
+      "ON_POSSIBLE\020\004\022\023\n\017BATTERY_CHANGED\020\005\022\'\n#BA" +
+      "TTERY_HEALTH_CANNOT_BE_CALCULATED\020\006\022\032\n\026N" +
+      "O_MB_ORIGINAL_BATTERY\020\007\022%\n!TECHNICAL_LIM" +
+      "ITATION_FROM_VEHICLE\020\010\022\033\n\027GENERAL_TECHNI" +
+      "CAL_ERROR\020\t\022\031\n\025GENERAL_PROCESS_ERROR\020\n*\261" +
+      "\001\n\020PrecondStateType\022 \n\034PRECOND_STATE_TYP" +
+      "E_ON_UNLOCK\020\000\022(\n$PRECOND_STATE_TYPE_AT_D" +
+      "EPARTURE_TIME\020\001\022 \n\034PRECOND_STATE_TYPE_IM" +
+      "MEDIATE\020\002\022/\n+PRECOND_STATE_TYPE_CHILD_PR" +
+      "ESENCE_DETECTION\020\003*y\n\rChargeProgram\022\032\n\026D" +
+      "EFAULT_CHARGE_PROGRAM\020\000\022\032\n\026INSTANT_CHARG" +
+      "E_PROGRAM\020\001\022\027\n\023HOME_CHARGE_PROGRAM\020\002\022\027\n\023" +
+      "WORK_CHARGE_PROGRAM\020\003*f\n\017AttributeStatus" +
+      "\022\017\n\013VALUE_VALID\020\000\022\026\n\022VALUE_NOT_RECEIVED\020" +
+      "\001\022\021\n\rVALUE_INVALID\020\003\022\027\n\023VALUE_NOT_AVAILA" +
+      "BLE\020\004*g\n\005Scope\022\010\n\004USER\020\000\022\022\n\016ONBOARD_FENC" +
+      "ES\020\001\022\014\n\010USER_PIN\020\003\022\030\n\024SERVICE_PREREQUISI" +
+      "TE\020\004\022\030\n\024USER_PROFILE_PICTURE\020\005*\343\001\n\037Refre" +
+      "shVehicleStatusUpdateState\022/\n+REFRESH_VE" +
+      "HICLE_STATUS_UPDATE_STATE_UNKNOWN\020\000\022-\n)R" +
+      "EFRESH_VEHICLE_STATUS_UPDATE_STATE_ACKED" +
+      "\020\001\022/\n+REFRESH_VEHICLE_STATUS_UPDATE_STAT" +
+      "E_SUCCESS\020\002\022/\n+REFRESH_VEHICLE_STATUS_UP" +
+      "DATE_STATE_FAILURE\020\003*8\n\nDoorstatus\022\025\n\021DO" +
+      "ORSTATUS_CLOSED\020\000\022\023\n\017DOORSTATUS_OPEN\020\001*H" +
+      "\n\016Doorlockstatus\022\031\n\025DOORLOCKSTATUS_LOCKE" +
+      "D\020\000\022\033\n\027DOORLOCKSTATUS_UNLOCKED\020\001*\277\001\n\025Doo" +
+      "rlockstatusvehicle\022\"\n\036DOORLOCKSTATUSVEHI" +
+      "CLE_UNLOCKED\020\000\022)\n%DOORLOCKSTATUSVEHICLE_" +
+      "INTERNAL_LOCKED\020\001\022)\n%DOORLOCKSTATUSVEHIC" +
+      "LE_EXTERNAL_LOCKED\020\002\022,\n(DOORLOCKSTATUSVE" +
+      "HICLE_SELECTIVE_UNLOCKED\020\003*\205\001\n\021DoorStatu" +
+      "sOverall\022%\n!DOOR_STATUS_OVERALL_ANY_DOOR" +
+      "_OPEN\020\000\022(\n$DOOR_STATUS_OVERALL_ALL_DOORS" +
+      "_CLOSED\020\001\022\037\n\033DOOR_STATUS_OVERALL_UNKNOWN" +
+      "\020\003*Z\n\rDoorstatusgas\022\030\n\024DOORSTATUSGAS_CLO" +
+      "SED\020\000\022\026\n\022DOORSTATUSGAS_OPEN\020\001\022\027\n\023DOORSTA" +
+      "TUSGAS_ERROR\020\002*\323\005\n\016Chargingstatus\022\033\n\027CHA" +
+      "RGINGSTATUS_CHARGING\020\000\022 \n\034CHARGINGSTATUS" +
+      "_END_OF_CHARGE\020\001\022\037\n\033CHARGINGSTATUS_CHARG" +
+      "E_BREAK\020\002\022)\n%CHARGINGSTATUS_CHARGE_CABLE" +
+      "_UNPLUGGED\020\003\022!\n\035CHARGINGSTATUS_CHARGING_" +
+      "ERROR\020\004\022 \n\034CHARGINGSTATUS_SLOW_CHARGING\020" +
+      "\005\022 \n\034CHARGINGSTATUS_FAST_CHARGING\020\006\022\036\n\032C" +
+      "HARGINGSTATUS_DISCHARGING\020\007\022\036\n\032CHARGINGS" +
+      "TATUS_NO_CHARGING\020\010\022;\n7CHARGINGSTATUS_SL" +
+      "OW_CHARGING_AFTER_REACHING_TRIP_TARGET\020\t" +
+      "\0226\n2CHARGINGSTATUS_CHARGING_AFTER_REACHI" +
+      "NG_TRIP_TARGET\020\n\022;\n7CHARGINGSTATUS_FAST_" +
+      "CHARGING_AFTER_REACHING_TRIP_TARGET\020\013\022@\n" +
+      "<CHARGINGSTATUS_COMMUNICATION_WITH_EVSE_" +
+      "ACTIVE_NO_ENERGY_FLOW\020\014\022%\n!CHARGINGSTATU" +
+      "S_AC_CHARGING_ACTIVE\020\r\022%\n!CHARGINGSTATUS" +
+      "_DC_CHARGING_ACTIVE\020\016\0221\n-CHARGINGSTATUS_" +
+      "SOH_BATTERY_CALIBRATION_ACTIVE\020\017\022\032\n\026CHAR" +
+      "GINGSTATUS_UNKNOWN\020\020*\343\001\n\014ChargingMode\022\026\n" +
+      "\022CHARGING_MODE_NONE\020\000\022\037\n\033CHARGING_MODE_C" +
+      "ONDUCTIVE_AC\020\001\022\033\n\027CHARGING_MODE_INDUCTIV" +
+      "E\020\002\022-\n)CHARGING_MODE_CONDUCTIVE_AC_AND_I" +
+      "NDUCTIVE\020\003\022\037\n\033CHARGING_MODE_CONDUCTIVE_D" +
+      "C\020\004\022-\n)CHARGING_MODE_CONDUCTIVE_DC_AND_I" +
+      "NDUCTIVE\020\005*\300\005\n\025SelectedChargeProgram\022#\n\037" +
+      "SELECTED_CHARGE_PROGRAM_DEFAULT\020\000\022#\n\037SEL" +
+      "ECTED_CHARGE_PROGRAM_INSTANT\020\001\022 \n\034SELECT" +
+      "ED_CHARGE_PROGRAM_HOME\020\002\022 \n\034SELECTED_CHA" +
+      "RGE_PROGRAM_WORK\020\003\022*\n&SELECTED_CHARGE_PR" +
+      "OGRAM_AC_DC_STANDARD\020\004\022@\n<SELECTED_CHARG" +
+      "E_PROGRAM_AC_DC_STANDARD_V1X_RANGE_ASSIS" +
+      "T_MODE\020\005\022-\n)SELECTED_CHARGE_PROGRAM_DC_C" +
+      "P_V2X_CHADEMO\020\006\022:\n6SELECTED_CHARGE_PROGR" +
+      "AM_DC_CP_V2X_ISO_15118_20_DYNAMIC\020\007\022<\n8S" +
+      "ELECTED_CHARGE_PROGRAM_DC_CP_V2X_ISO_151" +
+      "18_20_SCHEDULED\020\010\0221\n-SELECTED_CHARGE_PRO" +
+      "GRAM_AC_DC_OPPORTUNITY_V1X\020\t\022\'\n#SELECTED" +
+      "_CHARGE_PROGRAM_AC_EV_TIMER\020\n\022;\n7SELECTE" +
+      "D_CHARGE_PROGRAM_AC_DC_DIN_ISO_15118_2_S" +
+      "CHEDULED\020\013\0222\n.SELECTED_CHARGE_PROGRAM_AC" +
+      "_API_REMOTE_SCHEDULE\020\014\0225\n1SELECTED_CHARG" +
+      "E_PROGRAM_AC_DC_BATTERY_CALIBRATION\020\r*\212\001" +
+      "\n\rSmartCharging\022!\n\035SMART_CHARGING_WALLBO" +
+      "X_ACTIVE\020\000\022\'\n#SMART_CHARGING_COMMUNICATI" +
+      "ON_ACTIVE\020\001\022-\n)SMART_CHARGING_ON_OFF_PEA" +
+      "K_SETTING_ACTIVE\020\002*n\n\030SmartChargingAtDep" +
+      "arture\022*\n&SMART_CHARGING_AT_DEPARTURE_NO" +
+      "T_ACTIVE\020\000\022&\n\"SMART_CHARGING_AT_DEPARTUR",
+      "E_ACTIVE\020\001*\370\001\n\023ChargeCouplerStatus\022,\n(CH" +
+      "ARGE_COUPLER_STATUS_PLUGGED_BOTH_SIDES\020\000" +
+      "\022.\n*CHARGE_COUPLER_STATUS_PLUGGED_VEHICL" +
+      "E_SIDE\020\001\0222\n.CHARGE_COUPLER_STATUS_NOT_PL" +
+      "UGGED_VEHICLE_SIDE\020\002\022!\n\035CHARGE_COUPLER_S" +
+      "TATUS_UNKNOWN\020\003\022,\n(CHARGE_COUPLER_STATUS" +
+      "_UNKNOWN_DUE_DEFECT\020\004*\223\001\n\027ChargeCouplerL" +
+      "ockStatus\022%\n!CHARGE_COUPLER_LOCK_STATUS_" +
+      "LOCKED\020\000\022\'\n#CHARGE_COUPLER_LOCK_STATUS_U" +
+      "NLOCKED\020\001\022(\n$CHARGE_COUPLER_LOCK_STATUS_" +
+      "NOT_CLEAR\020\002*s\n\020ChargeFlapStatus\022\033\n\027CHARG" +
+      "E_FLAP_STATUS_OPEN\020\000\022\035\n\031CHARGE_FLAP_STAT" +
+      "US_CLOSED\020\001\022#\n\037CHARGE_FLAP_STATUS_FLAP_P" +
+      "RESSED\020\002*\301\014\n\024ChargingErrorDetails\022#\n\037CHA" +
+      "RGING_ERROR_DETAILS_NO_ERROR\020\000\022-\n)CHARGI" +
+      "NG_ERROR_DETAILS_INLET_UNLOCK_ERROR\020\001\022>\n" +
+      ":CHARGING_ERROR_DETAILS_EVSE_DEFECT_CHAN" +
+      "GE_CHARGING_STATION\020\002\022F\nBCHARGING_ERROR_" +
+      "DETAILS_EVSE_DEFECT_MALFUNCTION_OF_CHARG" +
+      "ING_STATION\020\003\0224\n0CHARGING_ERROR_DETAILS_" +
+      "CHARGE_TYPE_NOT_AVAILABLE\020\004\0225\n1CHARGING_" +
+      "ERROR_DETAILS_CHADEMO_INLET_UNLOCK_ERROR" +
+      "\020\005\0227\n3CHARGING_ERROR_DETAILS_DC_INTERNAL" +
+      "_COMPONENT_DEFECT\020\006\0227\n3CHARGING_ERROR_DE" +
+      "TAILS_AC_INTERNAL_COMPONENT_DEFECT\020\007\022/\n+" +
+      "CHARGING_ERROR_DETAILS_AUTHORIZATION_FAI" +
+      "LED\020\010\022-\n)CHARGING_ERROR_DETAILS_MESSAGE_" +
+      "9_RESERVED\020\t\022.\n*CHARGING_ERROR_DETAILS_M" +
+      "ESSAGE_10_RESERVED\020\n\022.\n*CHARGING_ERROR_D" +
+      "ETAILS_MESSAGE_11_RESERVED\020\013\022.\n*CHARGING" +
+      "_ERROR_DETAILS_MESSAGE_12_RESERVED\020\014\022.\n*" +
+      "CHARGING_ERROR_DETAILS_MESSAGE_13_RESERV" +
+      "ED\020\r\0223\n/CHARGING_ERROR_DETAILS_NO_INFO_O" +
+      "R_ERROR_MESSAGE\020\016\0221\n-CHARGING_ERROR_DETA" +
+      "ILS_CHARGING_SYSTEM_DEFECT\020\017\022-\n)CHARGING" +
+      "_ERROR_DETAILS_DC_CHARGING_DEFECT\020\020\022-\n)C" +
+      "HARGING_ERROR_DETAILS_AC_CHARGING_DEFECT" +
+      "\020\021\0220\n,CHARGING_ERROR_DETAILS_REPLUG_CHAR" +
+      "GING_CABLE\020\022\022:\n6CHARGING_ERROR_DETAILS_E" +
+      "VSE_DOES_NOT_RESPOND_RECONNECT\020\023\022K\nGCHAR" +
+      "GING_ERROR_DETAILS_EVSE_DOES_NOT_RESPOND" +
+      "_USE_OTHER_AUTHENTIFICATION\020\024\022<\n8CHARGIN" +
+      "G_ERROR_DETAILS_EVSE_DOES_NOT_RESPOND_EV" +
+      "SE_DEFECT\020\025\022?\n;CHARGING_ERROR_DETAILS_EV" +
+      "SE_DOES_NOT_RESPOND_TRY_OTHER_EVSE\020\026\022N\nJ" +
+      "CHARGING_ERROR_DETAILS_EV_INITIATED_SHUT" +
+      "DOWN_LONG_TIME_USAGE_LIMIT_REACHED\020\027\022I\nE" +
+      "CHARGING_ERROR_DETAILS_NO_VALID_PLUG_AND" +
+      "_CHARGE_CERTIFICATE_AVAILABLE\020\030\022:\n6CHARG" +
+      "ING_ERROR_DETAILS_UNKNOWN_CHARGING_ERROR" +
+      "_OCCURRED\020\031\022E\nACHARGING_ERROR_DETAILS_NA" +
+      "CS_ERROR_CHARGING_STATION_NOT_COMPATIBLE" +
+      "\020\032\0220\n,CHARGING_ERROR_DETAILS_PLAYPROTECT" +
+      "ION_ACTIVE\020\033*\212\001\n\rIgnitionstate\022\026\n\022IGNITI" +
+      "ONSTATE_LOCK\020\000\022\025\n\021IGNITIONSTATE_OFF\020\001\022\033\n" +
+      "\027IGNITIONSTATE_ACCESSORY\020\002\022\024\n\020IGNITIONST" +
+      "ATE_ON\020\004\022\027\n\023IGNITIONSTATE_START\020\005*E\n\013Eng" +
+      "ineState\022\034\n\030ENGINE_STATE_NOT_RUNNING\020\000\022\030" +
+      "\n\024ENGINE_STATE_RUNNING\020\001*O\n\017Parkbrakesta" +
+      "tus\022\037\n\033PARKBRAKESTATUS_NOT_ENGAGED\020\000\022\033\n\027" +
+      "PARKBRAKESTATUS_ENGAGED\020\001*N\n\020EngineHoodS" +
+      "tatus\022\035\n\031ENGINE_HOOD_STATUS_CLOSED\020\000\022\033\n\027" +
+      "ENGINE_HOOD_STATUS_OPEN\020\001*s\n\rRooftopstat" +
+      "us\022\032\n\026ROOFTOPSTATUS_UNLOCKED\020\000\022!\n\035ROOFTO" +
+      "PSTATUS_OPEN_AND_LOCKED\020\001\022#\n\037ROOFTOPSTAT" +
+      "US_CLOSED_AND_LOCKED\020\002*\227\001\n\014Windowstatus\022" +
+      "\035\n\031WINDOWSTATUS_INTERMEDIATE\020\000\022\"\n\036WINDOW" +
+      "STATUS_COMPLETELY_OPENED\020\001\022\"\n\036WINDOWSTAT" +
+      "US_COMPLETELY_CLOSED\020\002\022 \n\034WINDOWSTATUS_A" +
+      "IRING_POSITION\020\003*\217\001\n\021WindowStatusBlind\022$" +
+      "\n WINDOW_STATUS_BLIND_INTERMEDIATE\020\000\022)\n%" +
+      "WINDOW_STATUS_BLIND_COMPLETELY_OPENED\020\001\022" +
+      ")\n%WINDOW_STATUS_BLIND_COMPLETELY_CLOSED" +
+      "\020\002*\244\001\n\023WindowStatusOverall\022\036\n\032WINDOW_STA" +
+      "TUS_OVERALL_OPEN\020\000\022 \n\034WINDOW_STATUS_OVER" +
+      "ALL_CLOSED\020\001\022)\n%WINDOW_STATUS_OVERALL_CO" +
+      "MPLETELY_OPEN\020\002\022 \n\034WINDOW_STATUS_OVERALL" +
+      "_AIRING\020\003*\205\001\n\rSunroofstatus\022\030\n\024SUNROOFST" +
+      "ATUS_CLOSED\020\000\022\037\n\033SUNROOFSTATUS_COMPLETE_" +
+      "OPEN\020\001\022\036\n\032SUNROOFSTATUS_LIFTING_OPEN\020\002\022\031" +
+      "\n\025SUNROOFSTATUS_RUNNING\020\003*\265\001\n\022SunroofSta" +
+      "tusBlind\022%\n!SUNROOF_STATUS_BLIND_INTERME" +
+      "DIATE\020\000\022*\n&SUNROOF_STATUS_BLIND_COMPLETE" +
+      "LY_OPENED\020\001\022*\n&SUNROOF_STATUS_BLIND_COMP" +
+      "LETELY_CLOSED\020\002\022 \n\034SUNROOF_STATUS_BLIND_" +
+      "OPENING\020\003*\237\001\n\014SunroofEvent\022\026\n\022SUNROOF_EV" +
+      "ENT_NONE\020\000\022$\n SUNROOF_EVENT_RAIN_LIFT_PO" +
+      "SITION\020\001\022)\n%SUNROOF_EVENT_AUTOMATIC_LIFT" +
+      "_POSITION\020\002\022&\n\"SUNROOF_EVENT_VENTILATION" +
+      "_POSITION\020\003*N\n\020FlipWindowStatus\022\035\n\031FLIP_" +
+      "WINDOW_STATUS_CLOSED\020\000\022\033\n\027FLIP_WINDOW_ST" +
+      "ATUS_OPEN\020\001*\225\001\n\nTireMarker\022\032\n\026TIRE_MARKE" +
+      "R_NO_WARNING\020\000\022\034\n\030TIRE_MARKER_SOFT_WARNI" +
+      "NG\020\001\022\034\n\030TIRE_MARKER_LOW_PRESSURE\020\002\022\031\n\025TI" +
+      "RE_MARKER_DEFLATION\020\003\022\024\n\020TIRE_MARKER_MAR" +
+      "K\020\004*\347\001\n\023TireSensorAvailable\022%\n!TIRE_SENS" +
+      "OR_AVAILABLE_ALL_LOCATED\020\000\022.\n*TIRE_SENSO" +
+      "R_AVAILABLE_ONE_TO_THREE_MISSING\020\001\022%\n!TI" +
+      "RE_SENSOR_AVAILABLE_ALL_MISSING\020\002\022&\n\"TIR" +
+      "E_SENSOR_AVAILABLE_SYSTEM_ERROR\020\003\022*\n&TIR" +
+      "E_SENSOR_AVAILABLE_AUTOLOCATE_ERROR\020\004*\213\001" +
+      "\n\023TireWarningLevelPrw\022%\n!TIRE_WARNING_LE" +
+      "VEL_PRW_NO_WARNING\020\000\022\"\n\036TIRE_WARNING_LEV" +
+      "EL_PRW_WARNING\020\001\022)\n%TIRE_WARNING_LEVEL_P" +
+      "RW_GO_TO_WORKSHOP\020\002*\207\001\n\017Tirewarninglamp\022" +
+      "$\n TIREWARNINGLAMP_NO_COMBI_MESSAGE\020\000\022\"\n" +
+      "\036TIREWARNINGLAMP_CONSTANT_LIGHT\020\001\022*\n&TIR" +
+      "EWARNINGLAMP_BLINKING_THEN_CONSTANT\020\002*N\n" +
+      "\017Tirewarningsprw\022\036\n\032TIREWARNINGSPRW_NO_W" +
+      "ARNING\020\000\022\033\n\027TIREWARNINGSPRW_WARNING\020\001*\224\001" +
+      "\n\017Tirewarningsrdk\022\036\n\032TIREWARNINGSRDK_NO_" +
+      "WARNING\020\000\022 \n\034TIREWARNINGSRDK_SOFT_WARNIN" +
+      "G\020\001\022 \n\034TIREWARNINGSRDK_LOW_PRESSURE\020\002\022\035\n" +
+      "\031TIREWARNINGSRDK_DEFLATION\020\003*\273\002\n\014Precond" +
+      "Error\022\032\n\026PRECOND_ERROR_NO_ERROR\020\000\022&\n\"PRE" +
+      "COND_ERROR_BATTERY_LOW_FUEL_LOW\020\001\022!\n\035PRE" +
+      "COND_ERROR_PLAY_PROTECTION\020\002\022\'\n#PRECOND_" +
+      "ERROR_CHARGING_NOT_FINISHED\020\003\022 \n\034PRECOND" +
+      "_ERROR_INTERNAL_ERROR\020\004\022#\n\037PRECOND_ERROR" +
+      "_ENERGY_BUDGET_LOW\020\005\022$\n PRECOND_ERROR_OP" +
+      "EN_WINDOWS_DOORS\020\006\022.\n*PRECOND_ERROR_REGU" +
+      "LAR_CLIMATIZATION_ACTIVE\020\007*>\n\nPrecondNow" +
+      "\022\030\n\024PRECOND_NOW_INACTIVE\020\000\022\026\n\022PRECOND_NO" +
+      "W_ACTIVE\020\001*\236\001\n\024PrecondOperatingMode\022\036\n\032P" +
+      "RECOND_OPERATING_MODE_OFF\020\000\022\037\n\033PRECOND_O" +
+      "PERATING_MODE_HEAT\020\001\022\037\n\033PRECOND_OPERATIN" +
+      "G_MODE_COOL\020\002\022$\n PRECOND_OPERATING_MODE_" +
+      "VENTILATE\020\003*T\n\022Precondatdeparture\022\037\n\033PRE" +
+      "CONDATDEPARTURE_INACTIVE\020\000\022\035\n\031PRECONDATD" +
+      "EPARTURE_ACTIVE\020\001*8\n\013PrecondSeat\022\024\n\020PREC" +
+      "OND_SEAT_OFF\020\000\022\023\n\017PRECOND_SEAT_ON\020\001*\223\002\n\r" +
+      "Auxheatstatus\022\032\n\026AUXHEATSTATUS_INACTIVE\020" +
+      "\000\022%\n!AUXHEATSTATUS_HEATING_NORMAL_MODE\020\001" +
+      "\022)\n%AUXHEATSTATUS_VENTILATING_NORMAL_MOD" +
+      "E\020\002\022 \n\034AUXHEATSTATUS_HEATING_MANUAL\020\003\022&\n" +
+      "\"AUXHEATSTATUS_POST_RUNNING_HEATING\020\004\022*\n" +
+      "&AUXHEATSTATUS_POST_RUNNING_VENTILATING\020" +
+      "\005\022\036\n\032AUXHEATSTATUS_HEATING_AUTO\020\006*\237\001\n\024Au" +
+      "xheattimeselection\022!\n\035AUXHEATTIMESELECTI" +
+      "ON_NO_TIMER\020\000\022 \n\034AUXHEATTIMESELECTION_TI" +
+      "MER_1\020\001\022 \n\034AUXHEATTIMESELECTION_TIMER_2\020" +
+      "\002\022 \n\034AUXHEATTIMESELECTION_TIMER_3\020\003*m\n\016A" +
+      "uxheatwarning\022\027\n\023AUXHEATWARNING_NONE\020\000\022\037" +
+      "\n\033AUXHEATWARNING_CONFIRMATION\020\001\022!\n\035AUXHE" +
+      "ATWARNING_CONFIRMATION_2\020\002*\326\001\n\021Departure" +
+      "TimeMode\022 \n\034DEPARTURE_TIME_MODE_INACTIVE" +
+      "\020\000\022$\n DEPARTURE_TIME_MODE_ADHOC_ACTIVE\020\001" +
+      "\022(\n$DEPARTURE_TIME_MODE_WEEKLYSET_ACTIVE" +
+      "\020\002\022\"\n\036DEPARTURE_TIME_MODE_TIMER_ACTV\020\003\022+" +
+      "\n\'DEPARTURE_TIME_MODE_INTELLIGENT_DP_ACT" +
+      "V\020\004*\235\001\n\007Weekday\022\022\n\016WEEKDAY_MONDAY\020\000\022\023\n\017W" +
+      "EEKDAY_TUESDAY\020\001\022\025\n\021WEEKDAY_WEDNESDAY\020\002\022" +
+      "\024\n\020WEEKDAY_THURSDAY\020\003\022\022\n\016WEEKDAY_FRIDAY\020" +
+      "\004\022\024\n\020WEEKDAY_SATURDAY\020\005\022\022\n\016WEEKDAY_SUNDA" +
+      "Y\020\006*X\n\023RangeSkipIndication\022!\n\035RANGE_SKIP" +
+      "_INDICATION_DISPLAY\020\000\022\036\n\032RANGE_SKIP_INDI" +
+      "CATION_SKIP\020\001*~\n\025FilterParticleLoading\022 " +
+      "\n\034FILTER_PARTICLE_LOADING_HIGH\020\000\022\"\n\036FILT" +
+      "ER_PARTICLE_LOADING_MEDIUM\020\001\022\037\n\033FILTER_P" +
+      "ARTICLE_LOADING_LOW\020\002*\354\007\n\nLanguageHU\022\026\n\022" +
+      "LANGUAGE_HU_GERMAN\020\000\022\033\n\027LANGUAGE_HU_ENGL" +
+      "ISH_IMP\020\001\022\026\n\022LANGUAGE_HU_FRENCH\020\002\022\027\n\023LAN" +
+      "GUAGE_HU_ITALIAN\020\003\022\027\n\023LANGUAGE_HU_SPANIS" +
+      "H\020\004\022\030\n\024LANGUAGE_HU_JAPANESE\020\005\022\033\n\027LANGUAG" +
+      "E_HU_ENGLISH_MET\020\006\022\025\n\021LANGUAGE_HU_DUTCH\020" +
+      "\007\022\026\n\022LANGUAGE_HU_DANISH\020\010\022\027\n\023LANGUAGE_HU" +
+      "_SWEDISH\020\t\022\027\n\023LANGUAGE_HU_TURKISH\020\n\022\032\n\026L" +
+      "ANGUAGE_HU_PORTUGUESE\020\013\022\027\n\023LANGUAGE_HU_R" +
+      "USSIAN\020\014\022\026\n\022LANGUAGE_HU_ARABIC\020\r\022\027\n\023LANG" +
+      "UAGE_HU_CHINESE\020\016\022\032\n\026LANGUAGE_HU_ENGLISH" +
+      "_AM\020\017\022\034\n\030LANGUAGE_HU_TRAD_CHINESE\020\020\022\026\n\022L" +
+      "ANGUAGE_HU_KOREAN\020\021\022\027\n\023LANGUAGE_HU_FINNI" +
+      "SH\020\022\022\026\n\022LANGUAGE_HU_POLISH\020\023\022\025\n\021LANGUAGE" +
+      "_HU_CZECH\020\024\022!\n\035LANGUAGE_HU_PORTUGUESE_BR" +
+      "AZIL\020\025\022\031\n\025LANGUAGE_HU_NORWEGIAN\020\026\022\024\n\020LAN" +
+      "GUAGE_HU_THAI\020\027\022\032\n\026LANGUAGE_HU_INDONESIA" +
+      "N\020\030\022\031\n\025LANGUAGE_HU_BULGARIAN\020\031\022\031\n\025LANGUA" +
+      "GE_HU_SLOVAKIAN\020\032\022\030\n\024LANGUAGE_HU_CROATIA" +
+      "N\020\033\022\027\n\023LANGUAGE_HU_SERBIAN\020\034\022\031\n\025LANGUAGE" +
+      "_HU_HUNGARIAN\020\035\022\031\n\025LANGUAGE_HU_UKRAINIAN" +
+      "\020\036\022\027\n\023LANGUAGE_HU_MALAYAN\020\037\022\032\n\026LANGUAGE_" +
+      "HU_VIETNAMESE\020 \022\030\n\024LANGUAGE_HU_ROMANIAN\020" +
+      "!\022\037\n\033LANGUAGE_HU_TRAD_CHINESE_TW\020\"\022\026\n\022LA" +
+      "NGUAGE_HU_HEBREW\020#\022\025\n\021LANGUAGE_HU_GREEK\020" +
+      "$\022\031\n\025LANGUAGE_HU_SLOVENIAN\020%*J\n\017SpeedUni" +
+      "tFromIC\022\033\n\027SPEED_UNIT_FROM_IC_KM_H\020\000\022\032\n\026" +
+      "SPEED_UNIT_FROM_IC_MPH\020\001*X\n\021TemperatureU" +
+      "nitHU\022\037\n\033TEMPERATURE_UNIT_HU_CELSIUS\020\000\022\"" +
+      "\n\036TEMPERATURE_UNIT_HU_FAHRENHEIT\020\001*H\n\014Ti" +
+      "meFormatHU\022\033\n\027TIME_FORMAT_HU_12_HOURS\020\000\022" +
+      "\033\n\027TIME_FORMAT_HU_24_HOURS\020\001*F\n\017Tracking" +
+      "StateHu\022\031\n\025TRACKING_STATE_HU_OFF\020\000\022\030\n\024TR" +
+      "ACKING_STATE_HU_ON\020\001*y\n\032VehicleDataConne" +
+      "ctionState\022.\n*VEHICLE_DATA_CONNECTION_ST" +
+      "ATE_DISCONNECTED\020\000\022+\n\'VEHICLE_DATA_CONNE" +
+      "CTION_STATE_CONNECTED\020\001*w\n\023VehicleHealth" +
+      "Status\022\037\n\033VEHICLE_HEALTH_STATUS_GREEN\020\000\022" +
+      " \n\034VEHICLE_HEALTH_STATUS_YELLOW\020\001\022\035\n\031VEH" +
+      "ICLE_HEALTH_STATUS_RED\020\002*\245\001\n\013DrivingMode" +
+      "\022\030\n\024DRIVING_MODE_UNKNOWN\020\000\022\024\n\020DRIVING_MO" +
+      "DE_OFF\020\001\022\023\n\017DRIVING_MODE_ON\020\002\022\034\n\030DRIVING" +
+      "_MODE_PENDING_OFF\020\003\022\033\n\027DRIVING_MODE_PEND" +
+      "ING_ON\020\004\022\026\n\022DRIVING_MODE_ERROR\020\005*\221\001\n\017Oil" +
+      "WarningLevel\022\036\n\032OIL_WARNING_LEVEL_OVERFI" +
+      "LL\020\000\022\030\n\024OIL_WARNING_LEVEL_OK\020\001\022\037\n\033OIL_WA" +
+      "RNING_LEVEL_UNDERFILL\020\002\022#\n\037OIL_WARNING_L" +
+      "EVEL_NOT_AVAILABLE\020\003*b\n\016ParkEventLevel\022\030" +
+      "\n\024PARK_EVENT_LEVEL_LOW\020\000\022\033\n\027PARK_EVENT_L" +
+      "EVEL_MEDIUM\020\001\022\031\n\025PARK_EVENT_LEVEL_HIGH\020\002" +
+      "*\310\002\n\rParkEventType\022\030\n\024PARK_EVENT_TYPE_ID" +
+      "LE\020\000\022\036\n\032PARK_EVENT_TYPE_FRONT_LEFT\020\001\022 \n\034" +
+      "PARK_EVENT_TYPE_FRONT_MIDDLE\020\002\022\037\n\033PARK_E" +
+      "VENT_TYPE_FRONT_RIGHT\020\003\022\031\n\025PARK_EVENT_TY" +
+      "PE_RIGHT\020\004\022\036\n\032PARK_EVENT_TYPE_REAR_RIGHT" +
+      "\020\005\022\037\n\033PARK_EVENT_TYPE_REAR_MIDDLE\020\006\022\035\n\031P" +
+      "ARK_EVENT_TYPE_REAR_LEFT\020\007\022\030\n\024PARK_EVENT" +
+      "_TYPE_LEFT\020\010\022%\n!PARK_EVENT_TYPE_DIRECTIO" +
+      "N_UNKNOWN\020\t*\242\001\n\025ParkEventSensorStatus\0220\n" +
+      ",PARK_EVENT_SENSOR_STATUS_NOT_ACTIVE_SEL" +
+      "ECTED\020\000\0222\n.PARK_EVENT_SENSOR_STATUS_NOT_" +
+      "ACTIVE_UNSELECTED\020\001\022#\n\037PARK_EVENT_SENSOR" +
+      "_STATUS_ACTIVE\020\002*Q\n\020Warningwashwater\022\035\n\031" +
+      "WARNINGWASHWATER_INACTIVE\020\000\022\036\n\032WARNINGWA" +
+      "SHWATER_TRIGGERED\020\001*\363\002\n\016HybridWarnings\022\030" +
+      "\n\024HYBRID_WARNINGS_NONE\020\000\022 \n\034HYBRID_WARNI" +
+      "NGS_SEEK_SERVICE\020\001\022&\n\"HYBRID_WARNINGS_HI" +
+      "GH_VOLTAGE_FAULT\020\002\022%\n!HYBRID_WARNINGS_PO" +
+      "WER_TRAIN_FAULT\020\003\022#\n\037HYBRID_WARNINGS_STA" +
+      "RTER_BATTERY\020\004\022 \n\034HYBRID_WARNINGS_STOP_V" +
+      "EHICLE\020\005\022\037\n\033HYBRID_WARNINGS_PLUGIN_ONLY\020" +
+      "\006\022\'\n#HYBRID_WARNINGS_PLUGIN_STILL_ACTIVE" +
+      "\020\007\022 \n\034HYBRID_WARNINGS_POWER_REDUCE\020\010\022#\n\037" +
+      "HYBRID_WARNINGS_STOP_ENGINE_OFF\020\t*\315\t\n\026La" +
+      "stTheftWarningReason\022&\n\"LAST_THEFT_WARNI" +
+      "NG_REASON_NO_ALARM\020\000\022)\n%LAST_THEFT_WARNI" +
+      "NG_REASON_BASIS_ALARM\020\020\022-\n)LAST_THEFT_WA" +
+      "RNING_REASON_DOOR_FRONT_LEFT\020\021\022.\n*LAST_T" +
+      "HEFT_WARNING_REASON_DOOR_FRONT_RIGHT\020\022\022," +
+      "\n(LAST_THEFT_WARNING_REASON_DOOR_REAR_LE" +
+      "FT\020\023\022-\n)LAST_THEFT_WARNING_REASON_DOOR_R" +
+      "EAR_RIGHT\020\024\022\"\n\036LAST_THEFT_WARNING_REASON" +
+      "_HOOD\020\025\022%\n!LAST_THEFT_WARNING_REASON_DEC" +
+      "KLID\020\026\022+\n\'LAST_THEFT_WARNING_REASON_COMM" +
+      "ON_ALM_IN\020\027\022#\n\037LAST_THEFT_WARNING_REASON" +
+      "_PANIC\020\032\022&\n\"LAST_THEFT_WARNING_REASON_GL" +
+      "OVEBOX\020\033\022\'\n#LAST_THEFT_WARNING_REASON_CE" +
+      "NTERBOX\020\034\022%\n!LAST_THEFT_WARNING_REASON_R" +
+      "EARBOX\020\035\022)\n%LAST_THEFT_WARNING_REASON_FL" +
+      "IP_WINDOW\020\036\022(\n$LAST_THEFT_WARNING_REASON" +
+      "_SENSOR_VTA\020 \022!\n\035LAST_THEFT_WARNING_REAS" +
+      "ON_ITS\020!\022%\n!LAST_THEFT_WARNING_REASON_IT" +
+      "S_SLV\020\"\022!\n\035LAST_THEFT_WARNING_REASON_TPS" +
+      "\020#\022#\n\037LAST_THEFT_WARNING_REASON_SIREN\020$\022" +
+      "&\n\"LAST_THEFT_WARNING_REASON_HOLD_COM\020%\022" +
+      "$\n LAST_THEFT_WARNING_REASON_REMOTE\020&\022\'\n" +
+      "#LAST_THEFT_WARNING_REASON_EXT_ITS_1\020*\022\'" +
+      "\n#LAST_THEFT_WARNING_REASON_EXT_ITS_2\020+\022" +
+      "\'\n#LAST_THEFT_WARNING_REASON_EXT_ITS_3\020," +
+      "\022\'\n#LAST_THEFT_WARNING_REASON_EXT_ITS_4\020" +
+      "-\022.\n*LAST_THEFT_WARNING_REASON_CHILD_PRE" +
+      "SENCE_1\020.\022.\n*LAST_THEFT_WARNING_REASON_C" +
+      "HILD_PRESENCE_2\020/\022-\n)LAST_THEFT_WARNING_" +
+      "REASON_CENTRAL_LOCKING\0200\022\'\n#LAST_THEFT_W" +
+      "ARNING_REASON_AMBIGUOUS\020<*\255\001\n HvBatteryT" +
+      "hermalPropagationEvent\022-\n)HV_BATTERY_THE" +
+      "RMAL_PROPAGATION_NO_WARNING\020\000\022,\n(HV_BATT" +
+      "ERY_THERMAL_PROPAGATION_WARNING_1\020\001\022,\n(H" +
+      "V_BATTERY_THERMAL_PROPAGATION_WARNING_2\020" +
+      "\002*\301\001\n\023StarterBatteryState\022\037\n\033STARTER_BAT" +
+      "TERY_STATE_GREEN\020\000\022 \n\034STARTER_BATTERY_ST" +
+      "ATE_YELLOW\020\001\022\035\n\031STARTER_BATTERY_STATE_RE" +
+      "D\020\002\022 \n\034STARTER_BATTERY_STATE_ORANGE\020\003\022&\n" +
+      "\"STARTER_BATTERY_STATE_GREEN_YELLOW\020\004*\241\002" +
+      "\n\030VehiclePositionErrorCode\022\'\n#VEHICLE_PO" +
+      "SITION_ERROR_CODE_UNKNOWN\020\000\0220\n,VEHICLE_P" +
+      "OSITION_ERROR_CODE_SERVICE_INACTIVE\020\001\0221\n" +
+      "-VEHICLE_POSITION_ERROR_CODE_TRACKING_IN" +
+      "ACTIVE\020\002\022&\n\"VEHICLE_POSITION_ERROR_CODE_" +
+      "PARKED\020\003\022+\n\'VEHICLE_POSITION_ERROR_CODE_" +
+      "IGNITION_ON\020\004\022\"\n\036VEHICLE_POSITION_ERROR_" +
+      "CODE_OK\020\005*s\n\022CalibrationRequest\022\"\n\036CALIB" +
+      "RATION_REQUEST_NO_REQUEST\020\000\022\033\n\027CALIBRATI" +
+      "ON_REQUEST_LOW\020\001\022\034\n\030CALIBRATION_REQUEST_" +
+      "HIGH\020\002*\210\005\n\021AssystOilQuantity\022&\n\"ASSYST_O" +
+      "IL_QUANTITY_NO_MEASUREMENT\020\000\0225\n1ASSYST_O" +
+      "IL_QUANTITY_NO_MEASUREMENT_ENGINE_RUNNIN" +
+      "G\020\001\022/\n+ASSYST_OIL_QUANTITY_MEASUREMENT_I" +
+      "GNITION_ON\020\002\022\034\n\030ASSYST_OIL_QUANTITY_WAIT" +
+      "\020\003\022*\n&ASSYST_OIL_QUANTITY_MEASUREMENT_AC" +
+      "TIVE\020\004\022\036\n\032ASSYST_OIL_QUANTITY_OIL_OK\020\005\022#" +
+      "\n\037ASSYST_OIL_QUANTITY_OIL_REDUCED\020\006\022#\n\037A" +
+      "SSYST_OIL_QUANTITY_REFILL_1LTR\020\007\022%\n!ASSY" +
+      "ST_OIL_QUANTITY_REFILL_1_5LTR\020\010\022#\n\037ASSYS" +
+      "T_OIL_QUANTITY_REFILL_2LTR\020\t\022%\n!ASSYST_O" +
+      "IL_QUANTITY_REFILL_0_5LTR\020\n\022-\n)ASSYST_OI" +
+      "L_QUANTITY_ENGINE_START_REQUIRED\020\013\022.\n*AS" +
+      "SYST_OIL_QUANTITY_ENGINE_WARMUP_REQUIRED" +
+      "\020\014\022.\n*ASSYST_OIL_QUANTITY_VEHICLE_NOT_HO" +
+      "RIZONTAL\020\r\022-\n)ASSYST_OIL_QUANTITY_NO_MEA" +
+      "SUREMENT_RESULT\020\016*\201\002\n\020AssystOilWarning\022\033" +
+      "\n\027ASSYST_OIL_WARNING_IDLE\020\000\022!\n\035ASSYST_OI" +
+      "L_WARNING_REFILL_LTR\020\001\022\"\n\036ASSYST_OIL_WAR" +
+      "NING_NOT_DEFINED\020\002\022!\n\035ASSYST_OIL_WARNING" +
+      "_OVERFILL_1\020\003\022#\n\037ASSYST_OIL_WARNING_SENS" +
+      "OR_FAULT\020\004\022 \n\034ASSYST_OIL_WARNING_SWTCH_M" +
+      "IN\020\005\022\037\n\033ASSYST_OIL_WARNING_ENG_STOP\020\006*\216\001" +
+      "\n\032ProtectionActivationStatus\022$\n PROTECTI" +
+      "ON_ACTIVATION_STATUS_OFF\020\000\022#\n\037PROTECTION" +
+      "_ACTIVATION_STATUS_ON\020\001\022%\n!PROTECTION_AC" +
+      "TIVATION_STATUS_INIT\020\002*f\n\026ProtectionSens" +
+      "orStatus\022\'\n#PROTECTION_SENSOR_STATUS_NOT" +
+      "_ACTIVE\020\000\022#\n\037PROTECTION_SENSOR_STATUS_AC" +
+      "TIVE\020\001*\250\002\n\034TcuConnectionStateLowChannel\022" +
+      ",\n(TCU_CONNECTION_STATE_LOW_CHANNEL_UNKN" +
+      "OWN\020\000\0228\n4TCU_CONNECTION_STATE_LOW_CHANNE" +
+      "L_INITIALLY_CONNECTED\020\001\0220\n,TCU_CONNECTIO" +
+      "N_STATE_LOW_CHANNEL_RECONNECTED\020\002\0221\n-TCU" +
+      "_CONNECTION_STATE_LOW_CHANNEL_DISCONNECT" +
+      "ED\020\003\022;\n7TCU_CONNECTION_STATE_LOW_CHANNEL" +
+      "_UNPLANNED_DISCONNECTED\020\004*{\n\021TcuThermoSh" +
+      "utDown\022 \n\034TCU_THERMO_SHUT_DOWN_UNKNOWN\020\000" +
+      "\022#\n\037TCU_THERMO_SHUT_DOWN_NOT_ACTIVE\020\001\022\037\n" +
+      "\033TCU_THERMO_SHUT_DOWN_ACTIVE\020\002*\265\001\n\022KeyAc" +
+      "tivationState\022 \n\034KEY_ACTIVATION_STATE_UN" +
+      "KNOWN\020\000\022#\n\037KEY_ACTIVATION_STATE_ALL_ACTI" +
+      "VE\020\001\022.\n*KEY_ACTIVATION_STATE_SELECTIVE_D" +
+      "EACTIVATED\020\002\022(\n$KEY_ACTIVATION_STATE_ALL" +
+      "_DEACTIVATED\020\003*\204\001\n\036PictureTransferSelect" +
+      "ionStatus\0222\n.PICTURE_TRANSFER_SELECTION_" +
+      "STATUS_NOT_SELECTED\020\000\022.\n*PICTURE_TRANSFE" +
+      "R_SELECTION_STATUS_SELECTED\020\001*\317\001\n\027Seatba" +
+      "lletPositionState\022!\n\035SEATBALLET_POSITION" +
+      "_STATE_OFF\020\000\022!\n\035SEATBALLET_POSITION_STAT" +
+      "E_RUN\020\001\022#\n\037SEATBALLET_POSITION_STATE_ABO" +
+      "RT\020\002\022&\n\"SEATBALLET_POSITION_STATE_FINISH" +
+      "ED\020\003\022!\n\035SEATBALLET_POSITION_STATE_GET\020\004*" +
+      "\303\002\n%ChildPresenceDetectionOccupancyStatu" +
+      "s\0222\n.CHILD_PRESENCE_DETECTION_OCCUPANCY_" +
+      "STATUS_IDLE\020\000\0225\n1CHILD_PRESENCE_DETECTIO" +
+      "N_OCCUPANCY_STATUS_PENDING\020\001\0223\n/CHILD_PR" +
+      "ESENCE_DETECTION_OCCUPANCY_STATUS_EMPTY\020" +
+      "\002\022<\n8CHILD_PRESENCE_DETECTION_OCCUPANCY_" +
+      "STATUS_OCCUPIED_CHILD\020\003\022<\n8CHILD_PRESENC" +
+      "E_DETECTION_OCCUPANCY_STATUS_OCCUPIED_AD" +
+      "ULT\020\004B\034\n\032com.daimler.mbcarkit.protob\006pro" +
+      "to3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -263521,7 +265517,7 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate defaultValue) {
     internal_static_proto_PushMessage_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PushMessage_descriptor,
-        new java.lang.String[] { "TrackingId", "VepUpdate", "VepUpdates", "DebugMessage", "ServiceStatusUpdates", "ServiceStatusUpdate", "UserDataUpdate", "UserVehicleAuthChangedUpdate", "UserPictureUpdate", "UserPinUpdate", "VehicleUpdated", "PreferredDealerChange", "ApptwinCommandStatusUpdatesByVin", "ApptwinPendingCommandRequest", "AssignedVehicles", "DataChangeEvent", "VehicleStatusUpdates", "Msg", });
+        new java.lang.String[] { "TrackingId", "VepUpdate", "VepUpdates", "DebugMessage", "ServiceStatusUpdates", "ServiceStatusUpdate", "UserDataUpdate", "UserVehicleAuthChangedUpdate", "UserPictureUpdate", "UserPinUpdate", "VehicleUpdated", "PreferredDealerChange", "ApptwinCommandStatusUpdatesByVin", "ApptwinPendingCommandRequest", "AssignedVehicles", "DataChangeEvent", "VehicleStatusUpdates", "RefreshVehicleStatusUpdate", "Msg", });
     internal_static_proto_TrackingEvent_descriptor =
       getDescriptor().getMessageType(46);
     internal_static_proto_TrackingEvent_fieldAccessorTable = new
@@ -263624,878 +265620,896 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate defaultValue) {
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_AcknowledgeVehicleStatusUpdates_descriptor,
         new java.lang.String[] { "SequenceNumber", });
-    internal_static_proto_VSUMetadata_descriptor =
+    internal_static_proto_RefreshVehicleStatus_descriptor =
       getDescriptor().getMessageType(60);
+    internal_static_proto_RefreshVehicleStatus_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_proto_RefreshVehicleStatus_descriptor,
+        new java.lang.String[] { "FinOrVin", });
+    internal_static_proto_RefreshVehicleStatusUpdate_descriptor =
+      getDescriptor().getMessageType(61);
+    internal_static_proto_RefreshVehicleStatusUpdate_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_proto_RefreshVehicleStatusUpdate_descriptor,
+        new java.lang.String[] { "SequenceNumber", "SequenceNumberOfVepUpdate", "State", });
+    internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_descriptor =
+      getDescriptor().getMessageType(62);
+    internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_fieldAccessorTable = new
+      com.google.protobuf.GeneratedMessage.FieldAccessorTable(
+        internal_static_proto_AcknowledgeRefreshVehicleStatusUpdates_descriptor,
+        new java.lang.String[] { "SequenceNumber", });
+    internal_static_proto_VSUMetadata_descriptor =
+      getDescriptor().getMessageType(63);
     internal_static_proto_VSUMetadata_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_VSUMetadata_descriptor,
         new java.lang.String[] { "Timestamp", "Status", });
     internal_static_proto_BoolAttribute_descriptor =
-      getDescriptor().getMessageType(61);
+      getDescriptor().getMessageType(64);
     internal_static_proto_BoolAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_BoolAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_Int64Attribute_descriptor =
-      getDescriptor().getMessageType(62);
+      getDescriptor().getMessageType(65);
     internal_static_proto_Int64Attribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_Int64Attribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DoubleAttribute_descriptor =
-      getDescriptor().getMessageType(63);
+      getDescriptor().getMessageType(66);
     internal_static_proto_DoubleAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoubleAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TimestampAttribute_descriptor =
-      getDescriptor().getMessageType(64);
+      getDescriptor().getMessageType(67);
     internal_static_proto_TimestampAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TimestampAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_Int64DistanceAttribute_descriptor =
-      getDescriptor().getMessageType(65);
+      getDescriptor().getMessageType(68);
     internal_static_proto_Int64DistanceAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_Int64DistanceAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_DoubleDistanceAttribute_descriptor =
-      getDescriptor().getMessageType(66);
+      getDescriptor().getMessageType(69);
     internal_static_proto_DoubleDistanceAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoubleDistanceAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_DoublePressureAttribute_descriptor =
-      getDescriptor().getMessageType(67);
+      getDescriptor().getMessageType(70);
     internal_static_proto_DoublePressureAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoublePressureAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_DoubleSpeedAttribute_descriptor =
-      getDescriptor().getMessageType(68);
+      getDescriptor().getMessageType(71);
     internal_static_proto_DoubleSpeedAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoubleSpeedAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_Int64SpeedAttribute_descriptor =
-      getDescriptor().getMessageType(69);
+      getDescriptor().getMessageType(72);
     internal_static_proto_Int64SpeedAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_Int64SpeedAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_SpeedAlertConf_descriptor =
-      getDescriptor().getMessageType(70);
+      getDescriptor().getMessageType(73);
     internal_static_proto_SpeedAlertConf_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SpeedAlertConf_descriptor,
         new java.lang.String[] { "EndTimestamp", "Threshold", });
     internal_static_proto_DoubleCombustionConsumptionAttribute_descriptor =
-      getDescriptor().getMessageType(71);
+      getDescriptor().getMessageType(74);
     internal_static_proto_DoubleCombustionConsumptionAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoubleCombustionConsumptionAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_DoubleElectricityConsumptionAttribute_descriptor =
-      getDescriptor().getMessageType(72);
+      getDescriptor().getMessageType(75);
     internal_static_proto_DoubleElectricityConsumptionAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoubleElectricityConsumptionAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_DoubleGasConsumptionAttribute_descriptor =
-      getDescriptor().getMessageType(73);
+      getDescriptor().getMessageType(76);
     internal_static_proto_DoubleGasConsumptionAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoubleGasConsumptionAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_Int64RatioAttribute_descriptor =
-      getDescriptor().getMessageType(74);
+      getDescriptor().getMessageType(77);
     internal_static_proto_Int64RatioAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_Int64RatioAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_DoubleRatioAttribute_descriptor =
-      getDescriptor().getMessageType(75);
+      getDescriptor().getMessageType(78);
     internal_static_proto_DoubleRatioAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoubleRatioAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_DoubleTemperatureAttribute_descriptor =
-      getDescriptor().getMessageType(76);
+      getDescriptor().getMessageType(79);
     internal_static_proto_DoubleTemperatureAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoubleTemperatureAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_Int64ClockHourAttribute_descriptor =
-      getDescriptor().getMessageType(77);
+      getDescriptor().getMessageType(80);
     internal_static_proto_Int64ClockHourAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_Int64ClockHourAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_TimestampClockHourAttribute_descriptor =
-      getDescriptor().getMessageType(78);
+      getDescriptor().getMessageType(81);
     internal_static_proto_TimestampClockHourAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TimestampClockHourAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_AmgStageModeStateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(79);
+      getDescriptor().getMessageType(82);
     internal_static_proto_AmgStageModeStateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_AmgStageModeStateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_AssystOilQuantityEnumAttribute_descriptor =
-      getDescriptor().getMessageType(80);
+      getDescriptor().getMessageType(83);
     internal_static_proto_AssystOilQuantityEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_AssystOilQuantityEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_AssystOilWarningEnumAttribute_descriptor =
-      getDescriptor().getMessageType(81);
+      getDescriptor().getMessageType(84);
     internal_static_proto_AssystOilWarningEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_AssystOilWarningEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_AuxheatstatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(82);
+      getDescriptor().getMessageType(85);
     internal_static_proto_AuxheatstatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_AuxheatstatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_AuxheattimeselectionEnumAttribute_descriptor =
-      getDescriptor().getMessageType(83);
+      getDescriptor().getMessageType(86);
     internal_static_proto_AuxheattimeselectionEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_AuxheattimeselectionEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_BatteryHealthEnumAttribute_descriptor =
-      getDescriptor().getMessageType(84);
+      getDescriptor().getMessageType(87);
     internal_static_proto_BatteryHealthEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_BatteryHealthEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_CalibrationRequestEnumAttribute_descriptor =
-      getDescriptor().getMessageType(85);
+      getDescriptor().getMessageType(88);
     internal_static_proto_CalibrationRequestEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_CalibrationRequestEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargeCouplerLockStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(86);
+      getDescriptor().getMessageType(89);
     internal_static_proto_ChargeCouplerLockStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargeCouplerLockStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargeCouplerStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(87);
+      getDescriptor().getMessageType(90);
     internal_static_proto_ChargeCouplerStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargeCouplerStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargeFlapStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(88);
+      getDescriptor().getMessageType(91);
     internal_static_proto_ChargeFlapStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargeFlapStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingCompatibilityErrorEnumAttribute_descriptor =
-      getDescriptor().getMessageType(89);
+      getDescriptor().getMessageType(92);
     internal_static_proto_ChargingCompatibilityErrorEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingCompatibilityErrorEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingCouplerErrorDetailsEnumAttribute_descriptor =
-      getDescriptor().getMessageType(90);
+      getDescriptor().getMessageType(93);
     internal_static_proto_ChargingCouplerErrorDetailsEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingCouplerErrorDetailsEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingErrorDetailsEnumAttribute_descriptor =
-      getDescriptor().getMessageType(91);
+      getDescriptor().getMessageType(94);
     internal_static_proto_ChargingErrorDetailsEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingErrorDetailsEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingErrorImpossibleChangeTo400VEnumAttribute_descriptor =
-      getDescriptor().getMessageType(92);
+      getDescriptor().getMessageType(95);
     internal_static_proto_ChargingErrorImpossibleChangeTo400VEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingErrorImpossibleChangeTo400VEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingErrorImpossibleChangeTo800VEnumAttribute_descriptor =
-      getDescriptor().getMessageType(93);
+      getDescriptor().getMessageType(96);
     internal_static_proto_ChargingErrorImpossibleChangeTo800VEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingErrorImpossibleChangeTo800VEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingErrorVehicleNoSupport400VEnumAttribute_descriptor =
-      getDescriptor().getMessageType(94);
+      getDescriptor().getMessageType(97);
     internal_static_proto_ChargingErrorVehicleNoSupport400VEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingErrorVehicleNoSupport400VEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingFlapErrorDetailsEnumAttribute_descriptor =
-      getDescriptor().getMessageType(95);
+      getDescriptor().getMessageType(98);
     internal_static_proto_ChargingFlapErrorDetailsEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingFlapErrorDetailsEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingModeEnumAttribute_descriptor =
-      getDescriptor().getMessageType(96);
+      getDescriptor().getMessageType(99);
     internal_static_proto_ChargingModeEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingModeEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingstatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(97);
+      getDescriptor().getMessageType(100);
     internal_static_proto_ChargingstatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingstatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingStopErrorDetailsEnumAttribute_descriptor =
-      getDescriptor().getMessageType(98);
+      getDescriptor().getMessageType(101);
     internal_static_proto_ChargingStopErrorDetailsEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingStopErrorDetailsEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChildPresenceDetectionWarningLastEventEnumAttribute_descriptor =
-      getDescriptor().getMessageType(99);
+      getDescriptor().getMessageType(102);
     internal_static_proto_ChildPresenceDetectionWarningLastEventEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChildPresenceDetectionWarningLastEventEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChildPresenceDetectionWarningLevelEnumAttribute_descriptor =
-      getDescriptor().getMessageType(100);
+      getDescriptor().getMessageType(103);
     internal_static_proto_ChildPresenceDetectionWarningLevelEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChildPresenceDetectionWarningLevelEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DcChargingProfileEnumAttribute_descriptor =
-      getDescriptor().getMessageType(101);
+      getDescriptor().getMessageType(104);
     internal_static_proto_DcChargingProfileEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DcChargingProfileEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DepartureTimeModeEnumAttribute_descriptor =
-      getDescriptor().getMessageType(102);
+      getDescriptor().getMessageType(105);
     internal_static_proto_DepartureTimeModeEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DepartureTimeModeEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DoorlockstatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(103);
+      getDescriptor().getMessageType(106);
     internal_static_proto_DoorlockstatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoorlockstatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DoorlockstatusvehicleEnumAttribute_descriptor =
-      getDescriptor().getMessageType(104);
+      getDescriptor().getMessageType(107);
     internal_static_proto_DoorlockstatusvehicleEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoorlockstatusvehicleEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DoorstatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(105);
+      getDescriptor().getMessageType(108);
     internal_static_proto_DoorstatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoorstatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DoorStatusOverallEnumAttribute_descriptor =
-      getDescriptor().getMessageType(106);
+      getDescriptor().getMessageType(109);
     internal_static_proto_DoorStatusOverallEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoorStatusOverallEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DoorstatusgasEnumAttribute_descriptor =
-      getDescriptor().getMessageType(107);
+      getDescriptor().getMessageType(110);
     internal_static_proto_DoorstatusgasEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DoorstatusgasEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_DrivingModeEnumAttribute_descriptor =
-      getDescriptor().getMessageType(108);
+      getDescriptor().getMessageType(111);
     internal_static_proto_DrivingModeEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_DrivingModeEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_EmergencyPowerSupplyEnumAttribute_descriptor =
-      getDescriptor().getMessageType(109);
+      getDescriptor().getMessageType(112);
     internal_static_proto_EmergencyPowerSupplyEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_EmergencyPowerSupplyEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_EngineHoodStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(110);
+      getDescriptor().getMessageType(113);
     internal_static_proto_EngineHoodStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_EngineHoodStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_EngineStateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(111);
+      getDescriptor().getMessageType(114);
     internal_static_proto_EngineStateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_EngineStateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_EvsePairingStateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(112);
+      getDescriptor().getMessageType(115);
     internal_static_proto_EvsePairingStateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_EvsePairingStateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ExteriorMonitoringStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(113);
+      getDescriptor().getMessageType(116);
     internal_static_proto_ExteriorMonitoringStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ExteriorMonitoringStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_FilterParticleLoadingEnumAttribute_descriptor =
-      getDescriptor().getMessageType(114);
+      getDescriptor().getMessageType(117);
     internal_static_proto_FilterParticleLoadingEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_FilterParticleLoadingEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_FlipWindowStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(115);
+      getDescriptor().getMessageType(118);
     internal_static_proto_FlipWindowStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_FlipWindowStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_HvBatteryPrecondAvailabilityEnumAttribute_descriptor =
-      getDescriptor().getMessageType(116);
+      getDescriptor().getMessageType(119);
     internal_static_proto_HvBatteryPrecondAvailabilityEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_HvBatteryPrecondAvailabilityEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_HvBatteryThermalPropagationEventEnumAttribute_descriptor =
-      getDescriptor().getMessageType(117);
+      getDescriptor().getMessageType(120);
     internal_static_proto_HvBatteryThermalPropagationEventEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_HvBatteryThermalPropagationEventEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_HybridWarningsEnumAttribute_descriptor =
-      getDescriptor().getMessageType(118);
+      getDescriptor().getMessageType(121);
     internal_static_proto_HybridWarningsEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_HybridWarningsEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_IgnitionstateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(119);
+      getDescriptor().getMessageType(122);
     internal_static_proto_IgnitionstateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_IgnitionstateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_InteriorMonitoringStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(120);
+      getDescriptor().getMessageType(123);
     internal_static_proto_InteriorMonitoringStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_InteriorMonitoringStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_InteriorProtectionSelectionStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(121);
+      getDescriptor().getMessageType(124);
     internal_static_proto_InteriorProtectionSelectionStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_InteriorProtectionSelectionStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_KeyActivationStateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(122);
+      getDescriptor().getMessageType(125);
     internal_static_proto_KeyActivationStateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_KeyActivationStateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_LanguageHUEnumAttribute_descriptor =
-      getDescriptor().getMessageType(123);
+      getDescriptor().getMessageType(126);
     internal_static_proto_LanguageHUEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_LanguageHUEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_LastTheftWarningReasonEnumAttribute_descriptor =
-      getDescriptor().getMessageType(124);
+      getDescriptor().getMessageType(127);
     internal_static_proto_LastTheftWarningReasonEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_LastTheftWarningReasonEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_OilWarningLevelEnumAttribute_descriptor =
-      getDescriptor().getMessageType(125);
+      getDescriptor().getMessageType(128);
     internal_static_proto_OilWarningLevelEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_OilWarningLevelEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkbrakestatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(126);
+      getDescriptor().getMessageType(129);
     internal_static_proto_ParkbrakestatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkbrakestatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkCollisionActivationStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(127);
+      getDescriptor().getMessageType(130);
     internal_static_proto_ParkCollisionActivationStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkCollisionActivationStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkCollisionInactiveReasonEnumAttribute_descriptor =
-      getDescriptor().getMessageType(128);
+      getDescriptor().getMessageType(131);
     internal_static_proto_ParkCollisionInactiveReasonEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkCollisionInactiveReasonEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkCollisionPictureTransferStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(129);
+      getDescriptor().getMessageType(132);
     internal_static_proto_ParkCollisionPictureTransferStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkCollisionPictureTransferStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkCollisionSelectionStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(130);
+      getDescriptor().getMessageType(133);
     internal_static_proto_ParkCollisionSelectionStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkCollisionSelectionStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkEventLevelEnumAttribute_descriptor =
-      getDescriptor().getMessageType(131);
+      getDescriptor().getMessageType(134);
     internal_static_proto_ParkEventLevelEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkEventLevelEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkEventPictureSelectionStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(132);
+      getDescriptor().getMessageType(135);
     internal_static_proto_ParkEventPictureSelectionStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkEventPictureSelectionStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkEventPictureTransmissionStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(133);
+      getDescriptor().getMessageType(136);
     internal_static_proto_ParkEventPictureTransmissionStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkEventPictureTransmissionStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkEventSensorStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(134);
+      getDescriptor().getMessageType(137);
     internal_static_proto_ParkEventSensorStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkEventSensorStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ParkEventTypeEnumAttribute_descriptor =
-      getDescriptor().getMessageType(135);
+      getDescriptor().getMessageType(138);
     internal_static_proto_ParkEventTypeEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ParkEventTypeEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PerformanceLimitationModeStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(136);
+      getDescriptor().getMessageType(139);
     internal_static_proto_PerformanceLimitationModeStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PerformanceLimitationModeStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PictureRecordingStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(137);
+      getDescriptor().getMessageType(140);
     internal_static_proto_PictureRecordingStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PictureRecordingStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PictureTransferSelectionStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(138);
+      getDescriptor().getMessageType(141);
     internal_static_proto_PictureTransferSelectionStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PictureTransferSelectionStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PrecondatdepartureEnumAttribute_descriptor =
-      getDescriptor().getMessageType(139);
+      getDescriptor().getMessageType(142);
     internal_static_proto_PrecondatdepartureEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PrecondatdepartureEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PrecondErrorEnumAttribute_descriptor =
-      getDescriptor().getMessageType(140);
+      getDescriptor().getMessageType(143);
     internal_static_proto_PrecondErrorEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PrecondErrorEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PrecondNowEnumAttribute_descriptor =
-      getDescriptor().getMessageType(141);
+      getDescriptor().getMessageType(144);
     internal_static_proto_PrecondNowEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PrecondNowEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PrecondOperatingModeEnumAttribute_descriptor =
-      getDescriptor().getMessageType(142);
+      getDescriptor().getMessageType(145);
     internal_static_proto_PrecondOperatingModeEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PrecondOperatingModeEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PrecondSeatEnumAttribute_descriptor =
-      getDescriptor().getMessageType(143);
+      getDescriptor().getMessageType(146);
     internal_static_proto_PrecondSeatEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PrecondSeatEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ProtectionActivationStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(144);
+      getDescriptor().getMessageType(147);
     internal_static_proto_ProtectionActivationStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ProtectionActivationStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ProtectionSensorStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(145);
+      getDescriptor().getMessageType(148);
     internal_static_proto_ProtectionSensorStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ProtectionSensorStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_RangeSkipIndicationEnumAttribute_descriptor =
-      getDescriptor().getMessageType(146);
+      getDescriptor().getMessageType(149);
     internal_static_proto_RangeSkipIndicationEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_RangeSkipIndicationEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_RooftopstatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(147);
+      getDescriptor().getMessageType(150);
     internal_static_proto_RooftopstatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_RooftopstatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SelectedChargeProgramEnumAttribute_descriptor =
-      getDescriptor().getMessageType(148);
+      getDescriptor().getMessageType(151);
     internal_static_proto_SelectedChargeProgramEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SelectedChargeProgramEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SmartChargingEnumAttribute_descriptor =
-      getDescriptor().getMessageType(149);
+      getDescriptor().getMessageType(152);
     internal_static_proto_SmartChargingEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SmartChargingEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SmartChargingAtDepartureEnumAttribute_descriptor =
-      getDescriptor().getMessageType(150);
+      getDescriptor().getMessageType(153);
     internal_static_proto_SmartChargingAtDepartureEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SmartChargingAtDepartureEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SohCalibrationNotificationsEnumAttribute_descriptor =
-      getDescriptor().getMessageType(151);
+      getDescriptor().getMessageType(154);
     internal_static_proto_SohCalibrationNotificationsEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SohCalibrationNotificationsEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SohCalibrationPlannedEnumAttribute_descriptor =
-      getDescriptor().getMessageType(152);
+      getDescriptor().getMessageType(155);
     internal_static_proto_SohCalibrationPlannedEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SohCalibrationPlannedEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SohCalibrationRequiredEnumAttribute_descriptor =
-      getDescriptor().getMessageType(153);
+      getDescriptor().getMessageType(156);
     internal_static_proto_SohCalibrationRequiredEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SohCalibrationRequiredEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SohCalibrationStateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(154);
+      getDescriptor().getMessageType(157);
     internal_static_proto_SohCalibrationStateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SohCalibrationStateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SohFavorableConditionsEnumAttribute_descriptor =
-      getDescriptor().getMessageType(155);
+      getDescriptor().getMessageType(158);
     internal_static_proto_SohFavorableConditionsEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SohFavorableConditionsEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SpeedUnitFromICEnumAttribute_descriptor =
-      getDescriptor().getMessageType(156);
+      getDescriptor().getMessageType(159);
     internal_static_proto_SpeedUnitFromICEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SpeedUnitFromICEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_StarterBatteryStateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(157);
+      getDescriptor().getMessageType(160);
     internal_static_proto_StarterBatteryStateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_StarterBatteryStateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SunroofEventEnumAttribute_descriptor =
-      getDescriptor().getMessageType(158);
+      getDescriptor().getMessageType(161);
     internal_static_proto_SunroofEventEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SunroofEventEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SunroofstatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(159);
+      getDescriptor().getMessageType(162);
     internal_static_proto_SunroofstatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SunroofstatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SunroofStatusBlindEnumAttribute_descriptor =
-      getDescriptor().getMessageType(160);
+      getDescriptor().getMessageType(163);
     internal_static_proto_SunroofStatusBlindEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SunroofStatusBlindEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TcuConnectionStateLowChannelEnumAttribute_descriptor =
-      getDescriptor().getMessageType(161);
+      getDescriptor().getMessageType(164);
     internal_static_proto_TcuConnectionStateLowChannelEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TcuConnectionStateLowChannelEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TcuThermoShutDownEnumAttribute_descriptor =
-      getDescriptor().getMessageType(162);
+      getDescriptor().getMessageType(165);
     internal_static_proto_TcuThermoShutDownEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TcuThermoShutDownEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TemperatureUnitHUEnumAttribute_descriptor =
-      getDescriptor().getMessageType(163);
+      getDescriptor().getMessageType(166);
     internal_static_proto_TemperatureUnitHUEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TemperatureUnitHUEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TimeFormatHUEnumAttribute_descriptor =
-      getDescriptor().getMessageType(164);
+      getDescriptor().getMessageType(167);
     internal_static_proto_TimeFormatHUEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TimeFormatHUEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TireMarkerEnumAttribute_descriptor =
-      getDescriptor().getMessageType(165);
+      getDescriptor().getMessageType(168);
     internal_static_proto_TireMarkerEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TireMarkerEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TireSensorAvailableEnumAttribute_descriptor =
-      getDescriptor().getMessageType(166);
+      getDescriptor().getMessageType(169);
     internal_static_proto_TireSensorAvailableEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TireSensorAvailableEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TireWarningLevelPrwEnumAttribute_descriptor =
-      getDescriptor().getMessageType(167);
+      getDescriptor().getMessageType(170);
     internal_static_proto_TireWarningLevelPrwEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TireWarningLevelPrwEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TirewarninglampEnumAttribute_descriptor =
-      getDescriptor().getMessageType(168);
+      getDescriptor().getMessageType(171);
     internal_static_proto_TirewarninglampEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TirewarninglampEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TirewarningsprwEnumAttribute_descriptor =
-      getDescriptor().getMessageType(169);
+      getDescriptor().getMessageType(172);
     internal_static_proto_TirewarningsprwEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TirewarningsprwEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TirewarningsrdkEnumAttribute_descriptor =
-      getDescriptor().getMessageType(170);
+      getDescriptor().getMessageType(173);
     internal_static_proto_TirewarningsrdkEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TirewarningsrdkEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TowProtectionSelectionStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(171);
+      getDescriptor().getMessageType(174);
     internal_static_proto_TowProtectionSelectionStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TowProtectionSelectionStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TrackingStateHuEnumAttribute_descriptor =
-      getDescriptor().getMessageType(172);
+      getDescriptor().getMessageType(175);
     internal_static_proto_TrackingStateHuEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TrackingStateHuEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TurnOffEnginePreWarningEnumAttribute_descriptor =
-      getDescriptor().getMessageType(173);
+      getDescriptor().getMessageType(176);
     internal_static_proto_TurnOffEnginePreWarningEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TurnOffEnginePreWarningEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_VehicleDataConnectionStateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(174);
+      getDescriptor().getMessageType(177);
     internal_static_proto_VehicleDataConnectionStateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_VehicleDataConnectionStateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_VehicleHealthStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(175);
+      getDescriptor().getMessageType(178);
     internal_static_proto_VehicleHealthStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_VehicleHealthStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_VehiclePositionErrorCodeEnumAttribute_descriptor =
-      getDescriptor().getMessageType(176);
+      getDescriptor().getMessageType(179);
     internal_static_proto_VehiclePositionErrorCodeEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_VehiclePositionErrorCodeEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_VehicleTheftAlarmInactiveReasonEnumAttribute_descriptor =
-      getDescriptor().getMessageType(177);
+      getDescriptor().getMessageType(180);
     internal_static_proto_VehicleTheftAlarmInactiveReasonEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_VehicleTheftAlarmInactiveReasonEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_WarningwashwaterEnumAttribute_descriptor =
-      getDescriptor().getMessageType(178);
+      getDescriptor().getMessageType(181);
     internal_static_proto_WarningwashwaterEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_WarningwashwaterEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_WeekdayEnumAttribute_descriptor =
-      getDescriptor().getMessageType(179);
+      getDescriptor().getMessageType(182);
     internal_static_proto_WeekdayEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_WeekdayEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_WindowstatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(180);
+      getDescriptor().getMessageType(183);
     internal_static_proto_WindowstatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_WindowstatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_WindowStatusBlindEnumAttribute_descriptor =
-      getDescriptor().getMessageType(181);
+      getDescriptor().getMessageType(184);
     internal_static_proto_WindowStatusBlindEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_WindowStatusBlindEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_WindowStatusOverallEnumAttribute_descriptor =
-      getDescriptor().getMessageType(182);
+      getDescriptor().getMessageType(185);
     internal_static_proto_WindowStatusOverallEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_WindowStatusOverallEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_AmgStageModeErrorObjectAttribute_descriptor =
-      getDescriptor().getMessageType(183);
+      getDescriptor().getMessageType(186);
     internal_static_proto_AmgStageModeErrorObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_AmgStageModeErrorObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingBreakClockTimerObjectAttribute_descriptor =
-      getDescriptor().getMessageType(184);
+      getDescriptor().getMessageType(187);
     internal_static_proto_ChargingBreakClockTimerObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingBreakClockTimerObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingPredictionDepartureTimeObjectAttribute_descriptor =
-      getDescriptor().getMessageType(185);
+      getDescriptor().getMessageType(188);
     internal_static_proto_ChargingPredictionDepartureTimeObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingPredictionDepartureTimeObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingPredictionSocObjectAttribute_descriptor =
-      getDescriptor().getMessageType(186);
+      getDescriptor().getMessageType(189);
     internal_static_proto_ChargingPredictionSocObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingPredictionSocObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingScheduleActiveObjectAttribute_descriptor =
-      getDescriptor().getMessageType(187);
+      getDescriptor().getMessageType(190);
     internal_static_proto_ChargingScheduleActiveObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingScheduleActiveObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingScheduleRequestedObjectAttribute_descriptor =
-      getDescriptor().getMessageType(188);
+      getDescriptor().getMessageType(191);
     internal_static_proto_ChargingScheduleRequestedObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingScheduleRequestedObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_HvBatteryPrecondRequestStateObjectAttribute_descriptor =
-      getDescriptor().getMessageType(189);
+      getDescriptor().getMessageType(192);
     internal_static_proto_HvBatteryPrecondRequestStateObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_HvBatteryPrecondRequestStateObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_HvBatteryPrecondStateObjectAttribute_descriptor =
-      getDescriptor().getMessageType(190);
+      getDescriptor().getMessageType(193);
     internal_static_proto_HvBatteryPrecondStateObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_HvBatteryPrecondStateObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_KeylineActivationStateObjectAttribute_descriptor =
-      getDescriptor().getMessageType(191);
+      getDescriptor().getMessageType(194);
     internal_static_proto_KeylineActivationStateObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_KeylineActivationStateObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_NextDepartureTimeObjectAttribute_descriptor =
-      getDescriptor().getMessageType(192);
+      getDescriptor().getMessageType(195);
     internal_static_proto_NextDepartureTimeObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_NextDepartureTimeObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", "Unit", "DisplayValue", });
     internal_static_proto_PrecondOperabilityStateObjectAttribute_descriptor =
-      getDescriptor().getMessageType(193);
+      getDescriptor().getMessageType(196);
     internal_static_proto_PrecondOperabilityStateObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PrecondOperabilityStateObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PrecondStateObjectAttribute_descriptor =
-      getDescriptor().getMessageType(194);
+      getDescriptor().getMessageType(197);
     internal_static_proto_PrecondStateObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PrecondStateObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_RemoteUpdateStartStatusObjectAttribute_descriptor =
-      getDescriptor().getMessageType(195);
+      getDescriptor().getMessageType(198);
     internal_static_proto_RemoteUpdateStartStatusObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_RemoteUpdateStartStatusObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_WeeklyProfileObjectAttribute_descriptor =
-      getDescriptor().getMessageType(196);
+      getDescriptor().getMessageType(199);
     internal_static_proto_WeeklyProfileObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_WeeklyProfileObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_AuxheatwarningsArrayAttribute_descriptor =
-      getDescriptor().getMessageType(197);
+      getDescriptor().getMessageType(200);
     internal_static_proto_AuxheatwarningsArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_AuxheatwarningsArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargeFlapsArrayAttribute_descriptor =
-      getDescriptor().getMessageType(198);
+      getDescriptor().getMessageType(201);
     internal_static_proto_ChargeFlapsArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargeFlapsArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargeInletsArrayAttribute_descriptor =
-      getDescriptor().getMessageType(199);
+      getDescriptor().getMessageType(202);
     internal_static_proto_ChargeInletsArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargeInletsArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargeProgramsArrayAttribute_descriptor =
-      getDescriptor().getMessageType(200);
+      getDescriptor().getMessageType(203);
     internal_static_proto_ChargeProgramsArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargeProgramsArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingPowerRestrictionArrayAttribute_descriptor =
-      getDescriptor().getMessageType(201);
+      getDescriptor().getMessageType(204);
     internal_static_proto_ChargingPowerRestrictionArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingPowerRestrictionArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChargingTimerArrayAttribute_descriptor =
-      getDescriptor().getMessageType(202);
+      getDescriptor().getMessageType(205);
     internal_static_proto_ChargingTimerArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChargingTimerArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SocprofileArrayAttribute_descriptor =
-      getDescriptor().getMessageType(203);
+      getDescriptor().getMessageType(206);
     internal_static_proto_SocprofileArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SocprofileArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SpeedAlertConfArrayAttribute_descriptor =
-      getDescriptor().getMessageType(204);
+      getDescriptor().getMessageType(207);
     internal_static_proto_SpeedAlertConfArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SpeedAlertConfArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_TemperaturePointsArrayAttribute_descriptor =
-      getDescriptor().getMessageType(205);
+      getDescriptor().getMessageType(208);
     internal_static_proto_TemperaturePointsArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_TemperaturePointsArrayAttribute_descriptor,
@@ -264507,13 +266521,13 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate defaultValue) {
         internal_static_proto_TemperaturePointsArrayAttribute_TemperaturePoint_descriptor,
         new java.lang.String[] { "Zone", "Temperature", "Active", });
     internal_static_proto_WeeklySetHUArrayAttribute_descriptor =
-      getDescriptor().getMessageType(206);
+      getDescriptor().getMessageType(209);
     internal_static_proto_WeeklySetHUArrayAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_WeeklySetHUArrayAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_PetMode_descriptor =
-      getDescriptor().getMessageType(207);
+      getDescriptor().getMessageType(210);
     internal_static_proto_PetMode_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PetMode_descriptor,
@@ -264525,25 +266539,25 @@ com.daimler.mbcarkit.proto.VehicleEvents.VehicleStatusUpdate defaultValue) {
         internal_static_proto_PetMode_Info_descriptor,
         new java.lang.String[] { "Level", "Type", });
     internal_static_proto_PetModeObjectAttribute_descriptor =
-      getDescriptor().getMessageType(208);
+      getDescriptor().getMessageType(211);
     internal_static_proto_PetModeObjectAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_PetModeObjectAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_SeatballetPositionStateEnumAttribute_descriptor =
-      getDescriptor().getMessageType(209);
+      getDescriptor().getMessageType(212);
     internal_static_proto_SeatballetPositionStateEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_SeatballetPositionStateEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_ChildPresenceDetectionOccupancyStatusEnumAttribute_descriptor =
-      getDescriptor().getMessageType(210);
+      getDescriptor().getMessageType(213);
     internal_static_proto_ChildPresenceDetectionOccupancyStatusEnumAttribute_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ChildPresenceDetectionOccupancyStatusEnumAttribute_descriptor,
         new java.lang.String[] { "Value", "Metadata", });
     internal_static_proto_VehicleStatusUpdate_descriptor =
-      getDescriptor().getMessageType(211);
+      getDescriptor().getMessageType(214);
     internal_static_proto_VehicleStatusUpdate_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_VehicleStatusUpdate_descriptor,
