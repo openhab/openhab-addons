@@ -17,7 +17,6 @@ import static org.mockito.Mockito.*;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
-import java.net.URI;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.Objects;
@@ -163,10 +162,10 @@ public class FreeAtHomeBridgeHandlerLifecycleTest {
             FreeAtHomeWebsocketMonitorThread replaced = currentMonitor();
             Session current = reconnect(clients);
 
-            assertFalse(handler.connectWebsocketSession(replaced));
+            assertTrue(handler.connectWebsocketSession(replaced).isCompletedExceptionally());
 
             for (WebSocketClient client : clients.constructed()) {
-                verify(client).connect(any(), any(URI.class), any(ClientUpgradeRequest.class));
+                verify(client).connect(any(), any(ClientUpgradeRequest.class));
             }
             verify(clients.constructed().get(1), never()).stop();
             assertCurrentSessionUntouched(current);
@@ -247,6 +246,7 @@ public class FreeAtHomeBridgeHandlerLifecycleTest {
         Request request = mock(Request.class);
         when(httpClient.getAuthenticationStore()).thenReturn(mock(AuthenticationStore.class));
         when(httpClient.newRequest(anyString())).thenReturn(request);
+        when(request.timeout(anyLong(), any())).thenReturn(request);
         when(request.send()).thenAnswer(invocation -> {
             requestSent.countDown();
             requestFails.await();
@@ -262,13 +262,14 @@ public class FreeAtHomeBridgeHandlerLifecycleTest {
         verify(callback, after(500).never()).statusUpdated(any(), any());
     }
 
+    @SuppressWarnings("null")
     private Object connect(MockedConstruction<WebSocketClient> clients) throws Exception {
         handler.initialize();
         assertTrue(handler.openWebSocketConnection());
-        assertTrue(handler.connectWebsocketSession(currentMonitor()));
+        handler.connectWebsocketSession(currentMonitor());
 
         ArgumentCaptor<Object> endpoint = ArgumentCaptor.forClass(Object.class);
-        verify(clients.constructed().get(clients.constructed().size() - 1)).connect(endpoint.capture(), any(URI.class),
+        verify(clients.constructed().get(clients.constructed().size() - 1)).connect(endpoint.capture(),
                 any(ClientUpgradeRequest.class));
         return endpoint.getValue();
     }

@@ -15,7 +15,6 @@ package org.openhab.binding.freeathome.internal.handler;
 import java.io.IOException;
 import java.io.StringReader;
 import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -26,22 +25,20 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.locks.Condition;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.eclipse.jetty.client.AuthenticationStore;
 import org.eclipse.jetty.client.BasicAuthentication;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpMethod;
@@ -55,6 +52,7 @@ import org.eclipse.jetty.websocket.api.annotations.OnWebSocketMessage;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketOpen;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketPong;
 import org.eclipse.jetty.websocket.api.annotations.WebSocket;
+import org.eclipse.jetty.websocket.api.exceptions.UpgradeException;
 import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.freeathome.internal.FreeAtHomeDiscoveryService;
@@ -113,14 +111,15 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
     private String sysapVersion = "";
 
-    private final Lock lock = new ReentrantLock();
     private final AtomicBoolean httpConnectionOK = new AtomicBoolean(false);
-    private final Condition websocketSessionEstablished = lock.newCondition();
     private volatile long lastReceivedTime = 0;
 
     int numberOfComponents = 0;
 
+    private static final int SYSAP_UNREACHABLE = -1;
+    private static final int BRIDGE_HTTP_TIMEOUT = 15; // Seconds
     private static final int BRIDGE_WEBSOCKET_RECONNECT_DELAY = 5; // Seconds
+    private static final int BRIDGE_REJECTED_RECONNECT_DELAY = 90; // Seconds
     private static final int BRIDGE_WEBSOCKET_TIMEOUT = 90; // Seconds
     private static final int BRIDGE_WEBSOCKET_KEEPALIVE = 10; // Seconds
     private static final String BRIDGE_URL_GETDEVICELIST = "/rest/devicelist";
@@ -154,14 +153,14 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             Request req = client.newRequest(url);
 
             if (req == null) {
-                logger.warn("Invalid request object in fetchSysapVersion with the URL [ {} ]", url);
+                logger.debug("Invalid request object in fetchSysapVersion with the URL [ {} ]", url);
                 return false;
             }
 
-            ContentResponse response = req.send();
+            ContentResponse response = req.timeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS).send();
 
             if (response.getStatus() != HttpStatus.OK_200) {
-                logger.warn("HTTP request failed in fetchSysapVersion with status [{}] and reason [{}]",
+                logger.debug("HTTP request failed in fetchSysapVersion with status [{}] and reason [{}]",
                         response.getStatus(), response.getReason());
                 return false;
             }
@@ -173,7 +172,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             JsonElement jsonTree = JsonParser.parseReader(reader);
 
             if (!jsonTree.isJsonObject()) {
-                logger.warn("Invalid jsonObject in fetchSysapVersion with the URL [ {} ]", url);
+                logger.debug("Invalid jsonObject in fetchSysapVersion with the URL [ {} ]", url);
                 return false;
             }
 
@@ -181,19 +180,19 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             JsonObject sysapObject = jsonObject.getAsJsonObject(sysApUID);
 
             if (sysapObject == null) {
-                logger.warn("SysAP object not found in fetchSysapVersion with the URL [ {} ]", url);
+                logger.debug("SysAP object not found in fetchSysapVersion with the URL [ {} ]", url);
                 return false;
             }
 
             JsonObject sysapDetails = sysapObject.getAsJsonObject("sysap");
             if (sysapDetails == null) {
-                logger.warn("SysAP details not found in fetchSysapVersion with the URL [ {} ]", url);
+                logger.debug("SysAP details not found in fetchSysapVersion with the URL [ {} ]", url);
                 return false;
             }
 
             JsonElement versionElement = sysapDetails.get("version");
             if (versionElement == null || !versionElement.isJsonPrimitive()) {
-                logger.warn("Version not found or invalid in fetchSysapVersion with the URL [ {} ]", url);
+                logger.debug("Version not found or invalid in fetchSysapVersion with the URL [ {} ]", url);
                 return false;
             }
 
@@ -202,16 +201,16 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            logger.warn("Http communication interrupted in fetchSysapVersion: {}", e.getMessage());
+            logger.debug("Http communication interrupted in fetchSysapVersion: {}", e.getMessage());
             return false;
         } catch (ExecutionException | TimeoutException e) {
-            logger.warn("Http communication exception in fetchSysapVersion: {}", e.getMessage());
+            logger.debug("Http communication exception in fetchSysapVersion: {}", e.getMessage());
             return false;
         } catch (JsonParseException e) {
-            logger.warn("Invalid JSON in fetchSysapVersion: {}", e.getMessage());
+            logger.debug("Invalid JSON in fetchSysapVersion: {}", e.getMessage());
             return false;
         } catch (Exception e) {
-            logger.warn("Unexpected error in fetchSysapVersion: {}", e.getMessage());
+            logger.debug("Unexpected error in fetchSysapVersion: {}", e.getMessage());
             return false;
         }
     }
@@ -567,57 +566,41 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Establishes an HTTP connection to the free@home system.
-     * This method sets up authentication and tests the connection by making a request.
+     * Asks the SysAP for its device list to find out whether it can be reached with the configured credentials.
      *
-     * @return true if the HTTP connection is successfully established, false otherwise.
+     * @return the HTTP status, or {@link #SYSAP_UNREACHABLE} if there was no answer
      */
-    public boolean openHttpConnection() {
-        logger.debug("Attempting to open HTTP connection to free@home system");
+    private int probeHttpConnection() {
+        int status = SYSAP_UNREACHABLE;
 
         try {
-            // Set up authentication for the HTTP client
-            AuthenticationStore auth = httpClient.getAuthenticationStore();
-            URI baseUri = new URI(baseUrl);
-            auth.addAuthenticationResult(new BasicAuthentication.BasicResult(baseUri, username, password));
+            httpClient.getAuthenticationStore().addAuthenticationResult(
+                    new BasicAuthentication.BasicResult(URI.create(baseUrl), username, password));
 
-            // Construct the URL for the device list (used as a test endpoint)
-            String testUrl = baseUrl + BRIDGE_URL_GETDEVICELIST;
-            logger.debug("Test URL for HTTP connection: {}", testUrl);
-
-            // Create and send a test request
-            Request request = httpClient.newRequest(testUrl);
-            if (request == null) {
-                throw new IllegalStateException("Failed to create HTTP request");
-            }
-
-            // Send the request and get the response
-            ContentResponse response = request.send();
-
-            // Check the response status
-            int statusCode = response.getStatus();
-
-            if (statusCode == HttpStatus.OK_200) {
-                logger.debug("HTTP connection to free@home system established successfullystatus code: {}", statusCode);
-                return true;
-            } else {
-                logger.warn("HTTP connection failed. Status code: {}, Reason: {}", statusCode, response.getReason());
-                return false;
-            }
-        } catch (URISyntaxException e) {
-            logger.warn("Invalid URI syntax for base URL: {}", baseUrl, e);
+            status = httpClient.newRequest(baseUrl + BRIDGE_URL_GETDEVICELIST)
+                    .timeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS).send().getStatus();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            logger.warn("HTTP connection attempt was interrupted", e);
-        } catch (TimeoutException e) {
-            logger.warn("HTTP connection attempt timed out", e);
         } catch (ExecutionException e) {
-            logger.warn("Error executing HTTP request", e);
-        } catch (Exception e) {
-            logger.warn("Unexpected error while opening HTTP connection", e);
+            logger.debug("SysAP check failed: {}", e.getMessage());
+            // The SysAP rejects credentials without a WWW-Authenticate header, which Jetty reports as a failure
+            if (e.getCause() instanceof HttpResponseException rejected) {
+                status = rejected.getResponse().getStatus();
+            }
+        } catch (TimeoutException | IllegalArgumentException e) {
+            logger.debug("SysAP check failed: {}", e.getMessage());
         }
 
-        return false;
+        logger.debug("SysAP check ended with status {}", status);
+        return status;
+    }
+
+    private void reportHttpFailure(int httpStatus) {
+        if (httpStatus == HttpStatus.UNAUTHORIZED_401) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/comm-error.wrong-credentials");
+        } else {
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.http-wrongpass-or-ip");
+        }
     }
 
     /**
@@ -625,10 +608,11 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      * Attempts to establish a WebSocket connection to the SysAP and handles authentication.
      *
      * @param monitor the monitor thread that requests the connection, the attempt is dropped if it was replaced
-     * @return true if the connection attempt is initiated successfully, false otherwise
+     * @return the connection attempt, already failed if it could not be started
      */
-    boolean connectWebsocketSession(FreeAtHomeWebsocketMonitorThread monitor) {
-        boolean ret = false;
+    CompletableFuture<Session> connectWebsocketSession(FreeAtHomeWebsocketMonitorThread monitor) {
+        CompletableFuture<Session> connectionAttempt = CompletableFuture
+                .failedFuture(new IllegalStateException("The connection was closed"));
 
         // Create the WebSocket URI using the configured IP address
         URI uri = URI.create("ws://" + ipAddress + "/fhapi/v1/api/ws");
@@ -666,10 +650,10 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
             if (!isCurrentConnection) {
                 localWebsocketClient.stop();
-                return false;
+                return connectionAttempt;
             }
 
-            ClientUpgradeRequest request = new ClientUpgradeRequest();
+            ClientUpgradeRequest request = new ClientUpgradeRequest(uri);
             request.setHeader("Authorization", authField);
 
             // Set the timeout for the WebSocket upgrade process (i.e., the time allowed for the handshake to
@@ -678,12 +662,12 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             // applies specifically to the WebSocket upgrade request.
             // The timeout is specified in SECONDS, using `TimeUnit.SECONDS`.
             request.setTimeout(BRIDGE_WEBSOCKET_TIMEOUT, TimeUnit.SECONDS);
-            localWebsocketClient.connect(listener, uri, request);
+            connectionAttempt = localWebsocketClient.connect(listener, request);
 
             logger.debug("WebSocket connection attempt initiated, timeout: {} seconds", BRIDGE_WEBSOCKET_TIMEOUT);
-            ret = true;
         } catch (Exception e) {
             logger.debug("Error by opening Websocket connection [{}]", e.getMessage());
+            connectionAttempt = CompletableFuture.failedFuture(e);
 
             try {
                 localWebsocketClient.stop();
@@ -692,7 +676,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             }
         }
 
-        return ret;
+        return connectionAttempt;
     }
 
     /**
@@ -823,19 +807,19 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
         scheduler.execute(() -> {
             // Open Http connection
-            boolean httpConnected = openHttpConnection();
+            int httpStatus = probeHttpConnection();
 
             synchronized (this) {
                 if (!initialization.equals(currentInitialization)) {
                     return;
                 }
 
-                httpConnectionOK.set(httpConnected);
+                httpConnectionOK.set(httpStatus == HttpStatus.OK_200);
 
                 boolean thingReachable = true;
 
-                if (!httpConnected) {
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.http-wrongpass-or-ip");
+                if (httpStatus != HttpStatus.OK_200) {
+                    reportHttpFailure(httpStatus);
 
                     thingReachable = false;
                 }
@@ -889,7 +873,9 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
          * @param client the client that this monitor connects
          */
         FreeAtHomeWebsocketMonitorThread(WebSocketClient client) {
+            super("OH-binding-" + getThing().getUID());
             this.client = client;
+            setDaemon(true);
         }
 
         /**
@@ -936,6 +922,12 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                                             System.currentTimeMillis());
                                     sendWebsocketPing();
                                 }
+
+                                FreeAtHomeWebsocketListener localListener = websocketListener;
+                                if (localListener != null && isSocketConnectionAlive()
+                                        && getThing().getStatus() != ThingStatus.ONLINE) {
+                                    updateConnectionStatus(localListener);
+                                }
                             }
                             logger.debug("Socket connection closed - isSocketConnectionAlive == false");
                         } else {
@@ -947,9 +939,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                         logger.debug("Delaying (re)connect request by {} seconds", BRIDGE_WEBSOCKET_RECONNECT_DELAY);
                         TimeUnit.SECONDS.sleep(BRIDGE_WEBSOCKET_RECONNECT_DELAY);
                     } else {
-                        logger.debug("httpConnectionOK NOT True, this should not happen");
-                        logger.debug("Retrying in {} seconds", BRIDGE_WEBSOCKET_RECONNECT_DELAY);
-                        TimeUnit.SECONDS.sleep(BRIDGE_WEBSOCKET_RECONNECT_DELAY);
+                        repeatHttpCheck();
                     }
                 } catch (InterruptedException e) {
                     // Handle thread interruption (e.g., during shutdown)
@@ -972,6 +962,26 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             logger.debug("WebSocket monitor thread stopped");
         }
 
+        private void repeatHttpCheck() throws InterruptedException {
+            TimeUnit.SECONDS.sleep(BRIDGE_WEBSOCKET_RECONNECT_DELAY);
+
+            int httpStatus = probeHttpConnection();
+
+            synchronized (FreeAtHomeBridgeHandler.this) {
+                if (!equals(socketMonitor)) {
+                    return;
+                }
+                httpConnectionOK.set(httpStatus == HttpStatus.OK_200);
+                if (httpStatus != HttpStatus.OK_200) {
+                    reportHttpFailure(httpStatus);
+                }
+            }
+
+            if (httpStatus == HttpStatus.UNAUTHORIZED_401) {
+                TimeUnit.SECONDS.sleep(BRIDGE_REJECTED_RECONNECT_DELAY);
+            }
+        }
+
         private boolean connectSession() throws InterruptedException {
             int delay = reconnectDelay.get();
 
@@ -986,40 +996,40 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
             logger.debug("Server connecting to websocket");
 
-            if (!connectWebsocketSession(this)) {
-                reportConnectionFailure();
-                return false;
-            }
+            CompletableFuture<Session> connectionAttempt = connectWebsocketSession(this);
+            boolean rejected = false;
 
-            // Wait for connection to be established or fail with a timeout
-            boolean connected;
-            lock.lock();
             try {
-                connected = websocketSession != null
-                        || websocketSessionEstablished.await(BRIDGE_WEBSOCKET_TIMEOUT, TimeUnit.SECONDS)
-                                && websocketSession != null;
+                connectionAttempt.get(BRIDGE_WEBSOCKET_TIMEOUT, TimeUnit.SECONDS);
+
+                if (isSocketConnectionAlive()) {
+                    logger.debug("WebSocket session successfully established");
+                    reconnectDelay.set(0); // Reset delay on successful connection
+                    return true;
+                }
+            } catch (ExecutionException | TimeoutException e) {
+                logger.debug("WebSocket connection failed: {}", e.toString());
+                rejected = e.getCause() instanceof UpgradeException refusal
+                        && refusal.getResponseStatusCode() == HttpStatus.UNAUTHORIZED_401;
             } finally {
-                lock.unlock();
+                connectionAttempt.cancel(true);
             }
 
-            if (!connected) {
-                logger.trace("WebSocket connection timed out or failed during establishment");
-                reportConnectionFailure();
-                return false;
-            }
-
-            logger.debug("WebSocket session successfully established");
-            reconnectDelay.set(0); // Reset delay on successful connection
-            return true;
+            reportConnectionFailure(rejected);
+            return false;
         }
 
-        private void reportConnectionFailure() {
+        private void reportConnectionFailure(boolean rejected) {
             synchronized (FreeAtHomeBridgeHandler.this) {
                 if (equals(socketMonitor)) {
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.general-websocket-issue");
+                    if (rejected) {
+                        updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/comm-error.wrong-credentials");
+                    } else {
+                        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.general-websocket-issue");
+                    }
                 }
             }
-            reconnectDelay.set(BRIDGE_WEBSOCKET_RECONNECT_DELAY);
+            reconnectDelay.set(rejected ? BRIDGE_REJECTED_RECONNECT_DELAY : BRIDGE_WEBSOCKET_RECONNECT_DELAY);
         }
     }
 
@@ -1093,6 +1103,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                     return;
                 }
                 websocketSession = localSession;
+                lastReceivedTime = System.currentTimeMillis();
             }
             localSession.setIdleTimeout(java.time.Duration.ofSeconds(2L * BRIDGE_WEBSOCKET_KEEPALIVE));
             // Unit is milliseconds,
@@ -1105,33 +1116,30 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             logger.debug("WebSocket connection to SysAP established successfully, timeout: {} ms",
                     localSession.getIdleTimeout());
 
-            // Fetch the SysAP version after a successful connection establishment
-            boolean versionFetched = fetchSysapVersion();
-
-            synchronized (this) {
-                if (!listener.equals(websocketListener)) {
-                    return;
-                }
-
-                if (versionFetched) {
-                    logger.debug("SysAP version fetched successfully after reconnect: {}", sysapVersion);
-                    updateStatus(ThingStatus.ONLINE); // Set the status to ONLINE
-                } else {
-                    logger.warn("Failed to fetch SysAP version after successful reconnect");
-                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/comm-error.fetch-version-error");
-                }
-
-                lastReceivedTime = System.currentTimeMillis();
-            }
+            updateConnectionStatus(listener);
         } else {
             logger.debug("Socket Connected - Timeout (invalid) - session: (invalid)");
         }
+    }
 
-        lock.lock();
-        try {
-            websocketSessionEstablished.signal();
-        } finally {
-            lock.unlock();
+    /**
+     * Fetches the SysAP version over an established connection and sets the gateway status accordingly.
+     */
+    private void updateConnectionStatus(FreeAtHomeWebsocketListener listener) {
+        boolean versionFetched = fetchSysapVersion();
+
+        synchronized (this) {
+            if (!listener.equals(websocketListener) || websocketSession == null) {
+                return;
+            }
+
+            if (versionFetched) {
+                logger.debug("SysAP version fetched successfully after reconnect: {}", sysapVersion);
+                updateStatus(ThingStatus.ONLINE); // Set the status to ONLINE
+            } else {
+                logger.debug("Failed to fetch SysAP version after successful reconnect");
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/comm-error.fetch-version-error");
+            }
         }
     }
 
