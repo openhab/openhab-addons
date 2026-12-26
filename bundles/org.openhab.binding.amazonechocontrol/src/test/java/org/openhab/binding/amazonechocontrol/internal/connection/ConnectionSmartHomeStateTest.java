@@ -18,6 +18,7 @@ import static org.hamcrest.Matchers.anEmptyMap;
 import static org.hamcrest.Matchers.arrayWithSize;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
@@ -35,6 +36,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashMap;
@@ -53,14 +55,18 @@ import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.client.Result;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.io.Content;
+import org.hamcrest.Matcher;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.amazonechocontrol.internal.ConnectionException;
+import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeCapability;
 import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeDevice;
 import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.SmartHomeBaseDevice;
+import org.openhab.binding.amazonechocontrol.internal.smarthome.HandlerAcousticEventSensor;
+import org.openhab.binding.amazonechocontrol.internal.smarthome.HandlerPowerController;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -82,6 +88,11 @@ public class ConnectionSmartHomeStateTest {
     private static final String GRAPHQL_POWER_ON = "{\"data\":{\"listEndpoints\":{\"endpoints\":[{\"id\":\""
             + ENDPOINT_ID + "\",\"features\":[{\"name\":\"power\",\"properties\":[{\"__typename\":\"Power\","
             + "\"powerStateValue\":\"ON\"}]}]}]}}}";
+    private static final String TOO_MANY_REQUESTS = "{\"message\":\"Too many requests. Try again in some time.\"}";
+    private static final Matcher<String> PHOENIX_READ = containsString("stateRequests");
+    private static final Matcher<String> GRAPHQL_READ = containsString("getEndpointFeatures");
+    private static final Matcher<String> PHOENIX_COMMAND = containsString("controlRequests");
+    private static final Matcher<String> GRAPHQL_COMMAND = containsString("setEndpointFeatures");
     private static final String ACKNOWLEDGED = "{\"data\":{\"setEndpointFeatures\":{\"featureControlResponses\":"
             + "[{\"code\":\"SUCCESS\"}],\"errors\":[]}}}";
 
@@ -91,6 +102,8 @@ public class ConnectionSmartHomeStateTest {
     private final Request request = mock(Request.class, RETURNS_SELF);
     private @NonNullByDefault({}) Connection connection;
     private String responseBody = "{\"deviceStates\":[]}";
+    private @Nullable String amazonErrorType;
+    private Duration now = Duration.ofDays(-1);
     private final Deque<Integer> nextStatuses = new ArrayDeque<>();
     private final Deque<String> nextBodies = new ArrayDeque<>();
 
@@ -116,7 +129,7 @@ public class ConnectionSmartHomeStateTest {
             return null;
         }).when(request).send(any(Response.CompleteListener.class));
         when(httpClient.newRequest(any(URI.class))).thenReturn(request);
-        connection = new Connection(null, new Gson(), httpClient);
+        connection = new Connection(null, new Gson(), httpClient, () -> now.toNanos());
     }
 
     @AfterEach
@@ -233,7 +246,7 @@ public class ConnectionSmartHomeStateTest {
         Set<SmartHomeBaseDevice> devices = new HashSet<>(Set.of(device(null)));
         for (int i = 0; i < GraphQlSmartHome.ENDPOINTS_PER_REQUEST; i++) {
             endpointIdByEntityId.put("entity" + i, "amzn1.alexa.endpoint.entity" + i);
-            devices.add(device("appliance" + i, "entity" + i));
+            devices.add(device("appliance" + i, "entity" + i, HandlerPowerController.INTERFACE));
         }
         connection.setSmartHomeEndpointIds(endpointIdByEntityId);
         return devices;
@@ -265,13 +278,238 @@ public class ConnectionSmartHomeStateTest {
     }
 
     @Test
-    public void testAThrottledPhoenixStateRequestIsNotRepeatedThroughGraphQl() {
+    public void testAThrottledPhoenixStateRequestIsAnsweredThroughGraphQl() throws Exception {
         connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
-        nextStatuses.add(429);
-        nextBodies.add(BLOCKED_PAGE);
+        throttleNextRequest();
+        nextBodies.add(GRAPHQL_POWER_ON);
+
+        Map<String, JsonArray> states = connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+
+        assertThat(states.keySet(), contains(APPLIANCE_ID));
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ));
+    }
+
+    @Test
+    public void testAThrottlingExceptionWithoutStatus429IsAnsweredThroughGraphQl() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        amazonErrorType = "ThrottlingException";
+        nextStatuses.add(400);
+        nextBodies.add("{}");
+        responseBody = GRAPHQL_POWER_ON;
+
+        connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+        connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ, GRAPHQL_READ));
+    }
+
+    @Test
+    public void testThrottledPhoenixIsAskedAgainOnlyAfterThePause() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        throttleNextRequest();
+        responseBody = GRAPHQL_POWER_ON;
+        connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+
+        now = now.plus(ThrottlePause.LENGTH).minusNanos(1);
+        connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+        now = now.plusNanos(1);
+        connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ, GRAPHQL_READ, PHOENIX_READ));
+    }
+
+    @Test
+    public void testNothingIsSentDuringThePauseWithoutAGraphQlEndpoint() {
+        throttleNextRequest();
 
         assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
-        assertThat(sentContents(), contains(containsString("stateRequests")));
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+
+        assertThat(sentContents(), contains(PHOENIX_READ));
+    }
+
+    @Test
+    public void testNothingIsSentDuringThePauseForGuardWhichGraphQlCannotRead() {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        Set<SmartHomeBaseDevice> guard = Set.of(device(APPLIANCE_ID, ENTITY_ID, HandlerAcousticEventSensor.INTERFACE));
+        throttleNextRequest();
+
+        for (int poll = 0; poll < 6; poll++) {
+            assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(guard));
+            now = now.plusSeconds(9);
+        }
+
+        assertThat(sentContents(), contains(PHOENIX_READ));
+    }
+
+    @Test
+    public void testNothingIsSentWhilePhoenixAndGraphQlAreBothThrottled() {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        throttleNextRequest();
+        throttleNextRequest();
+
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ));
+    }
+
+    @Test
+    public void testAThrottledCommandIsSentThroughGraphQl() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        throttleNextRequest();
+        nextBodies.add(ACKNOWLEDGED);
+
+        connection.smartHomeCommand(ENTITY_ID, "turnOn", Map.of());
+
+        assertThat(sentContents(), contains(PHOENIX_COMMAND, GRAPHQL_COMMAND));
+    }
+
+    @Test
+    public void testAThrottledCommandWithoutAGraphQlCounterpartIsNotRepeated() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        throttleNextRequest();
+
+        connection.smartHomeCommand(ENTITY_ID, "lockAction", Map.of("targetLockState.value", "LOCKED"));
+
+        assertThat(sentContents(), contains(PHOENIX_COMMAND));
+    }
+
+    @Test
+    public void testACommandThatBothApisThrottleIsSentOnceToEach() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        throttleNextRequest();
+        throttleNextRequest();
+
+        connection.smartHomeCommand(ENTITY_ID, "turnOn", Map.of());
+
+        assertThat(sentContents(), contains(PHOENIX_COMMAND, GRAPHQL_COMMAND));
+    }
+
+    @Test
+    public void testACommandIsSentAlthoughTheStateRequestsOfBothApisArePaused() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        throttleNextRequest();
+        throttleNextRequest();
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+        throttleNextRequest();
+        nextBodies.add(ACKNOWLEDGED);
+
+        connection.smartHomeCommand(ENTITY_ID, "turnOn", Map.of());
+
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ, PHOENIX_COMMAND, GRAPHQL_COMMAND));
+    }
+
+    @Test
+    public void testBothApisAreAskedAgainAfterThePause() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        for (int read = 0; read < 2; read++) {
+            throttleNextRequest();
+            throttleNextRequest();
+            assertThrows(ConnectionException.class,
+                    () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+            now = now.plus(ThrottlePause.LENGTH);
+        }
+
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ, PHOENIX_READ, GRAPHQL_READ));
+    }
+
+    @Test
+    public void testABlockedPhoenixDoesNotEndThePauseOfGraphQl() {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        nextStatuses.addAll(List.of(403, 429, 403));
+        nextBodies.addAll(List.of(BLOCKED_PAGE, TOO_MANY_REQUESTS, BLOCKED_PAGE));
+
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ, PHOENIX_READ));
+    }
+
+    @Test
+    public void testOnlyDevicesGraphQlCanReadAreAskedForWhileThrottled() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID, "guardEntity", "guardEndpoint"));
+        throttleNextRequest();
+        nextBodies.add(GRAPHQL_POWER_ON);
+
+        connection.getSmartHomeDeviceStatesJson(
+                Set.of(device(null), device("guardAppliance", "guardEntity", HandlerAcousticEventSensor.INTERFACE)));
+
+        assertThat(sentContents().get(1), allOf(containsString(ENDPOINT_ID), not(containsString("guardEndpoint"))));
+    }
+
+    @Test
+    public void testABlockedRequestForGuardIsStillSentThroughGraphQl() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        nextStatuses.add(403);
+        nextBodies.add(BLOCKED_PAGE);
+        nextBodies.add(GRAPHQL_POWER_ON);
+
+        connection.getSmartHomeDeviceStatesJson(
+                Set.of(device(APPLIANCE_ID, ENTITY_ID, HandlerAcousticEventSensor.INTERFACE)));
+
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ));
+    }
+
+    @Test
+    public void testABlockedPhoenixIsAskedAgainAtTheNextPoll() throws Exception {
+        connection.setSmartHomeEndpointIds(Map.of(ENTITY_ID, ENDPOINT_ID));
+        for (int poll = 0; poll < 2; poll++) {
+            nextStatuses.add(403);
+            nextBodies.add(BLOCKED_PAGE);
+            nextStatuses.add(200);
+            nextBodies.add(GRAPHQL_POWER_ON);
+            connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+        }
+
+        assertThat(sentContents(), contains(PHOENIX_READ, GRAPHQL_READ, PHOENIX_READ, GRAPHQL_READ));
+    }
+
+    @Test
+    public void testAReadThatIsHeldBackDoesNotLookLikeAnAnswerFromAmazon() {
+        throttleNextRequest();
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+
+        ConnectionException heldBack = assertThrows(ConnectionException.class,
+                () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+
+        assertThat(heldBack.getHttpStatus(), is(0));
+    }
+
+    @Test
+    public void testAReadThatIsHeldBackDoesNotExtendThePause() throws Exception {
+        throttleNextRequest();
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+        now = now.plus(ThrottlePause.LENGTH).minusNanos(1);
+        assertThrows(ConnectionException.class, () -> connection.getSmartHomeDeviceStatesJson(Set.of(device(null))));
+        now = now.plusNanos(1);
+
+        connection.getSmartHomeDeviceStatesJson(Set.of(device(null)));
+
+        assertThat(sentContents(), contains(PHOENIX_READ, PHOENIX_READ));
+    }
+
+    @Test
+    public void testEveryEndpointIsReachedAlthoughTheSecondBatchIsAlwaysThrottled() throws Exception {
+        Set<SmartHomeBaseDevice> devices = devicesForTwoGraphQlBatches();
+        throttleNextRequest();
+        for (int read = 0; read < 50; read++) {
+            nextStatuses.add(200);
+            nextBodies.add(GRAPHQL_POWER_ON);
+            throttleNextRequest();
+            connection.getSmartHomeDeviceStatesJson(devices);
+        }
+
+        List<String> requests = sentContents();
+        assertThat(requests, hasSize(101));
+        Set<String> answeredBatches = new HashSet<>();
+        for (int read = 0; read < 50; read++) {
+            answeredBatches.add(requests.get(2 * read + 1));
+        }
+        for (int i = 0; i < GraphQlSmartHome.ENDPOINTS_PER_REQUEST; i++) {
+            assertThat(answeredBatches, hasItem(containsString("\"amzn1.alexa.endpoint.entity" + i + "\"")));
+        }
+        assertThat(answeredBatches, hasItem(containsString(ENDPOINT_ID)));
     }
 
     @Test
@@ -299,6 +537,11 @@ public class ConnectionSmartHomeStateTest {
                 allOf(containsString("setEndpointFeatures"), containsString(ENDPOINT_ID), containsString("turnOn")));
     }
 
+    private void throttleNextRequest() {
+        nextStatuses.add(429);
+        nextBodies.add(TOO_MANY_REQUESTS);
+    }
+
     @SuppressWarnings("null")
     private List<String> sentContents() {
         ArgumentCaptor<Request.Content> content = ArgumentCaptor.captor();
@@ -321,23 +564,27 @@ public class ConnectionSmartHomeStateTest {
     }
 
     private static SmartHomeBaseDevice device(@Nullable List<String> mergedIds) {
-        JsonSmartHomeDevice device = new JsonSmartHomeDevice();
-        device.applianceId = APPLIANCE_ID;
-        device.entityId = ENTITY_ID;
+        JsonSmartHomeDevice device = device(APPLIANCE_ID, ENTITY_ID, HandlerPowerController.INTERFACE);
         device.mergedApplianceIds = mergedIds;
         return device;
     }
 
-    private static SmartHomeBaseDevice device(String applianceId, String entityId) {
+    private static JsonSmartHomeDevice device(String applianceId, String entityId, String interfaceName) {
+        JsonSmartHomeCapability capability = new JsonSmartHomeCapability();
+        capability.interfaceName = interfaceName;
         JsonSmartHomeDevice device = new JsonSmartHomeDevice();
         device.applianceId = applianceId;
         device.entityId = entityId;
+        device.capabilities = List.of(capability);
         return device;
     }
 
     @SuppressWarnings("null")
     private Response jsonResponse(int status) {
-        HttpFields headers = HttpFields.build().add("Content-Type", "application/json");
+        HttpFields.Mutable headers = HttpFields.build().add("Content-Type", "application/json");
+        if (status != 200 && amazonErrorType instanceof String errorType) {
+            headers.add("x-amzn-ErrorType", errorType);
+        }
         Response response = mock(Response.class);
         when(response.getRequest()).thenReturn(request);
         when(response.getStatus()).thenReturn(status);

@@ -33,6 +33,7 @@ import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -55,6 +56,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
@@ -162,6 +164,8 @@ public class Connection {
     // The request builder holds this exact instance, so it must never be replaced, only cleared.
     private final CookieManager cookieManager = new CookieManager();
     private final HttpRequestBuilder requestBuilder;
+    private final ThrottlePause phoenixStatePause;
+    private final ThrottlePause graphQlStatePause;
     private @Nullable Date verifyTime;
     private volatile boolean closed = false;
     private long connectionRenewalTime = 0;
@@ -194,7 +198,13 @@ public class Connection {
     }
 
     public Connection(@Nullable Connection oldConnection, Gson gson, HttpClient httpClient) {
+        this(oldConnection, gson, httpClient, System::nanoTime);
+    }
+
+    Connection(@Nullable Connection oldConnection, Gson gson, HttpClient httpClient, LongSupplier nanoClock) {
         this.gson = gson;
+        this.phoenixStatePause = new ThrottlePause(nanoClock);
+        this.graphQlStatePause = new ThrottlePause(nanoClock);
 
         this.requestBuilder = new HttpRequestBuilder(httpClient, cookieManager, gson);
         if (oldConnection != null) {
@@ -728,15 +738,25 @@ public class Connection {
 
     public Map<String, JsonArray> getSmartHomeDeviceStatesJson(Set<SmartHomeBaseDevice> devices)
             throws ConnectionException {
+        if (!phoenixStatePause.isOver()) {
+            Map<String, String> readableByGraphQl = graphQlReadableEndpointsOf(devices);
+            if (readableByGraphQl.isEmpty()) {
+                throw new ConnectionException("Phoenix state requests are paused, because Amazon throttled them");
+            }
+            return getGraphQlStates(readableByGraphQl);
+        }
         Map<String, String> applianceIdByEndpointId = graphQlEndpointsOf(devices);
         try {
             return getPhoenixStates(devices, applianceIdByEndpointId.isEmpty());
         } catch (ConnectionException phoenixFailure) {
-            if (!isRejectedByAmazon(phoenixFailure) || applianceIdByEndpointId.isEmpty()) {
+            if (isThrottled(phoenixFailure)) {
+                phoenixStatePause.start();
+                applianceIdByEndpointId = graphQlReadableEndpointsOf(devices);
+            }
+            if (applianceIdByEndpointId.isEmpty() || !isRejectedByAmazon(phoenixFailure)) {
                 throw phoenixFailure;
             }
-            logger.debug("Phoenix state request failed with status {}, reading {} endpoints through GraphQL",
-                    phoenixFailure.getHttpStatus(), applianceIdByEndpointId.size());
+            logger.debug("Phoenix state request failed with status {}", phoenixFailure.getHttpStatus());
             try {
                 return getGraphQlStates(applianceIdByEndpointId);
             } catch (ConnectionException graphQlFailure) {
@@ -746,7 +766,11 @@ public class Connection {
         }
     }
 
-    private Map<String, String> graphQlEndpointsOf(Set<SmartHomeBaseDevice> devices) {
+    private Map<String, String> graphQlReadableEndpointsOf(Set<SmartHomeBaseDevice> devices) {
+        return graphQlEndpointsOf(devices.stream().filter(GraphQlSmartHome::canReadStateOf).toList());
+    }
+
+    private Map<String, String> graphQlEndpointsOf(Collection<SmartHomeBaseDevice> devices) {
         Map<String, String> endpointIdByEntityId = smartHomeEndpointIdByEntityId;
         Map<String, String> applianceIdByEndpointId = new HashMap<>();
         for (SmartHomeBaseDevice device : devices) {
@@ -762,7 +786,13 @@ public class Connection {
 
     private Map<String, JsonArray> getGraphQlStates(Map<String, String> applianceIdByEndpointId)
             throws ConnectionException {
-        List<String> endpointIds = List.copyOf(applianceIdByEndpointId.keySet());
+        if (!graphQlStatePause.isOver()) {
+            throw new ConnectionException("GraphQL state requests are paused, because Amazon throttled them");
+        }
+        logger.debug("Reading the states of {} endpoints through GraphQL", applianceIdByEndpointId.size());
+        List<String> endpointIds = new ArrayList<>(applianceIdByEndpointId.keySet());
+        // A throttled batch ends the read, so a fixed order would never reach the endpoints behind it.
+        Collections.shuffle(endpointIds);
         Map<String, JsonArray> statesByApplianceId = new HashMap<>();
         ConnectionException firstFailure = null;
         for (int from = 0; from < endpointIds.size(); from += GraphQlSmartHome.ENDPOINTS_PER_REQUEST) {
@@ -783,7 +813,10 @@ public class Connection {
                 } else {
                     firstFailure.addSuppressed(batchFailure);
                 }
-                if (HttpRequestBuilder.isThrottled(batchFailure.getHttpStatus(), batchFailure.getAmazonErrorType())) {
+                if (isThrottled(batchFailure)) {
+                    if (statesByApplianceId.isEmpty()) {
+                        graphQlStatePause.start();
+                    }
                     break;
                 }
             }
@@ -809,8 +842,11 @@ public class Connection {
     }
 
     private static boolean isRejectedByAmazon(ConnectionException failure) {
-        return failure.getHttpStatus() >= 400
-                && !HttpRequestBuilder.isThrottled(failure.getHttpStatus(), failure.getAmazonErrorType());
+        return failure.getHttpStatus() >= 400;
+    }
+
+    private static boolean isThrottled(ConnectionException failure) {
+        return HttpRequestBuilder.isThrottled(failure.getHttpStatus(), failure.getAmazonErrorType());
     }
 
     private Map<String, JsonArray> getPhoenixStates(Set<SmartHomeBaseDevice> devices, boolean retryClientErrors)
