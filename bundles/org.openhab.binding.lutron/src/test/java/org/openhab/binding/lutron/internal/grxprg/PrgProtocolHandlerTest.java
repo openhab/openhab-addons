@@ -375,7 +375,7 @@ public class PrgProtocolHandlerTest {
 
     @Test
     public void responsesAfterAFailedLoginAreNotKept() throws Exception {
-        // The session keeps the login callback until the next connection attempt
+        // The session may already have picked the login callback for them
         ManualSession manualSession = new ManualSession("login", "~ERROR # 101 OK", "~:rs 1 1 OK");
         assertEquals("login failed", new PrgProtocolHandler(manualSession, callback).login("lutron"));
 
@@ -384,6 +384,7 @@ public class PrgProtocolHandlerTest {
 
         assertEquals(0, assertInstanceOf(PrgProtocolHandler.NoDispatchingCallback.class, manualSession.loginCallback())
                 .cachedResponses());
+        assertTrue(manualSession.isCurrentCallback(null), "the login callback was left for the next connection");
         verifyNoInteractions(callback);
     }
 

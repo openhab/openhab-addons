@@ -331,8 +331,9 @@ class PrgProtocolHandler {
         try {
             return login(username, callback);
         } finally {
-            // The callback stays set until the next connection attempt if the login failed
+            // If the login failed, nothing takes what still arrives, and the next one must not find this callback
             callback.stopCaching();
+            session.replaceCallback(callback, null);
         }
     }
 

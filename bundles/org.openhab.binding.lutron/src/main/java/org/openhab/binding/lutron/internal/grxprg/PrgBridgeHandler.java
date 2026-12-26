@@ -18,6 +18,7 @@ import java.time.ZonedDateTime;
 import java.util.GregorianCalendar;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
@@ -41,6 +42,8 @@ import org.slf4j.LoggerFactory;
  */
 public class PrgBridgeHandler extends BaseBridgeHandler {
 
+    private static final int TELNET_PORT = 23;
+
     private Logger logger = LoggerFactory.getLogger(PrgBridgeHandler.class);
 
     /**
@@ -59,12 +62,22 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
     private ScheduledFuture<?> retryConnectionJob;
 
     /**
+     * Whether a connection attempt is in progress. Attempts share the session, so they must not overlap.
+     */
+    private final AtomicBoolean connecting = new AtomicBoolean();
+
+    /**
      * Constructs the handler from the {@link Bridge}. Simply calls the super constructor with the {@link Bridge},
      * creates the session (unconnected) and the protocol handler.
      *
      * @param bridge a non-null {@link Bridge} the handler is for
      */
     public PrgBridgeHandler(Bridge bridge) {
+        this(bridge, TELNET_PORT);
+    }
+
+    // Package-private only so that unit tests can connect to a fake interface on another port
+    PrgBridgeHandler(Bridge bridge, int port) {
         super(bridge);
 
         if (bridge == null) {
@@ -72,7 +85,7 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
         }
 
         final PrgBridgeConfig config = getPrgBridgeConfig();
-        session = new SocketSession(getThing().getUID().getAsString(), config.getIpAddress(), 23);
+        session = new SocketSession(getThing().getUID().getAsString(), config.getIpAddress(), port);
 
         protocolHandler = new PrgProtocolHandler(session, new PrgHandlerCallback() {
             @Override
@@ -256,9 +269,26 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
     /**
      * Attempts to connect to the PRG unit. If successfully connect, the {@link PrgProtocolHandler#login()} will be
      * called to log into the unit. If a connection cannot be established (or login failed), the connection attempt will
-     * be retried later (via {@link #retryConnect()})
+     * be retried later (via {@link #retryConnect()}). Does nothing if an attempt is in progress, for example one that
+     * waits for an unreachable unit while a command fails and requests another. That attempt retries by itself.
      */
     private void connect() {
+        if (!connecting.compareAndSet(false, true)) {
+            logger.debug("Connection attempt skipped because another one is in progress");
+            return;
+        }
+        final boolean success;
+        try {
+            success = connectAndLogin();
+        } finally {
+            connecting.set(false);
+        }
+        if (!success) {
+            retryConnect();
+        }
+    }
+
+    private boolean connectAndLogin() {
         final PrgBridgeConfig config = getPrgBridgeConfig();
 
         String response = "Server is offline - will try to reconnect later";
@@ -270,14 +300,14 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
             if (response == null) {
                 // The login has already set the status. The connection may have ended since, so don't set it to ONLINE
                 // here.
-                return;
+                return true;
             }
         } catch (Exception e) {
             logger.error("Exception during connection attempt", e);
         }
 
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, response);
-        retryConnect();
+        return false;
     }
 
     /**

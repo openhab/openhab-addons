@@ -114,7 +114,7 @@ public class SocketSession {
      * for a session that has been disconnected in the meantime.
      *
      * @param expected the callback to replace
-     * @param callback a non-null {@link SocketSessionCallback} to use from now on
+     * @param callback the {@link SocketSessionCallback} to use from now on, or null for none
      */
     void replaceCallback(SocketSessionCallback expected, SocketSessionCallback callback) {
         synchronized (stateLock) {
