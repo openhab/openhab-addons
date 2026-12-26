@@ -15,6 +15,7 @@ package org.openhab.binding.ocpp.internal.handler;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -40,6 +41,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -65,7 +67,10 @@ import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
+import eu.chargetime.ocpp.model.Confirmation;
 import eu.chargetime.ocpp.model.Request;
+import eu.chargetime.ocpp.model.core.AvailabilityStatus;
+import eu.chargetime.ocpp.model.core.ChangeAvailabilityConfirmation;
 import eu.chargetime.ocpp.model.core.ChargePointErrorCode;
 import eu.chargetime.ocpp.model.core.ChargePointStatus;
 import eu.chargetime.ocpp.model.core.ChargingProfilePurposeType;
@@ -1012,6 +1017,11 @@ class OcppConnectorHandlerTest {
         assertChannel(CHANNEL_SESSION_ENERGY, wattHours(5000));
     }
 
+    private void moveToConnector(int connectorId) {
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("connectorId", connectorId)));
+        handler.thingUpdated(thing);
+    }
+
     private void startTransaction(int transactionId) {
         handler.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 100,
                 java.time.ZonedDateTime.now(java.time.ZoneOffset.UTC)), transactionId);
@@ -1268,6 +1278,231 @@ class OcppConnectorHandlerTest {
         clearInvocations(callback);
         command(CHANNEL_TRANSACTION_ID, RefreshType.REFRESH);
         assertChannel(CHANNEL_TRANSACTION_ID, new DecimalType(8));
+    }
+
+    @Test
+    void anEditedConnectorIdLeavesTheLimitAndPauseOfThePreviousConnectorBehind() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+        command(CHANNEL_PAUSE, OnOffType.ON);
+        clearInvocations(callback);
+        moveToConnector(2);
+        assertChannel(CHANNEL_PAUSE, OnOffType.OFF);
+        assertChannel(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
+        clearInvocations(chargePoint);
+
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(16));
+
+        verify(chargePoint)
+                .send(argThat(r -> r instanceof SetChargingProfileRequest profile && profile.getConnectorId() == 2
+                        && profile.getCsChargingProfiles().getChargingSchedule().getChargingSchedulePeriod()[0]
+                                .getLimit() == 16.0));
+    }
+
+    @Test
+    void aStopRememberedForThePreviousConnectorIsNotReleasedOnTheNewOne() {
+        rememberStop();
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        when(chargePoint.isReady()).thenReturn(false);
+        handler.initialize();
+
+        moveToConnector(2);
+
+        verify(thing).setProperty(PROPERTY_PERSISTED_STOP, null);
+    }
+
+    @Test
+    void theSessionOfThePreviousConnectorIsNotShownOnTheNewOne() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        startTransaction(7);
+        clearInvocations(callback);
+
+        moveToConnector(2);
+
+        assertChannel(CHANNEL_TRANSACTION_ID, UnDefType.UNDEF);
+        assertChannel(CHANNEL_METER_START, UnDefType.UNDEF);
+    }
+
+    @Test
+    void anAnswerForThePreviousConnectorIsNotShownOnTheNewOne() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        CompletableFuture<Confirmation> late = new CompletableFuture<>();
+        when(chargePoint.send(any())).thenReturn(late);
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+        moveToConnector(2);
+        clearInvocations(callback);
+
+        late.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+
+        verify(callback, never()).stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_CHARGE_LIMIT)), any());
+    }
+
+    @Test
+    void aClearThatFailsAfterTheMoveIsNotSentToTheNewConnector() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        CompletableFuture<Confirmation> late = new CompletableFuture<>();
+        when(chargePoint.send(any())).thenReturn(late);
+        command(CHANNEL_CLEAR_LIMIT, OnOffType.ON);
+        moveToConnector(2);
+        clearInvocations(chargePoint);
+
+        late.completeExceptionally(new IllegalStateException("Charger charger disconnected"));
+        handler.onChargePointReady();
+
+        verify(chargePoint, never()).send(any());
+    }
+
+    /** Runs in between claiming a limit and sending it: the third look a limit takes at the capabilities. */
+    private void betweenClaimAndSend(OcppChargePointHandler chargePoint, Runnable action) {
+        AtomicInteger looks = new AtomicInteger();
+        when(chargePoint.getCapabilities()).thenAnswer(invocation -> {
+            if (looks.incrementAndGet() == 3) {
+                action.run();
+            }
+            return ChargerCapabilities.unknown();
+        });
+    }
+
+    @Test
+    void aLimitClaimedBeforeTheMoveIsSentToNeitherConnector() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        betweenClaimAndSend(chargePoint, () -> moveToConnector(2));
+
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+
+        verify(chargePoint).registerConnector(2, handler);
+        verify(chargePoint, never()).send(argThat(SetChargingProfileRequest.class::isInstance));
+    }
+
+    @Test
+    void aLimitAboutToBeClaimedWhenTheThingMovesIsNotSent() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        clearInvocations(chargePoint);
+        AtomicBoolean moved = new AtomicBoolean();
+        when(chargePoint.isReady()).thenAnswer(invocation -> {
+            if (moved.compareAndSet(false, true)) {
+                moveToConnector(2);
+            }
+            return true;
+        });
+
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+
+        verify(chargePoint).registerConnector(2, handler);
+        verify(chargePoint, never()).send(argThat(request -> request instanceof SetChargingProfileRequest
+                || request instanceof ClearChargingProfileRequest));
+    }
+
+    @Test
+    void anAvailabilityAnswerForThePreviousConnectorIsNotShownOnTheNewOne() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        CompletableFuture<Confirmation> late = new CompletableFuture<>();
+        when(chargePoint.send(any())).thenReturn(late);
+        command(CHANNEL_AVAILABILITY, OnOffType.OFF);
+        moveToConnector(2);
+        clearInvocations(callback);
+
+        late.complete(new ChangeAvailabilityConfirmation(AvailabilityStatus.Accepted));
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void aLimitClaimedInATransactionThatEndsBeforeItIsSentGoesOutAsTheDefault() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        startTransaction(7);
+        betweenClaimAndSend(chargePoint, () -> endTransaction(7));
+
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+
+        verify(chargePoint).send(argThat(SetChargingProfileRequest.class::isInstance));
+        SetChargingProfileRequest carried = lastProfile(chargePoint);
+        assertEquals(ChargingProfilePurposeType.TxDefaultProfile,
+                carried.getCsChargingProfiles().getChargingProfilePurpose());
+        assertEquals(6.0, sentLimit(carried));
+    }
+
+    @Test
+    void aRememberedStopReleasedOnThePreviousConnectorDoesNotTouchTheNewOne() {
+        rememberStop();
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        CompletableFuture<Confirmation> release = new CompletableFuture<>();
+        when(chargePoint.send(argThat(ClearChargingProfileRequest.class::isInstance))).thenReturn(release);
+        handler.initialize();
+        verify(chargePoint).send(argThat(ClearChargingProfileRequest.class::isInstance));
+        moveToConnector(2);
+        command(CHANNEL_PAUSE, OnOffType.ON);
+        assertChannel(CHANNEL_PAUSE, OnOffType.ON);
+        clearInvocations(callback, thing);
+
+        release.complete(new ClearChargingProfileConfirmation(ClearChargingProfileStatus.Accepted));
+
+        verify(callback, never()).stateUpdated(any(), any());
+        verify(thing, never()).setProperty(any(), any());
+    }
+
+    @Test
+    void theLimitOfThePreviousChargePointIsNotShownOnTheNewOne() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+        Bridge other = mock(Bridge.class);
+        when(other.getHandler()).thenReturn(chargePoint);
+        ThingUID otherUID = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "other");
+        when(callback.getBridge(otherUID)).thenReturn(other);
+        when(thing.getBridgeUID()).thenReturn(otherUID);
+        clearInvocations(callback);
+
+        handler.thingUpdated(thing);
+
+        assertChannel(CHANNEL_CHARGE_LIMIT, UnDefType.UNDEF);
+    }
+
+    @Test
+    void anEditThatKeepsTheConnectorIdKeepsItsLimit() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(6));
+        moveToConnector(1);
+        clearInvocations(chargePoint);
+
+        command(CHANNEL_PAUSE, OnOffType.OFF);
+
+        verify(chargePoint).send(argThat(r -> r instanceof SetChargingProfileRequest profile
+                && profile.getCsChargingProfiles().getChargingSchedule().getChargingSchedulePeriod()[0]
+                        .getLimit() == 6.0));
     }
 
     @Test

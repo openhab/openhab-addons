@@ -119,6 +119,21 @@ class OcppTransactionRecoveryTest {
     }
 
     @Test
+    void aStopDoesNotFollowAThingThatMovedToAnotherConnector() {
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+        handler.onStartTransaction(start(1), 100);
+        when(server.transactionConnector(100, "charger")).thenReturn(1);
+        handler.unregisterConnector(1, connector);
+        handler.registerConnector(2, connector);
+
+        handler.onStopTransaction(stop(100));
+
+        verify(connector, never()).onTransactionStopped(any());
+        verify(server).forgetTransaction(100);
+    }
+
+    @Test
     void aStoppedTransactionIsReleasedBeforeItsConnectorIsTold() {
         OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
         handler.registerConnector(1, connector);
