@@ -281,6 +281,31 @@ class CurrentMapTest {
         assertEquals(List.of("saved maps", "rooms", "image", "positions", "image"), events);
     }
 
+    @Test
+    void keepsPublishedSavedMapsIfRefreshDoesNotReceiveThem() throws Exception {
+        EcovacsDevice device = deviceWithMap();
+        when(device.sendCommand(any(GetSavedMapsCommand.class))).thenThrow(new EcovacsApiException("timeout"));
+        List<List<SavedMap>> publishedSavedMaps = new CopyOnWriteArrayList<>();
+        CurrentMap map = new CurrentMap();
+
+        assertThrows(EcovacsApiException.class, () -> map.refresh(device, true, new CurrentMap.Publisher() {
+            @Override
+            public void publishRooms(@Nullable String rooms) {
+            }
+
+            @Override
+            public void publishImage() {
+            }
+
+            @Override
+            public void publishSavedMaps(List<SavedMap> savedMaps) {
+                publishedSavedMaps.add(savedMaps);
+            }
+        }));
+
+        assertEquals(List.of(), publishedSavedMaps);
+    }
+
     private static EcovacsDevice deviceWithMap() throws Exception {
         List<MapPoint> outline = List.of(new MapPoint(0, 0), new MapPoint(2000, 0), new MapPoint(2000, 1000),
                 new MapPoint(0, 1000));

@@ -195,9 +195,14 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
-        final EcovacsDevice device = this.device;
-        // the connection the command is sent with, to confirm it only as long as that connection is current
-        final int generation = connectionGeneration;
+        // the connection the command is sent with, read together with its device in sync with teardown(), to confirm
+        // the command only as long as that connection is current
+        final EcovacsDevice device;
+        final int generation;
+        synchronized (this) {
+            device = this.device;
+            generation = connectionGeneration;
+        }
         if (device == null) {
             logger.debug("{}: Ignoring command {}, no active connection", serialNumber, command);
             return;

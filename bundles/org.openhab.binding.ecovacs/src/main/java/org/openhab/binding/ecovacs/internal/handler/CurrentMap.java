@@ -45,6 +45,8 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 class CurrentMap {
     private List<SavedMap> savedMaps = List.of();
+    // counts the saved maps received from the device, to tell whether a refresh received them
+    private long savedMapsRevision;
     private String mapId = "";
     private final Object refreshLock = new Object();
     private @Nullable MapRenderer renderer;
@@ -83,10 +85,13 @@ class CurrentMap {
     void refresh(EcovacsDevice device, boolean withPositions, Publisher publisher)
             throws EcovacsApiException, InterruptedException {
         synchronized (refreshLock) {
+            long previousSavedMapsRevision = savedMapsRevision();
+            boolean savedMapsPublished = false;
             try {
                 boolean hasActiveMap = refreshLayout(device);
                 // the active map is published together with its first image and rooms
                 publisher.publishSavedMaps(savedMaps());
+                savedMapsPublished = true;
                 if (!hasActiveMap) {
                     publisher.publishRooms(null);
                     publisher.publishImage();
@@ -102,8 +107,11 @@ class CurrentMap {
                     publisher.publishImage();
                 }
             } catch (EcovacsApiException e) {
-                // a failed layout of another map still commits the saved maps, which name the new active map
-                publisher.publishSavedMaps(savedMaps());
+                // a failed layout of another map still commits the saved maps, which name the new active map; if this
+                // refresh didn't receive any, the saved maps published before stay
+                if (!savedMapsPublished && savedMapsRevision() != previousSavedMapsRevision) {
+                    publisher.publishSavedMaps(savedMaps());
+                }
                 if (!hasLayout()) {
                     publisher.publishRooms(null);
                 }
@@ -136,6 +144,7 @@ class CurrentMap {
             if (activeMap == null) {
                 synchronized (this) {
                     this.savedMaps = savedMaps;
+                    savedMapsRevision++;
                     clearMapData();
                 }
                 return false;
@@ -151,6 +160,7 @@ class CurrentMap {
             } catch (EcovacsApiException e) {
                 synchronized (this) {
                     this.savedMaps = savedMaps;
+                    savedMapsRevision++;
                     if (!mapId.equals(this.mapId)) {
                         clearMapData();
                     }
@@ -163,6 +173,7 @@ class CurrentMap {
                     clearMapData();
                 }
                 this.savedMaps = savedMaps;
+                savedMapsRevision++;
                 this.mapId = mapId;
                 this.renderer = renderer;
                 this.rooms = rooms;
@@ -180,6 +191,10 @@ class CurrentMap {
         positions = new MapPositions(null, null);
         traceId = "";
         trace.clear();
+    }
+
+    private synchronized long savedMapsRevision() {
+        return savedMapsRevision;
     }
 
     synchronized boolean hasLayout() {
