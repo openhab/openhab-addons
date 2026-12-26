@@ -21,12 +21,13 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.jellyfin.internal.api.ApiClientWrapper;
 import org.openhab.binding.jellyfin.internal.gen.current.model.UserDto;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * Integration test demonstrating the UUID deserialization fix with actual Jellyfin JSON data
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Verify UUID mapping with Jackson 3
  */
 public class UuidDeserializerIntegrationTest {
 

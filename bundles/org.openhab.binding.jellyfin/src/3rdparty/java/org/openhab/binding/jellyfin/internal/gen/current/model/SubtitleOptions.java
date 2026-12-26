@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -58,6 +58,7 @@ public class SubtitleOptions {
 
     public SubtitleOptions skipIfEmbeddedSubtitlesPresent(
             @org.eclipse.jdt.annotation.Nullable Boolean skipIfEmbeddedSubtitlesPresent) {
+
         this.skipIfEmbeddedSubtitlesPresent = skipIfEmbeddedSubtitlesPresent;
         return this;
     }
@@ -80,6 +81,7 @@ public class SubtitleOptions {
 
     public SubtitleOptions skipIfAudioTrackMatches(
             @org.eclipse.jdt.annotation.Nullable Boolean skipIfAudioTrackMatches) {
+
         this.skipIfAudioTrackMatches = skipIfAudioTrackMatches;
         return this;
     }
@@ -100,6 +102,7 @@ public class SubtitleOptions {
     }
 
     public SubtitleOptions downloadLanguages(@org.eclipse.jdt.annotation.Nullable List<String> downloadLanguages) {
+
         this.downloadLanguages = downloadLanguages;
         return this;
     }
@@ -128,6 +131,7 @@ public class SubtitleOptions {
     }
 
     public SubtitleOptions downloadMovieSubtitles(@org.eclipse.jdt.annotation.Nullable Boolean downloadMovieSubtitles) {
+
         this.downloadMovieSubtitles = downloadMovieSubtitles;
         return this;
     }
@@ -149,6 +153,7 @@ public class SubtitleOptions {
 
     public SubtitleOptions downloadEpisodeSubtitles(
             @org.eclipse.jdt.annotation.Nullable Boolean downloadEpisodeSubtitles) {
+
         this.downloadEpisodeSubtitles = downloadEpisodeSubtitles;
         return this;
     }
@@ -169,6 +174,7 @@ public class SubtitleOptions {
     }
 
     public SubtitleOptions openSubtitlesUsername(@org.eclipse.jdt.annotation.Nullable String openSubtitlesUsername) {
+
         this.openSubtitlesUsername = openSubtitlesUsername;
         return this;
     }
@@ -190,6 +196,7 @@ public class SubtitleOptions {
 
     public SubtitleOptions openSubtitlesPasswordHash(
             @org.eclipse.jdt.annotation.Nullable String openSubtitlesPasswordHash) {
+
         this.openSubtitlesPasswordHash = openSubtitlesPasswordHash;
         return this;
     }
@@ -211,6 +218,7 @@ public class SubtitleOptions {
 
     public SubtitleOptions isOpenSubtitleVipAccount(
             @org.eclipse.jdt.annotation.Nullable Boolean isOpenSubtitleVipAccount) {
+
         this.isOpenSubtitleVipAccount = isOpenSubtitleVipAccount;
         return this;
     }
@@ -231,6 +239,7 @@ public class SubtitleOptions {
     }
 
     public SubtitleOptions requirePerfectMatch(@org.eclipse.jdt.annotation.Nullable Boolean requirePerfectMatch) {
+
         this.requirePerfectMatch = requirePerfectMatch;
         return this;
     }
@@ -337,114 +346,60 @@ public class SubtitleOptions {
 
         // add `SkipIfEmbeddedSubtitlesPresent` to the URL query string
         if (getSkipIfEmbeddedSubtitlesPresent() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSkipIfEmbeddedSubtitlesPresent%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSkipIfEmbeddedSubtitlesPresent()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSkipIfEmbeddedSubtitlesPresent%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSkipIfEmbeddedSubtitlesPresent()))));
         }
 
         // add `SkipIfAudioTrackMatches` to the URL query string
         if (getSkipIfAudioTrackMatches() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSkipIfAudioTrackMatches%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSkipIfAudioTrackMatches()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSkipIfAudioTrackMatches%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSkipIfAudioTrackMatches()))));
         }
 
         // add `DownloadLanguages` to the URL query string
         if (getDownloadLanguages() != null) {
             for (int i = 0; i < getDownloadLanguages().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sDownloadLanguages%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getDownloadLanguages().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sDownloadLanguages%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getDownloadLanguages().get(i)))));
             }
         }
 
         // add `DownloadMovieSubtitles` to the URL query string
         if (getDownloadMovieSubtitles() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDownloadMovieSubtitles%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDownloadMovieSubtitles()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDownloadMovieSubtitles%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDownloadMovieSubtitles()))));
         }
 
         // add `DownloadEpisodeSubtitles` to the URL query string
         if (getDownloadEpisodeSubtitles() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDownloadEpisodeSubtitles%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDownloadEpisodeSubtitles()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDownloadEpisodeSubtitles%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDownloadEpisodeSubtitles()))));
         }
 
         // add `OpenSubtitlesUsername` to the URL query string
         if (getOpenSubtitlesUsername() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sOpenSubtitlesUsername%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getOpenSubtitlesUsername()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sOpenSubtitlesUsername%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getOpenSubtitlesUsername()))));
         }
 
         // add `OpenSubtitlesPasswordHash` to the URL query string
         if (getOpenSubtitlesPasswordHash() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sOpenSubtitlesPasswordHash%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getOpenSubtitlesPasswordHash()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sOpenSubtitlesPasswordHash%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getOpenSubtitlesPasswordHash()))));
         }
 
         // add `IsOpenSubtitleVipAccount` to the URL query string
         if (getIsOpenSubtitleVipAccount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsOpenSubtitleVipAccount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsOpenSubtitleVipAccount()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsOpenSubtitleVipAccount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsOpenSubtitleVipAccount()))));
         }
 
         // add `RequirePerfectMatch` to the URL query string
         if (getRequirePerfectMatch() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRequirePerfectMatch%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRequirePerfectMatch()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRequirePerfectMatch%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRequirePerfectMatch()))));
         }
 
         return joiner.toString();

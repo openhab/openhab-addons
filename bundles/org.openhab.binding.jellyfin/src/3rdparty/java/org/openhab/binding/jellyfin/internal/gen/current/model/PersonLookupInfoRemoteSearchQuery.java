@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -42,6 +42,7 @@ public class PersonLookupInfoRemoteSearchQuery {
 
     public PersonLookupInfoRemoteSearchQuery searchInfo(
             @org.eclipse.jdt.annotation.Nullable PersonLookupInfo searchInfo) {
+
         this.searchInfo = searchInfo;
         return this;
     }
@@ -62,6 +63,7 @@ public class PersonLookupInfoRemoteSearchQuery {
     }
 
     public PersonLookupInfoRemoteSearchQuery itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
+
         this.itemId = itemId;
         return this;
     }
@@ -83,6 +85,7 @@ public class PersonLookupInfoRemoteSearchQuery {
 
     public PersonLookupInfoRemoteSearchQuery searchProviderName(
             @org.eclipse.jdt.annotation.Nullable String searchProviderName) {
+
         this.searchProviderName = searchProviderName;
         return this;
     }
@@ -104,6 +107,7 @@ public class PersonLookupInfoRemoteSearchQuery {
 
     public PersonLookupInfoRemoteSearchQuery includeDisabledProviders(
             @org.eclipse.jdt.annotation.Nullable Boolean includeDisabledProviders) {
+
         this.includeDisabledProviders = includeDisabledProviders;
         return this;
     }
@@ -203,36 +207,20 @@ public class PersonLookupInfoRemoteSearchQuery {
 
         // add `ItemId` to the URL query string
         if (getItemId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sItemId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getItemId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sItemId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getItemId()))));
         }
 
         // add `SearchProviderName` to the URL query string
         if (getSearchProviderName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSearchProviderName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSearchProviderName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSearchProviderName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSearchProviderName()))));
         }
 
         // add `IncludeDisabledProviders` to the URL query string
         if (getIncludeDisabledProviders() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIncludeDisabledProviders%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIncludeDisabledProviders()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIncludeDisabledProviders%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIncludeDisabledProviders()))));
         }
 
         return joiner.toString();

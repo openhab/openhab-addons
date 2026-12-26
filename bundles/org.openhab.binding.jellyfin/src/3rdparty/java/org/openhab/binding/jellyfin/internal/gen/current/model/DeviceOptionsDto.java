@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -37,6 +37,7 @@ public class DeviceOptionsDto {
     }
 
     public DeviceOptionsDto id(@org.eclipse.jdt.annotation.Nullable Integer id) {
+
         this.id = id;
         return this;
     }
@@ -57,6 +58,7 @@ public class DeviceOptionsDto {
     }
 
     public DeviceOptionsDto deviceId(@org.eclipse.jdt.annotation.Nullable String deviceId) {
+
         this.deviceId = deviceId;
         return this;
     }
@@ -77,6 +79,7 @@ public class DeviceOptionsDto {
     }
 
     public DeviceOptionsDto customName(@org.eclipse.jdt.annotation.Nullable String customName) {
+
         this.customName = customName;
         return this;
     }
@@ -167,35 +170,20 @@ public class DeviceOptionsDto {
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `DeviceId` to the URL query string
         if (getDeviceId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDeviceId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDeviceId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDeviceId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDeviceId()))));
         }
 
         // add `CustomName` to the URL query string
         if (getCustomName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCustomName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCustomName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCustomName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCustomName()))));
         }
 
         return joiner.toString();

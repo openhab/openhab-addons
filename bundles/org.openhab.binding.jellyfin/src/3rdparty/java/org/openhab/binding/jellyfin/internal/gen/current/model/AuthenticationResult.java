@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -40,6 +40,7 @@ public class AuthenticationResult {
     }
 
     public AuthenticationResult user(@org.eclipse.jdt.annotation.Nullable UserDto user) {
+
         this.user = user;
         return this;
     }
@@ -60,6 +61,7 @@ public class AuthenticationResult {
     }
 
     public AuthenticationResult sessionInfo(@org.eclipse.jdt.annotation.Nullable SessionInfoDto sessionInfo) {
+
         this.sessionInfo = sessionInfo;
         return this;
     }
@@ -80,6 +82,7 @@ public class AuthenticationResult {
     }
 
     public AuthenticationResult accessToken(@org.eclipse.jdt.annotation.Nullable String accessToken) {
+
         this.accessToken = accessToken;
         return this;
     }
@@ -100,6 +103,7 @@ public class AuthenticationResult {
     }
 
     public AuthenticationResult serverId(@org.eclipse.jdt.annotation.Nullable String serverId) {
+
         this.serverId = serverId;
         return this;
     }
@@ -203,24 +207,14 @@ public class AuthenticationResult {
 
         // add `AccessToken` to the URL query string
         if (getAccessToken() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAccessToken%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAccessToken()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAccessToken%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAccessToken()))));
         }
 
         // add `ServerId` to the URL query string
         if (getServerId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sServerId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getServerId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sServerId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getServerId()))));
         }
 
         return joiner.toString();

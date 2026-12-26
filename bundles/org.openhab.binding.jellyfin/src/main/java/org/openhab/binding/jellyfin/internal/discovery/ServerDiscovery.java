@@ -31,10 +31,11 @@ import org.openhab.core.net.NetUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @author Patrik Gfeller - Initial Contribution
+ * @author Patrik Gfeller - Migrate discovery JSON parsing to Jackson 3
  */
 @NonNullByDefault
 class ServerDiscovery {

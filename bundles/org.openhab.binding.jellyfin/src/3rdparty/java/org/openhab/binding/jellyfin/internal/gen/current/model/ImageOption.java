@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -37,6 +37,7 @@ public class ImageOption {
     }
 
     public ImageOption type(@org.eclipse.jdt.annotation.Nullable ImageType type) {
+
         this.type = type;
         return this;
     }
@@ -57,6 +58,7 @@ public class ImageOption {
     }
 
     public ImageOption limit(@org.eclipse.jdt.annotation.Nullable Integer limit) {
+
         this.limit = limit;
         return this;
     }
@@ -77,6 +79,7 @@ public class ImageOption {
     }
 
     public ImageOption minWidth(@org.eclipse.jdt.annotation.Nullable Integer minWidth) {
+
         this.minWidth = minWidth;
         return this;
     }
@@ -167,35 +170,20 @@ public class ImageOption {
 
         // add `Type` to the URL query string
         if (getType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getType()))));
         }
 
         // add `Limit` to the URL query string
         if (getLimit() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLimit%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLimit()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLimit%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLimit()))));
         }
 
         // add `MinWidth` to the URL query string
         if (getMinWidth() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMinWidth%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMinWidth()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMinWidth%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMinWidth()))));
         }
 
         return joiner.toString();

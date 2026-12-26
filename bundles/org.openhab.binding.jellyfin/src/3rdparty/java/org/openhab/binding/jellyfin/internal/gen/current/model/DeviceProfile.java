@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -71,6 +71,7 @@ public class DeviceProfile {
     }
 
     public DeviceProfile name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -91,6 +92,7 @@ public class DeviceProfile {
     }
 
     public DeviceProfile id(@org.eclipse.jdt.annotation.Nullable UUID id) {
+
         this.id = id;
         return this;
     }
@@ -111,6 +113,7 @@ public class DeviceProfile {
     }
 
     public DeviceProfile maxStreamingBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStreamingBitrate) {
+
         this.maxStreamingBitrate = maxStreamingBitrate;
         return this;
     }
@@ -131,6 +134,7 @@ public class DeviceProfile {
     }
 
     public DeviceProfile maxStaticBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStaticBitrate) {
+
         this.maxStaticBitrate = maxStaticBitrate;
         return this;
     }
@@ -152,6 +156,7 @@ public class DeviceProfile {
 
     public DeviceProfile musicStreamingTranscodingBitrate(
             @org.eclipse.jdt.annotation.Nullable Integer musicStreamingTranscodingBitrate) {
+
         this.musicStreamingTranscodingBitrate = musicStreamingTranscodingBitrate;
         return this;
     }
@@ -173,6 +178,7 @@ public class DeviceProfile {
     }
 
     public DeviceProfile maxStaticMusicBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStaticMusicBitrate) {
+
         this.maxStaticMusicBitrate = maxStaticMusicBitrate;
         return this;
     }
@@ -194,6 +200,7 @@ public class DeviceProfile {
 
     public DeviceProfile directPlayProfiles(
             @org.eclipse.jdt.annotation.Nullable List<DirectPlayProfile> directPlayProfiles) {
+
         this.directPlayProfiles = directPlayProfiles;
         return this;
     }
@@ -223,6 +230,7 @@ public class DeviceProfile {
 
     public DeviceProfile transcodingProfiles(
             @org.eclipse.jdt.annotation.Nullable List<TranscodingProfile> transcodingProfiles) {
+
         this.transcodingProfiles = transcodingProfiles;
         return this;
     }
@@ -253,6 +261,7 @@ public class DeviceProfile {
 
     public DeviceProfile containerProfiles(
             @org.eclipse.jdt.annotation.Nullable List<ContainerProfile> containerProfiles) {
+
         this.containerProfiles = containerProfiles;
         return this;
     }
@@ -281,6 +290,7 @@ public class DeviceProfile {
     }
 
     public DeviceProfile codecProfiles(@org.eclipse.jdt.annotation.Nullable List<CodecProfile> codecProfiles) {
+
         this.codecProfiles = codecProfiles;
         return this;
     }
@@ -309,6 +319,7 @@ public class DeviceProfile {
     }
 
     public DeviceProfile subtitleProfiles(@org.eclipse.jdt.annotation.Nullable List<SubtitleProfile> subtitleProfiles) {
+
         this.subtitleProfiles = subtitleProfiles;
         return this;
     }
@@ -426,70 +437,38 @@ public class DeviceProfile {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `MaxStreamingBitrate` to the URL query string
         if (getMaxStreamingBitrate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStreamingBitrate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMaxStreamingBitrate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStreamingBitrate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxStreamingBitrate()))));
         }
 
         // add `MaxStaticBitrate` to the URL query string
         if (getMaxStaticBitrate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStaticBitrate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMaxStaticBitrate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStaticBitrate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxStaticBitrate()))));
         }
 
         // add `MusicStreamingTranscodingBitrate` to the URL query string
         if (getMusicStreamingTranscodingBitrate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMusicStreamingTranscodingBitrate%s=%s", prefix,
-                        suffix, URLEncoder.encode(String.valueOf(getMusicStreamingTranscodingBitrate()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMusicStreamingTranscodingBitrate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMusicStreamingTranscodingBitrate()))));
         }
 
         // add `MaxStaticMusicBitrate` to the URL query string
         if (getMaxStaticMusicBitrate() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sMaxStaticMusicBitrate%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getMaxStaticMusicBitrate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStaticMusicBitrate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxStaticMusicBitrate()))));
         }
 
         // add `DirectPlayProfiles` to the URL query string

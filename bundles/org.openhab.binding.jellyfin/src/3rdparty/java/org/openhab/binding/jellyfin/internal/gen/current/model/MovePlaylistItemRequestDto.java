@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -35,6 +35,7 @@ public class MovePlaylistItemRequestDto {
     }
 
     public MovePlaylistItemRequestDto playlistItemId(@org.eclipse.jdt.annotation.Nullable UUID playlistItemId) {
+
         this.playlistItemId = playlistItemId;
         return this;
     }
@@ -55,6 +56,7 @@ public class MovePlaylistItemRequestDto {
     }
 
     public MovePlaylistItemRequestDto newIndex(@org.eclipse.jdt.annotation.Nullable Integer newIndex) {
+
         this.newIndex = newIndex;
         return this;
     }
@@ -144,24 +146,14 @@ public class MovePlaylistItemRequestDto {
 
         // add `PlaylistItemId` to the URL query string
         if (getPlaylistItemId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlaylistItemId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlaylistItemId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlaylistItemId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlaylistItemId()))));
         }
 
         // add `NewIndex` to the URL query string
         if (getNewIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sNewIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getNewIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sNewIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getNewIndex()))));
         }
 
         return joiner.toString();

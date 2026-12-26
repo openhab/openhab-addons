@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -56,6 +56,7 @@ public class CultureDto {
     }
 
     public CultureDto name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -76,6 +77,7 @@ public class CultureDto {
     }
 
     public CultureDto displayName(@org.eclipse.jdt.annotation.Nullable String displayName) {
+
         this.displayName = displayName;
         return this;
     }
@@ -96,6 +98,7 @@ public class CultureDto {
     }
 
     public CultureDto twoLetterISOLanguageName(@org.eclipse.jdt.annotation.Nullable String twoLetterISOLanguageName) {
+
         this.twoLetterISOLanguageName = twoLetterISOLanguageName;
         return this;
     }
@@ -127,6 +130,7 @@ public class CultureDto {
 
     public CultureDto threeLetterISOLanguageNames(
             @org.eclipse.jdt.annotation.Nullable List<String> threeLetterISOLanguageNames) {
+
         this.threeLetterISOLanguageNames = threeLetterISOLanguageNames;
         return this;
     }
@@ -232,65 +236,35 @@ public class CultureDto {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `DisplayName` to the URL query string
         if (getDisplayName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDisplayName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDisplayName()))));
         }
 
         // add `TwoLetterISOLanguageName` to the URL query string
         if (getTwoLetterISOLanguageName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTwoLetterISOLanguageName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTwoLetterISOLanguageName()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTwoLetterISOLanguageName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTwoLetterISOLanguageName()))));
         }
 
         // add `ThreeLetterISOLanguageName` to the URL query string
         if (getThreeLetterISOLanguageName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sThreeLetterISOLanguageName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getThreeLetterISOLanguageName()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sThreeLetterISOLanguageName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getThreeLetterISOLanguageName()))));
         }
 
         // add `ThreeLetterISOLanguageNames` to the URL query string
         if (getThreeLetterISOLanguageNames() != null) {
             for (int i = 0; i < getThreeLetterISOLanguageNames().size(); i++) {
-                try {
-                    joiner.add(
-                            String.format(java.util.Locale.ROOT, "%sThreeLetterISOLanguageNames%s%s=%s", prefix, suffix,
-                                    "".equals(suffix) ? ""
-                                            : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                    containerSuffix),
-                                    URLEncoder.encode(String.valueOf(getThreeLetterISOLanguageNames().get(i)), "UTF-8")
-                                            .replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sThreeLetterISOLanguageNames%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getThreeLetterISOLanguageNames().get(i)))));
             }
         }
 

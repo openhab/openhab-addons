@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -51,6 +51,7 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes backdropSizes(@org.eclipse.jdt.annotation.Nullable List<String> backdropSizes) {
+
         this.backdropSizes = backdropSizes;
         return this;
     }
@@ -79,6 +80,7 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes baseUrl(@org.eclipse.jdt.annotation.Nullable String baseUrl) {
+
         this.baseUrl = baseUrl;
         return this;
     }
@@ -99,6 +101,7 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes logoSizes(@org.eclipse.jdt.annotation.Nullable List<String> logoSizes) {
+
         this.logoSizes = logoSizes;
         return this;
     }
@@ -127,6 +130,7 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes posterSizes(@org.eclipse.jdt.annotation.Nullable List<String> posterSizes) {
+
         this.posterSizes = posterSizes;
         return this;
     }
@@ -155,6 +159,7 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes profileSizes(@org.eclipse.jdt.annotation.Nullable List<String> profileSizes) {
+
         this.profileSizes = profileSizes;
         return this;
     }
@@ -183,6 +188,7 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes secureBaseUrl(@org.eclipse.jdt.annotation.Nullable String secureBaseUrl) {
+
         this.secureBaseUrl = secureBaseUrl;
         return this;
     }
@@ -203,6 +209,7 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes stillSizes(@org.eclipse.jdt.annotation.Nullable List<String> stillSizes) {
+
         this.stillSizes = stillSizes;
         return this;
     }
@@ -311,107 +318,62 @@ public class ConfigImageTypes {
         // add `BackdropSizes` to the URL query string
         if (getBackdropSizes() != null) {
             for (int i = 0; i < getBackdropSizes().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sBackdropSizes%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getBackdropSizes().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sBackdropSizes%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getBackdropSizes().get(i)))));
             }
         }
 
         // add `BaseUrl` to the URL query string
         if (getBaseUrl() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sBaseUrl%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getBaseUrl()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sBaseUrl%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getBaseUrl()))));
         }
 
         // add `LogoSizes` to the URL query string
         if (getLogoSizes() != null) {
             for (int i = 0; i < getLogoSizes().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sLogoSizes%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getLogoSizes().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sLogoSizes%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getLogoSizes().get(i)))));
             }
         }
 
         // add `PosterSizes` to the URL query string
         if (getPosterSizes() != null) {
             for (int i = 0; i < getPosterSizes().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sPosterSizes%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getPosterSizes().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sPosterSizes%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getPosterSizes().get(i)))));
             }
         }
 
         // add `ProfileSizes` to the URL query string
         if (getProfileSizes() != null) {
             for (int i = 0; i < getProfileSizes().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sProfileSizes%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getProfileSizes().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sProfileSizes%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getProfileSizes().get(i)))));
             }
         }
 
         // add `SecureBaseUrl` to the URL query string
         if (getSecureBaseUrl() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSecureBaseUrl%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSecureBaseUrl()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSecureBaseUrl%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSecureBaseUrl()))));
         }
 
         // add `StillSizes` to the URL query string
         if (getStillSizes() != null) {
             for (int i = 0; i < getStillSizes().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sStillSizes%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getStillSizes().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sStillSizes%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getStillSizes().get(i)))));
             }
         }
 

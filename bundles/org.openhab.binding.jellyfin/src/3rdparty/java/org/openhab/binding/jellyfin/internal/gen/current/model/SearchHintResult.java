@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -36,6 +36,7 @@ public class SearchHintResult {
     }
 
     public SearchHintResult searchHints(@org.eclipse.jdt.annotation.Nullable List<SearchHint> searchHints) {
+
         this.searchHints = searchHints;
         return this;
     }
@@ -64,6 +65,7 @@ public class SearchHintResult {
     }
 
     public SearchHintResult totalRecordCount(@org.eclipse.jdt.annotation.Nullable Integer totalRecordCount) {
+
         this.totalRecordCount = totalRecordCount;
         return this;
     }
@@ -166,13 +168,8 @@ public class SearchHintResult {
 
         // add `TotalRecordCount` to the URL query string
         if (getTotalRecordCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTotalRecordCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTotalRecordCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTotalRecordCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTotalRecordCount()))));
         }
 
         return joiner.toString();

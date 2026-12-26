@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -80,6 +80,7 @@ public class UserConfiguration {
 
     public UserConfiguration audioLanguagePreference(
             @org.eclipse.jdt.annotation.Nullable String audioLanguagePreference) {
+
         this.audioLanguagePreference = audioLanguagePreference;
         return this;
     }
@@ -100,6 +101,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration playDefaultAudioTrack(@org.eclipse.jdt.annotation.Nullable Boolean playDefaultAudioTrack) {
+
         this.playDefaultAudioTrack = playDefaultAudioTrack;
         return this;
     }
@@ -121,6 +123,7 @@ public class UserConfiguration {
 
     public UserConfiguration subtitleLanguagePreference(
             @org.eclipse.jdt.annotation.Nullable String subtitleLanguagePreference) {
+
         this.subtitleLanguagePreference = subtitleLanguagePreference;
         return this;
     }
@@ -142,6 +145,7 @@ public class UserConfiguration {
 
     public UserConfiguration displayMissingEpisodes(
             @org.eclipse.jdt.annotation.Nullable Boolean displayMissingEpisodes) {
+
         this.displayMissingEpisodes = displayMissingEpisodes;
         return this;
     }
@@ -162,6 +166,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration groupedFolders(@org.eclipse.jdt.annotation.Nullable List<UUID> groupedFolders) {
+
         this.groupedFolders = groupedFolders;
         return this;
     }
@@ -190,6 +195,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration subtitleMode(@org.eclipse.jdt.annotation.Nullable SubtitlePlaybackMode subtitleMode) {
+
         this.subtitleMode = subtitleMode;
         return this;
     }
@@ -211,6 +217,7 @@ public class UserConfiguration {
 
     public UserConfiguration displayCollectionsView(
             @org.eclipse.jdt.annotation.Nullable Boolean displayCollectionsView) {
+
         this.displayCollectionsView = displayCollectionsView;
         return this;
     }
@@ -231,6 +238,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration enableLocalPassword(@org.eclipse.jdt.annotation.Nullable Boolean enableLocalPassword) {
+
         this.enableLocalPassword = enableLocalPassword;
         return this;
     }
@@ -251,6 +259,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration orderedViews(@org.eclipse.jdt.annotation.Nullable List<UUID> orderedViews) {
+
         this.orderedViews = orderedViews;
         return this;
     }
@@ -279,6 +288,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration latestItemsExcludes(@org.eclipse.jdt.annotation.Nullable List<UUID> latestItemsExcludes) {
+
         this.latestItemsExcludes = latestItemsExcludes;
         return this;
     }
@@ -307,6 +317,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration myMediaExcludes(@org.eclipse.jdt.annotation.Nullable List<UUID> myMediaExcludes) {
+
         this.myMediaExcludes = myMediaExcludes;
         return this;
     }
@@ -335,6 +346,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration hidePlayedInLatest(@org.eclipse.jdt.annotation.Nullable Boolean hidePlayedInLatest) {
+
         this.hidePlayedInLatest = hidePlayedInLatest;
         return this;
     }
@@ -356,6 +368,7 @@ public class UserConfiguration {
 
     public UserConfiguration rememberAudioSelections(
             @org.eclipse.jdt.annotation.Nullable Boolean rememberAudioSelections) {
+
         this.rememberAudioSelections = rememberAudioSelections;
         return this;
     }
@@ -377,6 +390,7 @@ public class UserConfiguration {
 
     public UserConfiguration rememberSubtitleSelections(
             @org.eclipse.jdt.annotation.Nullable Boolean rememberSubtitleSelections) {
+
         this.rememberSubtitleSelections = rememberSubtitleSelections;
         return this;
     }
@@ -398,6 +412,7 @@ public class UserConfiguration {
 
     public UserConfiguration enableNextEpisodeAutoPlay(
             @org.eclipse.jdt.annotation.Nullable Boolean enableNextEpisodeAutoPlay) {
+
         this.enableNextEpisodeAutoPlay = enableNextEpisodeAutoPlay;
         return this;
     }
@@ -418,6 +433,7 @@ public class UserConfiguration {
     }
 
     public UserConfiguration castReceiverId(@org.eclipse.jdt.annotation.Nullable String castReceiverId) {
+
         this.castReceiverId = castReceiverId;
         return this;
     }
@@ -538,120 +554,68 @@ public class UserConfiguration {
 
         // add `AudioLanguagePreference` to the URL query string
         if (getAudioLanguagePreference() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAudioLanguagePreference%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAudioLanguagePreference()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAudioLanguagePreference%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAudioLanguagePreference()))));
         }
 
         // add `PlayDefaultAudioTrack` to the URL query string
         if (getPlayDefaultAudioTrack() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sPlayDefaultAudioTrack%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getPlayDefaultAudioTrack()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlayDefaultAudioTrack%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlayDefaultAudioTrack()))));
         }
 
         // add `SubtitleLanguagePreference` to the URL query string
         if (getSubtitleLanguagePreference() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitleLanguagePreference%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSubtitleLanguagePreference()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitleLanguagePreference%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSubtitleLanguagePreference()))));
         }
 
         // add `DisplayMissingEpisodes` to the URL query string
         if (getDisplayMissingEpisodes() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayMissingEpisodes%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDisplayMissingEpisodes()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayMissingEpisodes%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDisplayMissingEpisodes()))));
         }
 
         // add `GroupedFolders` to the URL query string
         if (getGroupedFolders() != null) {
             for (int i = 0; i < getGroupedFolders().size(); i++) {
                 if (getGroupedFolders().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sGroupedFolders%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getGroupedFolders().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sGroupedFolders%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getGroupedFolders().get(i)))));
                 }
             }
         }
 
         // add `SubtitleMode` to the URL query string
         if (getSubtitleMode() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitleMode%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSubtitleMode()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitleMode%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSubtitleMode()))));
         }
 
         // add `DisplayCollectionsView` to the URL query string
         if (getDisplayCollectionsView() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayCollectionsView%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDisplayCollectionsView()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayCollectionsView%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDisplayCollectionsView()))));
         }
 
         // add `EnableLocalPassword` to the URL query string
         if (getEnableLocalPassword() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableLocalPassword%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableLocalPassword()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableLocalPassword%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableLocalPassword()))));
         }
 
         // add `OrderedViews` to the URL query string
         if (getOrderedViews() != null) {
             for (int i = 0; i < getOrderedViews().size(); i++) {
                 if (getOrderedViews().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sOrderedViews%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getOrderedViews().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sOrderedViews%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getOrderedViews().get(i)))));
                 }
             }
         }
@@ -660,17 +624,11 @@ public class UserConfiguration {
         if (getLatestItemsExcludes() != null) {
             for (int i = 0; i < getLatestItemsExcludes().size(); i++) {
                 if (getLatestItemsExcludes().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sLatestItemsExcludes%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getLatestItemsExcludes().get(i)), "UTF-8")
-                                        .replaceAll("\\+", "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sLatestItemsExcludes%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getLatestItemsExcludes().get(i)))));
                 }
             }
         }
@@ -679,77 +637,43 @@ public class UserConfiguration {
         if (getMyMediaExcludes() != null) {
             for (int i = 0; i < getMyMediaExcludes().size(); i++) {
                 if (getMyMediaExcludes().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sMyMediaExcludes%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getMyMediaExcludes().get(i)), "UTF-8")
-                                        .replaceAll("\\+", "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sMyMediaExcludes%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getMyMediaExcludes().get(i)))));
                 }
             }
         }
 
         // add `HidePlayedInLatest` to the URL query string
         if (getHidePlayedInLatest() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHidePlayedInLatest%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHidePlayedInLatest()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHidePlayedInLatest%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHidePlayedInLatest()))));
         }
 
         // add `RememberAudioSelections` to the URL query string
         if (getRememberAudioSelections() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRememberAudioSelections%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRememberAudioSelections()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRememberAudioSelections%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRememberAudioSelections()))));
         }
 
         // add `RememberSubtitleSelections` to the URL query string
         if (getRememberSubtitleSelections() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRememberSubtitleSelections%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRememberSubtitleSelections()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRememberSubtitleSelections%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRememberSubtitleSelections()))));
         }
 
         // add `EnableNextEpisodeAutoPlay` to the URL query string
         if (getEnableNextEpisodeAutoPlay() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableNextEpisodeAutoPlay%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableNextEpisodeAutoPlay()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableNextEpisodeAutoPlay%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableNextEpisodeAutoPlay()))));
         }
 
         // add `CastReceiverId` to the URL query string
         if (getCastReceiverId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCastReceiverId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCastReceiverId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCastReceiverId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCastReceiverId()))));
         }
 
         return joiner.toString();

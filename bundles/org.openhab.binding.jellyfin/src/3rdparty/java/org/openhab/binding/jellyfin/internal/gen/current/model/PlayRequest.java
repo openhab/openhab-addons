@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -55,6 +55,7 @@ public class PlayRequest {
     }
 
     public PlayRequest itemIds(@org.eclipse.jdt.annotation.Nullable List<UUID> itemIds) {
+
         this.itemIds = itemIds;
         return this;
     }
@@ -83,6 +84,7 @@ public class PlayRequest {
     }
 
     public PlayRequest startPositionTicks(@org.eclipse.jdt.annotation.Nullable Long startPositionTicks) {
+
         this.startPositionTicks = startPositionTicks;
         return this;
     }
@@ -103,6 +105,7 @@ public class PlayRequest {
     }
 
     public PlayRequest playCommand(@org.eclipse.jdt.annotation.Nullable PlayCommand playCommand) {
+
         this.playCommand = playCommand;
         return this;
     }
@@ -123,6 +126,7 @@ public class PlayRequest {
     }
 
     public PlayRequest controllingUserId(@org.eclipse.jdt.annotation.Nullable UUID controllingUserId) {
+
         this.controllingUserId = controllingUserId;
         return this;
     }
@@ -143,6 +147,7 @@ public class PlayRequest {
     }
 
     public PlayRequest subtitleStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer subtitleStreamIndex) {
+
         this.subtitleStreamIndex = subtitleStreamIndex;
         return this;
     }
@@ -163,6 +168,7 @@ public class PlayRequest {
     }
 
     public PlayRequest audioStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer audioStreamIndex) {
+
         this.audioStreamIndex = audioStreamIndex;
         return this;
     }
@@ -183,6 +189,7 @@ public class PlayRequest {
     }
 
     public PlayRequest mediaSourceId(@org.eclipse.jdt.annotation.Nullable String mediaSourceId) {
+
         this.mediaSourceId = mediaSourceId;
         return this;
     }
@@ -203,6 +210,7 @@ public class PlayRequest {
     }
 
     public PlayRequest startIndex(@org.eclipse.jdt.annotation.Nullable Integer startIndex) {
+
         this.startIndex = startIndex;
         return this;
     }
@@ -307,96 +315,55 @@ public class PlayRequest {
         if (getItemIds() != null) {
             for (int i = 0; i < getItemIds().size(); i++) {
                 if (getItemIds().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sItemIds%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getItemIds().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sItemIds%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getItemIds().get(i)))));
                 }
             }
         }
 
         // add `StartPositionTicks` to the URL query string
         if (getStartPositionTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartPositionTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartPositionTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartPositionTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartPositionTicks()))));
         }
 
         // add `PlayCommand` to the URL query string
         if (getPlayCommand() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlayCommand%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlayCommand()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlayCommand%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlayCommand()))));
         }
 
         // add `ControllingUserId` to the URL query string
         if (getControllingUserId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sControllingUserId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getControllingUserId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sControllingUserId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getControllingUserId()))));
         }
 
         // add `SubtitleStreamIndex` to the URL query string
         if (getSubtitleStreamIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitleStreamIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSubtitleStreamIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitleStreamIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSubtitleStreamIndex()))));
         }
 
         // add `AudioStreamIndex` to the URL query string
         if (getAudioStreamIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAudioStreamIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAudioStreamIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAudioStreamIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAudioStreamIndex()))));
         }
 
         // add `MediaSourceId` to the URL query string
         if (getMediaSourceId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMediaSourceId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMediaSourceId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMediaSourceId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMediaSourceId()))));
         }
 
         // add `StartIndex` to the URL query string
         if (getStartIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartIndex()))));
         }
 
         return joiner.toString();

@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -64,6 +64,7 @@ public class AccessSchedule {
     }
 
     public AccessSchedule userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
+
         this.userId = userId;
         return this;
     }
@@ -84,6 +85,7 @@ public class AccessSchedule {
     }
 
     public AccessSchedule dayOfWeek(@org.eclipse.jdt.annotation.Nullable DynamicDayOfWeek dayOfWeek) {
+
         this.dayOfWeek = dayOfWeek;
         return this;
     }
@@ -104,6 +106,7 @@ public class AccessSchedule {
     }
 
     public AccessSchedule startHour(@org.eclipse.jdt.annotation.Nullable Double startHour) {
+
         this.startHour = startHour;
         return this;
     }
@@ -124,6 +127,7 @@ public class AccessSchedule {
     }
 
     public AccessSchedule endHour(@org.eclipse.jdt.annotation.Nullable Double endHour) {
+
         this.endHour = endHour;
         return this;
     }
@@ -218,57 +222,32 @@ public class AccessSchedule {
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `UserId` to the URL query string
         if (getUserId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sUserId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getUserId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sUserId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getUserId()))));
         }
 
         // add `DayOfWeek` to the URL query string
         if (getDayOfWeek() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDayOfWeek%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDayOfWeek()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDayOfWeek%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDayOfWeek()))));
         }
 
         // add `StartHour` to the URL query string
         if (getStartHour() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartHour%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartHour()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartHour%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartHour()))));
         }
 
         // add `EndHour` to the URL query string
         if (getEndHour() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEndHour%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEndHour()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEndHour%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEndHour()))));
         }
 
         return joiner.toString();

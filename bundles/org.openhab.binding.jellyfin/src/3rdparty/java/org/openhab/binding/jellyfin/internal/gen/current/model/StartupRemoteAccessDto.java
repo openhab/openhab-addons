@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -29,12 +29,14 @@ public class StartupRemoteAccessDto {
     private @org.eclipse.jdt.annotation.Nullable Boolean enableRemoteAccess;
 
     public static final String JSON_PROPERTY_ENABLE_AUTOMATIC_PORT_MAPPING = "EnableAutomaticPortMapping";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable Boolean enableAutomaticPortMapping;
 
     public StartupRemoteAccessDto() {
     }
 
     public StartupRemoteAccessDto enableRemoteAccess(@org.eclipse.jdt.annotation.NonNull Boolean enableRemoteAccess) {
+
         this.enableRemoteAccess = enableRemoteAccess;
         return this;
     }
@@ -56,8 +58,10 @@ public class StartupRemoteAccessDto {
         this.enableRemoteAccess = enableRemoteAccess;
     }
 
+    @Deprecated
     public StartupRemoteAccessDto enableAutomaticPortMapping(
             @org.eclipse.jdt.annotation.NonNull Boolean enableAutomaticPortMapping) {
+
         this.enableAutomaticPortMapping = enableAutomaticPortMapping;
         return this;
     }
@@ -75,6 +79,7 @@ public class StartupRemoteAccessDto {
         return enableAutomaticPortMapping;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_ENABLE_AUTOMATIC_PORT_MAPPING, required = true)
     @JsonInclude(value = JsonInclude.Include.ALWAYS)
     public void setEnableAutomaticPortMapping(@org.eclipse.jdt.annotation.NonNull Boolean enableAutomaticPortMapping) {
@@ -151,25 +156,14 @@ public class StartupRemoteAccessDto {
 
         // add `EnableRemoteAccess` to the URL query string
         if (getEnableRemoteAccess() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableRemoteAccess%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableRemoteAccess()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableRemoteAccess%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableRemoteAccess()))));
         }
 
         // add `EnableAutomaticPortMapping` to the URL query string
         if (getEnableAutomaticPortMapping() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableAutomaticPortMapping%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableAutomaticPortMapping()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableAutomaticPortMapping%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableAutomaticPortMapping()))));
         }
 
         return joiner.toString();

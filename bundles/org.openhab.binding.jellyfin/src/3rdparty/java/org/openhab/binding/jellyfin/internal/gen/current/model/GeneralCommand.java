@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -41,6 +41,7 @@ public class GeneralCommand {
     }
 
     public GeneralCommand name(@org.eclipse.jdt.annotation.Nullable GeneralCommandType name) {
+
         this.name = name;
         return this;
     }
@@ -61,6 +62,7 @@ public class GeneralCommand {
     }
 
     public GeneralCommand controllingUserId(@org.eclipse.jdt.annotation.Nullable UUID controllingUserId) {
+
         this.controllingUserId = controllingUserId;
         return this;
     }
@@ -81,6 +83,7 @@ public class GeneralCommand {
     }
 
     public GeneralCommand arguments(@org.eclipse.jdt.annotation.Nullable Map<String, String> arguments) {
+
         this.arguments = arguments;
         return this;
     }
@@ -182,41 +185,24 @@ public class GeneralCommand {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `ControllingUserId` to the URL query string
         if (getControllingUserId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sControllingUserId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getControllingUserId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sControllingUserId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getControllingUserId()))));
         }
 
         // add `Arguments` to the URL query string
         if (getArguments() != null) {
             for (String _key : getArguments().keySet()) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sArguments%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, _key,
-                                            containerSuffix),
-                            getArguments().get(_key),
-                            URLEncoder.encode(String.valueOf(getArguments().get(_key)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sArguments%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%s%s", containerPrefix, _key,
+                                        containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getArguments().get(_key)))));
             }
         }
 

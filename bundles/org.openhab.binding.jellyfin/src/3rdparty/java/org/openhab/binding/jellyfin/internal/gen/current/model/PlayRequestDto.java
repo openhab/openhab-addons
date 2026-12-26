@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -40,6 +40,7 @@ public class PlayRequestDto {
     }
 
     public PlayRequestDto playingQueue(@org.eclipse.jdt.annotation.Nullable List<UUID> playingQueue) {
+
         this.playingQueue = playingQueue;
         return this;
     }
@@ -68,6 +69,7 @@ public class PlayRequestDto {
     }
 
     public PlayRequestDto playingItemPosition(@org.eclipse.jdt.annotation.Nullable Integer playingItemPosition) {
+
         this.playingItemPosition = playingItemPosition;
         return this;
     }
@@ -88,6 +90,7 @@ public class PlayRequestDto {
     }
 
     public PlayRequestDto startPositionTicks(@org.eclipse.jdt.annotation.Nullable Long startPositionTicks) {
+
         this.startPositionTicks = startPositionTicks;
         return this;
     }
@@ -181,41 +184,25 @@ public class PlayRequestDto {
         if (getPlayingQueue() != null) {
             for (int i = 0; i < getPlayingQueue().size(); i++) {
                 if (getPlayingQueue().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sPlayingQueue%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getPlayingQueue().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sPlayingQueue%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getPlayingQueue().get(i)))));
                 }
             }
         }
 
         // add `PlayingItemPosition` to the URL query string
         if (getPlayingItemPosition() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlayingItemPosition%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlayingItemPosition()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlayingItemPosition%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlayingItemPosition()))));
         }
 
         // add `StartPositionTicks` to the URL query string
         if (getStartPositionTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartPositionTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartPositionTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartPositionTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartPositionTicks()))));
         }
 
         return joiner.toString();

@@ -34,7 +34,7 @@ import org.openhab.binding.jellyfin.internal.gen.Configuration;
 import org.openhab.binding.jellyfin.internal.gen.Pair;
 import org.openhab.binding.jellyfin.internal.gen.current.model.MetadataRefreshMode;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
 public class ItemRefreshApi {
@@ -145,8 +145,13 @@ public class ItemRefreshApi {
         }
         File file = null;
         if (filename != null) {
-            java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("swagger-gen-native");
-            java.nio.file.Path filePath = java.nio.file.Files.createFile(tempDir.resolve(filename));
+            java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("swagger-gen-native").normalize();
+            java.nio.file.Path filePath = tempDir.resolve(filename).normalize();
+            if (!tempDir.equals(filePath.getParent())) {
+                java.nio.file.Files.delete(tempDir);
+                throw new IOException("Invalid filename in Content-Disposition: " + filename);
+            }
+            java.nio.file.Files.createFile(filePath);
             file = filePath.toFile();
             tempDir.toFile().deleteOnExit(); // best effort cleanup
             file.deleteOnExit(); // best effort cleanup

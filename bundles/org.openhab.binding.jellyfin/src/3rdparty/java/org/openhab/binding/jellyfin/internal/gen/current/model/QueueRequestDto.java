@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -37,6 +37,7 @@ public class QueueRequestDto {
     }
 
     public QueueRequestDto itemIds(@org.eclipse.jdt.annotation.Nullable List<UUID> itemIds) {
+
         this.itemIds = itemIds;
         return this;
     }
@@ -65,6 +66,7 @@ public class QueueRequestDto {
     }
 
     public QueueRequestDto mode(@org.eclipse.jdt.annotation.Nullable GroupQueueMode mode) {
+
         this.mode = mode;
         return this;
     }
@@ -155,30 +157,19 @@ public class QueueRequestDto {
         if (getItemIds() != null) {
             for (int i = 0; i < getItemIds().size(); i++) {
                 if (getItemIds().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sItemIds%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getItemIds().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sItemIds%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getItemIds().get(i)))));
                 }
             }
         }
 
         // add `Mode` to the URL query string
         if (getMode() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMode%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMode()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMode%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMode()))));
         }
 
         return joiner.toString();

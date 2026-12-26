@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -36,6 +36,7 @@ public class UtcTimeResponse {
 
     public UtcTimeResponse requestReceptionTime(
             @org.eclipse.jdt.annotation.Nullable OffsetDateTime requestReceptionTime) {
+
         this.requestReceptionTime = requestReceptionTime;
         return this;
     }
@@ -57,6 +58,7 @@ public class UtcTimeResponse {
 
     public UtcTimeResponse responseTransmissionTime(
             @org.eclipse.jdt.annotation.Nullable OffsetDateTime responseTransmissionTime) {
+
         this.responseTransmissionTime = responseTransmissionTime;
         return this;
     }
@@ -147,26 +149,14 @@ public class UtcTimeResponse {
 
         // add `RequestReceptionTime` to the URL query string
         if (getRequestReceptionTime() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sRequestReceptionTime%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getRequestReceptionTime()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRequestReceptionTime%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRequestReceptionTime()))));
         }
 
         // add `ResponseTransmissionTime` to the URL query string
         if (getResponseTransmissionTime() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sResponseTransmissionTime%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getResponseTransmissionTime()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sResponseTransmissionTime%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getResponseTransmissionTime()))));
         }
 
         return joiner.toString();

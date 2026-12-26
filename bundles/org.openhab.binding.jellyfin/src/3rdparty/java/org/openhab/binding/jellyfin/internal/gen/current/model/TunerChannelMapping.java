@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -40,6 +40,7 @@ public class TunerChannelMapping {
     }
 
     public TunerChannelMapping name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -60,6 +61,7 @@ public class TunerChannelMapping {
     }
 
     public TunerChannelMapping providerChannelName(@org.eclipse.jdt.annotation.Nullable String providerChannelName) {
+
         this.providerChannelName = providerChannelName;
         return this;
     }
@@ -80,6 +82,7 @@ public class TunerChannelMapping {
     }
 
     public TunerChannelMapping providerChannelId(@org.eclipse.jdt.annotation.Nullable String providerChannelId) {
+
         this.providerChannelId = providerChannelId;
         return this;
     }
@@ -100,6 +103,7 @@ public class TunerChannelMapping {
     }
 
     public TunerChannelMapping id(@org.eclipse.jdt.annotation.Nullable String id) {
+
         this.id = id;
         return this;
     }
@@ -193,46 +197,26 @@ public class TunerChannelMapping {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `ProviderChannelName` to the URL query string
         if (getProviderChannelName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProviderChannelName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProviderChannelName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProviderChannelName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProviderChannelName()))));
         }
 
         // add `ProviderChannelId` to the URL query string
         if (getProviderChannelId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProviderChannelId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProviderChannelId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProviderChannelId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProviderChannelId()))));
         }
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         return joiner.toString();

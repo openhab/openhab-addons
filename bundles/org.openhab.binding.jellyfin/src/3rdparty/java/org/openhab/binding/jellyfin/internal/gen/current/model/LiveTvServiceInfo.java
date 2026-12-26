@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -54,6 +54,7 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -74,6 +75,7 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo homePageUrl(@org.eclipse.jdt.annotation.Nullable String homePageUrl) {
+
         this.homePageUrl = homePageUrl;
         return this;
     }
@@ -94,6 +96,7 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo status(@org.eclipse.jdt.annotation.Nullable LiveTvServiceStatus status) {
+
         this.status = status;
         return this;
     }
@@ -114,6 +117,7 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo statusMessage(@org.eclipse.jdt.annotation.Nullable String statusMessage) {
+
         this.statusMessage = statusMessage;
         return this;
     }
@@ -134,6 +138,7 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo version(@org.eclipse.jdt.annotation.Nullable String version) {
+
         this.version = version;
         return this;
     }
@@ -154,6 +159,7 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo hasUpdateAvailable(@org.eclipse.jdt.annotation.Nullable Boolean hasUpdateAvailable) {
+
         this.hasUpdateAvailable = hasUpdateAvailable;
         return this;
     }
@@ -174,6 +180,7 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo isVisible(@org.eclipse.jdt.annotation.Nullable Boolean isVisible) {
+
         this.isVisible = isVisible;
         return this;
     }
@@ -194,6 +201,7 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo tuners(@org.eclipse.jdt.annotation.Nullable List<String> tuners) {
+
         this.tuners = tuners;
         return this;
     }
@@ -303,94 +311,53 @@ public class LiveTvServiceInfo {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `HomePageUrl` to the URL query string
         if (getHomePageUrl() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHomePageUrl%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHomePageUrl()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHomePageUrl%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHomePageUrl()))));
         }
 
         // add `Status` to the URL query string
         if (getStatus() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStatus%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStatus()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStatus%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStatus()))));
         }
 
         // add `StatusMessage` to the URL query string
         if (getStatusMessage() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStatusMessage%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStatusMessage()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStatusMessage%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStatusMessage()))));
         }
 
         // add `Version` to the URL query string
         if (getVersion() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sVersion%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getVersion()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sVersion%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getVersion()))));
         }
 
         // add `HasUpdateAvailable` to the URL query string
         if (getHasUpdateAvailable() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHasUpdateAvailable%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHasUpdateAvailable()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHasUpdateAvailable%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHasUpdateAvailable()))));
         }
 
         // add `IsVisible` to the URL query string
         if (getIsVisible() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsVisible%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsVisible()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsVisible%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsVisible()))));
         }
 
         // add `Tuners` to the URL query string
         if (getTuners() != null) {
             for (int i = 0; i < getTuners().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sTuners%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getTuners().get(i)), "UTF-8").replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sTuners%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getTuners().get(i)))));
             }
         }
 

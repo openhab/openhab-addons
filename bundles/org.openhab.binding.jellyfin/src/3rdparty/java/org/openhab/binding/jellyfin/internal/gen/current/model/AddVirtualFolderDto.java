@@ -29,6 +29,7 @@ public class AddVirtualFolderDto {
     }
 
     public AddVirtualFolderDto libraryOptions(@org.eclipse.jdt.annotation.Nullable LibraryOptions libraryOptions) {
+
         this.libraryOptions = libraryOptions;
         return this;
     }

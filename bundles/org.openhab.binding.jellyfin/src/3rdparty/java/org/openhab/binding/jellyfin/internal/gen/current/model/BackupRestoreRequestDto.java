@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -31,6 +31,7 @@ public class BackupRestoreRequestDto {
     }
 
     public BackupRestoreRequestDto archiveFileName(@org.eclipse.jdt.annotation.Nullable String archiveFileName) {
+
         this.archiveFileName = archiveFileName;
         return this;
     }
@@ -119,13 +120,8 @@ public class BackupRestoreRequestDto {
 
         // add `ArchiveFileName` to the URL query string
         if (getArchiveFileName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sArchiveFileName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getArchiveFileName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sArchiveFileName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getArchiveFileName()))));
         }
 
         return joiner.toString();

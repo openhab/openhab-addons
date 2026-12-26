@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -35,6 +35,7 @@ public class GuideInfo {
     }
 
     public GuideInfo startDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime startDate) {
+
         this.startDate = startDate;
         return this;
     }
@@ -55,6 +56,7 @@ public class GuideInfo {
     }
 
     public GuideInfo endDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime endDate) {
+
         this.endDate = endDate;
         return this;
     }
@@ -143,24 +145,14 @@ public class GuideInfo {
 
         // add `StartDate` to the URL query string
         if (getStartDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartDate()))));
         }
 
         // add `EndDate` to the URL query string
         if (getEndDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEndDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEndDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEndDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEndDate()))));
         }
 
         return joiner.toString();

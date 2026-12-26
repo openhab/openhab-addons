@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -51,6 +51,7 @@ public class RefreshProgressMessage {
     }
 
     public RefreshProgressMessage data(@org.eclipse.jdt.annotation.Nullable Map<String, String> data) {
+
         this.data = data;
         return this;
     }
@@ -81,6 +82,7 @@ public class RefreshProgressMessage {
     }
 
     public RefreshProgressMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
+
         this.messageId = messageId;
         return this;
     }
@@ -183,40 +185,24 @@ public class RefreshProgressMessage {
         // add `Data` to the URL query string
         if (getData() != null) {
             for (String _key : getData().keySet()) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sData%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, _key,
-                                            containerSuffix),
-                            getData().get(_key),
-                            URLEncoder.encode(String.valueOf(getData().get(_key)), "UTF-8").replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sData%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%s%s", containerPrefix, _key,
+                                        containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getData().get(_key)))));
             }
         }
 
         // add `MessageId` to the URL query string
         if (getMessageId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMessageId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMessageId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMessageId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMessageId()))));
         }
 
         // add `MessageType` to the URL query string
         if (getMessageType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMessageType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMessageType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMessageType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMessageType()))));
         }
 
         return joiner.toString();

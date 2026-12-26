@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -53,6 +53,7 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult authenticated(@org.eclipse.jdt.annotation.Nullable Boolean authenticated) {
+
         this.authenticated = authenticated;
         return this;
     }
@@ -73,6 +74,7 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult secret(@org.eclipse.jdt.annotation.Nullable String secret) {
+
         this.secret = secret;
         return this;
     }
@@ -93,6 +95,7 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult code(@org.eclipse.jdt.annotation.Nullable String code) {
+
         this.code = code;
         return this;
     }
@@ -113,6 +116,7 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult deviceId(@org.eclipse.jdt.annotation.Nullable String deviceId) {
+
         this.deviceId = deviceId;
         return this;
     }
@@ -133,6 +137,7 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult deviceName(@org.eclipse.jdt.annotation.Nullable String deviceName) {
+
         this.deviceName = deviceName;
         return this;
     }
@@ -153,6 +158,7 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult appName(@org.eclipse.jdt.annotation.Nullable String appName) {
+
         this.appName = appName;
         return this;
     }
@@ -173,6 +179,7 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult appVersion(@org.eclipse.jdt.annotation.Nullable String appVersion) {
+
         this.appVersion = appVersion;
         return this;
     }
@@ -193,6 +200,7 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult dateAdded(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateAdded) {
+
         this.dateAdded = dateAdded;
         return this;
     }
@@ -294,90 +302,50 @@ public class QuickConnectResult {
 
         // add `Authenticated` to the URL query string
         if (getAuthenticated() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAuthenticated%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAuthenticated()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAuthenticated%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAuthenticated()))));
         }
 
         // add `Secret` to the URL query string
         if (getSecret() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSecret%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSecret()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSecret%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSecret()))));
         }
 
         // add `Code` to the URL query string
         if (getCode() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCode%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCode()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCode%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCode()))));
         }
 
         // add `DeviceId` to the URL query string
         if (getDeviceId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDeviceId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDeviceId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDeviceId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDeviceId()))));
         }
 
         // add `DeviceName` to the URL query string
         if (getDeviceName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDeviceName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDeviceName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDeviceName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDeviceName()))));
         }
 
         // add `AppName` to the URL query string
         if (getAppName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAppName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAppName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAppName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAppName()))));
         }
 
         // add `AppVersion` to the URL query string
         if (getAppVersion() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAppVersion%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAppVersion()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAppVersion%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAppVersion()))));
         }
 
         // add `DateAdded` to the URL query string
         if (getDateAdded() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDateAdded%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDateAdded()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDateAdded%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDateAdded()))));
         }
 
         return joiner.toString();

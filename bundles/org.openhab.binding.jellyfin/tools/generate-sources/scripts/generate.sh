@@ -52,22 +52,20 @@ OPENAPI_JAVA_CONFIG="tools/generate-sources/scripts/java.config.json"
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../" && pwd)"
 
 
-# Get the latest stable release tag from GitHub for openapi-generator
-LATEST_OPENAPI_GENERATOR_CLI_TAG=$(curl -s "https://api.github.com/repos/OpenAPITools/openapi-generator/releases/latest" |
-    jq -r '.tag_name' |
-    sed 's/^v//')
+# Keep regeneration reproducible; update this version intentionally with the generated source.
+OPENAPI_GENERATOR_VERSION="7.29.0"
 
-echo -e "ℹ️  - Latest openapi-generator-cli version: \033[1m$LATEST_OPENAPI_GENERATOR_CLI_TAG\033[0m"
+echo -e "ℹ️  - openapi-generator-cli version: \033[1m$OPENAPI_GENERATOR_VERSION\033[0m"
 
 TEMPLATE_DIR="tools/generate-sources/scripts/templates"
 PATCHED_POJO_TEMPLATE="${ROOT}/${TEMPLATE_DIR}/pojo.mustache"
 POJO_TEMPLATE_PATCH="${ROOT}/${TEMPLATE_DIR}/pojo.mustache.patch"
 PATCHED_JACKSON_ANNOTATIONS_TEMPLATE="${ROOT}/${TEMPLATE_DIR}/jackson_annotations.mustache"
 JACKSON_ANNOTATIONS_TEMPLATE_PATCH="${ROOT}/${TEMPLATE_DIR}/jackson_annotations.mustache.patch"
-UPSTREAM_POJO_TEMPLATE_URL="https://raw.githubusercontent.com/OpenAPITools/openapi-generator/v${LATEST_OPENAPI_GENERATOR_CLI_TAG}/modules/openapi-generator/src/main/resources/Java/pojo.mustache"
-UPSTREAM_JACKSON_ANNOTATIONS_TEMPLATE_URL="https://raw.githubusercontent.com/OpenAPITools/openapi-generator/v${LATEST_OPENAPI_GENERATOR_CLI_TAG}/modules/openapi-generator/src/main/resources/Java/jackson_annotations.mustache"
+UPSTREAM_POJO_TEMPLATE_URL="https://raw.githubusercontent.com/OpenAPITools/openapi-generator/v${OPENAPI_GENERATOR_VERSION}/modules/openapi-generator/src/main/resources/Java/pojo.mustache"
+UPSTREAM_JACKSON_ANNOTATIONS_TEMPLATE_URL="https://raw.githubusercontent.com/OpenAPITools/openapi-generator/v${OPENAPI_GENERATOR_VERSION}/modules/openapi-generator/src/main/resources/Java/jackson_annotations.mustache"
 
-echo "ℹ️  - Fetch upstream Java pojo.mustache template for ${LATEST_OPENAPI_GENERATOR_CLI_TAG}"
+echo "ℹ️  - Fetch upstream Java pojo.mustache template for ${OPENAPI_GENERATOR_VERSION}"
 curl -fsSL "${UPSTREAM_POJO_TEMPLATE_URL}" > "${PATCHED_POJO_TEMPLATE}"
 
 echo "ℹ️  - Apply local pojo.mustache patch"
@@ -76,7 +74,7 @@ if ! patch -s -u "${PATCHED_POJO_TEMPLATE}" "${POJO_TEMPLATE_PATCH}"; then
     exit 1
 fi
 
-echo "ℹ️  - Fetch upstream Java jackson_annotations.mustache template for ${LATEST_OPENAPI_GENERATOR_CLI_TAG}"
+echo "ℹ️  - Fetch upstream Java jackson_annotations.mustache template for ${OPENAPI_GENERATOR_VERSION}"
 curl -fsSL "${UPSTREAM_JACKSON_ANNOTATIONS_TEMPLATE_URL}" > "${PATCHED_JACKSON_ANNOTATIONS_TEMPLATE}"
 
 echo "ℹ️  - Apply local jackson_annotations.mustache patch"
@@ -85,12 +83,12 @@ if ! patch -s -u "${PATCHED_JACKSON_ANNOTATIONS_TEMPLATE}" "${JACKSON_ANNOTATION
     exit 1
 fi
 
-DOCKER_IMAGE_OPENAPI="openapitools/openapi-generator-cli:v${LATEST_OPENAPI_GENERATOR_CLI_TAG}"
+DOCKER_IMAGE_OPENAPI="openapitools/openapi-generator-cli:v${OPENAPI_GENERATOR_VERSION}"
 
-if docker images --format '{{.Repository}}:{{.Tag}}' | grep -q "^openapitools/openapi-generator-cli:v${LATEST_OPENAPI_GENERATOR_CLI_TAG}$"; then
+if docker images --format '{{.Repository}}:{{.Tag}}' | grep -q "^openapitools/openapi-generator-cli:v${OPENAPI_GENERATOR_VERSION}$"; then
     echo "ℹ️  - Local docker image found"
 else
-    echo "ℹ️  - Get openAPI builder docker image for version ${LATEST_OPENAPI_GENERATOR_CLI_TAG}"
+    echo "ℹ️  - Get openAPI builder docker image for version ${OPENAPI_GENERATOR_VERSION}"
     docker pull $DOCKER_IMAGE_OPENAPI
 fi
 
@@ -261,6 +259,13 @@ while IFS= read -r file; do
         sed -i '/^package /a import java.io.UnsupportedEncodingException;' "${file}"
     fi
 done < <(grep -rl --include='*.java' 'UnsupportedEncodingException' ${THIRD_PARTY_OUTPUT_DIR}/org/openhab/binding/jellyfin/internal/gen)
+
+echo "🔧 add missing ApiClient imports for generated model helpers"
+while IFS= read -r file; do
+    if ! grep -q '^import org\.openhab\.binding\.jellyfin\.internal\.gen\.ApiClient;' "${file}"; then
+        sed -i '/^package /a import org.openhab.binding.jellyfin.internal.gen.ApiClient;' "${file}"
+    fi
+done < <(grep -rl --include='*.java' 'ApiClient\.' ${THIRD_PARTY_OUTPUT_DIR}/org/openhab/binding/jellyfin/internal/gen)
 
 echo "🔧 add missing JsonFormat imports for generated model annotations"
 while IFS= read -r file; do

@@ -31,6 +31,7 @@ public class MediaUpdateInfoDto {
     }
 
     public MediaUpdateInfoDto updates(@org.eclipse.jdt.annotation.Nullable List<MediaUpdateInfoPathDto> updates) {
+
         this.updates = updates;
         return this;
     }

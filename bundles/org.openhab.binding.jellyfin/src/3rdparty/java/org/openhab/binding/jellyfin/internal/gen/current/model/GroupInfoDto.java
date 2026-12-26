@@ -12,14 +12,14 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -47,6 +47,7 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto groupId(@org.eclipse.jdt.annotation.Nullable UUID groupId) {
+
         this.groupId = groupId;
         return this;
     }
@@ -67,6 +68,7 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto groupName(@org.eclipse.jdt.annotation.Nullable String groupName) {
+
         this.groupName = groupName;
         return this;
     }
@@ -87,6 +89,7 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto state(@org.eclipse.jdt.annotation.Nullable GroupStateType state) {
+
         this.state = state;
         return this;
     }
@@ -107,6 +110,7 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto participants(@org.eclipse.jdt.annotation.Nullable List<String> participants) {
+
         this.participants = participants;
         return this;
     }
@@ -135,6 +139,7 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto lastUpdatedAt(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastUpdatedAt) {
+
         this.lastUpdatedAt = lastUpdatedAt;
         return this;
     }
@@ -230,63 +235,36 @@ public class GroupInfoDto {
 
         // add `GroupId` to the URL query string
         if (getGroupId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sGroupId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getGroupId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sGroupId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getGroupId()))));
         }
 
         // add `GroupName` to the URL query string
         if (getGroupName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sGroupName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getGroupName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sGroupName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getGroupName()))));
         }
 
         // add `State` to the URL query string
         if (getState() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sState%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getState()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sState%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getState()))));
         }
 
         // add `Participants` to the URL query string
         if (getParticipants() != null) {
             for (int i = 0; i < getParticipants().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sParticipants%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getParticipants().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sParticipants%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getParticipants().get(i)))));
             }
         }
 
         // add `LastUpdatedAt` to the URL query string
         if (getLastUpdatedAt() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLastUpdatedAt%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLastUpdatedAt()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLastUpdatedAt%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLastUpdatedAt()))));
         }
 
         return joiner.toString();

@@ -12,7 +12,6 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,19 +22,18 @@ import java.util.logging.Logger;
 
 import org.openhab.binding.jellyfin.internal.gen.JSON;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.JsonToken;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
 @JsonDeserialize(using = OutboundWebSocketMessage.OutboundWebSocketMessageDeserializer.class)
@@ -53,9 +51,9 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
         }
 
         @Override
-        public void serialize(OutboundWebSocketMessage value, JsonGenerator jgen, SerializerProvider provider)
-                throws IOException, JsonProcessingException {
-            jgen.writeObject(value.getActualInstance());
+        public void serialize(OutboundWebSocketMessage value, JsonGenerator jgen,
+                SerializationContext serializationContext) throws JacksonException {
+            serializationContext.writeValue(jgen, value.getActualInstance());
         }
     }
 
@@ -70,12 +68,12 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
 
         @Override
         public OutboundWebSocketMessage deserialize(JsonParser jp, DeserializationContext ctxt)
-                throws IOException, JsonProcessingException {
+                throws JacksonException {
             JsonNode tree = ctxt.readTree(jp);
             Object deserialized = null;
-            boolean typeCoercion = ctxt.isEnabled(MapperFeature.ALLOW_COERCION_OF_SCALARS);
+            boolean typeCoercion = false; // MapperFeature.ALLOW_COERCION_OF_SCALARS was removed in Jackson 3
             int match = 0;
-            JsonToken token = tree.traverse(jp.getCodec()).nextToken();
+            JsonToken token = tree.asToken();
             // deserialize ActivityLogEntryMessage
             try {
                 boolean attemptParsing = true;
@@ -101,7 +99,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ActivityLogEntryMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ActivityLogEntryMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -137,7 +135,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ForceKeepAliveMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ForceKeepAliveMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -173,7 +171,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(GeneralCommandMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, GeneralCommandMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -209,7 +207,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(LibraryChangedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, LibraryChangedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -246,7 +244,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(OutboundKeepAliveMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, OutboundKeepAliveMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -277,7 +275,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(PlayMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, PlayMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -311,7 +309,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(PlaystateMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, PlaystateMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -348,7 +346,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(PluginInstallationCancelledMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, PluginInstallationCancelledMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -385,7 +383,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(PluginInstallationCompletedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, PluginInstallationCompletedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -422,7 +420,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(PluginInstallationFailedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, PluginInstallationFailedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -459,7 +457,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(PluginInstallingMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, PluginInstallingMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -496,7 +494,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(PluginUninstalledMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, PluginUninstalledMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -533,7 +531,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(RefreshProgressMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, RefreshProgressMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -570,7 +568,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(RestartRequiredMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, RestartRequiredMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -607,7 +605,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ScheduledTaskEndedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ScheduledTaskEndedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -644,7 +642,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ScheduledTasksInfoMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ScheduledTasksInfoMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -681,7 +679,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SeriesTimerCancelledMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SeriesTimerCancelledMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -718,7 +716,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SeriesTimerCreatedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SeriesTimerCreatedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -755,7 +753,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ServerRestartingMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ServerRestartingMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -792,7 +790,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ServerShuttingDownMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ServerShuttingDownMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -825,7 +823,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SessionsMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SessionsMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -862,7 +860,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayCommandMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayCommandMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -872,43 +870,6 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
             } catch (Exception e) {
                 // deserialization failed, continue
                 log.log(Level.FINER, "Input data does not match schema 'SyncPlayCommandMessage'", e);
-            }
-
-            // deserialize SyncPlayGroupUpdateMessage
-            try {
-                boolean attemptParsing = true;
-                // ensure that we respect type coercion as set on the client ObjectMapper
-                if (SyncPlayGroupUpdateMessage.class.equals(Integer.class)
-                        || SyncPlayGroupUpdateMessage.class.equals(Long.class)
-                        || SyncPlayGroupUpdateMessage.class.equals(Float.class)
-                        || SyncPlayGroupUpdateMessage.class.equals(Double.class)
-                        || SyncPlayGroupUpdateMessage.class.equals(Boolean.class)
-                        || SyncPlayGroupUpdateMessage.class.equals(String.class)) {
-                    attemptParsing = typeCoercion;
-                    if (!attemptParsing) {
-                        attemptParsing |= ((SyncPlayGroupUpdateMessage.class.equals(Integer.class)
-                                || SyncPlayGroupUpdateMessage.class.equals(Long.class))
-                                && token == JsonToken.VALUE_NUMBER_INT);
-                        attemptParsing |= ((SyncPlayGroupUpdateMessage.class.equals(Float.class)
-                                || SyncPlayGroupUpdateMessage.class.equals(Double.class))
-                                && token == JsonToken.VALUE_NUMBER_FLOAT);
-                        attemptParsing |= (SyncPlayGroupUpdateMessage.class.equals(Boolean.class)
-                                && (token == JsonToken.VALUE_FALSE || token == JsonToken.VALUE_TRUE));
-                        attemptParsing |= (SyncPlayGroupUpdateMessage.class.equals(String.class)
-                                && token == JsonToken.VALUE_STRING);
-                    }
-                }
-                if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayGroupUpdateMessage.class);
-                    // TODO: there is no validation against JSON schema constraints
-                    // (min, max, enum, pattern...), this does not perform a strict JSON
-                    // validation, which means the 'match' count may be higher than it should be.
-                    match++;
-                    log.log(Level.FINER, "Input data matches schema 'SyncPlayGroupUpdateMessage'");
-                }
-            } catch (Exception e) {
-                // deserialization failed, continue
-                log.log(Level.FINER, "Input data does not match schema 'SyncPlayGroupUpdateMessage'", e);
             }
 
             // deserialize TimerCancelledMessage
@@ -935,7 +896,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(TimerCancelledMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, TimerCancelledMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -971,7 +932,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(TimerCreatedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, TimerCreatedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -1008,7 +969,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(UserDataChangedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, UserDataChangedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -1042,7 +1003,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(UserDeletedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, UserDeletedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -1076,7 +1037,7 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(UserUpdatedMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, UserUpdatedMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -1088,12 +1049,49 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
                 log.log(Level.FINER, "Input data does not match schema 'UserUpdatedMessage'", e);
             }
 
+            // deserialize SyncPlayGroupUpdateMessage
+            try {
+                boolean attemptParsing = true;
+                // ensure that we respect type coercion as set on the client ObjectMapper
+                if (SyncPlayGroupUpdateMessage.class.equals(Integer.class)
+                        || SyncPlayGroupUpdateMessage.class.equals(Long.class)
+                        || SyncPlayGroupUpdateMessage.class.equals(Float.class)
+                        || SyncPlayGroupUpdateMessage.class.equals(Double.class)
+                        || SyncPlayGroupUpdateMessage.class.equals(Boolean.class)
+                        || SyncPlayGroupUpdateMessage.class.equals(String.class)) {
+                    attemptParsing = typeCoercion;
+                    if (!attemptParsing) {
+                        attemptParsing |= ((SyncPlayGroupUpdateMessage.class.equals(Integer.class)
+                                || SyncPlayGroupUpdateMessage.class.equals(Long.class))
+                                && token == JsonToken.VALUE_NUMBER_INT);
+                        attemptParsing |= ((SyncPlayGroupUpdateMessage.class.equals(Float.class)
+                                || SyncPlayGroupUpdateMessage.class.equals(Double.class))
+                                && token == JsonToken.VALUE_NUMBER_FLOAT);
+                        attemptParsing |= (SyncPlayGroupUpdateMessage.class.equals(Boolean.class)
+                                && (token == JsonToken.VALUE_FALSE || token == JsonToken.VALUE_TRUE));
+                        attemptParsing |= (SyncPlayGroupUpdateMessage.class.equals(String.class)
+                                && token == JsonToken.VALUE_STRING);
+                    }
+                }
+                if (attemptParsing) {
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayGroupUpdateMessage.class);
+                    // TODO: there is no validation against JSON schema constraints
+                    // (min, max, enum, pattern...), this does not perform a strict JSON
+                    // validation, which means the 'match' count may be higher than it should be.
+                    match++;
+                    log.log(Level.FINER, "Input data matches schema 'SyncPlayGroupUpdateMessage'");
+                }
+            } catch (Exception e) {
+                // deserialization failed, continue
+                log.log(Level.FINER, "Input data does not match schema 'SyncPlayGroupUpdateMessage'", e);
+            }
+
             if (match == 1) {
                 OutboundWebSocketMessage ret = new OutboundWebSocketMessage();
                 ret.setActualInstance(deserialized);
                 return ret;
             }
-            throw new IOException(String.format(java.util.Locale.ROOT,
+            throw DatabindException.from(jp, String.format(java.util.Locale.ROOT,
                     "Failed deserialization for OutboundWebSocketMessage: %d classes match result, expected 1", match));
         }
 
@@ -1101,8 +1099,8 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
          * Handle deserialization of the 'null' value.
          */
         @Override
-        public OutboundWebSocketMessage getNullValue(DeserializationContext ctxt) throws JsonMappingException {
-            throw new JsonMappingException(ctxt.getParser(), "OutboundWebSocketMessage cannot be null");
+        public OutboundWebSocketMessage getNullValue(DeserializationContext ctxt) {
+            throw DatabindException.from(ctxt.getParser(), "OutboundWebSocketMessage cannot be null");
         }
     }
 
@@ -1114,142 +1112,142 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
     }
 
     public OutboundWebSocketMessage(ActivityLogEntryMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(ForceKeepAliveMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(GeneralCommandMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(LibraryChangedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(OutboundKeepAliveMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(PlayMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(PlaystateMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(PluginInstallationCancelledMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(PluginInstallationCompletedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(PluginInstallationFailedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(PluginInstallingMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(PluginUninstalledMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(RefreshProgressMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(RestartRequiredMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(ScheduledTaskEndedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(ScheduledTasksInfoMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(SeriesTimerCancelledMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(SeriesTimerCreatedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(ServerRestartingMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(ServerShuttingDownMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(SessionsMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(SyncPlayCommandMessage o) {
-        super("oneOf", Boolean.FALSE);
-        setActualInstance(o);
-    }
-
-    public OutboundWebSocketMessage(SyncPlayGroupUpdateMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(TimerCancelledMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(TimerCreatedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(UserDataChangedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(UserDeletedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public OutboundWebSocketMessage(UserUpdatedMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
+        setActualInstance(o);
+    }
+
+    public OutboundWebSocketMessage(SyncPlayGroupUpdateMessage o) {
+        this();
         setActualInstance(o);
     }
 
@@ -1276,12 +1274,12 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
         schemas.put("ServerShuttingDownMessage", ServerShuttingDownMessage.class);
         schemas.put("SessionsMessage", SessionsMessage.class);
         schemas.put("SyncPlayCommandMessage", SyncPlayCommandMessage.class);
-        schemas.put("SyncPlayGroupUpdateMessage", SyncPlayGroupUpdateMessage.class);
         schemas.put("TimerCancelledMessage", TimerCancelledMessage.class);
         schemas.put("TimerCreatedMessage", TimerCreatedMessage.class);
         schemas.put("UserDataChangedMessage", UserDataChangedMessage.class);
         schemas.put("UserDeletedMessage", UserDeletedMessage.class);
         schemas.put("UserUpdatedMessage", UserUpdatedMessage.class);
+        schemas.put("SyncPlayGroupUpdateMessage", SyncPlayGroupUpdateMessage.class);
         JSON.registerDescendants(OutboundWebSocketMessage.class, Collections.unmodifiableMap(schemas));
         // Initialize and register the discriminator mappings.
         Map<String, Class<?>> mappings = new HashMap<String, Class<?>>();
@@ -1448,11 +1446,6 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
             return;
         }
 
-        if (JSON.isInstanceOf(SyncPlayGroupUpdateMessage.class, instance, new HashSet<Class<?>>())) {
-            super.setActualInstance(instance);
-            return;
-        }
-
         if (JSON.isInstanceOf(TimerCancelledMessage.class, instance, new HashSet<Class<?>>())) {
             super.setActualInstance(instance);
             return;
@@ -1474,6 +1467,11 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
         }
 
         if (JSON.isInstanceOf(UserUpdatedMessage.class, instance, new HashSet<Class<?>>())) {
+            super.setActualInstance(instance);
+            return;
+        }
+
+        if (JSON.isInstanceOf(SyncPlayGroupUpdateMessage.class, instance, new HashSet<Class<?>>())) {
             super.setActualInstance(instance);
             return;
         }
@@ -1757,18 +1755,6 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
     }
 
     /**
-     * Get the actual instance of `SyncPlayGroupUpdateMessage`. If the actual instance is not
-     * `SyncPlayGroupUpdateMessage`,
-     * the ClassCastException will be thrown.
-     *
-     * @return The actual instance of `SyncPlayGroupUpdateMessage`
-     * @throws ClassCastException if the instance is not `SyncPlayGroupUpdateMessage`
-     */
-    public SyncPlayGroupUpdateMessage getSyncPlayGroupUpdateMessage() throws ClassCastException {
-        return (SyncPlayGroupUpdateMessage) super.getActualInstance();
-    }
-
-    /**
      * Get the actual instance of `TimerCancelledMessage`. If the actual instance is not `TimerCancelledMessage`,
      * the ClassCastException will be thrown.
      *
@@ -1821,6 +1807,18 @@ public class OutboundWebSocketMessage extends AbstractOpenApiSchema {
      */
     public UserUpdatedMessage getUserUpdatedMessage() throws ClassCastException {
         return (UserUpdatedMessage) super.getActualInstance();
+    }
+
+    /**
+     * Get the actual instance of `SyncPlayGroupUpdateMessage`. If the actual instance is not
+     * `SyncPlayGroupUpdateMessage`,
+     * the ClassCastException will be thrown.
+     *
+     * @return The actual instance of `SyncPlayGroupUpdateMessage`
+     * @throws ClassCastException if the instance is not `SyncPlayGroupUpdateMessage`
+     */
+    public SyncPlayGroupUpdateMessage getSyncPlayGroupUpdateMessage() throws ClassCastException {
+        return (SyncPlayGroupUpdateMessage) super.getActualInstance();
     }
 
     /**

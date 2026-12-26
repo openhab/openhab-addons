@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -39,6 +39,7 @@ public class LiveTvInfo {
     }
 
     public LiveTvInfo services(@org.eclipse.jdt.annotation.Nullable List<LiveTvServiceInfo> services) {
+
         this.services = services;
         return this;
     }
@@ -67,6 +68,7 @@ public class LiveTvInfo {
     }
 
     public LiveTvInfo isEnabled(@org.eclipse.jdt.annotation.Nullable Boolean isEnabled) {
+
         this.isEnabled = isEnabled;
         return this;
     }
@@ -87,6 +89,7 @@ public class LiveTvInfo {
     }
 
     public LiveTvInfo enabledUsers(@org.eclipse.jdt.annotation.Nullable List<String> enabledUsers) {
+
         this.enabledUsers = enabledUsers;
         return this;
     }
@@ -199,29 +202,17 @@ public class LiveTvInfo {
 
         // add `IsEnabled` to the URL query string
         if (getIsEnabled() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsEnabled%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsEnabled()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsEnabled%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsEnabled()))));
         }
 
         // add `EnabledUsers` to the URL query string
         if (getEnabledUsers() != null) {
             for (int i = 0; i < getEnabledUsers().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sEnabledUsers%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getEnabledUsers().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sEnabledUsers%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getEnabledUsers().get(i)))));
             }
         }
 

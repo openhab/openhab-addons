@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -40,6 +40,7 @@ public class LyricLineCue {
     }
 
     public LyricLineCue position(@org.eclipse.jdt.annotation.Nullable Integer position) {
+
         this.position = position;
         return this;
     }
@@ -60,6 +61,7 @@ public class LyricLineCue {
     }
 
     public LyricLineCue endPosition(@org.eclipse.jdt.annotation.Nullable Integer endPosition) {
+
         this.endPosition = endPosition;
         return this;
     }
@@ -80,6 +82,7 @@ public class LyricLineCue {
     }
 
     public LyricLineCue start(@org.eclipse.jdt.annotation.Nullable Long start) {
+
         this.start = start;
         return this;
     }
@@ -100,6 +103,7 @@ public class LyricLineCue {
     }
 
     public LyricLineCue end(@org.eclipse.jdt.annotation.Nullable Long end) {
+
         this.end = end;
         return this;
     }
@@ -192,46 +196,26 @@ public class LyricLineCue {
 
         // add `Position` to the URL query string
         if (getPosition() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPosition%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPosition()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPosition%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPosition()))));
         }
 
         // add `EndPosition` to the URL query string
         if (getEndPosition() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEndPosition%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEndPosition()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEndPosition%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEndPosition()))));
         }
 
         // add `Start` to the URL query string
         if (getStart() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStart%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStart()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStart%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStart()))));
         }
 
         // add `End` to the URL query string
         if (getEnd() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnd%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnd()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnd%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnd()))));
         }
 
         return joiner.toString();

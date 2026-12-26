@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -43,6 +43,7 @@ public class XbmcMetadataOptions {
     }
 
     public XbmcMetadataOptions userId(@org.eclipse.jdt.annotation.Nullable String userId) {
+
         this.userId = userId;
         return this;
     }
@@ -63,6 +64,7 @@ public class XbmcMetadataOptions {
     }
 
     public XbmcMetadataOptions releaseDateFormat(@org.eclipse.jdt.annotation.Nullable String releaseDateFormat) {
+
         this.releaseDateFormat = releaseDateFormat;
         return this;
     }
@@ -83,6 +85,7 @@ public class XbmcMetadataOptions {
     }
 
     public XbmcMetadataOptions saveImagePathsInNfo(@org.eclipse.jdt.annotation.Nullable Boolean saveImagePathsInNfo) {
+
         this.saveImagePathsInNfo = saveImagePathsInNfo;
         return this;
     }
@@ -104,6 +107,7 @@ public class XbmcMetadataOptions {
 
     public XbmcMetadataOptions enablePathSubstitution(
             @org.eclipse.jdt.annotation.Nullable Boolean enablePathSubstitution) {
+
         this.enablePathSubstitution = enablePathSubstitution;
         return this;
     }
@@ -125,6 +129,7 @@ public class XbmcMetadataOptions {
 
     public XbmcMetadataOptions enableExtraThumbsDuplication(
             @org.eclipse.jdt.annotation.Nullable Boolean enableExtraThumbsDuplication) {
+
         this.enableExtraThumbsDuplication = enableExtraThumbsDuplication;
         return this;
     }
@@ -223,59 +228,32 @@ public class XbmcMetadataOptions {
 
         // add `UserId` to the URL query string
         if (getUserId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sUserId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getUserId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sUserId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getUserId()))));
         }
 
         // add `ReleaseDateFormat` to the URL query string
         if (getReleaseDateFormat() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sReleaseDateFormat%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getReleaseDateFormat()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sReleaseDateFormat%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getReleaseDateFormat()))));
         }
 
         // add `SaveImagePathsInNfo` to the URL query string
         if (getSaveImagePathsInNfo() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSaveImagePathsInNfo%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSaveImagePathsInNfo()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSaveImagePathsInNfo%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSaveImagePathsInNfo()))));
         }
 
         // add `EnablePathSubstitution` to the URL query string
         if (getEnablePathSubstitution() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnablePathSubstitution%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnablePathSubstitution()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnablePathSubstitution%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnablePathSubstitution()))));
         }
 
         // add `EnableExtraThumbsDuplication` to the URL query string
         if (getEnableExtraThumbsDuplication() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableExtraThumbsDuplication%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableExtraThumbsDuplication()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableExtraThumbsDuplication%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableExtraThumbsDuplication()))));
         }
 
         return joiner.toString();

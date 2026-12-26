@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -38,6 +38,7 @@ public class MediaPathDto {
     }
 
     public MediaPathDto name(@org.eclipse.jdt.annotation.NonNull String name) {
+
         this.name = name;
         return this;
     }
@@ -60,6 +61,7 @@ public class MediaPathDto {
     }
 
     public MediaPathDto path(@org.eclipse.jdt.annotation.Nullable String path) {
+
         this.path = path;
         return this;
     }
@@ -80,6 +82,7 @@ public class MediaPathDto {
     }
 
     public MediaPathDto pathInfo(@org.eclipse.jdt.annotation.Nullable MediaPathInfo pathInfo) {
+
         this.pathInfo = pathInfo;
         return this;
     }
@@ -170,24 +173,14 @@ public class MediaPathDto {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `Path` to the URL query string
         if (getPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPath()))));
         }
 
         // add `PathInfo` to the URL query string

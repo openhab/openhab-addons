@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -52,6 +52,7 @@ public class ImageInfo {
     }
 
     public ImageInfo imageType(@org.eclipse.jdt.annotation.Nullable ImageType imageType) {
+
         this.imageType = imageType;
         return this;
     }
@@ -72,6 +73,7 @@ public class ImageInfo {
     }
 
     public ImageInfo imageIndex(@org.eclipse.jdt.annotation.Nullable Integer imageIndex) {
+
         this.imageIndex = imageIndex;
         return this;
     }
@@ -92,6 +94,7 @@ public class ImageInfo {
     }
 
     public ImageInfo imageTag(@org.eclipse.jdt.annotation.Nullable String imageTag) {
+
         this.imageTag = imageTag;
         return this;
     }
@@ -112,6 +115,7 @@ public class ImageInfo {
     }
 
     public ImageInfo path(@org.eclipse.jdt.annotation.Nullable String path) {
+
         this.path = path;
         return this;
     }
@@ -132,6 +136,7 @@ public class ImageInfo {
     }
 
     public ImageInfo blurHash(@org.eclipse.jdt.annotation.Nullable String blurHash) {
+
         this.blurHash = blurHash;
         return this;
     }
@@ -152,6 +157,7 @@ public class ImageInfo {
     }
 
     public ImageInfo height(@org.eclipse.jdt.annotation.Nullable Integer height) {
+
         this.height = height;
         return this;
     }
@@ -172,6 +178,7 @@ public class ImageInfo {
     }
 
     public ImageInfo width(@org.eclipse.jdt.annotation.Nullable Integer width) {
+
         this.width = width;
         return this;
     }
@@ -192,6 +199,7 @@ public class ImageInfo {
     }
 
     public ImageInfo size(@org.eclipse.jdt.annotation.Nullable Long size) {
+
         this.size = size;
         return this;
     }
@@ -290,90 +298,50 @@ public class ImageInfo {
 
         // add `ImageType` to the URL query string
         if (getImageType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sImageType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getImageType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sImageType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getImageType()))));
         }
 
         // add `ImageIndex` to the URL query string
         if (getImageIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sImageIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getImageIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sImageIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getImageIndex()))));
         }
 
         // add `ImageTag` to the URL query string
         if (getImageTag() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sImageTag%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getImageTag()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sImageTag%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getImageTag()))));
         }
 
         // add `Path` to the URL query string
         if (getPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPath()))));
         }
 
         // add `BlurHash` to the URL query string
         if (getBlurHash() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sBlurHash%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getBlurHash()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sBlurHash%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getBlurHash()))));
         }
 
         // add `Height` to the URL query string
         if (getHeight() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHeight%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHeight()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHeight%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHeight()))));
         }
 
         // add `Width` to the URL query string
         if (getWidth() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sWidth%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getWidth()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sWidth%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getWidth()))));
         }
 
         // add `Size` to the URL query string
         if (getSize() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSize%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSize()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSize%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSize()))));
         }
 
         return joiner.toString();

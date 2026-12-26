@@ -12,7 +12,6 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,19 +22,18 @@ import java.util.logging.Logger;
 
 import org.openhab.binding.jellyfin.internal.gen.JSON;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.JsonToken;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.ser.std.StdSerializer;
 
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
 @JsonDeserialize(using = GroupUpdate.GroupUpdateDeserializer.class)
@@ -53,9 +51,9 @@ public class GroupUpdate extends AbstractOpenApiSchema {
         }
 
         @Override
-        public void serialize(GroupUpdate value, JsonGenerator jgen, SerializerProvider provider)
-                throws IOException, JsonProcessingException {
-            jgen.writeObject(value.getActualInstance());
+        public void serialize(GroupUpdate value, JsonGenerator jgen, SerializationContext serializationContext)
+                throws JacksonException {
+            serializationContext.writeValue(jgen, value.getActualInstance());
         }
     }
 
@@ -69,13 +67,12 @@ public class GroupUpdate extends AbstractOpenApiSchema {
         }
 
         @Override
-        public GroupUpdate deserialize(JsonParser jp, DeserializationContext ctxt)
-                throws IOException, JsonProcessingException {
+        public GroupUpdate deserialize(JsonParser jp, DeserializationContext ctxt) throws JacksonException {
             JsonNode tree = ctxt.readTree(jp);
             Object deserialized = null;
-            boolean typeCoercion = ctxt.isEnabled(MapperFeature.ALLOW_COERCION_OF_SCALARS);
+            boolean typeCoercion = false; // MapperFeature.ALLOW_COERCION_OF_SCALARS was removed in Jackson 3
             int match = 0;
-            JsonToken token = tree.traverse(jp.getCodec()).nextToken();
+            JsonToken token = tree.asToken();
             // deserialize SyncPlayGroupDoesNotExistUpdate
             try {
                 boolean attemptParsing = true;
@@ -101,7 +98,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayGroupDoesNotExistUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayGroupDoesNotExistUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -138,7 +135,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayGroupJoinedUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayGroupJoinedUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -175,7 +172,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayGroupLeftUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayGroupLeftUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -212,7 +209,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayLibraryAccessDeniedUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayLibraryAccessDeniedUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -249,7 +246,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayNotInGroupUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayNotInGroupUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -286,7 +283,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayPlayQueueUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayPlayQueueUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -322,7 +319,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayStateUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayStateUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -359,7 +356,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayUserJoinedUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayUserJoinedUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -396,7 +393,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SyncPlayUserLeftUpdate.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SyncPlayUserLeftUpdate.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -413,7 +410,7 @@ public class GroupUpdate extends AbstractOpenApiSchema {
                 ret.setActualInstance(deserialized);
                 return ret;
             }
-            throw new IOException(String.format(java.util.Locale.ROOT,
+            throw DatabindException.from(jp, String.format(java.util.Locale.ROOT,
                     "Failed deserialization for GroupUpdate: %d classes match result, expected 1", match));
         }
 
@@ -421,8 +418,8 @@ public class GroupUpdate extends AbstractOpenApiSchema {
          * Handle deserialization of the 'null' value.
          */
         @Override
-        public GroupUpdate getNullValue(DeserializationContext ctxt) throws JsonMappingException {
-            throw new JsonMappingException(ctxt.getParser(), "GroupUpdate cannot be null");
+        public GroupUpdate getNullValue(DeserializationContext ctxt) {
+            throw DatabindException.from(ctxt.getParser(), "GroupUpdate cannot be null");
         }
     }
 
@@ -434,47 +431,47 @@ public class GroupUpdate extends AbstractOpenApiSchema {
     }
 
     public GroupUpdate(SyncPlayGroupDoesNotExistUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public GroupUpdate(SyncPlayGroupJoinedUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public GroupUpdate(SyncPlayGroupLeftUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public GroupUpdate(SyncPlayLibraryAccessDeniedUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public GroupUpdate(SyncPlayNotInGroupUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public GroupUpdate(SyncPlayPlayQueueUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public GroupUpdate(SyncPlayStateUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public GroupUpdate(SyncPlayUserJoinedUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public GroupUpdate(SyncPlayUserLeftUpdate o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 

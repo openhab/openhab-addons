@@ -35,10 +35,12 @@ import java.util.stream.Collectors;
 import java.util.zip.GZIPInputStream;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.cfg.EnumFeature;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Configuration and utility class for API clients.
@@ -201,17 +203,14 @@ public class ApiClient {
     }
 
     public static ObjectMapper createDefaultObjectMapper() {
-        ObjectMapper mapper = new ObjectMapper();
-        mapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
-        mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-        mapper.configure(DeserializationFeature.FAIL_ON_INVALID_SUBTYPE, false);
-        mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-        mapper.enable(SerializationFeature.WRITE_ENUMS_USING_TO_STRING);
-        mapper.enable(DeserializationFeature.READ_ENUMS_USING_TO_STRING);
-        mapper.disable(DeserializationFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE);
-        mapper.registerModule(new JavaTimeModule());
-        mapper.registerModule(new RFC3339JavaTimeModule());
-        return mapper;
+        return JsonMapper.builder()
+                .changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_NULL))
+                .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .disable(DeserializationFeature.FAIL_ON_INVALID_SUBTYPE)
+                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).enable(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
+                .enable(EnumFeature.READ_ENUMS_USING_TO_STRING)
+                .disable(DateTimeFeature.ADJUST_DATES_TO_CONTEXT_TIME_ZONE).addModule(new RFC3339JavaTimeModule())
+                .build();
     }
 
     protected final String getDefaultBaseUri() {
@@ -268,12 +267,12 @@ public class ApiClient {
     }
 
     /**
-     * Get a copy of the current {@link ObjectMapper}.
+     * Get the current {@link ObjectMapper}.
      *
-     * @return A copy of the current object mapper.
+     * @return The current object mapper.
      */
     public ObjectMapper getObjectMapper() {
-        return mapper.copy();
+        return mapper;
     }
 
     /**
@@ -444,7 +443,7 @@ public class ApiClient {
     }
 
     /**
-     * Sets the connect timeout (in milliseconds) for the http client.
+     * Sets the connect timeout for the http client.
      *
      * <p>
      * In the case where a new connection needs to be established, if
@@ -457,7 +456,7 @@ public class ApiClient {
      * need to be established, for example if a connection can be reused
      * from a previous request, then this timeout duration has no effect.
      *
-     * @param connectTimeout connection timeout in milliseconds
+     * @param connectTimeout connection timeout as a Duration
      *
      * @return This object.
      */
@@ -468,9 +467,9 @@ public class ApiClient {
     }
 
     /**
-     * Get connection timeout (in milliseconds).
+     * Get the connection timeout.
      *
-     * @return Timeout in milliseconds
+     * @return Connection timeout as a Duration
      */
     public Duration getConnectTimeout() {
         return connectTimeout;

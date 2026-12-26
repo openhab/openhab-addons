@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -34,6 +34,7 @@ public class EndPointInfo {
     }
 
     public EndPointInfo isLocal(@org.eclipse.jdt.annotation.Nullable Boolean isLocal) {
+
         this.isLocal = isLocal;
         return this;
     }
@@ -54,6 +55,7 @@ public class EndPointInfo {
     }
 
     public EndPointInfo isInNetwork(@org.eclipse.jdt.annotation.Nullable Boolean isInNetwork) {
+
         this.isInNetwork = isInNetwork;
         return this;
     }
@@ -143,24 +145,14 @@ public class EndPointInfo {
 
         // add `IsLocal` to the URL query string
         if (getIsLocal() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsLocal%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsLocal()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsLocal%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsLocal()))));
         }
 
         // add `IsInNetwork` to the URL query string
         if (getIsInNetwork() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsInNetwork%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsInNetwork()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsInNetwork%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsInNetwork()))));
         }
 
         return joiner.toString();

@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -47,6 +47,7 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -67,6 +68,7 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson id(@org.eclipse.jdt.annotation.Nullable UUID id) {
+
         this.id = id;
         return this;
     }
@@ -87,6 +89,7 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson role(@org.eclipse.jdt.annotation.Nullable String role) {
+
         this.role = role;
         return this;
     }
@@ -107,6 +110,7 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson type(@org.eclipse.jdt.annotation.Nullable PersonKind type) {
+
         this.type = type;
         return this;
     }
@@ -127,6 +131,7 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson primaryImageTag(@org.eclipse.jdt.annotation.Nullable String primaryImageTag) {
+
         this.primaryImageTag = primaryImageTag;
         return this;
     }
@@ -148,6 +153,7 @@ public class BaseItemPerson {
 
     public BaseItemPerson imageBlurHashes(
             @org.eclipse.jdt.annotation.Nullable BaseItemPersonImageBlurHashes imageBlurHashes) {
+
         this.imageBlurHashes = imageBlurHashes;
         return this;
     }
@@ -243,57 +249,32 @@ public class BaseItemPerson {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `Role` to the URL query string
         if (getRole() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRole%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRole()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRole%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRole()))));
         }
 
         // add `Type` to the URL query string
         if (getType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getType()))));
         }
 
         // add `PrimaryImageTag` to the URL query string
         if (getPrimaryImageTag() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageTag%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPrimaryImageTag()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageTag%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPrimaryImageTag()))));
         }
 
         // add `ImageBlurHashes` to the URL query string

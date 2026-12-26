@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -171,6 +171,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions encodingThreadCount(@org.eclipse.jdt.annotation.Nullable Integer encodingThreadCount) {
+
         this.encodingThreadCount = encodingThreadCount;
         return this;
     }
@@ -191,6 +192,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions transcodingTempPath(@org.eclipse.jdt.annotation.Nullable String transcodingTempPath) {
+
         this.transcodingTempPath = transcodingTempPath;
         return this;
     }
@@ -211,6 +213,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions fallbackFontPath(@org.eclipse.jdt.annotation.Nullable String fallbackFontPath) {
+
         this.fallbackFontPath = fallbackFontPath;
         return this;
     }
@@ -231,6 +234,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableFallbackFont(@org.eclipse.jdt.annotation.Nullable Boolean enableFallbackFont) {
+
         this.enableFallbackFont = enableFallbackFont;
         return this;
     }
@@ -251,6 +255,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableAudioVbr(@org.eclipse.jdt.annotation.Nullable Boolean enableAudioVbr) {
+
         this.enableAudioVbr = enableAudioVbr;
         return this;
     }
@@ -271,6 +276,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions downMixAudioBoost(@org.eclipse.jdt.annotation.Nullable Double downMixAudioBoost) {
+
         this.downMixAudioBoost = downMixAudioBoost;
         return this;
     }
@@ -292,6 +298,7 @@ public class EncodingOptions {
 
     public EncodingOptions downMixStereoAlgorithm(
             @org.eclipse.jdt.annotation.Nullable DownMixStereoAlgorithms downMixStereoAlgorithm) {
+
         this.downMixStereoAlgorithm = downMixStereoAlgorithm;
         return this;
     }
@@ -313,6 +320,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions maxMuxingQueueSize(@org.eclipse.jdt.annotation.Nullable Integer maxMuxingQueueSize) {
+
         this.maxMuxingQueueSize = maxMuxingQueueSize;
         return this;
     }
@@ -333,6 +341,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableThrottling(@org.eclipse.jdt.annotation.Nullable Boolean enableThrottling) {
+
         this.enableThrottling = enableThrottling;
         return this;
     }
@@ -353,6 +362,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions throttleDelaySeconds(@org.eclipse.jdt.annotation.Nullable Integer throttleDelaySeconds) {
+
         this.throttleDelaySeconds = throttleDelaySeconds;
         return this;
     }
@@ -373,6 +383,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableSegmentDeletion(@org.eclipse.jdt.annotation.Nullable Boolean enableSegmentDeletion) {
+
         this.enableSegmentDeletion = enableSegmentDeletion;
         return this;
     }
@@ -393,6 +404,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions segmentKeepSeconds(@org.eclipse.jdt.annotation.Nullable Integer segmentKeepSeconds) {
+
         this.segmentKeepSeconds = segmentKeepSeconds;
         return this;
     }
@@ -414,6 +426,7 @@ public class EncodingOptions {
 
     public EncodingOptions hardwareAccelerationType(
             @org.eclipse.jdt.annotation.Nullable HardwareAccelerationType hardwareAccelerationType) {
+
         this.hardwareAccelerationType = hardwareAccelerationType;
         return this;
     }
@@ -435,6 +448,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions encoderAppPath(@org.eclipse.jdt.annotation.Nullable String encoderAppPath) {
+
         this.encoderAppPath = encoderAppPath;
         return this;
     }
@@ -455,6 +469,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions encoderAppPathDisplay(@org.eclipse.jdt.annotation.Nullable String encoderAppPathDisplay) {
+
         this.encoderAppPathDisplay = encoderAppPathDisplay;
         return this;
     }
@@ -475,6 +490,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions vaapiDevice(@org.eclipse.jdt.annotation.Nullable String vaapiDevice) {
+
         this.vaapiDevice = vaapiDevice;
         return this;
     }
@@ -495,6 +511,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions qsvDevice(@org.eclipse.jdt.annotation.Nullable String qsvDevice) {
+
         this.qsvDevice = qsvDevice;
         return this;
     }
@@ -515,6 +532,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableTonemapping(@org.eclipse.jdt.annotation.Nullable Boolean enableTonemapping) {
+
         this.enableTonemapping = enableTonemapping;
         return this;
     }
@@ -535,6 +553,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableVppTonemapping(@org.eclipse.jdt.annotation.Nullable Boolean enableVppTonemapping) {
+
         this.enableVppTonemapping = enableVppTonemapping;
         return this;
     }
@@ -556,6 +575,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableVideoToolboxTonemapping(
             @org.eclipse.jdt.annotation.Nullable Boolean enableVideoToolboxTonemapping) {
+
         this.enableVideoToolboxTonemapping = enableVideoToolboxTonemapping;
         return this;
     }
@@ -578,6 +598,7 @@ public class EncodingOptions {
 
     public EncodingOptions tonemappingAlgorithm(
             @org.eclipse.jdt.annotation.Nullable TonemappingAlgorithm tonemappingAlgorithm) {
+
         this.tonemappingAlgorithm = tonemappingAlgorithm;
         return this;
     }
@@ -599,6 +620,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingMode(@org.eclipse.jdt.annotation.Nullable TonemappingMode tonemappingMode) {
+
         this.tonemappingMode = tonemappingMode;
         return this;
     }
@@ -619,6 +641,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingRange(@org.eclipse.jdt.annotation.Nullable TonemappingRange tonemappingRange) {
+
         this.tonemappingRange = tonemappingRange;
         return this;
     }
@@ -639,6 +662,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingDesat(@org.eclipse.jdt.annotation.Nullable Double tonemappingDesat) {
+
         this.tonemappingDesat = tonemappingDesat;
         return this;
     }
@@ -659,6 +683,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingPeak(@org.eclipse.jdt.annotation.Nullable Double tonemappingPeak) {
+
         this.tonemappingPeak = tonemappingPeak;
         return this;
     }
@@ -679,6 +704,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingParam(@org.eclipse.jdt.annotation.Nullable Double tonemappingParam) {
+
         this.tonemappingParam = tonemappingParam;
         return this;
     }
@@ -700,6 +726,7 @@ public class EncodingOptions {
 
     public EncodingOptions vppTonemappingBrightness(
             @org.eclipse.jdt.annotation.Nullable Double vppTonemappingBrightness) {
+
         this.vppTonemappingBrightness = vppTonemappingBrightness;
         return this;
     }
@@ -720,6 +747,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions vppTonemappingContrast(@org.eclipse.jdt.annotation.Nullable Double vppTonemappingContrast) {
+
         this.vppTonemappingContrast = vppTonemappingContrast;
         return this;
     }
@@ -740,6 +768,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions h264Crf(@org.eclipse.jdt.annotation.Nullable Integer h264Crf) {
+
         this.h264Crf = h264Crf;
         return this;
     }
@@ -760,6 +789,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions h265Crf(@org.eclipse.jdt.annotation.Nullable Integer h265Crf) {
+
         this.h265Crf = h265Crf;
         return this;
     }
@@ -780,6 +810,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions encoderPreset(@org.eclipse.jdt.annotation.Nullable EncoderPreset encoderPreset) {
+
         this.encoderPreset = encoderPreset;
         return this;
     }
@@ -800,6 +831,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions deinterlaceDoubleRate(@org.eclipse.jdt.annotation.Nullable Boolean deinterlaceDoubleRate) {
+
         this.deinterlaceDoubleRate = deinterlaceDoubleRate;
         return this;
     }
@@ -820,6 +852,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions deinterlaceMethod(@org.eclipse.jdt.annotation.Nullable DeinterlaceMethod deinterlaceMethod) {
+
         this.deinterlaceMethod = deinterlaceMethod;
         return this;
     }
@@ -841,6 +874,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableDecodingColorDepth10Hevc(
             @org.eclipse.jdt.annotation.Nullable Boolean enableDecodingColorDepth10Hevc) {
+
         this.enableDecodingColorDepth10Hevc = enableDecodingColorDepth10Hevc;
         return this;
     }
@@ -863,6 +897,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableDecodingColorDepth10Vp9(
             @org.eclipse.jdt.annotation.Nullable Boolean enableDecodingColorDepth10Vp9) {
+
         this.enableDecodingColorDepth10Vp9 = enableDecodingColorDepth10Vp9;
         return this;
     }
@@ -885,6 +920,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableDecodingColorDepth10HevcRext(
             @org.eclipse.jdt.annotation.Nullable Boolean enableDecodingColorDepth10HevcRext) {
+
         this.enableDecodingColorDepth10HevcRext = enableDecodingColorDepth10HevcRext;
         return this;
     }
@@ -907,6 +943,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableDecodingColorDepth12HevcRext(
             @org.eclipse.jdt.annotation.Nullable Boolean enableDecodingColorDepth12HevcRext) {
+
         this.enableDecodingColorDepth12HevcRext = enableDecodingColorDepth12HevcRext;
         return this;
     }
@@ -929,6 +966,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableEnhancedNvdecDecoder(
             @org.eclipse.jdt.annotation.Nullable Boolean enableEnhancedNvdecDecoder) {
+
         this.enableEnhancedNvdecDecoder = enableEnhancedNvdecDecoder;
         return this;
     }
@@ -950,6 +988,7 @@ public class EncodingOptions {
 
     public EncodingOptions preferSystemNativeHwDecoder(
             @org.eclipse.jdt.annotation.Nullable Boolean preferSystemNativeHwDecoder) {
+
         this.preferSystemNativeHwDecoder = preferSystemNativeHwDecoder;
         return this;
     }
@@ -972,6 +1011,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableIntelLowPowerH264HwEncoder(
             @org.eclipse.jdt.annotation.Nullable Boolean enableIntelLowPowerH264HwEncoder) {
+
         this.enableIntelLowPowerH264HwEncoder = enableIntelLowPowerH264HwEncoder;
         return this;
     }
@@ -994,6 +1034,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableIntelLowPowerHevcHwEncoder(
             @org.eclipse.jdt.annotation.Nullable Boolean enableIntelLowPowerHevcHwEncoder) {
+
         this.enableIntelLowPowerHevcHwEncoder = enableIntelLowPowerHevcHwEncoder;
         return this;
     }
@@ -1015,6 +1056,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableHardwareEncoding(@org.eclipse.jdt.annotation.Nullable Boolean enableHardwareEncoding) {
+
         this.enableHardwareEncoding = enableHardwareEncoding;
         return this;
     }
@@ -1035,6 +1077,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions allowHevcEncoding(@org.eclipse.jdt.annotation.Nullable Boolean allowHevcEncoding) {
+
         this.allowHevcEncoding = allowHevcEncoding;
         return this;
     }
@@ -1055,6 +1098,7 @@ public class EncodingOptions {
     }
 
     public EncodingOptions allowAv1Encoding(@org.eclipse.jdt.annotation.Nullable Boolean allowAv1Encoding) {
+
         this.allowAv1Encoding = allowAv1Encoding;
         return this;
     }
@@ -1076,6 +1120,7 @@ public class EncodingOptions {
 
     public EncodingOptions enableSubtitleExtraction(
             @org.eclipse.jdt.annotation.Nullable Boolean enableSubtitleExtraction) {
+
         this.enableSubtitleExtraction = enableSubtitleExtraction;
         return this;
     }
@@ -1097,6 +1142,7 @@ public class EncodingOptions {
 
     public EncodingOptions hardwareDecodingCodecs(
             @org.eclipse.jdt.annotation.Nullable List<String> hardwareDecodingCodecs) {
+
         this.hardwareDecodingCodecs = hardwareDecodingCodecs;
         return this;
     }
@@ -1126,6 +1172,7 @@ public class EncodingOptions {
 
     public EncodingOptions allowOnDemandMetadataBasedKeyframeExtractionForExtensions(
             @org.eclipse.jdt.annotation.Nullable List<String> allowOnDemandMetadataBasedKeyframeExtractionForExtensions) {
+
         this.allowOnDemandMetadataBasedKeyframeExtractionForExtensions = allowOnDemandMetadataBasedKeyframeExtractionForExtensions;
         return this;
     }
@@ -1341,554 +1388,293 @@ public class EncodingOptions {
 
         // add `EncodingThreadCount` to the URL query string
         if (getEncodingThreadCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEncodingThreadCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEncodingThreadCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEncodingThreadCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEncodingThreadCount()))));
         }
 
         // add `TranscodingTempPath` to the URL query string
         if (getTranscodingTempPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTranscodingTempPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTranscodingTempPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTranscodingTempPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTranscodingTempPath()))));
         }
 
         // add `FallbackFontPath` to the URL query string
         if (getFallbackFontPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sFallbackFontPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getFallbackFontPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sFallbackFontPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getFallbackFontPath()))));
         }
 
         // add `EnableFallbackFont` to the URL query string
         if (getEnableFallbackFont() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableFallbackFont%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableFallbackFont()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableFallbackFont%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableFallbackFont()))));
         }
 
         // add `EnableAudioVbr` to the URL query string
         if (getEnableAudioVbr() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableAudioVbr%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableAudioVbr()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableAudioVbr%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableAudioVbr()))));
         }
 
         // add `DownMixAudioBoost` to the URL query string
         if (getDownMixAudioBoost() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDownMixAudioBoost%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDownMixAudioBoost()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDownMixAudioBoost%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDownMixAudioBoost()))));
         }
 
         // add `DownMixStereoAlgorithm` to the URL query string
         if (getDownMixStereoAlgorithm() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDownMixStereoAlgorithm%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDownMixStereoAlgorithm()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDownMixStereoAlgorithm%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDownMixStereoAlgorithm()))));
         }
 
         // add `MaxMuxingQueueSize` to the URL query string
         if (getMaxMuxingQueueSize() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMaxMuxingQueueSize%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMaxMuxingQueueSize()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxMuxingQueueSize%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxMuxingQueueSize()))));
         }
 
         // add `EnableThrottling` to the URL query string
         if (getEnableThrottling() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableThrottling%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableThrottling()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableThrottling%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableThrottling()))));
         }
 
         // add `ThrottleDelaySeconds` to the URL query string
         if (getThrottleDelaySeconds() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sThrottleDelaySeconds%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getThrottleDelaySeconds()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sThrottleDelaySeconds%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getThrottleDelaySeconds()))));
         }
 
         // add `EnableSegmentDeletion` to the URL query string
         if (getEnableSegmentDeletion() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sEnableSegmentDeletion%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getEnableSegmentDeletion()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableSegmentDeletion%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableSegmentDeletion()))));
         }
 
         // add `SegmentKeepSeconds` to the URL query string
         if (getSegmentKeepSeconds() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSegmentKeepSeconds%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSegmentKeepSeconds()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSegmentKeepSeconds%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSegmentKeepSeconds()))));
         }
 
         // add `HardwareAccelerationType` to the URL query string
         if (getHardwareAccelerationType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHardwareAccelerationType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHardwareAccelerationType()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHardwareAccelerationType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHardwareAccelerationType()))));
         }
 
         // add `EncoderAppPath` to the URL query string
         if (getEncoderAppPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEncoderAppPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEncoderAppPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEncoderAppPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEncoderAppPath()))));
         }
 
         // add `EncoderAppPathDisplay` to the URL query string
         if (getEncoderAppPathDisplay() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sEncoderAppPathDisplay%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getEncoderAppPathDisplay()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEncoderAppPathDisplay%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEncoderAppPathDisplay()))));
         }
 
         // add `VaapiDevice` to the URL query string
         if (getVaapiDevice() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sVaapiDevice%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getVaapiDevice()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sVaapiDevice%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getVaapiDevice()))));
         }
 
         // add `QsvDevice` to the URL query string
         if (getQsvDevice() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sQsvDevice%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getQsvDevice()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sQsvDevice%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getQsvDevice()))));
         }
 
         // add `EnableTonemapping` to the URL query string
         if (getEnableTonemapping() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableTonemapping%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableTonemapping()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableTonemapping%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableTonemapping()))));
         }
 
         // add `EnableVppTonemapping` to the URL query string
         if (getEnableVppTonemapping() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sEnableVppTonemapping%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getEnableVppTonemapping()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableVppTonemapping%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableVppTonemapping()))));
         }
 
         // add `EnableVideoToolboxTonemapping` to the URL query string
         if (getEnableVideoToolboxTonemapping() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableVideoToolboxTonemapping%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableVideoToolboxTonemapping()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableVideoToolboxTonemapping%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableVideoToolboxTonemapping()))));
         }
 
         // add `TonemappingAlgorithm` to the URL query string
         if (getTonemappingAlgorithm() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sTonemappingAlgorithm%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getTonemappingAlgorithm()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingAlgorithm%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTonemappingAlgorithm()))));
         }
 
         // add `TonemappingMode` to the URL query string
         if (getTonemappingMode() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingMode%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTonemappingMode()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingMode%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTonemappingMode()))));
         }
 
         // add `TonemappingRange` to the URL query string
         if (getTonemappingRange() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingRange%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTonemappingRange()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingRange%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTonemappingRange()))));
         }
 
         // add `TonemappingDesat` to the URL query string
         if (getTonemappingDesat() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingDesat%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTonemappingDesat()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingDesat%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTonemappingDesat()))));
         }
 
         // add `TonemappingPeak` to the URL query string
         if (getTonemappingPeak() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingPeak%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTonemappingPeak()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingPeak%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTonemappingPeak()))));
         }
 
         // add `TonemappingParam` to the URL query string
         if (getTonemappingParam() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingParam%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTonemappingParam()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTonemappingParam%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTonemappingParam()))));
         }
 
         // add `VppTonemappingBrightness` to the URL query string
         if (getVppTonemappingBrightness() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sVppTonemappingBrightness%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getVppTonemappingBrightness()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sVppTonemappingBrightness%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getVppTonemappingBrightness()))));
         }
 
         // add `VppTonemappingContrast` to the URL query string
         if (getVppTonemappingContrast() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sVppTonemappingContrast%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getVppTonemappingContrast()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sVppTonemappingContrast%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getVppTonemappingContrast()))));
         }
 
         // add `H264Crf` to the URL query string
         if (getH264Crf() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sH264Crf%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getH264Crf()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sH264Crf%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getH264Crf()))));
         }
 
         // add `H265Crf` to the URL query string
         if (getH265Crf() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sH265Crf%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getH265Crf()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sH265Crf%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getH265Crf()))));
         }
 
         // add `EncoderPreset` to the URL query string
         if (getEncoderPreset() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEncoderPreset%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEncoderPreset()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEncoderPreset%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEncoderPreset()))));
         }
 
         // add `DeinterlaceDoubleRate` to the URL query string
         if (getDeinterlaceDoubleRate() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sDeinterlaceDoubleRate%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getDeinterlaceDoubleRate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDeinterlaceDoubleRate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDeinterlaceDoubleRate()))));
         }
 
         // add `DeinterlaceMethod` to the URL query string
         if (getDeinterlaceMethod() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDeinterlaceMethod%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDeinterlaceMethod()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDeinterlaceMethod%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDeinterlaceMethod()))));
         }
 
         // add `EnableDecodingColorDepth10Hevc` to the URL query string
         if (getEnableDecodingColorDepth10Hevc() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDecodingColorDepth10Hevc%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableDecodingColorDepth10Hevc()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDecodingColorDepth10Hevc%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableDecodingColorDepth10Hevc()))));
         }
 
         // add `EnableDecodingColorDepth10Vp9` to the URL query string
         if (getEnableDecodingColorDepth10Vp9() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDecodingColorDepth10Vp9%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableDecodingColorDepth10Vp9()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDecodingColorDepth10Vp9%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableDecodingColorDepth10Vp9()))));
         }
 
         // add `EnableDecodingColorDepth10HevcRext` to the URL query string
         if (getEnableDecodingColorDepth10HevcRext() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDecodingColorDepth10HevcRext%s=%s", prefix,
-                        suffix, URLEncoder.encode(String.valueOf(getEnableDecodingColorDepth10HevcRext()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDecodingColorDepth10HevcRext%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableDecodingColorDepth10HevcRext()))));
         }
 
         // add `EnableDecodingColorDepth12HevcRext` to the URL query string
         if (getEnableDecodingColorDepth12HevcRext() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDecodingColorDepth12HevcRext%s=%s", prefix,
-                        suffix, URLEncoder.encode(String.valueOf(getEnableDecodingColorDepth12HevcRext()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDecodingColorDepth12HevcRext%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableDecodingColorDepth12HevcRext()))));
         }
 
         // add `EnableEnhancedNvdecDecoder` to the URL query string
         if (getEnableEnhancedNvdecDecoder() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableEnhancedNvdecDecoder%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableEnhancedNvdecDecoder()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableEnhancedNvdecDecoder%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableEnhancedNvdecDecoder()))));
         }
 
         // add `PreferSystemNativeHwDecoder` to the URL query string
         if (getPreferSystemNativeHwDecoder() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPreferSystemNativeHwDecoder%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPreferSystemNativeHwDecoder()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPreferSystemNativeHwDecoder%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPreferSystemNativeHwDecoder()))));
         }
 
         // add `EnableIntelLowPowerH264HwEncoder` to the URL query string
         if (getEnableIntelLowPowerH264HwEncoder() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableIntelLowPowerH264HwEncoder%s=%s", prefix,
-                        suffix, URLEncoder.encode(String.valueOf(getEnableIntelLowPowerH264HwEncoder()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableIntelLowPowerH264HwEncoder%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableIntelLowPowerH264HwEncoder()))));
         }
 
         // add `EnableIntelLowPowerHevcHwEncoder` to the URL query string
         if (getEnableIntelLowPowerHevcHwEncoder() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableIntelLowPowerHevcHwEncoder%s=%s", prefix,
-                        suffix, URLEncoder.encode(String.valueOf(getEnableIntelLowPowerHevcHwEncoder()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableIntelLowPowerHevcHwEncoder%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableIntelLowPowerHevcHwEncoder()))));
         }
 
         // add `EnableHardwareEncoding` to the URL query string
         if (getEnableHardwareEncoding() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableHardwareEncoding%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableHardwareEncoding()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableHardwareEncoding%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableHardwareEncoding()))));
         }
 
         // add `AllowHevcEncoding` to the URL query string
         if (getAllowHevcEncoding() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAllowHevcEncoding%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAllowHevcEncoding()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAllowHevcEncoding%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAllowHevcEncoding()))));
         }
 
         // add `AllowAv1Encoding` to the URL query string
         if (getAllowAv1Encoding() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAllowAv1Encoding%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAllowAv1Encoding()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAllowAv1Encoding%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAllowAv1Encoding()))));
         }
 
         // add `EnableSubtitleExtraction` to the URL query string
         if (getEnableSubtitleExtraction() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableSubtitleExtraction%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableSubtitleExtraction()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableSubtitleExtraction%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableSubtitleExtraction()))));
         }
 
         // add `HardwareDecodingCodecs` to the URL query string
         if (getHardwareDecodingCodecs() != null) {
             for (int i = 0; i < getHardwareDecodingCodecs().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sHardwareDecodingCodecs%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getHardwareDecodingCodecs().get(i)), "UTF-8")
-                                    .replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sHardwareDecodingCodecs%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getHardwareDecodingCodecs().get(i)))));
             }
         }
 
         // add `AllowOnDemandMetadataBasedKeyframeExtractionForExtensions` to the URL query string
         if (getAllowOnDemandMetadataBasedKeyframeExtractionForExtensions() != null) {
             for (int i = 0; i < getAllowOnDemandMetadataBasedKeyframeExtractionForExtensions().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT,
-                            "%sAllowOnDemandMetadataBasedKeyframeExtractionForExtensions%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(
-                                    String.valueOf(
-                                            getAllowOnDemandMetadataBasedKeyframeExtractionForExtensions().get(i)),
-                                    "UTF-8").replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT,
+                        "%sAllowOnDemandMetadataBasedKeyframeExtractionForExtensions%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(
+                                getAllowOnDemandMetadataBasedKeyframeExtractionForExtensions().get(i)))));
             }
         }
 

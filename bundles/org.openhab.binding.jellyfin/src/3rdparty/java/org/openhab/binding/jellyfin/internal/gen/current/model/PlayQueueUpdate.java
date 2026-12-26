@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -55,6 +55,7 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate reason(@org.eclipse.jdt.annotation.Nullable PlayQueueUpdateReason reason) {
+
         this.reason = reason;
         return this;
     }
@@ -75,6 +76,7 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate lastUpdate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastUpdate) {
+
         this.lastUpdate = lastUpdate;
         return this;
     }
@@ -95,6 +97,7 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate playlist(@org.eclipse.jdt.annotation.Nullable List<SyncPlayQueueItem> playlist) {
+
         this.playlist = playlist;
         return this;
     }
@@ -123,6 +126,7 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate playingItemIndex(@org.eclipse.jdt.annotation.Nullable Integer playingItemIndex) {
+
         this.playingItemIndex = playingItemIndex;
         return this;
     }
@@ -143,6 +147,7 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate startPositionTicks(@org.eclipse.jdt.annotation.Nullable Long startPositionTicks) {
+
         this.startPositionTicks = startPositionTicks;
         return this;
     }
@@ -163,6 +168,7 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate isPlaying(@org.eclipse.jdt.annotation.Nullable Boolean isPlaying) {
+
         this.isPlaying = isPlaying;
         return this;
     }
@@ -183,6 +189,7 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate shuffleMode(@org.eclipse.jdt.annotation.Nullable GroupShuffleMode shuffleMode) {
+
         this.shuffleMode = shuffleMode;
         return this;
     }
@@ -203,6 +210,7 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate repeatMode(@org.eclipse.jdt.annotation.Nullable GroupRepeatMode repeatMode) {
+
         this.repeatMode = repeatMode;
         return this;
     }
@@ -305,24 +313,14 @@ public class PlayQueueUpdate {
 
         // add `Reason` to the URL query string
         if (getReason() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sReason%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getReason()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sReason%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getReason()))));
         }
 
         // add `LastUpdate` to the URL query string
         if (getLastUpdate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLastUpdate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLastUpdate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLastUpdate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLastUpdate()))));
         }
 
         // add `Playlist` to the URL query string
@@ -340,57 +338,32 @@ public class PlayQueueUpdate {
 
         // add `PlayingItemIndex` to the URL query string
         if (getPlayingItemIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlayingItemIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlayingItemIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlayingItemIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlayingItemIndex()))));
         }
 
         // add `StartPositionTicks` to the URL query string
         if (getStartPositionTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartPositionTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartPositionTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartPositionTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartPositionTicks()))));
         }
 
         // add `IsPlaying` to the URL query string
         if (getIsPlaying() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsPlaying%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsPlaying()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsPlaying%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsPlaying()))));
         }
 
         // add `ShuffleMode` to the URL query string
         if (getShuffleMode() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sShuffleMode%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getShuffleMode()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sShuffleMode%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getShuffleMode()))));
         }
 
         // add `RepeatMode` to the URL query string
         if (getRepeatMode() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRepeatMode%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRepeatMode()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRepeatMode%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRepeatMode()))));
         }
 
         return joiner.toString();

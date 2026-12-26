@@ -12,13 +12,13 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -73,6 +73,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto openToken(@org.eclipse.jdt.annotation.Nullable String openToken) {
+
         this.openToken = openToken;
         return this;
     }
@@ -93,6 +94,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
+
         this.userId = userId;
         return this;
     }
@@ -113,6 +115,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto playSessionId(@org.eclipse.jdt.annotation.Nullable String playSessionId) {
+
         this.playSessionId = playSessionId;
         return this;
     }
@@ -133,6 +136,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto maxStreamingBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStreamingBitrate) {
+
         this.maxStreamingBitrate = maxStreamingBitrate;
         return this;
     }
@@ -153,6 +157,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto startTimeTicks(@org.eclipse.jdt.annotation.Nullable Long startTimeTicks) {
+
         this.startTimeTicks = startTimeTicks;
         return this;
     }
@@ -173,6 +178,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto audioStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer audioStreamIndex) {
+
         this.audioStreamIndex = audioStreamIndex;
         return this;
     }
@@ -193,6 +199,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto subtitleStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer subtitleStreamIndex) {
+
         this.subtitleStreamIndex = subtitleStreamIndex;
         return this;
     }
@@ -213,6 +220,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto maxAudioChannels(@org.eclipse.jdt.annotation.Nullable Integer maxAudioChannels) {
+
         this.maxAudioChannels = maxAudioChannels;
         return this;
     }
@@ -233,6 +241,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
+
         this.itemId = itemId;
         return this;
     }
@@ -253,6 +262,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto enableDirectPlay(@org.eclipse.jdt.annotation.Nullable Boolean enableDirectPlay) {
+
         this.enableDirectPlay = enableDirectPlay;
         return this;
     }
@@ -273,6 +283,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto enableDirectStream(@org.eclipse.jdt.annotation.Nullable Boolean enableDirectStream) {
+
         this.enableDirectStream = enableDirectStream;
         return this;
     }
@@ -294,6 +305,7 @@ public class OpenLiveStreamDto {
 
     public OpenLiveStreamDto alwaysBurnInSubtitleWhenTranscoding(
             @org.eclipse.jdt.annotation.Nullable Boolean alwaysBurnInSubtitleWhenTranscoding) {
+
         this.alwaysBurnInSubtitleWhenTranscoding = alwaysBurnInSubtitleWhenTranscoding;
         return this;
     }
@@ -315,6 +327,7 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto deviceProfile(@org.eclipse.jdt.annotation.Nullable DeviceProfile deviceProfile) {
+
         this.deviceProfile = deviceProfile;
         return this;
     }
@@ -343,6 +356,7 @@ public class OpenLiveStreamDto {
 
     public OpenLiveStreamDto directPlayProtocols(
             @org.eclipse.jdt.annotation.Nullable List<MediaProtocol> directPlayProtocols) {
+
         this.directPlayProtocols = directPlayProtocols;
         return this;
     }
@@ -468,135 +482,74 @@ public class OpenLiveStreamDto {
 
         // add `OpenToken` to the URL query string
         if (getOpenToken() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sOpenToken%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getOpenToken()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sOpenToken%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getOpenToken()))));
         }
 
         // add `UserId` to the URL query string
         if (getUserId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sUserId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getUserId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sUserId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getUserId()))));
         }
 
         // add `PlaySessionId` to the URL query string
         if (getPlaySessionId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlaySessionId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlaySessionId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlaySessionId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlaySessionId()))));
         }
 
         // add `MaxStreamingBitrate` to the URL query string
         if (getMaxStreamingBitrate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStreamingBitrate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMaxStreamingBitrate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStreamingBitrate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxStreamingBitrate()))));
         }
 
         // add `StartTimeTicks` to the URL query string
         if (getStartTimeTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartTimeTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartTimeTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartTimeTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartTimeTicks()))));
         }
 
         // add `AudioStreamIndex` to the URL query string
         if (getAudioStreamIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAudioStreamIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAudioStreamIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAudioStreamIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAudioStreamIndex()))));
         }
 
         // add `SubtitleStreamIndex` to the URL query string
         if (getSubtitleStreamIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitleStreamIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSubtitleStreamIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitleStreamIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSubtitleStreamIndex()))));
         }
 
         // add `MaxAudioChannels` to the URL query string
         if (getMaxAudioChannels() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMaxAudioChannels%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMaxAudioChannels()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxAudioChannels%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxAudioChannels()))));
         }
 
         // add `ItemId` to the URL query string
         if (getItemId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sItemId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getItemId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sItemId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getItemId()))));
         }
 
         // add `EnableDirectPlay` to the URL query string
         if (getEnableDirectPlay() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDirectPlay%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableDirectPlay()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDirectPlay%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableDirectPlay()))));
         }
 
         // add `EnableDirectStream` to the URL query string
         if (getEnableDirectStream() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDirectStream%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableDirectStream()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableDirectStream%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableDirectStream()))));
         }
 
         // add `AlwaysBurnInSubtitleWhenTranscoding` to the URL query string
         if (getAlwaysBurnInSubtitleWhenTranscoding() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAlwaysBurnInSubtitleWhenTranscoding%s=%s", prefix,
-                        suffix, URLEncoder.encode(String.valueOf(getAlwaysBurnInSubtitleWhenTranscoding()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAlwaysBurnInSubtitleWhenTranscoding%s=%s", prefix,
+                    suffix, ApiClient.urlEncode(ApiClient.valueToString(getAlwaysBurnInSubtitleWhenTranscoding()))));
         }
 
         // add `DeviceProfile` to the URL query string
@@ -608,17 +561,11 @@ public class OpenLiveStreamDto {
         if (getDirectPlayProtocols() != null) {
             for (int i = 0; i < getDirectPlayProtocols().size(); i++) {
                 if (getDirectPlayProtocols().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sDirectPlayProtocols%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getDirectPlayProtocols().get(i)), "UTF-8")
-                                        .replaceAll("\\+", "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sDirectPlayProtocols%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getDirectPlayProtocols().get(i)))));
                 }
             }
         }

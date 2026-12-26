@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -73,6 +73,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto id(@org.eclipse.jdt.annotation.Nullable String id) {
+
         this.id = id;
         return this;
     }
@@ -93,6 +94,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto viewType(@org.eclipse.jdt.annotation.Nullable String viewType) {
+
         this.viewType = viewType;
         return this;
     }
@@ -113,6 +115,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto sortBy(@org.eclipse.jdt.annotation.Nullable String sortBy) {
+
         this.sortBy = sortBy;
         return this;
     }
@@ -133,6 +136,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto indexBy(@org.eclipse.jdt.annotation.Nullable String indexBy) {
+
         this.indexBy = indexBy;
         return this;
     }
@@ -153,6 +157,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto rememberIndexing(@org.eclipse.jdt.annotation.Nullable Boolean rememberIndexing) {
+
         this.rememberIndexing = rememberIndexing;
         return this;
     }
@@ -173,6 +178,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto primaryImageHeight(@org.eclipse.jdt.annotation.Nullable Integer primaryImageHeight) {
+
         this.primaryImageHeight = primaryImageHeight;
         return this;
     }
@@ -193,6 +199,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto primaryImageWidth(@org.eclipse.jdt.annotation.Nullable Integer primaryImageWidth) {
+
         this.primaryImageWidth = primaryImageWidth;
         return this;
     }
@@ -213,6 +220,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto customPrefs(@org.eclipse.jdt.annotation.Nullable Map<String, String> customPrefs) {
+
         this.customPrefs = customPrefs;
         return this;
     }
@@ -243,6 +251,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto scrollDirection(@org.eclipse.jdt.annotation.Nullable ScrollDirection scrollDirection) {
+
         this.scrollDirection = scrollDirection;
         return this;
     }
@@ -263,6 +272,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto showBackdrop(@org.eclipse.jdt.annotation.Nullable Boolean showBackdrop) {
+
         this.showBackdrop = showBackdrop;
         return this;
     }
@@ -283,6 +293,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto rememberSorting(@org.eclipse.jdt.annotation.Nullable Boolean rememberSorting) {
+
         this.rememberSorting = rememberSorting;
         return this;
     }
@@ -303,6 +314,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto sortOrder(@org.eclipse.jdt.annotation.Nullable SortOrder sortOrder) {
+
         this.sortOrder = sortOrder;
         return this;
     }
@@ -323,6 +335,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto showSidebar(@org.eclipse.jdt.annotation.Nullable Boolean showSidebar) {
+
         this.showSidebar = showSidebar;
         return this;
     }
@@ -343,6 +356,7 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto client(@org.eclipse.jdt.annotation.Nullable String client) {
+
         this.client = client;
         return this;
     }
@@ -457,163 +471,91 @@ public class DisplayPreferencesDto {
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `ViewType` to the URL query string
         if (getViewType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sViewType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getViewType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sViewType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getViewType()))));
         }
 
         // add `SortBy` to the URL query string
         if (getSortBy() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSortBy%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSortBy()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSortBy%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSortBy()))));
         }
 
         // add `IndexBy` to the URL query string
         if (getIndexBy() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIndexBy%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIndexBy()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIndexBy%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIndexBy()))));
         }
 
         // add `RememberIndexing` to the URL query string
         if (getRememberIndexing() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRememberIndexing%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRememberIndexing()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRememberIndexing%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRememberIndexing()))));
         }
 
         // add `PrimaryImageHeight` to the URL query string
         if (getPrimaryImageHeight() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageHeight%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPrimaryImageHeight()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageHeight%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPrimaryImageHeight()))));
         }
 
         // add `PrimaryImageWidth` to the URL query string
         if (getPrimaryImageWidth() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageWidth%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPrimaryImageWidth()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageWidth%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPrimaryImageWidth()))));
         }
 
         // add `CustomPrefs` to the URL query string
         if (getCustomPrefs() != null) {
             for (String _key : getCustomPrefs().keySet()) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sCustomPrefs%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, _key,
-                                            containerSuffix),
-                            getCustomPrefs().get(_key),
-                            URLEncoder.encode(String.valueOf(getCustomPrefs().get(_key)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sCustomPrefs%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%s%s", containerPrefix, _key,
+                                        containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getCustomPrefs().get(_key)))));
             }
         }
 
         // add `ScrollDirection` to the URL query string
         if (getScrollDirection() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sScrollDirection%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getScrollDirection()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sScrollDirection%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getScrollDirection()))));
         }
 
         // add `ShowBackdrop` to the URL query string
         if (getShowBackdrop() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sShowBackdrop%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getShowBackdrop()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sShowBackdrop%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getShowBackdrop()))));
         }
 
         // add `RememberSorting` to the URL query string
         if (getRememberSorting() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRememberSorting%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRememberSorting()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRememberSorting%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRememberSorting()))));
         }
 
         // add `SortOrder` to the URL query string
         if (getSortOrder() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSortOrder%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSortOrder()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSortOrder%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSortOrder()))));
         }
 
         // add `ShowSidebar` to the URL query string
         if (getShowSidebar() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sShowSidebar%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getShowSidebar()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sShowSidebar%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getShowSidebar()))));
         }
 
         // add `Client` to the URL query string
         if (getClient() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sClient%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getClient()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sClient%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getClient()))));
         }
 
         return joiner.toString();

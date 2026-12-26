@@ -36,6 +36,7 @@ public class AllThemeMediaResult {
 
     public AllThemeMediaResult themeVideosResult(
             @org.eclipse.jdt.annotation.Nullable ThemeMediaResult themeVideosResult) {
+
         this.themeVideosResult = themeVideosResult;
         return this;
     }
@@ -57,6 +58,7 @@ public class AllThemeMediaResult {
 
     public AllThemeMediaResult themeSongsResult(
             @org.eclipse.jdt.annotation.Nullable ThemeMediaResult themeSongsResult) {
+
         this.themeSongsResult = themeSongsResult;
         return this;
     }
@@ -78,6 +80,7 @@ public class AllThemeMediaResult {
 
     public AllThemeMediaResult soundtrackSongsResult(
             @org.eclipse.jdt.annotation.Nullable ThemeMediaResult soundtrackSongsResult) {
+
         this.soundtrackSongsResult = soundtrackSongsResult;
         return this;
     }

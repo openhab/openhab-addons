@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -40,6 +40,7 @@ public class ProfileCondition {
     }
 
     public ProfileCondition condition(@org.eclipse.jdt.annotation.Nullable ProfileConditionType condition) {
+
         this.condition = condition;
         return this;
     }
@@ -60,6 +61,7 @@ public class ProfileCondition {
     }
 
     public ProfileCondition property(@org.eclipse.jdt.annotation.Nullable ProfileConditionValue property) {
+
         this.property = property;
         return this;
     }
@@ -80,6 +82,7 @@ public class ProfileCondition {
     }
 
     public ProfileCondition value(@org.eclipse.jdt.annotation.Nullable String value) {
+
         this.value = value;
         return this;
     }
@@ -100,6 +103,7 @@ public class ProfileCondition {
     }
 
     public ProfileCondition isRequired(@org.eclipse.jdt.annotation.Nullable Boolean isRequired) {
+
         this.isRequired = isRequired;
         return this;
     }
@@ -193,46 +197,26 @@ public class ProfileCondition {
 
         // add `Condition` to the URL query string
         if (getCondition() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCondition%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCondition()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCondition%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCondition()))));
         }
 
         // add `Property` to the URL query string
         if (getProperty() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProperty%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProperty()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProperty%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProperty()))));
         }
 
         // add `Value` to the URL query string
         if (getValue() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sValue%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getValue()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sValue%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getValue()))));
         }
 
         // add `IsRequired` to the URL query string
         if (getIsRequired() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsRequired%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsRequired()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsRequired%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsRequired()))));
         }
 
         return joiner.toString();

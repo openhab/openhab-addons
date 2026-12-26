@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -34,6 +34,7 @@ public class ParentalRatingScore {
     }
 
     public ParentalRatingScore score(@org.eclipse.jdt.annotation.Nullable Integer score) {
+
         this.score = score;
         return this;
     }
@@ -54,6 +55,7 @@ public class ParentalRatingScore {
     }
 
     public ParentalRatingScore subScore(@org.eclipse.jdt.annotation.Nullable Integer subScore) {
+
         this.subScore = subScore;
         return this;
     }
@@ -143,24 +145,14 @@ public class ParentalRatingScore {
 
         // add `score` to the URL query string
         if (getScore() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sscore%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getScore()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sscore%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getScore()))));
         }
 
         // add `subScore` to the URL query string
         if (getSubScore() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%ssubScore%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSubScore()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%ssubScore%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSubScore()))));
         }
 
         return joiner.toString();

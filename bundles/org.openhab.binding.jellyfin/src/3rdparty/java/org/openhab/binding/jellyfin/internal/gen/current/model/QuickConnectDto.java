@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -32,6 +32,7 @@ public class QuickConnectDto {
     }
 
     public QuickConnectDto secret(@org.eclipse.jdt.annotation.NonNull String secret) {
+
         this.secret = secret;
         return this;
     }
@@ -121,13 +122,8 @@ public class QuickConnectDto {
 
         // add `Secret` to the URL query string
         if (getSecret() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSecret%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSecret()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSecret%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSecret()))));
         }
 
         return joiner.toString();

@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -48,6 +48,7 @@ public class CodecProfile {
     }
 
     public CodecProfile type(@org.eclipse.jdt.annotation.Nullable CodecType type) {
+
         this.type = type;
         return this;
     }
@@ -68,6 +69,7 @@ public class CodecProfile {
     }
 
     public CodecProfile conditions(@org.eclipse.jdt.annotation.Nullable List<ProfileCondition> conditions) {
+
         this.conditions = conditions;
         return this;
     }
@@ -96,6 +98,7 @@ public class CodecProfile {
     }
 
     public CodecProfile applyConditions(@org.eclipse.jdt.annotation.Nullable List<ProfileCondition> applyConditions) {
+
         this.applyConditions = applyConditions;
         return this;
     }
@@ -124,6 +127,7 @@ public class CodecProfile {
     }
 
     public CodecProfile codec(@org.eclipse.jdt.annotation.Nullable String codec) {
+
         this.codec = codec;
         return this;
     }
@@ -144,6 +148,7 @@ public class CodecProfile {
     }
 
     public CodecProfile container(@org.eclipse.jdt.annotation.Nullable String container) {
+
         this.container = container;
         return this;
     }
@@ -164,6 +169,7 @@ public class CodecProfile {
     }
 
     public CodecProfile subContainer(@org.eclipse.jdt.annotation.Nullable String subContainer) {
+
         this.subContainer = subContainer;
         return this;
     }
@@ -260,13 +266,8 @@ public class CodecProfile {
 
         // add `Type` to the URL query string
         if (getType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getType()))));
         }
 
         // add `Conditions` to the URL query string
@@ -297,35 +298,20 @@ public class CodecProfile {
 
         // add `Codec` to the URL query string
         if (getCodec() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCodec%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCodec()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCodec%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCodec()))));
         }
 
         // add `Container` to the URL query string
         if (getContainer() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sContainer%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getContainer()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sContainer%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getContainer()))));
         }
 
         // add `SubContainer` to the URL query string
         if (getSubContainer() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSubContainer%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSubContainer()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSubContainer%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSubContainer()))));
         }
 
         return joiner.toString();

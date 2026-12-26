@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -50,6 +50,7 @@ public class InstallationInfo {
     }
 
     public InstallationInfo guid(@org.eclipse.jdt.annotation.Nullable UUID guid) {
+
         this.guid = guid;
         return this;
     }
@@ -70,6 +71,7 @@ public class InstallationInfo {
     }
 
     public InstallationInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -90,6 +92,7 @@ public class InstallationInfo {
     }
 
     public InstallationInfo version(@org.eclipse.jdt.annotation.Nullable String version) {
+
         this.version = version;
         return this;
     }
@@ -110,6 +113,7 @@ public class InstallationInfo {
     }
 
     public InstallationInfo changelog(@org.eclipse.jdt.annotation.Nullable String changelog) {
+
         this.changelog = changelog;
         return this;
     }
@@ -130,6 +134,7 @@ public class InstallationInfo {
     }
 
     public InstallationInfo sourceUrl(@org.eclipse.jdt.annotation.Nullable String sourceUrl) {
+
         this.sourceUrl = sourceUrl;
         return this;
     }
@@ -150,6 +155,7 @@ public class InstallationInfo {
     }
 
     public InstallationInfo checksum(@org.eclipse.jdt.annotation.Nullable String checksum) {
+
         this.checksum = checksum;
         return this;
     }
@@ -170,6 +176,7 @@ public class InstallationInfo {
     }
 
     public InstallationInfo packageInfo(@org.eclipse.jdt.annotation.Nullable PackageInfo packageInfo) {
+
         this.packageInfo = packageInfo;
         return this;
     }
@@ -268,68 +275,38 @@ public class InstallationInfo {
 
         // add `Guid` to the URL query string
         if (getGuid() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sGuid%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getGuid()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sGuid%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getGuid()))));
         }
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `Version` to the URL query string
         if (getVersion() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sVersion%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getVersion()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sVersion%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getVersion()))));
         }
 
         // add `Changelog` to the URL query string
         if (getChangelog() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sChangelog%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getChangelog()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sChangelog%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getChangelog()))));
         }
 
         // add `SourceUrl` to the URL query string
         if (getSourceUrl() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSourceUrl%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSourceUrl()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSourceUrl%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSourceUrl()))));
         }
 
         // add `Checksum` to the URL query string
         if (getChecksum() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sChecksum%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getChecksum()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sChecksum%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getChecksum()))));
         }
 
         // add `PackageInfo` to the URL query string

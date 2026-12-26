@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -54,6 +54,7 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -74,6 +75,7 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo locations(@org.eclipse.jdt.annotation.Nullable List<String> locations) {
+
         this.locations = locations;
         return this;
     }
@@ -102,6 +104,7 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo collectionType(@org.eclipse.jdt.annotation.Nullable CollectionTypeOptions collectionType) {
+
         this.collectionType = collectionType;
         return this;
     }
@@ -122,6 +125,7 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo libraryOptions(@org.eclipse.jdt.annotation.Nullable LibraryOptions libraryOptions) {
+
         this.libraryOptions = libraryOptions;
         return this;
     }
@@ -142,6 +146,7 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo itemId(@org.eclipse.jdt.annotation.Nullable String itemId) {
+
         this.itemId = itemId;
         return this;
     }
@@ -162,6 +167,7 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo primaryImageItemId(@org.eclipse.jdt.annotation.Nullable String primaryImageItemId) {
+
         this.primaryImageItemId = primaryImageItemId;
         return this;
     }
@@ -182,6 +188,7 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo refreshProgress(@org.eclipse.jdt.annotation.Nullable Double refreshProgress) {
+
         this.refreshProgress = refreshProgress;
         return this;
     }
@@ -202,6 +209,7 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo refreshStatus(@org.eclipse.jdt.annotation.Nullable String refreshStatus) {
+
         this.refreshStatus = refreshStatus;
         return this;
     }
@@ -304,41 +312,24 @@ public class VirtualFolderInfo {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `Locations` to the URL query string
         if (getLocations() != null) {
             for (int i = 0; i < getLocations().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sLocations%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getLocations().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sLocations%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getLocations().get(i)))));
             }
         }
 
         // add `CollectionType` to the URL query string
         if (getCollectionType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCollectionType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCollectionType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCollectionType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCollectionType()))));
         }
 
         // add `LibraryOptions` to the URL query string
@@ -348,46 +339,26 @@ public class VirtualFolderInfo {
 
         // add `ItemId` to the URL query string
         if (getItemId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sItemId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getItemId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sItemId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getItemId()))));
         }
 
         // add `PrimaryImageItemId` to the URL query string
         if (getPrimaryImageItemId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageItemId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPrimaryImageItemId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageItemId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPrimaryImageItemId()))));
         }
 
         // add `RefreshProgress` to the URL query string
         if (getRefreshProgress() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRefreshProgress%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRefreshProgress()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRefreshProgress%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRefreshProgress()))));
         }
 
         // add `RefreshStatus` to the URL query string
         if (getRefreshStatus() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRefreshStatus%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRefreshStatus()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRefreshStatus%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRefreshStatus()))));
         }
 
         return joiner.toString();

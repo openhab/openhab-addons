@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -48,6 +48,7 @@ public class UserDto {
     private @org.eclipse.jdt.annotation.Nullable Boolean hasConfiguredPassword;
 
     public static final String JSON_PROPERTY_HAS_CONFIGURED_EASY_PASSWORD = "HasConfiguredEasyPassword";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable Boolean hasConfiguredEasyPassword;
 
     public static final String JSON_PROPERTY_ENABLE_AUTO_LOGIN = "EnableAutoLogin";
@@ -72,6 +73,7 @@ public class UserDto {
     }
 
     public UserDto name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -92,6 +94,7 @@ public class UserDto {
     }
 
     public UserDto serverId(@org.eclipse.jdt.annotation.Nullable String serverId) {
+
         this.serverId = serverId;
         return this;
     }
@@ -112,6 +115,7 @@ public class UserDto {
     }
 
     public UserDto serverName(@org.eclipse.jdt.annotation.Nullable String serverName) {
+
         this.serverName = serverName;
         return this;
     }
@@ -132,6 +136,7 @@ public class UserDto {
     }
 
     public UserDto id(@org.eclipse.jdt.annotation.Nullable UUID id) {
+
         this.id = id;
         return this;
     }
@@ -152,6 +157,7 @@ public class UserDto {
     }
 
     public UserDto primaryImageTag(@org.eclipse.jdt.annotation.Nullable String primaryImageTag) {
+
         this.primaryImageTag = primaryImageTag;
         return this;
     }
@@ -172,6 +178,7 @@ public class UserDto {
     }
 
     public UserDto hasPassword(@org.eclipse.jdt.annotation.Nullable Boolean hasPassword) {
+
         this.hasPassword = hasPassword;
         return this;
     }
@@ -192,6 +199,7 @@ public class UserDto {
     }
 
     public UserDto hasConfiguredPassword(@org.eclipse.jdt.annotation.Nullable Boolean hasConfiguredPassword) {
+
         this.hasConfiguredPassword = hasConfiguredPassword;
         return this;
     }
@@ -211,7 +219,9 @@ public class UserDto {
         this.hasConfiguredPassword = hasConfiguredPassword;
     }
 
+    @Deprecated
     public UserDto hasConfiguredEasyPassword(@org.eclipse.jdt.annotation.Nullable Boolean hasConfiguredEasyPassword) {
+
         this.hasConfiguredEasyPassword = hasConfiguredEasyPassword;
         return this;
     }
@@ -228,12 +238,14 @@ public class UserDto {
         return hasConfiguredEasyPassword;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_HAS_CONFIGURED_EASY_PASSWORD)
     public void setHasConfiguredEasyPassword(@org.eclipse.jdt.annotation.Nullable Boolean hasConfiguredEasyPassword) {
         this.hasConfiguredEasyPassword = hasConfiguredEasyPassword;
     }
 
     public UserDto enableAutoLogin(@org.eclipse.jdt.annotation.Nullable Boolean enableAutoLogin) {
+
         this.enableAutoLogin = enableAutoLogin;
         return this;
     }
@@ -254,6 +266,7 @@ public class UserDto {
     }
 
     public UserDto lastLoginDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastLoginDate) {
+
         this.lastLoginDate = lastLoginDate;
         return this;
     }
@@ -274,6 +287,7 @@ public class UserDto {
     }
 
     public UserDto lastActivityDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastActivityDate) {
+
         this.lastActivityDate = lastActivityDate;
         return this;
     }
@@ -294,6 +308,7 @@ public class UserDto {
     }
 
     public UserDto _configuration(@org.eclipse.jdt.annotation.Nullable UserConfiguration _configuration) {
+
         this._configuration = _configuration;
         return this;
     }
@@ -314,6 +329,7 @@ public class UserDto {
     }
 
     public UserDto policy(@org.eclipse.jdt.annotation.Nullable UserPolicy policy) {
+
         this.policy = policy;
         return this;
     }
@@ -334,6 +350,7 @@ public class UserDto {
     }
 
     public UserDto primaryImageAspectRatio(@org.eclipse.jdt.annotation.Nullable Double primaryImageAspectRatio) {
+
         this.primaryImageAspectRatio = primaryImageAspectRatio;
         return this;
     }
@@ -447,125 +464,68 @@ public class UserDto {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `ServerId` to the URL query string
         if (getServerId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sServerId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getServerId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sServerId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getServerId()))));
         }
 
         // add `ServerName` to the URL query string
         if (getServerName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sServerName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getServerName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sServerName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getServerName()))));
         }
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `PrimaryImageTag` to the URL query string
         if (getPrimaryImageTag() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageTag%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPrimaryImageTag()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageTag%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPrimaryImageTag()))));
         }
 
         // add `HasPassword` to the URL query string
         if (getHasPassword() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHasPassword%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHasPassword()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHasPassword%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHasPassword()))));
         }
 
         // add `HasConfiguredPassword` to the URL query string
         if (getHasConfiguredPassword() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sHasConfiguredPassword%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getHasConfiguredPassword()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHasConfiguredPassword%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHasConfiguredPassword()))));
         }
 
         // add `HasConfiguredEasyPassword` to the URL query string
         if (getHasConfiguredEasyPassword() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHasConfiguredEasyPassword%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHasConfiguredEasyPassword()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHasConfiguredEasyPassword%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHasConfiguredEasyPassword()))));
         }
 
         // add `EnableAutoLogin` to the URL query string
         if (getEnableAutoLogin() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableAutoLogin%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableAutoLogin()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableAutoLogin%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableAutoLogin()))));
         }
 
         // add `LastLoginDate` to the URL query string
         if (getLastLoginDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLastLoginDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLastLoginDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLastLoginDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLastLoginDate()))));
         }
 
         // add `LastActivityDate` to the URL query string
         if (getLastActivityDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLastActivityDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLastActivityDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLastActivityDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLastActivityDate()))));
         }
 
         // add `Configuration` to the URL query string
@@ -580,14 +540,8 @@ public class UserDto {
 
         // add `PrimaryImageAspectRatio` to the URL query string
         if (getPrimaryImageAspectRatio() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageAspectRatio%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPrimaryImageAspectRatio()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPrimaryImageAspectRatio%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPrimaryImageAspectRatio()))));
         }
 
         return joiner.toString();

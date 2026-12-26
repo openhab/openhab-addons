@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -39,6 +39,7 @@ public class PlaybackInfoResponse {
     }
 
     public PlaybackInfoResponse mediaSources(@org.eclipse.jdt.annotation.Nullable List<MediaSourceInfo> mediaSources) {
+
         this.mediaSources = mediaSources;
         return this;
     }
@@ -67,6 +68,7 @@ public class PlaybackInfoResponse {
     }
 
     public PlaybackInfoResponse playSessionId(@org.eclipse.jdt.annotation.Nullable String playSessionId) {
+
         this.playSessionId = playSessionId;
         return this;
     }
@@ -87,6 +89,7 @@ public class PlaybackInfoResponse {
     }
 
     public PlaybackInfoResponse errorCode(@org.eclipse.jdt.annotation.Nullable PlaybackErrorCode errorCode) {
+
         this.errorCode = errorCode;
         return this;
     }
@@ -191,24 +194,14 @@ public class PlaybackInfoResponse {
 
         // add `PlaySessionId` to the URL query string
         if (getPlaySessionId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlaySessionId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlaySessionId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlaySessionId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlaySessionId()))));
         }
 
         // add `ErrorCode` to the URL query string
         if (getErrorCode() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sErrorCode%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getErrorCode()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sErrorCode%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getErrorCode()))));
         }
 
         return joiner.toString();

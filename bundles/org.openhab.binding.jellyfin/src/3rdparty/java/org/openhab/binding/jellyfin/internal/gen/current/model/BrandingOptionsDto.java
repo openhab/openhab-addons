@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -38,6 +38,7 @@ public class BrandingOptionsDto {
     }
 
     public BrandingOptionsDto loginDisclaimer(@org.eclipse.jdt.annotation.Nullable String loginDisclaimer) {
+
         this.loginDisclaimer = loginDisclaimer;
         return this;
     }
@@ -58,6 +59,7 @@ public class BrandingOptionsDto {
     }
 
     public BrandingOptionsDto customCss(@org.eclipse.jdt.annotation.Nullable String customCss) {
+
         this.customCss = customCss;
         return this;
     }
@@ -78,6 +80,7 @@ public class BrandingOptionsDto {
     }
 
     public BrandingOptionsDto splashscreenEnabled(@org.eclipse.jdt.annotation.Nullable Boolean splashscreenEnabled) {
+
         this.splashscreenEnabled = splashscreenEnabled;
         return this;
     }
@@ -169,35 +172,20 @@ public class BrandingOptionsDto {
 
         // add `LoginDisclaimer` to the URL query string
         if (getLoginDisclaimer() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLoginDisclaimer%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLoginDisclaimer()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLoginDisclaimer%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLoginDisclaimer()))));
         }
 
         // add `CustomCss` to the URL query string
         if (getCustomCss() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCustomCss%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCustomCss()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCustomCss%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCustomCss()))));
         }
 
         // add `SplashscreenEnabled` to the URL query string
         if (getSplashscreenEnabled() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSplashscreenEnabled%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSplashscreenEnabled()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSplashscreenEnabled%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSplashscreenEnabled()))));
         }
 
         return joiner.toString();

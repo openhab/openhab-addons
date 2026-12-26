@@ -47,6 +47,7 @@ public class LibraryOptionsResultDto {
 
     public LibraryOptionsResultDto metadataSavers(
             @org.eclipse.jdt.annotation.Nullable List<LibraryOptionInfoDto> metadataSavers) {
+
         this.metadataSavers = metadataSavers;
         return this;
     }
@@ -76,6 +77,7 @@ public class LibraryOptionsResultDto {
 
     public LibraryOptionsResultDto metadataReaders(
             @org.eclipse.jdt.annotation.Nullable List<LibraryOptionInfoDto> metadataReaders) {
+
         this.metadataReaders = metadataReaders;
         return this;
     }
@@ -105,6 +107,7 @@ public class LibraryOptionsResultDto {
 
     public LibraryOptionsResultDto subtitleFetchers(
             @org.eclipse.jdt.annotation.Nullable List<LibraryOptionInfoDto> subtitleFetchers) {
+
         this.subtitleFetchers = subtitleFetchers;
         return this;
     }
@@ -134,6 +137,7 @@ public class LibraryOptionsResultDto {
 
     public LibraryOptionsResultDto lyricFetchers(
             @org.eclipse.jdt.annotation.Nullable List<LibraryOptionInfoDto> lyricFetchers) {
+
         this.lyricFetchers = lyricFetchers;
         return this;
     }
@@ -163,6 +167,7 @@ public class LibraryOptionsResultDto {
 
     public LibraryOptionsResultDto mediaSegmentProviders(
             @org.eclipse.jdt.annotation.Nullable List<LibraryOptionInfoDto> mediaSegmentProviders) {
+
         this.mediaSegmentProviders = mediaSegmentProviders;
         return this;
     }
@@ -193,6 +198,7 @@ public class LibraryOptionsResultDto {
 
     public LibraryOptionsResultDto typeOptions(
             @org.eclipse.jdt.annotation.Nullable List<LibraryTypeOptionsDto> typeOptions) {
+
         this.typeOptions = typeOptions;
         return this;
     }

@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -37,6 +37,7 @@ public class PlaystateRequest {
     }
 
     public PlaystateRequest command(@org.eclipse.jdt.annotation.Nullable PlaystateCommand command) {
+
         this.command = command;
         return this;
     }
@@ -57,6 +58,7 @@ public class PlaystateRequest {
     }
 
     public PlaystateRequest seekPositionTicks(@org.eclipse.jdt.annotation.Nullable Long seekPositionTicks) {
+
         this.seekPositionTicks = seekPositionTicks;
         return this;
     }
@@ -77,6 +79,7 @@ public class PlaystateRequest {
     }
 
     public PlaystateRequest controllingUserId(@org.eclipse.jdt.annotation.Nullable String controllingUserId) {
+
         this.controllingUserId = controllingUserId;
         return this;
     }
@@ -168,35 +171,20 @@ public class PlaystateRequest {
 
         // add `Command` to the URL query string
         if (getCommand() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCommand%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCommand()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCommand%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCommand()))));
         }
 
         // add `SeekPositionTicks` to the URL query string
         if (getSeekPositionTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSeekPositionTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSeekPositionTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSeekPositionTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSeekPositionTicks()))));
         }
 
         // add `ControllingUserId` to the URL query string
         if (getControllingUserId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sControllingUserId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getControllingUserId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sControllingUserId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getControllingUserId()))));
         }
 
         return joiner.toString();

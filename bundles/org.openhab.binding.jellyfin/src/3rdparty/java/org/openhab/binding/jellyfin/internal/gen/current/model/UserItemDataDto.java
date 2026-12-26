@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -63,6 +63,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto rating(@org.eclipse.jdt.annotation.Nullable Double rating) {
+
         this.rating = rating;
         return this;
     }
@@ -83,6 +84,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto playedPercentage(@org.eclipse.jdt.annotation.Nullable Double playedPercentage) {
+
         this.playedPercentage = playedPercentage;
         return this;
     }
@@ -103,6 +105,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto unplayedItemCount(@org.eclipse.jdt.annotation.Nullable Integer unplayedItemCount) {
+
         this.unplayedItemCount = unplayedItemCount;
         return this;
     }
@@ -123,6 +126,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto playbackPositionTicks(@org.eclipse.jdt.annotation.Nullable Long playbackPositionTicks) {
+
         this.playbackPositionTicks = playbackPositionTicks;
         return this;
     }
@@ -143,6 +147,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto playCount(@org.eclipse.jdt.annotation.Nullable Integer playCount) {
+
         this.playCount = playCount;
         return this;
     }
@@ -163,6 +168,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto isFavorite(@org.eclipse.jdt.annotation.Nullable Boolean isFavorite) {
+
         this.isFavorite = isFavorite;
         return this;
     }
@@ -183,6 +189,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto likes(@org.eclipse.jdt.annotation.Nullable Boolean likes) {
+
         this.likes = likes;
         return this;
     }
@@ -203,6 +210,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto lastPlayedDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastPlayedDate) {
+
         this.lastPlayedDate = lastPlayedDate;
         return this;
     }
@@ -223,6 +231,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto played(@org.eclipse.jdt.annotation.Nullable Boolean played) {
+
         this.played = played;
         return this;
     }
@@ -243,6 +252,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto key(@org.eclipse.jdt.annotation.Nullable String key) {
+
         this.key = key;
         return this;
     }
@@ -263,6 +273,7 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
+
         this.itemId = itemId;
         return this;
     }
@@ -370,124 +381,68 @@ public class UserItemDataDto {
 
         // add `Rating` to the URL query string
         if (getRating() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRating%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRating()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRating%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRating()))));
         }
 
         // add `PlayedPercentage` to the URL query string
         if (getPlayedPercentage() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlayedPercentage%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlayedPercentage()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlayedPercentage%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlayedPercentage()))));
         }
 
         // add `UnplayedItemCount` to the URL query string
         if (getUnplayedItemCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sUnplayedItemCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getUnplayedItemCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sUnplayedItemCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getUnplayedItemCount()))));
         }
 
         // add `PlaybackPositionTicks` to the URL query string
         if (getPlaybackPositionTicks() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sPlaybackPositionTicks%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getPlaybackPositionTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlaybackPositionTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlaybackPositionTicks()))));
         }
 
         // add `PlayCount` to the URL query string
         if (getPlayCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlayCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlayCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlayCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlayCount()))));
         }
 
         // add `IsFavorite` to the URL query string
         if (getIsFavorite() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsFavorite%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsFavorite()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsFavorite%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsFavorite()))));
         }
 
         // add `Likes` to the URL query string
         if (getLikes() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLikes%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLikes()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLikes%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLikes()))));
         }
 
         // add `LastPlayedDate` to the URL query string
         if (getLastPlayedDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLastPlayedDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLastPlayedDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLastPlayedDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLastPlayedDate()))));
         }
 
         // add `Played` to the URL query string
         if (getPlayed() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlayed%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlayed()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlayed%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlayed()))));
         }
 
         // add `Key` to the URL query string
         if (getKey() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sKey%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getKey()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sKey%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getKey()))));
         }
 
         // add `ItemId` to the URL query string
         if (getItemId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sItemId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getItemId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sItemId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getItemId()))));
         }
 
         return joiner.toString();

@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -44,6 +44,7 @@ public class ChapterInfo {
     }
 
     public ChapterInfo startPositionTicks(@org.eclipse.jdt.annotation.Nullable Long startPositionTicks) {
+
         this.startPositionTicks = startPositionTicks;
         return this;
     }
@@ -64,6 +65,7 @@ public class ChapterInfo {
     }
 
     public ChapterInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -84,6 +86,7 @@ public class ChapterInfo {
     }
 
     public ChapterInfo imagePath(@org.eclipse.jdt.annotation.Nullable String imagePath) {
+
         this.imagePath = imagePath;
         return this;
     }
@@ -104,6 +107,7 @@ public class ChapterInfo {
     }
 
     public ChapterInfo imageDateModified(@org.eclipse.jdt.annotation.Nullable OffsetDateTime imageDateModified) {
+
         this.imageDateModified = imageDateModified;
         return this;
     }
@@ -124,6 +128,7 @@ public class ChapterInfo {
     }
 
     public ChapterInfo imageTag(@org.eclipse.jdt.annotation.Nullable String imageTag) {
+
         this.imageTag = imageTag;
         return this;
     }
@@ -218,57 +223,32 @@ public class ChapterInfo {
 
         // add `StartPositionTicks` to the URL query string
         if (getStartPositionTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartPositionTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartPositionTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartPositionTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartPositionTicks()))));
         }
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `ImagePath` to the URL query string
         if (getImagePath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sImagePath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getImagePath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sImagePath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getImagePath()))));
         }
 
         // add `ImageDateModified` to the URL query string
         if (getImageDateModified() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sImageDateModified%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getImageDateModified()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sImageDateModified%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getImageDateModified()))));
         }
 
         // add `ImageTag` to the URL query string
         if (getImageTag() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sImageTag%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getImageTag()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sImageTag%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getImageTag()))));
         }
 
         return joiner.toString();

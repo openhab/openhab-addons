@@ -12,11 +12,11 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -53,6 +53,7 @@ public class TaskResult {
     }
 
     public TaskResult startTimeUtc(@org.eclipse.jdt.annotation.Nullable OffsetDateTime startTimeUtc) {
+
         this.startTimeUtc = startTimeUtc;
         return this;
     }
@@ -73,6 +74,7 @@ public class TaskResult {
     }
 
     public TaskResult endTimeUtc(@org.eclipse.jdt.annotation.Nullable OffsetDateTime endTimeUtc) {
+
         this.endTimeUtc = endTimeUtc;
         return this;
     }
@@ -93,6 +95,7 @@ public class TaskResult {
     }
 
     public TaskResult status(@org.eclipse.jdt.annotation.Nullable TaskCompletionStatus status) {
+
         this.status = status;
         return this;
     }
@@ -113,6 +116,7 @@ public class TaskResult {
     }
 
     public TaskResult name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -133,6 +137,7 @@ public class TaskResult {
     }
 
     public TaskResult key(@org.eclipse.jdt.annotation.Nullable String key) {
+
         this.key = key;
         return this;
     }
@@ -153,6 +158,7 @@ public class TaskResult {
     }
 
     public TaskResult id(@org.eclipse.jdt.annotation.Nullable String id) {
+
         this.id = id;
         return this;
     }
@@ -173,6 +179,7 @@ public class TaskResult {
     }
 
     public TaskResult errorMessage(@org.eclipse.jdt.annotation.Nullable String errorMessage) {
+
         this.errorMessage = errorMessage;
         return this;
     }
@@ -193,6 +200,7 @@ public class TaskResult {
     }
 
     public TaskResult longErrorMessage(@org.eclipse.jdt.annotation.Nullable String longErrorMessage) {
+
         this.longErrorMessage = longErrorMessage;
         return this;
     }
@@ -292,90 +300,50 @@ public class TaskResult {
 
         // add `StartTimeUtc` to the URL query string
         if (getStartTimeUtc() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartTimeUtc%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartTimeUtc()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartTimeUtc%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartTimeUtc()))));
         }
 
         // add `EndTimeUtc` to the URL query string
         if (getEndTimeUtc() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEndTimeUtc%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEndTimeUtc()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEndTimeUtc%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEndTimeUtc()))));
         }
 
         // add `Status` to the URL query string
         if (getStatus() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStatus%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStatus()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStatus%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStatus()))));
         }
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `Key` to the URL query string
         if (getKey() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sKey%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getKey()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sKey%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getKey()))));
         }
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `ErrorMessage` to the URL query string
         if (getErrorMessage() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sErrorMessage%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getErrorMessage()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sErrorMessage%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getErrorMessage()))));
         }
 
         // add `LongErrorMessage` to the URL query string
         if (getLongErrorMessage() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLongErrorMessage%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLongErrorMessage()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLongErrorMessage%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLongErrorMessage()))));
         }
 
         return joiner.toString();

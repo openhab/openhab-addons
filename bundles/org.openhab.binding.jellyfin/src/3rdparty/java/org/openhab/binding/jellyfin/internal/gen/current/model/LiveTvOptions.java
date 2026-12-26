@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -75,6 +75,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions guideDays(@org.eclipse.jdt.annotation.Nullable Integer guideDays) {
+
         this.guideDays = guideDays;
         return this;
     }
@@ -95,6 +96,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions recordingPath(@org.eclipse.jdt.annotation.Nullable String recordingPath) {
+
         this.recordingPath = recordingPath;
         return this;
     }
@@ -115,6 +117,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions movieRecordingPath(@org.eclipse.jdt.annotation.Nullable String movieRecordingPath) {
+
         this.movieRecordingPath = movieRecordingPath;
         return this;
     }
@@ -135,6 +138,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions seriesRecordingPath(@org.eclipse.jdt.annotation.Nullable String seriesRecordingPath) {
+
         this.seriesRecordingPath = seriesRecordingPath;
         return this;
     }
@@ -156,6 +160,7 @@ public class LiveTvOptions {
 
     public LiveTvOptions enableRecordingSubfolders(
             @org.eclipse.jdt.annotation.Nullable Boolean enableRecordingSubfolders) {
+
         this.enableRecordingSubfolders = enableRecordingSubfolders;
         return this;
     }
@@ -177,6 +182,7 @@ public class LiveTvOptions {
 
     public LiveTvOptions enableOriginalAudioWithEncodedRecordings(
             @org.eclipse.jdt.annotation.Nullable Boolean enableOriginalAudioWithEncodedRecordings) {
+
         this.enableOriginalAudioWithEncodedRecordings = enableOriginalAudioWithEncodedRecordings;
         return this;
     }
@@ -198,6 +204,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions tunerHosts(@org.eclipse.jdt.annotation.Nullable List<TunerHostInfo> tunerHosts) {
+
         this.tunerHosts = tunerHosts;
         return this;
     }
@@ -227,6 +234,7 @@ public class LiveTvOptions {
 
     public LiveTvOptions listingProviders(
             @org.eclipse.jdt.annotation.Nullable List<ListingsProviderInfo> listingProviders) {
+
         this.listingProviders = listingProviders;
         return this;
     }
@@ -255,6 +263,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions prePaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer prePaddingSeconds) {
+
         this.prePaddingSeconds = prePaddingSeconds;
         return this;
     }
@@ -275,6 +284,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions postPaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer postPaddingSeconds) {
+
         this.postPaddingSeconds = postPaddingSeconds;
         return this;
     }
@@ -296,6 +306,7 @@ public class LiveTvOptions {
 
     public LiveTvOptions mediaLocationsCreated(
             @org.eclipse.jdt.annotation.Nullable List<String> mediaLocationsCreated) {
+
         this.mediaLocationsCreated = mediaLocationsCreated;
         return this;
     }
@@ -324,6 +335,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions recordingPostProcessor(@org.eclipse.jdt.annotation.Nullable String recordingPostProcessor) {
+
         this.recordingPostProcessor = recordingPostProcessor;
         return this;
     }
@@ -345,6 +357,7 @@ public class LiveTvOptions {
 
     public LiveTvOptions recordingPostProcessorArguments(
             @org.eclipse.jdt.annotation.Nullable String recordingPostProcessorArguments) {
+
         this.recordingPostProcessorArguments = recordingPostProcessorArguments;
         return this;
     }
@@ -366,6 +379,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions saveRecordingNFO(@org.eclipse.jdt.annotation.Nullable Boolean saveRecordingNFO) {
+
         this.saveRecordingNFO = saveRecordingNFO;
         return this;
     }
@@ -386,6 +400,7 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions saveRecordingImages(@org.eclipse.jdt.annotation.Nullable Boolean saveRecordingImages) {
+
         this.saveRecordingImages = saveRecordingImages;
         return this;
     }
@@ -507,71 +522,39 @@ public class LiveTvOptions {
 
         // add `GuideDays` to the URL query string
         if (getGuideDays() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sGuideDays%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getGuideDays()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sGuideDays%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getGuideDays()))));
         }
 
         // add `RecordingPath` to the URL query string
         if (getRecordingPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRecordingPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRecordingPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRecordingPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRecordingPath()))));
         }
 
         // add `MovieRecordingPath` to the URL query string
         if (getMovieRecordingPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMovieRecordingPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMovieRecordingPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMovieRecordingPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMovieRecordingPath()))));
         }
 
         // add `SeriesRecordingPath` to the URL query string
         if (getSeriesRecordingPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSeriesRecordingPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSeriesRecordingPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSeriesRecordingPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSeriesRecordingPath()))));
         }
 
         // add `EnableRecordingSubfolders` to the URL query string
         if (getEnableRecordingSubfolders() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableRecordingSubfolders%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableRecordingSubfolders()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableRecordingSubfolders%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableRecordingSubfolders()))));
         }
 
         // add `EnableOriginalAudioWithEncodedRecordings` to the URL query string
         if (getEnableOriginalAudioWithEncodedRecordings() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableOriginalAudioWithEncodedRecordings%s=%s",
-                        prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableOriginalAudioWithEncodedRecordings()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableOriginalAudioWithEncodedRecordings%s=%s", prefix,
+                    suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableOriginalAudioWithEncodedRecordings()))));
         }
 
         // add `TunerHosts` to the URL query string
@@ -602,87 +585,48 @@ public class LiveTvOptions {
 
         // add `PrePaddingSeconds` to the URL query string
         if (getPrePaddingSeconds() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPrePaddingSeconds%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPrePaddingSeconds()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPrePaddingSeconds%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPrePaddingSeconds()))));
         }
 
         // add `PostPaddingSeconds` to the URL query string
         if (getPostPaddingSeconds() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPostPaddingSeconds%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPostPaddingSeconds()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPostPaddingSeconds%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPostPaddingSeconds()))));
         }
 
         // add `MediaLocationsCreated` to the URL query string
         if (getMediaLocationsCreated() != null) {
             for (int i = 0; i < getMediaLocationsCreated().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sMediaLocationsCreated%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getMediaLocationsCreated().get(i)), "UTF-8")
-                                    .replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sMediaLocationsCreated%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getMediaLocationsCreated().get(i)))));
             }
         }
 
         // add `RecordingPostProcessor` to the URL query string
         if (getRecordingPostProcessor() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRecordingPostProcessor%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRecordingPostProcessor()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRecordingPostProcessor%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRecordingPostProcessor()))));
         }
 
         // add `RecordingPostProcessorArguments` to the URL query string
         if (getRecordingPostProcessorArguments() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRecordingPostProcessorArguments%s=%s", prefix,
-                        suffix, URLEncoder.encode(String.valueOf(getRecordingPostProcessorArguments()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRecordingPostProcessorArguments%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRecordingPostProcessorArguments()))));
         }
 
         // add `SaveRecordingNFO` to the URL query string
         if (getSaveRecordingNFO() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSaveRecordingNFO%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSaveRecordingNFO()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSaveRecordingNFO%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSaveRecordingNFO()))));
         }
 
         // add `SaveRecordingImages` to the URL query string
         if (getSaveRecordingImages() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSaveRecordingImages%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSaveRecordingImages()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSaveRecordingImages%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSaveRecordingImages()))));
         }
 
         return joiner.toString();

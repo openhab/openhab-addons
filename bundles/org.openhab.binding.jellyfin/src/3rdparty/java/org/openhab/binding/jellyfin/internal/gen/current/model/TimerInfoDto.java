@@ -12,14 +12,14 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -116,6 +116,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto id(@org.eclipse.jdt.annotation.Nullable String id) {
+
         this.id = id;
         return this;
     }
@@ -136,6 +137,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto type(@org.eclipse.jdt.annotation.Nullable String type) {
+
         this.type = type;
         return this;
     }
@@ -156,6 +158,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto serverId(@org.eclipse.jdt.annotation.Nullable String serverId) {
+
         this.serverId = serverId;
         return this;
     }
@@ -176,6 +179,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto externalId(@org.eclipse.jdt.annotation.Nullable String externalId) {
+
         this.externalId = externalId;
         return this;
     }
@@ -196,6 +200,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto channelId(@org.eclipse.jdt.annotation.Nullable UUID channelId) {
+
         this.channelId = channelId;
         return this;
     }
@@ -216,6 +221,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto externalChannelId(@org.eclipse.jdt.annotation.Nullable String externalChannelId) {
+
         this.externalChannelId = externalChannelId;
         return this;
     }
@@ -236,6 +242,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto channelName(@org.eclipse.jdt.annotation.Nullable String channelName) {
+
         this.channelName = channelName;
         return this;
     }
@@ -256,6 +263,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto channelPrimaryImageTag(@org.eclipse.jdt.annotation.Nullable String channelPrimaryImageTag) {
+
         this.channelPrimaryImageTag = channelPrimaryImageTag;
         return this;
     }
@@ -276,6 +284,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto programId(@org.eclipse.jdt.annotation.Nullable String programId) {
+
         this.programId = programId;
         return this;
     }
@@ -296,6 +305,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto externalProgramId(@org.eclipse.jdt.annotation.Nullable String externalProgramId) {
+
         this.externalProgramId = externalProgramId;
         return this;
     }
@@ -316,6 +326,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto name(@org.eclipse.jdt.annotation.Nullable String name) {
+
         this.name = name;
         return this;
     }
@@ -336,6 +347,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto overview(@org.eclipse.jdt.annotation.Nullable String overview) {
+
         this.overview = overview;
         return this;
     }
@@ -356,6 +368,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto startDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime startDate) {
+
         this.startDate = startDate;
         return this;
     }
@@ -376,6 +389,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto endDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime endDate) {
+
         this.endDate = endDate;
         return this;
     }
@@ -396,6 +410,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto serviceName(@org.eclipse.jdt.annotation.Nullable String serviceName) {
+
         this.serviceName = serviceName;
         return this;
     }
@@ -416,6 +431,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto priority(@org.eclipse.jdt.annotation.Nullable Integer priority) {
+
         this.priority = priority;
         return this;
     }
@@ -436,6 +452,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto prePaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer prePaddingSeconds) {
+
         this.prePaddingSeconds = prePaddingSeconds;
         return this;
     }
@@ -456,6 +473,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto postPaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer postPaddingSeconds) {
+
         this.postPaddingSeconds = postPaddingSeconds;
         return this;
     }
@@ -476,6 +494,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto isPrePaddingRequired(@org.eclipse.jdt.annotation.Nullable Boolean isPrePaddingRequired) {
+
         this.isPrePaddingRequired = isPrePaddingRequired;
         return this;
     }
@@ -496,6 +515,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto parentBackdropItemId(@org.eclipse.jdt.annotation.Nullable String parentBackdropItemId) {
+
         this.parentBackdropItemId = parentBackdropItemId;
         return this;
     }
@@ -517,6 +537,7 @@ public class TimerInfoDto {
 
     public TimerInfoDto parentBackdropImageTags(
             @org.eclipse.jdt.annotation.Nullable List<String> parentBackdropImageTags) {
+
         this.parentBackdropImageTags = parentBackdropImageTags;
         return this;
     }
@@ -545,6 +566,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto isPostPaddingRequired(@org.eclipse.jdt.annotation.Nullable Boolean isPostPaddingRequired) {
+
         this.isPostPaddingRequired = isPostPaddingRequired;
         return this;
     }
@@ -565,6 +587,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto keepUntil(@org.eclipse.jdt.annotation.Nullable KeepUntil keepUntil) {
+
         this.keepUntil = keepUntil;
         return this;
     }
@@ -585,6 +608,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto status(@org.eclipse.jdt.annotation.Nullable RecordingStatus status) {
+
         this.status = status;
         return this;
     }
@@ -605,6 +629,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto seriesTimerId(@org.eclipse.jdt.annotation.Nullable String seriesTimerId) {
+
         this.seriesTimerId = seriesTimerId;
         return this;
     }
@@ -625,6 +650,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto externalSeriesTimerId(@org.eclipse.jdt.annotation.Nullable String externalSeriesTimerId) {
+
         this.externalSeriesTimerId = externalSeriesTimerId;
         return this;
     }
@@ -645,6 +671,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto runTimeTicks(@org.eclipse.jdt.annotation.Nullable Long runTimeTicks) {
+
         this.runTimeTicks = runTimeTicks;
         return this;
     }
@@ -665,6 +692,7 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto programInfo(@org.eclipse.jdt.annotation.Nullable BaseItemDto programInfo) {
+
         this.programInfo = programInfo;
         return this;
     }
@@ -808,310 +836,168 @@ public class TimerInfoDto {
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `Type` to the URL query string
         if (getType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getType()))));
         }
 
         // add `ServerId` to the URL query string
         if (getServerId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sServerId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getServerId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sServerId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getServerId()))));
         }
 
         // add `ExternalId` to the URL query string
         if (getExternalId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sExternalId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getExternalId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sExternalId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getExternalId()))));
         }
 
         // add `ChannelId` to the URL query string
         if (getChannelId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sChannelId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getChannelId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sChannelId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getChannelId()))));
         }
 
         // add `ExternalChannelId` to the URL query string
         if (getExternalChannelId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sExternalChannelId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getExternalChannelId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sExternalChannelId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getExternalChannelId()))));
         }
 
         // add `ChannelName` to the URL query string
         if (getChannelName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sChannelName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getChannelName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sChannelName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getChannelName()))));
         }
 
         // add `ChannelPrimaryImageTag` to the URL query string
         if (getChannelPrimaryImageTag() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sChannelPrimaryImageTag%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getChannelPrimaryImageTag()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sChannelPrimaryImageTag%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getChannelPrimaryImageTag()))));
         }
 
         // add `ProgramId` to the URL query string
         if (getProgramId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProgramId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProgramId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProgramId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProgramId()))));
         }
 
         // add `ExternalProgramId` to the URL query string
         if (getExternalProgramId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sExternalProgramId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getExternalProgramId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sExternalProgramId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getExternalProgramId()))));
         }
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `Overview` to the URL query string
         if (getOverview() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sOverview%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getOverview()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sOverview%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getOverview()))));
         }
 
         // add `StartDate` to the URL query string
         if (getStartDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartDate()))));
         }
 
         // add `EndDate` to the URL query string
         if (getEndDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEndDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEndDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEndDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEndDate()))));
         }
 
         // add `ServiceName` to the URL query string
         if (getServiceName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sServiceName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getServiceName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sServiceName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getServiceName()))));
         }
 
         // add `Priority` to the URL query string
         if (getPriority() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPriority%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPriority()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPriority%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPriority()))));
         }
 
         // add `PrePaddingSeconds` to the URL query string
         if (getPrePaddingSeconds() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPrePaddingSeconds%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPrePaddingSeconds()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPrePaddingSeconds%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPrePaddingSeconds()))));
         }
 
         // add `PostPaddingSeconds` to the URL query string
         if (getPostPaddingSeconds() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPostPaddingSeconds%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPostPaddingSeconds()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPostPaddingSeconds%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPostPaddingSeconds()))));
         }
 
         // add `IsPrePaddingRequired` to the URL query string
         if (getIsPrePaddingRequired() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sIsPrePaddingRequired%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getIsPrePaddingRequired()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsPrePaddingRequired%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsPrePaddingRequired()))));
         }
 
         // add `ParentBackdropItemId` to the URL query string
         if (getParentBackdropItemId() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sParentBackdropItemId%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getParentBackdropItemId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sParentBackdropItemId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getParentBackdropItemId()))));
         }
 
         // add `ParentBackdropImageTags` to the URL query string
         if (getParentBackdropImageTags() != null) {
             for (int i = 0; i < getParentBackdropImageTags().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sParentBackdropImageTags%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getParentBackdropImageTags().get(i)), "UTF-8")
-                                    .replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sParentBackdropImageTags%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getParentBackdropImageTags().get(i)))));
             }
         }
 
         // add `IsPostPaddingRequired` to the URL query string
         if (getIsPostPaddingRequired() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sIsPostPaddingRequired%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getIsPostPaddingRequired()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsPostPaddingRequired%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsPostPaddingRequired()))));
         }
 
         // add `KeepUntil` to the URL query string
         if (getKeepUntil() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sKeepUntil%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getKeepUntil()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sKeepUntil%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getKeepUntil()))));
         }
 
         // add `Status` to the URL query string
         if (getStatus() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStatus%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStatus()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStatus%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStatus()))));
         }
 
         // add `SeriesTimerId` to the URL query string
         if (getSeriesTimerId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSeriesTimerId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSeriesTimerId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSeriesTimerId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSeriesTimerId()))));
         }
 
         // add `ExternalSeriesTimerId` to the URL query string
         if (getExternalSeriesTimerId() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sExternalSeriesTimerId%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getExternalSeriesTimerId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sExternalSeriesTimerId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getExternalSeriesTimerId()))));
         }
 
         // add `RunTimeTicks` to the URL query string
         if (getRunTimeTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRunTimeTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRunTimeTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRunTimeTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRunTimeTicks()))));
         }
 
         // add `ProgramInfo` to the URL query string
