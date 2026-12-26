@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -145,9 +146,10 @@ public class ModelManager {
      * @return resolved local model paths
      * @throws IOException if downloads fail or required files are missing when auto-download is disabled
      * @throws InterruptedException if interrupted while downloading
+     * @throws URISyntaxException if the download URL is invalid
      */
     public synchronized ModelPaths ensureModelsAvailable(GlinerHliConfiguration config)
-            throws IOException, InterruptedException {
+            throws IOException, InterruptedException, URISyntaxException {
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedException("Model initialization was superseded");
         }
@@ -215,9 +217,10 @@ public class ModelManager {
      * @param glinerDir local target directory for GLiNER model artifacts
      * @throws IOException if a required file is missing and auto-download is disabled, or if downloading/parsing fails
      * @throws InterruptedException if interrupted while downloading
+     * @throws URISyntaxException if the download URL is invalid
      */
     private void ensureGlinerModels(GlinerHliConfiguration config, Path glinerDir)
-            throws IOException, InterruptedException {
+            throws IOException, InterruptedException, URISyntaxException {
         Path glinerConfigPath = resolveSafeChild(glinerDir, "gliner2_config.json");
         ensureFilePresent(config.glinerRepoId, config.glinerRepoRevision, "gliner2_config.json", glinerConfigPath,
                 config.autoDownloadModels);
@@ -267,9 +270,10 @@ public class ModelManager {
      * @return resolved path to the primary ONNX embedding model file
      * @throws IOException if a required file is missing and auto-download is disabled, or if downloading fails
      * @throws InterruptedException if interrupted while downloading or probing remote files
+     * @throws URISyntaxException if the download URL is invalid
      */
     private Path ensureEmbeddingModels(GlinerHliConfiguration config, Path embeddingDir)
-            throws IOException, InterruptedException {
+            throws IOException, InterruptedException, URISyntaxException {
         Path configJsonPath = resolveSafeChild(embeddingDir, "config.json");
         ensureFilePresent(config.embeddingRepoId, config.embeddingRepoRevision, "config.json", configJsonPath,
                 config.autoDownloadModels);
@@ -311,9 +315,10 @@ public class ModelManager {
      * @param autoDownload whether missing files may be downloaded automatically
      * @throws IOException if the file is missing with {@code autoDownload} disabled, or if the download fails
      * @throws InterruptedException if interrupted while downloading
+     * @throws URISyntaxException if the download URL is invalid
      */
     private void ensureFilePresent(String repoId, String revision, String repoRelPath, Path targetPath,
-            boolean autoDownload) throws IOException, InterruptedException {
+            boolean autoDownload) throws IOException, InterruptedException, URISyntaxException {
         if (Files.isRegularFile(targetPath) && Files.size(targetPath) > 0) {
             return;
         }
@@ -333,9 +338,10 @@ public class ModelManager {
      * @param targetPath destination path on the local filesystem
      * @throws IOException if the HTTP request fails, returns a non-2xx status, yields an empty file, or fails to move
      * @throws InterruptedException if the thread is interrupted before or during the download
+     * @throws URISyntaxException if the download URL is invalid
      */
     private void downloadAtomically(String repoId, String revision, String repoRelPath, Path targetPath)
-            throws IOException, InterruptedException {
+            throws IOException, InterruptedException, URISyntaxException {
         if (Thread.currentThread().isInterrupted()) {
             throw new InterruptedException("Model download interrupted before starting " + repoRelPath);
         }
@@ -392,8 +398,10 @@ public class ModelManager {
      * @param repoRelPath repository-relative path of the artifact
      * @return {@code true} if the server responds with a 2xx status code; {@code false} otherwise or on I/O error
      * @throws InterruptedException if interrupted while awaiting the response
+     * @throws URISyntaxException if the download URL is invalid
      */
-    private boolean remoteFileExists(String repoId, String revision, String repoRelPath) throws InterruptedException {
+    private boolean remoteFileExists(String repoId, String revision, String repoRelPath)
+            throws InterruptedException, URISyntaxException {
         URI uri = buildResolveUri(repoId, revision, repoRelPath);
         try {
             ContentResponse response = httpClient.newRequest(uri).method(HttpMethod.HEAD).followRedirects(true)
@@ -443,9 +451,12 @@ public class ModelManager {
      * @param revision VCS reference (commit hash or branch name)
      * @param repoRelPath normalized repository-relative file path
      * @return resolved artifact {@link URI}
+     * @throws URISyntaxException if the download URL is invalid
      */
-    private URI buildResolveUri(String repoId, String revision, String repoRelPath) {
-        return URI.create(baseUrl + repoId.trim() + "/resolve/" + normalizeRevision(revision) + "/" + repoRelPath);
+    private URI buildResolveUri(String repoId, String revision, String repoRelPath) throws URISyntaxException {
+        // Encodes characters such as spaces, which file names may contain
+        String encodedPath = new URI(null, null, "/" + repoRelPath, null).toASCIIString();
+        return new URI(baseUrl + repoId.trim() + "/resolve/" + normalizeRevision(revision) + encodedPath);
     }
 
     /**

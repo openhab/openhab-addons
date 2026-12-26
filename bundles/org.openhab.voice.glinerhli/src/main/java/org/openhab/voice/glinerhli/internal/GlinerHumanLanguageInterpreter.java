@@ -15,6 +15,7 @@ package org.openhab.voice.glinerhli.internal;
 import static org.openhab.voice.glinerhli.internal.GlinerHliConstants.*;
 
 import java.io.IOException;
+import java.net.URISyntaxException;
 import java.time.Duration;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -754,6 +755,13 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         } catch (IOException e) {
             // Downloads fail while the network is unavailable (e.g. during boot) and files may be provided manually
             retryLater(expectedGen, targetConfig, attempt, e);
+            return;
+        } catch (URISyntaxException | RuntimeException e) {
+            // Not retried, as it fails the same way again until the configuration changes, e.g. for an invalid path
+            String message = Objects.requireNonNullElse(e.getMessage(), e.getClass().getSimpleName());
+            if (failIfCurrentGeneration(expectedGen, message)) {
+                logger.warn("Failed to prepare the GLiNER HLI models: {}", message, e);
+            }
             return;
         }
         if (generation.get() != expectedGen || Thread.currentThread().isInterrupted()) {

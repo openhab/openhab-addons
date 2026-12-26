@@ -201,6 +201,18 @@ class ModelManagerTest {
     }
 
     @Test
+    void downloadsFilesWithSpecialCharactersInTheirPath() throws Exception {
+        files.put("/test/embedding/resolve/embedding-revision/onnx/model q4 #1 ü%20.onnx", "embedding q4");
+        GlinerHliConfiguration config = config(true);
+        config.embeddingModelRelPath = "onnx/model q4 #1 ü%20.onnx";
+
+        ModelManager.ModelPaths paths = modelManager.ensureModelsAvailable(config);
+
+        assertEquals("embedding q4", Files.readString(paths.embeddingModelFile()));
+        assertEquals(paths.embeddingDir().resolve("onnx/model q4 #1 ü%20.onnx"), paths.embeddingModelFile());
+    }
+
+    @Test
     void keepsFilesOfRepositoriesApart() throws Exception {
         ModelManager.ModelPaths first = modelManager.ensureModelsAvailable(config(true));
         files.put("/test/other/resolve/gliner-revision/gliner2_config.json", GLINER_CONFIG);
