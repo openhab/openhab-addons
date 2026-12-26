@@ -13,12 +13,14 @@
 package org.openhab.binding.matter.internal.controller.devices.converter;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.util.List;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -87,6 +89,30 @@ class ElectricalPowerMeasurementConverterTest extends BaseMatterConverterTest {
                     break;
             }
         }
+    }
+
+    @Test
+    void testCreateChannelsWithAttributeListAndNullValues() {
+        // the attribute list reports the optional attributes, but no measurement is available yet
+        mockCluster.activeCurrent = null;
+        mockCluster.voltage = null;
+        mockCluster.rmsVoltage = null;
+        mockCluster.rmsCurrent = null;
+        mockCluster.attributeList = List.of(4L, 5L, 11L, 12L);
+        ChannelGroupUID channelGroupUID = new ChannelGroupUID("matter:node:test:12345:1");
+        Map<Channel, @Nullable StateDescription> channels = converter.createChannels(channelGroupUID);
+        assertEquals(5, channels.size());
+    }
+
+    @Test
+    void testCreateChannelsWithAttributeListOmittingAttribute() {
+        // the attribute list is authoritative: rmsVoltage (11) is omitted even though a value is reported
+        mockCluster.attributeList = List.of(4L, 5L, 12L);
+        ChannelGroupUID channelGroupUID = new ChannelGroupUID("matter:node:test:12345:1");
+        Map<Channel, @Nullable StateDescription> channels = converter.createChannels(channelGroupUID);
+        assertEquals(4, channels.size());
+        assertTrue(channels.keySet().stream().noneMatch(
+                channel -> "electricalpowermeasurement-rmsvoltage".equals(channel.getUID().getIdWithoutGroup())));
     }
 
     @Test
@@ -216,6 +242,27 @@ class ElectricalPowerMeasurementConverterTest extends BaseMatterConverterTest {
                 eq(new QuantityType<>(new BigDecimal("230.9"), Units.VOLT)));
         verify(mockHandler, times(1)).updateState(eq(1), eq("electricalpowermeasurement-rmscurrent"),
                 eq(new QuantityType<>(new BigDecimal("1.5"), Units.AMPERE)));
+    }
+
+    @Test
+    void testInitStateSeedsUndefForSupportedAttributesWithoutValues() {
+        mockCluster.activePower = BigInteger.valueOf(230000); // 230W
+        mockCluster.activeCurrent = null;
+        mockCluster.voltage = null;
+        mockCluster.rmsVoltage = null;
+        mockCluster.rmsCurrent = null;
+        mockCluster.attributeList = List.of(4L, 5L, 11L, 12L);
+        converter.initState();
+
+        verify(mockHandler, times(1)).updateState(eq(1), eq("electricalpowermeasurement-activepower"),
+                eq(new QuantityType<>(230.0, Units.WATT)));
+        verify(mockHandler, times(1)).updateState(eq(1), eq("electricalpowermeasurement-activecurrent"),
+                eq(UnDefType.UNDEF));
+        verify(mockHandler, times(1)).updateState(eq(1), eq("electricalpowermeasurement-voltage"), eq(UnDefType.UNDEF));
+        verify(mockHandler, times(1)).updateState(eq(1), eq("electricalpowermeasurement-rmsvoltage"),
+                eq(UnDefType.UNDEF));
+        verify(mockHandler, times(1)).updateState(eq(1), eq("electricalpowermeasurement-rmscurrent"),
+                eq(UnDefType.UNDEF));
     }
 
     @Test
