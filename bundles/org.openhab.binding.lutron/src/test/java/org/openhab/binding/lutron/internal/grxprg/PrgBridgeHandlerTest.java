@@ -28,7 +28,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.openhab.binding.lutron.internal.net.FakeTelnetServer;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
@@ -56,7 +58,12 @@ public class PrgBridgeHandlerTest {
         when(bridge.getUID()).thenReturn(new ThingUID("lutron:prgbridge:test"));
         when(bridge.getStatusInfo()).thenReturn(new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null));
         when(bridge.getThings()).thenReturn(List.of());
-        configure("lutron", 1);
+        createHandler(1);
+    }
+
+    /** The handler reads its configuration when it is created and again when the Thing is updated. */
+    private void createHandler(int retryPolling) {
+        configure("lutron", retryPolling);
         handler = new PrgBridgeHandler(bridge, server.port());
         handler.setCallback(callback);
     }
@@ -127,7 +134,7 @@ public class PrgBridgeHandlerTest {
 
     @Test
     public void configurationChangedDuringALoginIsUsedWithoutWaitingForARetry() throws Exception {
-        configure("lutron", 3_600);
+        createHandler(3_600);
         handler.initialize();
         server.accept(); // its login waits for a prompt that never comes
 
@@ -139,8 +146,21 @@ public class PrgBridgeHandlerTest {
     }
 
     @Test
+    public void retryLeftFromBeforeALoginDoesNotReplaceTheConnection() throws Exception {
+        createHandler(3);
+        handler.initialize();
+        // Fails because the first attempt has not started yet, and schedules a retry for after it
+        handler.handleCommand(new ChannelUID("lutron:prgbridge:test:schedule"), new DecimalType(1));
+        login(server.accept(), "connection established");
+        verifyStatus(ThingStatus.ONLINE);
+        when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
+
+        assertNull(server.pollAccept(5_000), "the retry replaced a working connection");
+    }
+
+    @Test
     public void resetRightAfterTheLoginIsRetriedEvenWithoutADelay() throws Exception {
-        configure("lutron", 0);
+        createHandler(0);
         handler.initialize();
         // The retry can be due before the attempt that processes the reset has ended
         login(server.accept(), "connection established\r\n~:Reseting Device... 1 OK");

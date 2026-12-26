@@ -289,6 +289,11 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
                 connectRequested = true;
                 return;
             }
+            if (getThing().getStatus() == ThingStatus.ONLINE && session.isConnected()) {
+                // The retry was scheduled before an attempt that has succeeded since
+                logger.debug("Connection attempt skipped because the bridge is connected");
+                return;
+            }
             connecting = true;
             connectRequested = false;
         }
