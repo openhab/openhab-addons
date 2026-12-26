@@ -12,7 +12,7 @@
  */
 package org.openhab.binding.samsungtv.internal.protocol;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -31,6 +31,7 @@ import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.openhab.binding.samsungtv.internal.config.SamsungTvConfiguration;
 import org.openhab.binding.samsungtv.internal.handler.SamsungTvHandler;
 import org.openhab.binding.samsungtv.internal.service.RemoteControllerService;
@@ -45,6 +46,7 @@ import org.openhab.core.io.net.http.WebSocketFactory;
 public class WebSocketBaseTest {
 
     private static final URI REMOTE_URI = URI.create("wss://192.168.1.10:8002/api/v2/channels/samsung.remote.control");
+    private static final URI REMOTE_URI_WITH_TOKEN = URI.create(REMOTE_URI + "?token=12345678");
 
     private final List<ClientUpgradeRequest> requests = new ArrayList<>();
     private final List<CompletableFuture<Session>> upgrades = new ArrayList<>();
@@ -52,6 +54,8 @@ public class WebSocketBaseTest {
     private Runnable beforePendingCheck = () -> {
     };
     private Runnable afterPendingCheck = () -> {
+    };
+    private Runnable duringReconnect = () -> {
     };
     private final WebSocketClient client = new WebSocketClient() {
         @Override
@@ -87,6 +91,10 @@ public class WebSocketBaseTest {
             return mock(ScheduledFuture.class);
         }).when(scheduler).schedule(any(Runnable.class), eq((long) WebSocketBase.UPGRADE_RETRY_DELAY_SECONDS),
                 eq(TimeUnit.SECONDS));
+        doAnswer(invocation -> {
+            duringReconnect.run();
+            return mock(ScheduledFuture.class);
+        }).when(scheduler).schedule(any(Runnable.class), anyLong(), eq(TimeUnit.MILLISECONDS));
         doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
                 any());
         when(handler.getScheduler()).thenReturn(scheduler);
@@ -137,6 +145,7 @@ public class WebSocketBaseTest {
         webSocketRemote.connect(REMOTE_URI);
         failUpgrade(0);
         assertEquals(2, requests.size());
+        assertEquals(TimeUnit.SECONDS.toMillis(WebSocketBase.UPGRADE_TIMEOUT_SECONDS), requests.get(1).getTimeout());
 
         failUpgrade(1);
         assertEquals(2, requests.size());
@@ -177,6 +186,59 @@ public class WebSocketBaseTest {
         webSocketRemote.connect(REMOTE_URI);
 
         assertEquals(1, requests.size());
+    }
+
+    @Test
+    public void retryUsesTheTokenReceivedWhileTheUpgradeWasPending() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        webSocketRemote.connect(REMOTE_URI_WITH_TOKEN);
+        failUpgrade(0);
+
+        assertEquals(2, requests.size());
+        assertEquals(REMOTE_URI_WITH_TOKEN, requests.get(1).getRequestURI());
+    }
+
+    @Test
+    public void reconnectUsesTheTokenReceivedWhileConnected() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        completeUpgrade(0);
+        webSocketRemote.connect(REMOTE_URI_WITH_TOKEN);
+        assertEquals(1, requests.size());
+
+        webSocketRemote.onWebSocketClose(1006, "Disconnected");
+        assertEquals(2, requests.size());
+        assertEquals(REMOTE_URI_WITH_TOKEN, requests.get(1).getRequestURI());
+    }
+
+    @Test
+    public void closedWebSocketDoesNotReconnect() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        completeUpgrade(0);
+        webSocketRemote.close();
+        webSocketRemote.onWebSocketClose(1006, "Disconnected");
+
+        assertEquals(1, requests.size());
+    }
+
+    @Test
+    @Timeout(10)
+    public void closeDuringReconnectCancelsTheNewUpgrade() throws Exception {
+        webSocketRemote.connect(REMOTE_URI);
+        completeUpgrade(0);
+        Thread closing = new Thread(webSocketRemote::close);
+        closing.setDaemon(true);
+        duringReconnect = () -> {
+            closing.start();
+            while (closing.isAlive() && closing.getState() != Thread.State.BLOCKED
+                    && !Thread.currentThread().isInterrupted()) {
+                Thread.onSpinWait();
+            }
+        };
+        webSocketRemote.onWebSocketClose(1006, "Disconnected");
+        closing.join();
+
+        assertEquals(2, requests.size());
+        assertTrue(upgrades.get(1).isCancelled());
     }
 
     @Test

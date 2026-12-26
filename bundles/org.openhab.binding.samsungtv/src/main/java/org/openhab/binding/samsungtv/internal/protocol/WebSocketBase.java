@@ -102,28 +102,33 @@ public class WebSocketBase {
     }
 
     void reconnect() {
-        if (!isConnected()) {
-            if (sessionFuture.isPresent() && count++ < 4) {
-                uri.ifPresent(u -> {
-                    try {
-                        logger.debug("{}: Reconnecting : {} try: {}", host, className, count);
-                        remoteControllerWebSocket.callback.handler.getScheduler().schedule(() -> {
-                            reconnect();
-                        }, 2000, TimeUnit.MILLISECONDS);
-                        openSession(u, true);
-                    } catch (RemoteControllerException e) {
-                        logger.warn("{} Reconnect Failed {} : {}", host, className, e.getMessage());
-                    }
-                });
-            } else {
-                count = 0;
+        synchronized (sessionLock) {
+            if (!isConnected()) {
+                if (sessionFuture.isPresent() && count++ < 4) {
+                    uri.ifPresent(u -> {
+                        try {
+                            logger.debug("{}: Reconnecting : {} try: {}", host, className, count);
+                            remoteControllerWebSocket.callback.handler.getScheduler().schedule(() -> {
+                                reconnect();
+                            }, 2000, TimeUnit.MILLISECONDS);
+                            openSession(u, true);
+                        } catch (RemoteControllerException e) {
+                            logger.warn("{} Reconnect Failed {} : {}", host, className, e.getMessage());
+                        }
+                    });
+                } else {
+                    count = 0;
+                }
             }
         }
     }
 
     void connect(URI uri) throws RemoteControllerException {
-        count = 0;
-        openSession(uri, true);
+        synchronized (sessionLock) {
+            count = 0;
+            this.uri = Optional.of(uri);
+            openSession(uri, true);
+        }
     }
 
     // does not reset the reconnect count, so reconnect() gives up after its retries
@@ -136,7 +141,6 @@ public class WebSocketBase {
             // the query holds the websocket token, so leave it out
             logger.debug("{}: {} connecting to: {}://{}{}", host, className, uri.getScheme(), uri.getAuthority(),
                     uri.getPath());
-            this.uri = Optional.of(uri);
             try {
                 ClientUpgradeRequest request = new ClientUpgradeRequest(uri);
                 request.setTimeout(UPGRADE_TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -147,7 +151,7 @@ public class WebSocketBase {
                         logger.debug("{}: {} connection failed: {}", host, className, e.getMessage());
                         if (retryOnFailure) {
                             remoteControllerWebSocket.callback.handler.getScheduler().schedule(
-                                    () -> retryUpgrade(upgrade, uri), UPGRADE_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+                                    () -> retryUpgrade(upgrade), UPGRADE_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
                         }
                     }
                 });
@@ -160,16 +164,18 @@ public class WebSocketBase {
     /**
      * Tries a failed upgrade once more, as a TV that is waking up sometimes never answers it.
      */
-    private void retryUpgrade(Future<?> failed, URI uri) {
+    private void retryUpgrade(Future<?> failed) {
         synchronized (sessionLock) {
             if (!sessionFuture.equals(Optional.of(failed))) {
                 return;
             }
-            try {
-                openSession(uri, false);
-            } catch (RemoteControllerException e) {
-                logger.debug("{}: {} retry failed: {}", host, className, e.getMessage());
-            }
+            uri.ifPresent(u -> {
+                try {
+                    openSession(u, false);
+                } catch (RemoteControllerException e) {
+                    logger.debug("{}: {} retry failed: {}", host, className, e.getMessage());
+                }
+            });
         }
     }
 
