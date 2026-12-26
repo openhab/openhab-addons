@@ -21,6 +21,7 @@ import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -29,10 +30,12 @@ import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -426,6 +429,141 @@ class OcppConnectorReadinessTest {
     }
 
     @Test
+    void aLimitCaughtMidCoalesceWindowIsSentAfterAThingEdit() {
+        OcppConnectorHandler coalescing = newConnector(Map.of("connectorId", 1, "profileMinIntervalMs", 2000));
+        ready.set(true);
+        List<Request> sent = captureAcceptedSends();
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        coalescing.dispose();
+        coalescing.initialize();
+
+        verify(callback, timeout(5000)).stateUpdated(channel(CHANNEL_CHARGE_LIMIT),
+                new QuantityType<>(16, Units.AMPERE));
+        assertEquals(2, sent.stream().filter(OcppConnectorReadinessTest::isSetChargingProfile).count());
+    }
+
+    @Test
+    void anOlderProfileAcceptedDuringAThingEditLeavesTheWaitingLimitDue() {
+        OcppConnectorHandler coalescing = newConnector(Map.of("connectorId", 1, "profileMinIntervalMs", 60_000));
+        ready.set(true);
+        CompletableFuture<Confirmation> older = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(older);
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        coalescing.dispose();
+        older.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+        ready.set(false);
+        coalescing.thingUpdated(connectorThing(Map.of("connectorId", 1)));
+        List<Request> sent = captureAcceptedSends();
+        ready.set(true);
+        coalescing.onChargePointReady();
+
+        assertEquals(16.0, firstSchedule(sent).getChargingSchedulePeriod()[0].getLimit());
+    }
+
+    @Test
+    void anOlderProfileAcceptedWhileTheChargerIsAwayLeavesTheWaitingLimitDue() {
+        ready.set(true);
+        CompletableFuture<Confirmation> older = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(older);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        ready.set(false);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        older.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+
+        List<Request> sent = captureAcceptedSends();
+        ready.set(true);
+        handler.onChargePointReady();
+
+        assertEquals(16.0, firstSchedule(sent).getChargingSchedulePeriod()[0].getLimit());
+    }
+
+    @Test
+    void aWaitingLimitIsNotSentToAnotherConnector() {
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verify(parent, never()).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aLimitThatFailsAfterTheThingMovedIsNotSentToTheNewConnector() {
+        ready.set(true);
+        CompletableFuture<Confirmation> unanswered = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(unanswered);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+        unanswered.completeExceptionally(new IllegalStateException("Charger charger disconnected"));
+        handler.onChargePointReady();
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aLimitWhoseFailureIsBeingHandledWhileTheThingMovesIsNotSentToTheNewConnector() {
+        ready.set(true);
+        CompletableFuture<Confirmation> unanswered = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(unanswered);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        AtomicInteger looks = new AtomicInteger();
+
+        // The second look at the cause comes after the answer was found current and before the limit is deferred.
+        unanswered.completeExceptionally(new CompletionException("Charger charger disconnected", null) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public synchronized @Nullable Throwable getCause() {
+                if (looks.incrementAndGet() == 2) {
+                    handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+                }
+                return null;
+            }
+        });
+        handler.onChargePointReady();
+
+        verify(parent).registerConnector(2, handler);
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aClearThatFailsAfterTheThingMovedIsNotSentToTheNewConnector() {
+        ready.set(true);
+        CompletableFuture<Confirmation> unanswered = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isClearChargingProfile))).thenReturn(unanswered);
+        handler.handleCommand(channel(CHANNEL_CLEAR_LIMIT), OnOffType.ON);
+
+        handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+        unanswered.completeExceptionally(new IllegalStateException("Charger charger disconnected"));
+        handler.onChargePointReady();
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isClearChargingProfile));
+    }
+
+    @Test
+    void aWaitingLimitIsNotSentToAnotherChargePoint() {
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        ThingUID otherUid = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "other");
+        Bridge other = mock(Bridge.class);
+        when(other.getHandler()).thenReturn(parent);
+        when(callback.getBridge(otherUid)).thenReturn(other);
+        Thing moved = connectorThing(Map.of("connectorId", 1));
+        when(moved.getBridgeUID()).thenReturn(otherUid);
+
+        handler.thingUpdated(moved);
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verify(parent, never()).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
     void pausingSendsZeroAmpsAndUnpausingRestoresTheLimit() {
         ready.set(true);
         List<Request> sent = new java.util.ArrayList<>();
@@ -476,7 +614,7 @@ class OcppConnectorReadinessTest {
                 .getRequestedMessage() == eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.MeterValues;
     }
 
-    private OcppConnectorHandler newConnector(Map<String, Object> config) {
+    private static Thing connectorThing(Map<String, Object> config) {
         Thing connThing = mock(Thing.class);
         when(connThing.getUID()).thenReturn(CONN_UID);
         when(connThing.getThingTypeUID()).thenReturn(THING_TYPE_CONNECTOR);
@@ -484,7 +622,11 @@ class OcppConnectorReadinessTest {
         when(connThing.getConfiguration()).thenReturn(new Configuration(config));
         when(connThing.getChannels()).thenReturn(List.of());
         when(connThing.getProperties()).thenReturn(Map.of());
-        OcppConnectorHandler connector = new OcppConnectorHandler(connThing);
+        return connThing;
+    }
+
+    private OcppConnectorHandler newConnector(Map<String, Object> config) {
+        OcppConnectorHandler connector = new OcppConnectorHandler(connectorThing(config));
         connector.setCallback(callback);
         connector.initialize();
         return connector;
