@@ -66,14 +66,15 @@ public class HueSyncExecution {
     }
 
     /**
-     * Reports `false` in case of `powersave` or `passthrough` mode, and `true` in case of `video`, `game`, or `music`
-     * mode.
+     * Reports `false` in case of `powersave` or `passthrough` mode, and `true` in case of `video`, `game`, `music`, or
+     * `ambient` mode.
      * When changed from false to true, it will start syncing in last used mode for current source.
      * When changed from true to false, will set passthrough mode.
      */
     public boolean syncActive;
     /**
-     * Reports `false` in case of `powersave mode`, and true in case of `passthrough`, `video`, `game`, `music` mode.
+     * Reports `false` in case of `powersave` mode, and `true` in case of `passthrough`, `video`, `game`, `music`, or
+     * `ambient` mode.
      * When changed from false to true, it will set passthrough mode. When changed from `true` to `false`, will set
      * powersave mode.
      */
