@@ -1,0 +1,236 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="mhiwfrac"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<thing-type id="aircon">
+		<label>WF-RAC Air Conditioner</label>
+		<description>Indoor unit with WF-RAC Wi-Fi module (local API)</description>
+		<category>HVAC</category>
+		<semantic-equipment-tag>AirConditioner</semantic-equipment-tag>
+		<channels>
+			<channel id="power" typeId="power"/>
+			<channel id="hvac-mode" typeId="hvac-mode"/>
+			<channel id="mode" typeId="mode"/>
+			<channel id="target-temperature" typeId="target-temperature"/>
+			<channel id="fan" typeId="fan"/>
+			<channel id="vane-vertical" typeId="vane-vertical"/>
+			<channel id="vane-horizontal" typeId="vane-horizontal"/>
+			<channel id="auto-3d" typeId="auto-3d"/>
+			<channel id="indoor-temperature" typeId="indoor-temperature"/>
+			<channel id="outdoor-temperature" typeId="outdoor-temperature"/>
+			<channel id="energy-run" typeId="energy-run"/>
+			<channel id="error-code" typeId="error-code"/>
+		</channels>
+		<representation-property>macAddress</representation-property>
+		<config-description>
+			<parameter name="host" type="text" required="true">
+				<context>network-address</context>
+				<label>Host</label>
+				<description>IP address of the WF-RAC module. Filled in by discovery and updated automatically when the module
+					announces itself with a new address.</description>
+			</parameter>
+			<parameter name="port" type="integer" min="1" max="65535">
+				<label>Port</label>
+				<description>TCP port of the module's local API.</description>
+				<default>51443</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="refreshInterval" type="integer" min="10" unit="s">
+				<label>Refresh Interval</label>
+				<description>How often the unit is polled, in seconds.</description>
+				<default>30</default>
+			</parameter>
+			<parameter name="timeout" type="integer" min="2" max="60" unit="s">
+				<label>Timeout</label>
+				<description>How long to wait for the module's answer, in seconds. After 3 failed polls in a row the unit goes
+					OFFLINE and is polled with a short timeout until it answers again.</description>
+				<default>10</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="operatorId" type="text">
+				<label>Operator ID</label>
+				<description>ID under which the binding registers with the module (account management V1). Empty: derived from the
+					thing UID and stored by the binding. Under V2 the module's MAC is used instead.</description>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<channel-type id="power">
+		<item-type>Switch</item-type>
+		<label>Power</label>
+		<category>Switch</category>
+		<tags>
+			<tag>Switch</tag>
+			<tag>Power</tag>
+		</tags>
+	</channel-type>
+
+	<channel-type id="hvac-mode">
+		<item-type>String</item-type>
+		<label>HVAC Mode</label>
+		<description>Off or operating mode (switches power accordingly)</description>
+		<category>Climate</category>
+		<tags>
+			<tag>Control</tag>
+			<tag>Mode</tag>
+		</tags>
+		<state>
+			<options>
+				<option value="off">Off</option>
+				<option value="auto">Auto</option>
+				<option value="cool">Cool</option>
+				<option value="heat">Heat</option>
+				<option value="dry">Dry</option>
+				<option value="fan_only">Fan</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="mode" advanced="true">
+		<item-type>String</item-type>
+		<label>Operating Mode</label>
+		<description>Mode only, power stays as it is (use together with Power); HVAC Mode covers both in one channel</description>
+		<category>Climate</category>
+		<tags>
+			<tag>Control</tag>
+			<tag>Mode</tag>
+		</tags>
+		<state>
+			<options>
+				<option value="auto">Auto</option>
+				<option value="cool">Cool</option>
+				<option value="heat">Heat</option>
+				<option value="dry">Dry</option>
+				<option value="fan_only">Fan</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="target-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Setpoint</label>
+		<category>Temperature</category>
+		<tags>
+			<tag>Setpoint</tag>
+			<tag>Temperature</tag>
+		</tags>
+		<state min="18" max="30" step="0.5" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="fan">
+		<item-type>String</item-type>
+		<label>Fan</label>
+		<category>Fan</category>
+		<tags>
+			<tag>Control</tag>
+			<tag>Speed</tag>
+		</tags>
+		<state>
+			<options>
+				<option value="auto">Auto</option>
+				<option value="quiet">Quiet</option>
+				<option value="low">Low</option>
+				<option value="medium">Medium</option>
+				<option value="high">High</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="vane-vertical">
+		<item-type>String</item-type>
+		<label>Vane Up/Down</label>
+		<tags>
+			<tag>Control</tag>
+			<tag>Airflow</tag>
+		</tags>
+		<state>
+			<options>
+				<option value="auto">Auto</option>
+				<option value="high">High</option>
+				<option value="up_mid">Up-Mid</option>
+				<option value="middle">Middle</option>
+				<option value="down_mid">Down-Mid</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="vane-horizontal">
+		<item-type>String</item-type>
+		<label>Vane Left/Right</label>
+		<tags>
+			<tag>Control</tag>
+			<tag>Airflow</tag>
+		</tags>
+		<state>
+			<options>
+				<option value="auto">Auto</option>
+				<option value="left">Left</option>
+				<option value="left_mid">Left-Mid</option>
+				<option value="center">Center</option>
+				<option value="right_mid">Right-Mid</option>
+				<option value="right">Right</option>
+				<option value="wide">Wide</option>
+				<option value="spot">Spot</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="auto-3d">
+		<item-type>Switch</item-type>
+		<label>3D Auto</label>
+		<tags>
+			<tag>Switch</tag>
+			<tag>Airflow</tag>
+		</tags>
+	</channel-type>
+
+	<channel-type id="indoor-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Indoor Unit Temperature</label>
+		<description>Sensor in the indoor unit housing (not the exact room temperature)</description>
+		<category>Temperature</category>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>Temperature</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="outdoor-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Outdoor Temperature</label>
+		<category>Temperature</category>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>Temperature</tag>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="energy-run" advanced="true">
+		<item-type>Number:Energy</item-type>
+		<label>Energy Since Power-On</label>
+		<description>Energy of the current run (0.25 kWh steps, reset at power-on; on a multi-split the whole outdoor unit)</description>
+		<category>Energy</category>
+		<tags>
+			<tag>Measurement</tag>
+			<tag>Energy</tag>
+		</tags>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+
+	<channel-type id="error-code">
+		<item-type>String</item-type>
+		<label>Error</label>
+		<description>00 = no error, otherwise the unit's error code as shown on the unit (E…, e.g. E6, or M…)</description>
+		<category>Error</category>
+		<tags>
+			<tag>Status</tag>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+</thing:thing-descriptions>
