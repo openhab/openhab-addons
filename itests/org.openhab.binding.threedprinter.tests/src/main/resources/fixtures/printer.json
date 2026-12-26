@@ -1,0 +1,6 @@
+{
+  "hostname": "fake-klipper",
+  "software_version": "v0.13.0-test",
+  "state": "ready",
+  "state_message": "Printer is ready"
+}

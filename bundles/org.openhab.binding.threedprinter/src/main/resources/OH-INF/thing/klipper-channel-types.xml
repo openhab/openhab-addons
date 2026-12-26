@@ -1,0 +1,573 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="threedprinter"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<channel-group-type id="print">
+		<label>Print Job</label>
+		<channels>
+			<channel id="state" typeId="print-state"/>
+			<channel id="filename" typeId="print-filename"/>
+			<channel id="message" typeId="print-message"/>
+			<channel id="progress" typeId="print-progress"/>
+			<channel id="duration" typeId="print-duration"/>
+			<channel id="totalDuration" typeId="print-totalDuration"/>
+			<channel id="currentLayer" typeId="print-currentLayer"/>
+			<channel id="totalLayers" typeId="print-totalLayers"/>
+			<channel id="filamentUsed" typeId="print-filamentUsed"/>
+			<channel id="paused" typeId="print-paused"/>
+			<channel id="control" typeId="print-control"/>
+			<channel id="printing" typeId="print-printing"/>
+			<channel id="remainingTime" typeId="print-remainingTime"/>
+			<channel id="estimatedDuration" typeId="print-estimatedDuration"/>
+			<channel id="startedAt" typeId="print-startedAt"/>
+			<channel id="finishesAt" typeId="print-finishesAt"/>
+			<channel id="remainingLayers" typeId="print-remainingLayers"/>
+			<channel id="layerProgress" typeId="print-layerProgress"/>
+			<channel id="filamentRemaining" typeId="print-filamentRemaining"/>
+			<channel id="averageLayerTime" typeId="print-averageLayerTime"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="file">
+		<label>Print File</label>
+		<channels>
+			<channel id="size" typeId="file-size"/>
+			<channel id="slicer" typeId="file-slicer"/>
+			<channel id="slicerVersion" typeId="file-slicerVersion"/>
+			<channel id="estimatedTime" typeId="file-estimatedTime"/>
+			<channel id="filamentTotal" typeId="file-filamentTotal"/>
+			<channel id="filamentWeight" typeId="file-filamentWeight"/>
+			<channel id="filamentType" typeId="file-filamentType"/>
+			<channel id="layerHeight" typeId="file-layerHeight"/>
+			<channel id="firstLayerHeight" typeId="file-firstLayerHeight"/>
+			<channel id="objectHeight" typeId="file-objectHeight"/>
+			<channel id="nozzleDiameter" typeId="file-nozzleDiameter"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="toolhead">
+		<label>Toolhead</label>
+		<channels>
+			<channel id="positionX" typeId="toolhead-positionX"/>
+			<channel id="positionY" typeId="toolhead-positionY"/>
+			<channel id="positionZ" typeId="toolhead-positionZ"/>
+			<channel id="homedAxes" typeId="toolhead-homedAxes"/>
+			<channel id="activeExtruder" typeId="toolhead-activeExtruder"/>
+			<channel id="speed" typeId="toolhead-speed"/>
+			<channel id="speedFactor" typeId="toolhead-speedFactor"/>
+			<channel id="extrusionFactor" typeId="toolhead-extrusionFactor"/>
+			<channel id="homedX" typeId="toolhead-homedX"/>
+			<channel id="homedY" typeId="toolhead-homedY"/>
+			<channel id="homedZ" typeId="toolhead-homedZ"/>
+			<channel id="allHomed" typeId="toolhead-allHomed"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="printer">
+		<label>Printer</label>
+		<channels>
+			<channel id="idleState" typeId="printer-idleState"/>
+			<channel id="displayMessage" typeId="printer-displayMessage"/>
+			<channel id="ready" typeId="printer-ready"/>
+			<channel id="error" typeId="printer-error"/>
+			<channel id="heatersActive" typeId="printer-heatersActive"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="server">
+		<label>Moonraker Server</label>
+		<channels>
+			<channel id="klippyConnected" typeId="server-klippyConnected"/>
+			<channel id="klippyState" typeId="server-klippyState"/>
+			<channel id="stateMessage" typeId="server-stateMessage"/>
+			<channel id="moonrakerVersion" typeId="server-moonrakerVersion"/>
+			<channel id="klipperVersion" typeId="server-klipperVersion"/>
+			<channel id="cpuTemperature" typeId="server-cpuTemperature"/>
+			<channel id="cpuUsage" typeId="server-cpuUsage"/>
+			<channel id="memoryUsage" typeId="server-memoryUsage"/>
+			<channel id="uptime" typeId="server-uptime"/>
+			<channel id="diskFree" typeId="server-diskFree"/>
+			<channel id="diskTotal" typeId="server-diskTotal"/>
+			<channel id="diskUsage" typeId="server-diskUsage"/>
+			<channel id="webSocketConnected" typeId="server-webSocketConnected"/>
+			<channel id="lastUpdate" typeId="server-lastUpdate"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-type id="print-state">
+		<item-type>String</item-type>
+		<label>Print State</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-filename">
+		<item-type>String</item-type>
+		<label>Filename</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-message">
+		<item-type>String</item-type>
+		<label>Print Message</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-progress">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Print Progress</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-duration">
+		<item-type>Number:Time</item-type>
+		<label>Printing Duration</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-totalDuration">
+		<item-type>Number:Time</item-type>
+		<label>Total Job Duration</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-currentLayer">
+		<item-type>Number</item-type>
+		<label>Current Layer</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-totalLayers">
+		<item-type>Number</item-type>
+		<label>Total Layers</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-filamentUsed">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Filament Used</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-paused">
+		<item-type>Switch</item-type>
+		<label>Paused</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="print-control">
+		<item-type>String</item-type>
+		<label>Print Control</label>
+		<state readOnly="false">
+			<options>
+				<option value="PAUSE">Pause</option>
+				<option value="RESUME">Resume</option>
+				<option value="CANCEL">Cancel</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="print-printing">
+		<item-type>Switch</item-type>
+		<label>Printing</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-remainingTime">
+		<item-type>Number:Time</item-type>
+		<label>Remaining Printing Time</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-estimatedDuration">
+		<item-type>Number:Time</item-type>
+		<label>Estimated Printing Duration</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-startedAt">
+		<item-type>DateTime</item-type>
+		<label>Started At</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-finishesAt">
+		<item-type>DateTime</item-type>
+		<label>Finishes At</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-remainingLayers">
+		<item-type>Number</item-type>
+		<label>Remaining Layers</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-layerProgress">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Layer Progress</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-filamentRemaining">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Filament Remaining</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="print-averageLayerTime">
+		<item-type>Number:Time</item-type>
+		<label>Average Layer Time</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-size">
+		<item-type>Number:DataAmount</item-type>
+		<label>File Size</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-slicer">
+		<item-type>String</item-type>
+		<label>Slicer</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-slicerVersion">
+		<item-type>String</item-type>
+		<label>Slicer Version</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-estimatedTime">
+		<item-type>Number:Time</item-type>
+		<label>Slicer Estimate</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-filamentTotal">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Total Filament</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-filamentWeight">
+		<item-type unitHint="g">Number:Mass</item-type>
+		<label>Filament Weight</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-filamentType">
+		<item-type>String</item-type>
+		<label>Filament Type</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-layerHeight">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Layer Height</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-firstLayerHeight">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>First Layer Height</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-objectHeight">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Object Height</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="file-nozzleDiameter">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Nozzle Diameter</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-positionX">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>X Position</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-positionY">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Y Position</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-positionZ">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Z Position</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-homedAxes">
+		<item-type>String</item-type>
+		<label>Homed Axes</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-activeExtruder">
+		<item-type>String</item-type>
+		<label>Active Extruder</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-speed">
+		<item-type unitHint="mm/s">Number:Speed</item-type>
+		<label>Toolhead Speed</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-speedFactor">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Speed Factor</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="toolhead-extrusionFactor">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Extrusion Factor</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="toolhead-homedX">
+		<item-type>Switch</item-type>
+		<label>X Homed</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-homedY">
+		<item-type>Switch</item-type>
+		<label>Y Homed</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-homedZ">
+		<item-type>Switch</item-type>
+		<label>Z Homed</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="toolhead-allHomed">
+		<item-type>Switch</item-type>
+		<label>All Axes Homed</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="printer-idleState">
+		<item-type>String</item-type>
+		<label>Idle State</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="printer-displayMessage">
+		<item-type>String</item-type>
+		<label>Display Message</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="printer-ready">
+		<item-type>Switch</item-type>
+		<label>Printer Ready</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="printer-error">
+		<item-type>Switch</item-type>
+		<label>Printer Error</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="printer-heatersActive">
+		<item-type>Switch</item-type>
+		<label>Heaters Active</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-klippyConnected">
+		<item-type>Switch</item-type>
+		<label>Klippy Connected</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-klippyState">
+		<item-type>String</item-type>
+		<label>Klippy State</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-stateMessage">
+		<item-type>String</item-type>
+		<label>Klippy State Message</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-moonrakerVersion">
+		<item-type>String</item-type>
+		<label>Moonraker Version</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-klipperVersion">
+		<item-type>String</item-type>
+		<label>Klipper Version</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-cpuTemperature">
+		<item-type>Number:Temperature</item-type>
+		<label>CPU Temperature</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-cpuUsage">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>CPU Usage</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-memoryUsage">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Memory Usage</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-uptime">
+		<item-type>Number:Time</item-type>
+		<label>Host Uptime</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-diskFree">
+		<item-type>Number:DataAmount</item-type>
+		<label>Disk Free</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-diskTotal">
+		<item-type>Number:DataAmount</item-type>
+		<label>Disk Total</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-diskUsage">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Disk Usage</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-webSocketConnected">
+		<item-type>Switch</item-type>
+		<label>WebSocket Connected</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="server-lastUpdate">
+		<item-type>DateTime</item-type>
+		<label>Last Update</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="heater-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Temperature</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="heater-targetTemperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Target Temperature</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="heater-power">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Heater Power</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="heater-temperatureDifference">
+		<item-type>Number</item-type>
+		<label>Temperature Difference</label>
+		<state readOnly="true" pattern="%.1f °C"/>
+	</channel-type>
+
+	<channel-type id="heater-heating">
+		<item-type>Switch</item-type>
+		<label>Heating</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="heater-atTargetTemperature">
+		<item-type>Switch</item-type>
+		<label>At Target Temperature</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="sensor-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Temperature</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="sensor-measuredMinTemp">
+		<item-type>Number:Temperature</item-type>
+		<label>Measured Minimum</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="sensor-measuredMaxTemp">
+		<item-type>Number:Temperature</item-type>
+		<label>Measured Maximum</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="klipper-fan-speed">
+		<item-type>Dimmer</item-type>
+		<label>Fan Speed</label>
+		<state readOnly="false"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="fan-rpm">
+		<item-type unitHint="rpm">Number:Frequency</item-type>
+		<label>Fan Speed in RPM</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="fan-running">
+		<item-type>Switch</item-type>
+		<label>Fan Running</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="filament-detected">
+		<item-type>Switch</item-type>
+		<label>Filament Detected</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="filament-enabled">
+		<item-type>Switch</item-type>
+		<label>Filament Sensor Enabled</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="fan-speed-readonly">
+		<item-type>Dimmer</item-type>
+		<label>Fan Speed</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+</thing:thing-descriptions>
