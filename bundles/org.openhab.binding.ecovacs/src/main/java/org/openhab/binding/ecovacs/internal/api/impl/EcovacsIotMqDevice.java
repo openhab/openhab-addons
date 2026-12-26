@@ -14,6 +14,7 @@ package org.openhab.binding.ecovacs.internal.api.impl;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -29,6 +30,7 @@ import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.Device;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalCleanLogRecord;
 import org.openhab.binding.ecovacs.internal.api.model.CleanLogRecord;
 import org.openhab.binding.ecovacs.internal.api.model.DeviceCapability;
+import org.openhab.binding.ecovacs.internal.api.model.DeviceType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,6 +47,8 @@ public class EcovacsIotMqDevice implements EcovacsDevice {
     private final DeviceDescription desc;
     private final EcovacsApiImpl api;
     private final Gson gson;
+    private final Object connectLock = new Object();
+    private volatile long subscriptionGeneration;
     private EcovacsApiImpl.@Nullable MqttSubscriptionHandle subscription;
 
     EcovacsIotMqDevice(Device device, DeviceDescription desc, EcovacsApiImpl api, Gson gson)
@@ -63,6 +67,11 @@ public class EcovacsIotMqDevice implements EcovacsDevice {
     @Override
     public String getModelName() {
         return desc.modelName;
+    }
+
+    @Override
+    public DeviceType getDeviceType() {
+        return desc.deviceType;
     }
 
     @Override
@@ -103,9 +112,30 @@ public class EcovacsIotMqDevice implements EcovacsDevice {
     @Override
     public void connect(final EventListener listener, ScheduledExecutorService scheduler)
             throws EcovacsApiException, InterruptedException {
+        long generation = subscriptionGeneration;
+        synchronized (connectLock) {
+            synchronized (this) {
+                checkSubscriptionGeneration(generation);
+                if (subscription != null) {
+                    return;
+                }
+            }
+            try {
+                connect(listener, scheduler, generation);
+            } catch (EcovacsApiException e) {
+                checkSubscriptionGeneration(generation);
+                throw e;
+            }
+        }
+    }
+
+    private void connect(EventListener listener, ScheduledExecutorService scheduler, long generation)
+            throws EcovacsApiException, InterruptedException {
         // XML message handler does not receive firmware version information with events, so fetch in advance
         if (desc.protoVersion == ProtocolVersion.XML) {
-            listener.onFirmwareVersionChanged(this, sendCommand(new GetFirmwareVersionCommand()));
+            String firmware = sendCommand(new GetFirmwareVersionCommand());
+            checkSubscriptionGeneration(generation);
+            listener.onFirmwareVersionChanged(this, firmware);
         }
 
         final ReportParser parser = desc.protoVersion == ProtocolVersion.XML
@@ -115,39 +145,70 @@ public class EcovacsIotMqDevice implements EcovacsDevice {
         final MqttEventReceiver receiver = new MqttEventReceiver() {
             @Override
             public void onEvent(String eventName, String payload) {
+                if (generation != subscriptionGeneration) {
+                    return;
+                }
                 try {
                     parser.handleMessage(eventName, payload);
                 } catch (Exception e) {
-                    listener.onEventStreamFailure(EcovacsIotMqDevice.this, e);
+                    if (generation == subscriptionGeneration) {
+                        listener.onEventStreamFailure(EcovacsIotMqDevice.this, e);
+                    }
                 }
             }
 
             @Override
             public void onEventStreamDisconnected(boolean userInitiated, Throwable cause) {
-                if (!userInitiated) {
+                if (!userInitiated && generation == subscriptionGeneration) {
                     listener.onEventStreamFailure(EcovacsIotMqDevice.this, cause);
                 }
             }
         };
 
-        this.subscription = api.subscribeForMqttEvents(device, receiver);
-        logger.debug("Established MQTT connection to device {}", getSerialNumber());
+        checkSubscriptionGeneration(generation);
+        EcovacsApiImpl.MqttSubscriptionHandle newSubscription = api.subscribeForMqttEvents(device, receiver);
+        synchronized (this) {
+            if (generation == subscriptionGeneration) {
+                subscription = newSubscription;
+                logger.debug("Established MQTT connection to device {}", getSerialNumber());
+                return;
+            }
+        }
+
+        // MQTT vacuums and mowers can be disposed while the broker acknowledges SUBSCRIBE.
+        // In that case disconnect had no handle to release, so the connecting thread must release it.
+        releaseSubscription(newSubscription, scheduler);
+        throw new CancellationException("Disconnected while subscribing to Ecovacs MQTT events");
+    }
+
+    private void checkSubscriptionGeneration(long generation) {
+        if (generation != subscriptionGeneration) {
+            throw new CancellationException("Disconnected while connecting to Ecovacs MQTT");
+        }
     }
 
     @Override
     public void disconnect(ScheduledExecutorService scheduler) {
-        EcovacsApiImpl.MqttSubscriptionHandle subscription = this.subscription;
-        this.subscription = null;
-        if (subscription != null) {
-            scheduler.submit(() -> {
-                try {
-                    subscription.unsubscribe();
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                } catch (EcovacsApiException e) {
-                    logger.debug("{}: Could not unsubscribe from MQTT events", getSerialNumber(), e);
-                }
-            });
+        EcovacsApiImpl.MqttSubscriptionHandle previous;
+        synchronized (this) {
+            subscriptionGeneration++;
+            previous = subscription;
+            subscription = null;
         }
+        if (previous != null) {
+            releaseSubscription(previous, scheduler);
+        }
+    }
+
+    private void releaseSubscription(EcovacsApiImpl.MqttSubscriptionHandle handle, ScheduledExecutorService scheduler) {
+        scheduler.submit(() -> {
+            try {
+                handle.unsubscribe();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            } catch (EcovacsApiException e) {
+                logger.debug("{}: Could not unsubscribe from MQTT events", getSerialNumber(), e);
+            }
+        });
     }
 }

@@ -19,21 +19,28 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice.EventListener;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.BatteryReport;
+import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.ChargeInfoReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.ChargeReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.CleanReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.CleanReportV2;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.ErrorReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.MapTraceReport;
+import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.MowerStateReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.PositionReport;
+import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.ProtectStateReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.StatsReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.WaterInfoReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json.WorkStateReport;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalIotCommandJsonResponse.JsonResponsePayloadWrapper;
 import org.openhab.binding.ecovacs.internal.api.model.CleanMode;
+import org.openhab.binding.ecovacs.internal.api.model.DeviceType;
 import org.openhab.binding.ecovacs.internal.api.util.DataParsingException;
 import org.slf4j.Logger;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonSyntaxException;
 
 /**
@@ -56,6 +63,18 @@ class JsonReportParser implements ReportParser {
 
     @Override
     public void handleMessage(String eventName, String payload) throws DataParsingException {
+        // Handle fwburypoint events separately - they have a different body structure
+        // (fields directly in body, not nested in body.data)
+        if (switch (eventName) {
+            case "onfwburypoint-bd_task-mow-auto-stop", "onfwburypoint-bd_task-mow-schedule-stop",
+                    "onfwburypoint-bd_task-mow-spotarea-stop", "onfwburypoint-bd_task-mow-border-stop" ->
+                true;
+            default -> false;
+        }) {
+            handleMowTaskStop(payload);
+            return;
+        }
+
         JsonResponsePayloadWrapper response;
         try {
             response = gson.fromJson(payload, JsonResponsePayloadWrapper.class);
@@ -69,8 +88,9 @@ class JsonReportParser implements ReportParser {
         if (response == null) {
             return;
         }
-        if (!lastFirmwareVersion.equals(response.header.firmwareVersion)) {
-            lastFirmwareVersion = response.header.firmwareVersion;
+        String firmwareVersion = response.header == null ? null : response.header.firmwareVersion;
+        if (firmwareVersion != null && !lastFirmwareVersion.equals(firmwareVersion)) {
+            lastFirmwareVersion = firmwareVersion;
             listener.onFirmwareVersionChanged(device, lastFirmwareVersion);
         }
         if (eventName.startsWith("on")) {
@@ -78,6 +98,16 @@ class JsonReportParser implements ReportParser {
         } else if (eventName.startsWith("report")) {
             eventName = eventName.substring(6);
         }
+        if (device.getDeviceType() == DeviceType.MOWER && ("cleaninfo".equals(eventName)
+                || "cleaninfo_v2".equals(eventName) || "scheduletaskinfo".equals(eventName))) {
+            MowerStateReport report = payloadAs(response, MowerStateReport.class);
+            CleanMode mode = report.getMode(gson);
+            if (mode != null) {
+                listener.onMowerStateUpdated(device, mode, Optional.ofNullable(report.getTaskType()));
+            }
+            return;
+        }
+
         switch (eventName) {
             case "battery": {
                 BatteryReport report = payloadAs(response, BatteryReport.class);
@@ -89,13 +119,32 @@ class JsonReportParser implements ReportParser {
                 listener.onChargingStateUpdated(device, report.isCharging != 0);
                 break;
             }
+            case "chargeinfo": {
+                ChargeInfoReport report = payloadAs(response, ChargeInfoReport.class);
+                String state = report.state;
+                if ("goCharging".equals(state)) {
+                    listener.onReturningToDockUpdated(device, true);
+                } else if ("idle".equals(state)) {
+                    listener.onReturningToDockUpdated(device, false);
+                }
+                break;
+            }
+            case "protectstate": {
+                ProtectStateReport report = payloadAs(response, ProtectStateReport.class);
+                var flags = report.toFlags();
+                if (flags.pinRequired() != null || flags.stopLocked() != null || flags.rainDelay() != null) {
+                    listener.onProtectStateUpdated(device, flags);
+                }
+                break;
+            }
             case "cleaninfo": {
                 CleanReport report = payloadAs(response, CleanReport.class);
                 CleanMode mode = report.determineCleanMode(gson);
                 if (mode == null) {
                     throw new DataParsingException("Could not get clean mode from response " + payload);
                 }
-                String area = report.cleanState != null ? report.cleanState.areaDefinition : null;
+                CleanReport.CleanStateReport cleanState = report.cleanState;
+                String area = cleanState != null ? cleanState.getAreaDefinition() : null;
                 handleCleanModeChange(mode, area);
                 break;
             }
@@ -120,10 +169,19 @@ class JsonReportParser implements ReportParser {
                         listener.onErrorReported(device, code);
                     }
                 }
+                // Error reports have a different payload and must not reach the stats parser.
+                break;
             }
             case "stats": {
                 StatsReport report = payloadAs(response, StatsReport.class);
-                listener.onCleaningStatsUpdated(device, report.area, report.timeInSeconds);
+                Integer mowedArea = report.mowedArea;
+                // The presence of mowedArea identifies a mower report, even when the area is zero.
+                // Reports without mowedArea go to the vacuum cleaning stats callback.
+                if (mowedArea != null) {
+                    listener.onMowingStatsUpdated(device, mowedArea, report.timeInSeconds);
+                } else {
+                    listener.onCleaningStatsUpdated(device, report.area, report.timeInSeconds);
+                }
                 break;
             }
             case "waterinfo": {
@@ -154,6 +212,9 @@ class JsonReportParser implements ReportParser {
             // - "evt" -> EventReport
             // - "lifespan" -> ComponentLifeSpanReport
             // - "speed" -> SpeedReport
+            default:
+                logger.trace("{}: Ignoring unhandled event '{}': {}", device.getSerialNumber(), eventName, payload);
+                break;
         }
     }
 
@@ -172,5 +233,33 @@ class JsonReportParser implements ReportParser {
             throw new DataParsingException("Null payload in response " + response);
         }
         return payload;
+    }
+
+    private void handleMowTaskStop(String payload) {
+        try {
+            JsonObject root = gson.fromJson(payload, JsonObject.class);
+            JsonElement bodyElement = root != null ? root.get("body") : null;
+            if (bodyElement == null || !bodyElement.isJsonObject()) {
+                return;
+            }
+            JsonObject body = bodyElement.getAsJsonObject();
+            JsonElement area = body.has("mowedArea") ? body.get("mowedArea") : body.get("cuttedArea");
+            JsonElement time = body.get("time");
+            JsonElement timestamp = body.get("ts");
+            if (area == null || !area.isJsonPrimitive() || time == null || !time.isJsonPrimitive() || timestamp == null
+                    || !timestamp.isJsonPrimitive()) {
+                return;
+            }
+            double mowedAreaSqCm = area.getAsDouble() * 10000;
+            double seconds = time.getAsDouble();
+            long start = timestamp.getAsLong() / 1000;
+            if (start > 0 && Double.isFinite(seconds) && seconds >= 0 && seconds <= Integer.MAX_VALUE
+                    && Double.isFinite(mowedAreaSqCm) && mowedAreaSqCm >= 0 && mowedAreaSqCm <= Integer.MAX_VALUE) {
+                listener.onMowingSessionFinished(device, start, (int) Math.round(seconds),
+                        (int) Math.round(mowedAreaSqCm));
+            }
+        } catch (JsonParseException | NumberFormatException e) {
+            logger.debug("{}: Could not parse mow task stop event: {}", device.getSerialNumber(), e.getMessage());
+        }
     }
 }
