@@ -37,6 +37,7 @@ import com.google.gson.JsonObject;
 public class FreeAtHomeDeviceChannel {
 
     private static final int STATE_INDICATION_ECO_MODE_BIT = 0x04;
+    private static final int PAIRING_ID_SCENE_CONTROL = 4;
 
     private final Logger logger = LoggerFactory.getLogger(FreeAtHomeDeviceChannel.class);
 
@@ -45,6 +46,7 @@ public class FreeAtHomeDeviceChannel {
     private String channelFunctionID = "";
 
     private List<FreeAtHomeDatapointGroup> datapointGroups = new ArrayList<>();
+    private @Nullable FreeAtHomeDatapoint sceneInput;
 
     public boolean createChannelFromJson(String deviceLabel, String channelId, JsonObject jsonObjectOfChannels,
             boolean isScene, boolean isRule) {
@@ -627,6 +629,20 @@ public class FreeAtHomeDeviceChannel {
         for (FreeAtHomeDatapointGroup localDatapointGroup : datapointGroups) {
             localDatapointGroup.applyChangesForVirtualDevice();
         }
+    }
+
+    void detectSceneInput(JsonObject channelObject) {
+        FreeAtHomeDatapoint datapoint = new FreeAtHomeDatapoint();
+
+        if (channelObject.has("inputs") && datapoint.searchForDatapoint(DatapointDirection.INPUT,
+                PAIRING_ID_SCENE_CONTROL, channelId, channelObject) != DatapointDirection.UNKNOWN) {
+            sceneInput = datapoint;
+        }
+    }
+
+    /** Returns the input that receives the number of a started scene, if the channel has one. */
+    public @Nullable FreeAtHomeDatapoint getSceneInput() {
+        return sceneInput;
     }
 
     private void addDatapointGroup(FreeAtHomeDatapointGroup DatapointGroup) {
