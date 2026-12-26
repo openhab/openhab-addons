@@ -76,8 +76,10 @@ The API is disabled by default.
 
 ### Setup and Discovery
 
-The free@home bridge shall be added manually.
-Once it is added as a Thing with correct credentials, the scan of free@home devices will be possible.
+The System Access Point is discovered automatically if it is in the same network as openHAB.
+Add it from the inbox and enter the user name and password of a free@home user.
+It can also be added manually with its IP address.
+Once it is online, the scan of free@home devices will be possible.
 
 ### free@home components as openHAB Things
 
@@ -113,14 +115,14 @@ Things are all discovered automatically and visible on the openHAB UI after push
 In order to manually configure a Thing:
 
 ```java
-Bridge freeathome:bridge:mysysap [ ipAddress="...", username="...", password="..." ]
+Bridge freeathome:gateway:mysysap [ ipAddress="...", username="...", password="..." ]
 {
-    Thing device    ABB700000001
-    Thing device    ABB700000012
+    Thing device ABB700000001 [ deviceId="ABB700000001" ]
+    Thing device ABB700000012 [ deviceId="ABB700000012" ]
 }
 ```
 
-The only parameter needed to create a Thing is the free@home device ID, which you can find as sticker on the device.
+The only parameter needed to create a Thing is `deviceId`, the free@home device ID, which you can find as sticker on the device.
 The creation of the openHAB channels to operate the free@home device is happening automatically based on the device features detected online.
 
 ### Examples for .items

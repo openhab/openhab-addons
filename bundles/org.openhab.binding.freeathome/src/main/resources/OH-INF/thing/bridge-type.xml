@@ -9,6 +9,8 @@
 		<description>This gateway represents the free@home Gateway</description>
 		<semantic-equipment-tag>NetworkAppliance</semantic-equipment-tag>
 
+		<representation-property>ipAddress</representation-property>
+
 		<config-description>
 			<parameter-group name="identification">
 				<label>SysAP Setting</label>
