@@ -23,10 +23,6 @@
 			<channel-group id="settings" typeId="mower-settings"/>
 		</channel-groups>
 
-		<properties>
-			<property name="thingTypeVersion">1</property>
-		</properties>
-
 		<config-description>
 			<parameter name="serialNumber" type="text" required="true">
 				<label>Device Serial Number</label>
@@ -115,7 +111,6 @@
 				<option value="returning">Returning to the charging station</option>
 				<option value="charging">Charging</option>
 				<option value="idle">Idle</option>
-				<option value="docked">Docked</option>
 				<option value="error">Error</option>
 				<option value="edgeCutting">Edge cutting</option>
 			</options>

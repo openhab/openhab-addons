@@ -14,19 +14,26 @@ package org.openhab.binding.ecovacs.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.ecovacs.internal.EcovacsBindingConstants.*;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.openhab.binding.ecovacs.internal.api.EcovacsApi;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
 import org.openhab.binding.ecovacs.internal.api.commands.GetActiveMapIdCommand;
@@ -53,8 +60,11 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.RefreshType;
@@ -72,22 +82,30 @@ import com.google.gson.JsonObject;
 class EcovacsMowerHandlerTest {
     private final ThingUID thingUID = new ThingUID(THING_TYPE_MOWER, "test");
     private final Thing thing = mock(Thing.class);
+    private final Bridge bridge = mock(Bridge.class);
     private final EcovacsDevice device = mock(EcovacsDevice.class);
     private final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
     private final List<Long> scheduledPolls = new ArrayList<>();
     private final EcovacsApiHandler apiHandler = mock(EcovacsApiHandler.class);
+    private final AtomicLong nanoTime = new AtomicLong();
     private final TestMowerHandler handler = new TestMowerHandler();
 
     private class TestMowerHandler extends EcovacsMowerHandler {
         boolean reconnectRequested;
 
         TestMowerHandler() {
-            super(EcovacsMowerHandlerTest.this.thing, mock(TranslationProvider.class), mock(LocaleProvider.class));
+            super(EcovacsMowerHandlerTest.this.thing, mock(TranslationProvider.class), mock(LocaleProvider.class),
+                    nanoTime::get);
         }
 
         @Override
         protected synchronized void scheduleNextPoll(long delaySeconds) {
             scheduledPolls.add(delaySeconds);
+        }
+
+        @Override
+        protected @Nullable Bridge getBridge() {
+            return bridge;
         }
 
         @Override
@@ -376,8 +394,18 @@ class EcovacsMowerHandlerTest {
     }
 
     @Test
+    void skipsEdgeMowingWhenCapabilityIsMissing() throws Exception {
+        connectMower("GOAT G1");
+        handler.handleCommand(new ChannelUID(thingUID, CHANNEL_ID_COMMAND), new StringType(CMD_EDGE_CUT));
+
+        verify(device, never()).sendCommand(any(GetActiveMapIdCommand.class));
+        verify(device, never()).sendCommand(any(MowerCleanCommand.class));
+    }
+
+    @Test
     void g1EdgeMowingUsesActiveMapAndSkipsSendWithoutIt() throws Exception {
         connectMower("GOAT G1");
+        when(device.hasCapability(DeviceCapability.EDGE_MOWING)).thenReturn(true);
         when(device.sendCommand(any(GetActiveMapIdCommand.class))).thenReturn("", "2049987783");
         var channel = new ChannelUID(thingUID, CHANNEL_ID_COMMAND);
         handler.handleCommand(channel, new StringType(CMD_EDGE_CUT));
@@ -389,6 +417,82 @@ class EcovacsMowerHandlerTest {
         assertEquals("clean_V2", command.getValue().getName(ProtocolVersion.JSON_V2));
         assertEquals("mid:2049987783",
                 commandData(command.getValue()).getAsJsonObject("content").get("value").getAsString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void ignoresDiscoveryThatCompletesAfterTeardown(boolean disposeHandler) throws Exception {
+        handler.device = null;
+        handler.serialNumber = "mower";
+        EcovacsApi api = mock(EcovacsApi.class);
+        when(bridge.getHandler()).thenReturn(apiHandler);
+        when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(apiHandler.getApi()).thenReturn(api);
+        when(device.getSerialNumber()).thenReturn("mower");
+        when(api.getDevices()).thenAnswer(invocation -> {
+            if (disposeHandler) {
+                handler.dispose();
+            } else {
+                ThingStatusInfo statusInfo = mock(ThingStatusInfo.class);
+                when(statusInfo.getStatus()).thenReturn(ThingStatus.OFFLINE);
+                handler.bridgeStatusChanged(statusInfo);
+            }
+            return List.of(device);
+        });
+
+        handler.initTask.run();
+
+        assertNull(handler.device);
+        assertTrue(scheduledPolls.isEmpty());
+        verify(device, never()).connect(any(), any());
+    }
+
+    @Test
+    void retriesAnInconclusiveG1ProbeAndUsesV2AfterRecovery() throws Exception {
+        var idle = new MowerState(CleanMode.IDLE, null, true);
+        when(device.<MowerState> sendCommand(argThat(command -> command instanceof GetMowerStateCommand read
+                && "getCleanInfo_V2".equals(read.getName(ProtocolVersion.JSON_V2)))))
+                .thenThrow(new EcovacsApiException("Timed out")).thenReturn(idle);
+        connectMower("GOAT G1-800");
+        var channel = new ChannelUID(thingUID, CHANNEL_ID_COMMAND);
+        handler.pollData();
+        handler.handleCommand(channel, new StringType(CMD_MOW));
+
+        nanoTime.addAndGet(TimeUnit.MINUTES.toNanos(5));
+        handler.pollData();
+        handler.handleCommand(channel, new StringType(CMD_STOP));
+
+        var commands = ArgumentCaptor.forClass(MowerCleanCommand.class);
+        verify(device, times(2)).sendCommand(commands.capture());
+        assertEquals(List.of("clean", "clean_V2"),
+                commands.getAllValues().stream().map(command -> command.getName(ProtocolVersion.JSON_V2)).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void reconcilesO1200TaskWhenCompletedRunArrivesWithoutFinalState(boolean paused) throws Exception {
+        connectMower("GOAT O1200 LiDAR Pro");
+        handler.onMowerStateUpdated(device, paused ? CleanMode.PAUSE : CleanMode.AUTO, Optional.of("spotArea"));
+        long now = Instant.now().getEpochSecond();
+        var previousRun = new LastTimeStatsReport();
+        previousRun.startTimestamp = now - 3600;
+        previousRun.durationSeconds = 120;
+        previousRun.areaSqCm = 100000;
+        var completedRun = new LastTimeStatsReport();
+        completedRun.startTimestamp = now - 120;
+        completedRun.durationSeconds = 120;
+        completedRun.areaSqCm = 200000;
+        when(device.sendCommand(any(GetLastTimeStatsCommand.class))).thenReturn(previousRun, completedRun);
+
+        handler.pollData();
+        assertEquals(paused ? "paused" : "mowing", reportedStates().getLast());
+        handler.pollData();
+        assertEquals("idle", reportedStates().getLast());
+
+        handler.handleCommand(new ChannelUID(thingUID, CHANNEL_ID_COMMAND), new StringType(CMD_MOW));
+        var command = ArgumentCaptor.forClass(MowerCleanCommand.class);
+        verify(device).sendCommand(command.capture());
+        assertEquals("start", commandData(command.getValue()).get("act").getAsString());
     }
 
     private void connectMower(String model) throws Exception {

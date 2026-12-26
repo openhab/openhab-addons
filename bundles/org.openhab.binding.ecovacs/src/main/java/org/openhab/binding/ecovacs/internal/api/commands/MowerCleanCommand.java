@@ -42,6 +42,14 @@ public class MowerCleanCommand extends AbstractNoResponseCommand {
         this.taskValue = taskValue;
     }
 
+    public boolean startsTask() {
+        return "start".equals(action);
+    }
+
+    public String getTaskType() {
+        return taskType;
+    }
+
     @Override
     public String getName(ProtocolVersion version) {
         if (version == ProtocolVersion.XML) {
@@ -61,7 +69,7 @@ public class MowerCleanCommand extends AbstractNoResponseCommand {
         JsonObject args = new JsonObject();
         args.addProperty("act", action);
         JsonObject content = new JsonObject();
-        if (!v2 || "start".equals(action)) {
+        if (!v2 || startsTask()) {
             content.addProperty("type", taskType);
             if (taskValue != null) {
                 content.addProperty("value", taskValue);

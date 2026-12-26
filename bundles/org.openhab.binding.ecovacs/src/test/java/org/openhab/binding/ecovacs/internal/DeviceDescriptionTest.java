@@ -14,8 +14,10 @@ package org.openhab.binding.ecovacs.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.lang.reflect.Type;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -145,10 +147,14 @@ class DeviceDescriptionTest {
 
     private List<DeviceDescription> loadSupportedDeviceList() {
         ClassLoader cl = Objects.requireNonNull(getClass().getClassLoader());
-        JsonReader reader = new JsonReader(new InputStreamReader(
-                Objects.requireNonNull(cl.getResourceAsStream("devices/supported_device_list.json"))));
         Type listType = new TypeToken<List<DeviceDescription>>() {
         }.getType();
-        return gson.fromJson(reader, listType);
+        try (JsonReader reader = new JsonReader(new InputStreamReader(
+                Objects.requireNonNull(cl.getResourceAsStream("devices/supported_device_list.json")),
+                StandardCharsets.UTF_8))) {
+            return gson.fromJson(reader, listType);
+        } catch (IOException e) {
+            throw new AssertionError("Could not read the supported device list", e);
+        }
     }
 }

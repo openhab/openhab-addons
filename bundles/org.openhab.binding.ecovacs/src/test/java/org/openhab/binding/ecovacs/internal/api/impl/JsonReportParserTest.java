@@ -162,6 +162,30 @@ class JsonReportParserTest {
     }
 
     @Test
+    void reportsAnErrorWithoutPublishingStats() throws DataParsingException {
+        parser.handleMessage("onerror", """
+                {"body":{"data":{"code":[102]}}}
+                """);
+
+        verify(listener).onErrorReported(device, 102);
+        verifyNoMoreInteractions(listener);
+    }
+
+    @Test
+    void routesStatsByPresenceOfMowedArea() throws DataParsingException {
+        parser.handleMessage("onstats", """
+                {"body":{"data":{"area":125000,"mowedArea":0,"time":15}}}
+                """);
+        parser.handleMessage("onstats", """
+                {"body":{"data":{"area":15,"time":45}}}
+                """);
+
+        verify(listener).onMowingStatsUpdated(device, 0, 15);
+        verify(listener).onCleaningStatsUpdated(device, 15, 45);
+        verifyNoMoreInteractions(listener);
+    }
+
+    @Test
     void handlesValidCompletionStatsForEachTaskType() throws DataParsingException {
         for (String task : new String[] { "auto", "schedule", "spotarea" }) {
             parser.handleMessage("onfwburypoint-bd_task-mow-" + task + "-stop", """

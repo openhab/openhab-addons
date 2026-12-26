@@ -169,11 +169,16 @@ class JsonReportParser implements ReportParser {
                         listener.onErrorReported(device, code);
                     }
                 }
+                // Error reports have a different payload and must not reach the stats parser.
+                break;
             }
             case "stats": {
                 StatsReport report = payloadAs(response, StatsReport.class);
-                if (report.mowedArea > 0) {
-                    listener.onMowingStatsUpdated(device, report.mowedArea, report.timeInSeconds);
+                Integer mowedArea = report.mowedArea;
+                // The presence of mowedArea identifies a mower report, even when the area is zero.
+                // Reports without mowedArea go to the vacuum cleaning stats callback.
+                if (mowedArea != null) {
+                    listener.onMowingStatsUpdated(device, mowedArea, report.timeInSeconds);
                 } else {
                     listener.onCleaningStatsUpdated(device, report.area, report.timeInSeconds);
                 }

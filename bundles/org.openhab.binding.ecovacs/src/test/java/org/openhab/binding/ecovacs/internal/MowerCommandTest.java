@@ -20,7 +20,6 @@ import org.openhab.binding.ecovacs.internal.api.commands.GetCuttingHeightCommand
 import org.openhab.binding.ecovacs.internal.api.commands.GetMoveUpWarningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetProtectStateCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.MowerCleanCommand;
-import org.openhab.binding.ecovacs.internal.api.commands.SetCuttingHeightCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetMoveUpWarningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.SetSafeProtectCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.StartEdgeCutCommand;
@@ -129,21 +128,6 @@ class MowerCommandTest {
     }
 
     @Test
-    void testSetCuttingHeightCommandName() {
-        SetCuttingHeightCommand cmd = new SetCuttingHeightCommand(50);
-        assertEquals("setCutHeight", cmd.getName(ProtocolVersion.JSON_V2));
-    }
-
-    @Test
-    void testSetCuttingHeightCommandPayload() {
-        SetCuttingHeightCommand cmd = new SetCuttingHeightCommand(50);
-        JsonElement payload = cmd.getJsonPayload(ProtocolVersion.JSON_V2, gson);
-        JsonObject body = payload.getAsJsonObject().get("body").getAsJsonObject();
-        JsonObject data = body.get("data").getAsJsonObject();
-        assertEquals(5, data.get("level").getAsInt());
-    }
-
-    @Test
     void testGetCuttingHeightCommandName() {
         GetCuttingHeightCommand cmd = new GetCuttingHeightCommand();
         assertEquals("getCutHeight", cmd.getName(ProtocolVersion.JSON_V2));
@@ -181,31 +165,30 @@ class MowerCommandTest {
         assertEquals("getProtectState", cmd.getName(ProtocolVersion.JSON_V2));
         assertEquals(new Flags(true, false, false),
                 cmd.convertResponse(
-                        protectStateResponse("{\"isLocked\":0,\"isPinCode\":1,\"isRainDelay\":0,\"isRainProtect\":0}"),
+                        iotResponse("{\"isLocked\":0,\"isPinCode\":1,\"isRainDelay\":0,\"isRainProtect\":0}"),
                         ProtocolVersion.JSON_V2, gson));
-        assertEquals(new Flags(false, false, true),
-                cmd.convertResponse(protectStateResponse("{\"isLocked\":0,\"isPinCode\":0,\"isRainDelay\":1}"),
-                        ProtocolVersion.JSON_V2, gson));
+        assertEquals(new Flags(false, false, true), cmd.convertResponse(
+                iotResponse("{\"isLocked\":0,\"isPinCode\":0,\"isRainDelay\":1}"), ProtocolVersion.JSON_V2, gson));
         assertEquals(new Flags(false, true, null), cmd.convertResponse(
-                protectStateResponse("{\"isEStop\":1,\"isLocked\":1,\"isPinCode\":0}"), ProtocolVersion.JSON_V2, gson));
+                iotResponse("{\"isEStop\":1,\"isLocked\":1,\"isPinCode\":0}"), ProtocolVersion.JSON_V2, gson));
     }
 
     @Test
     void testGetProtectStateCommandKeepsMissingFlagsUnknown() throws DataParsingException {
         GetProtectStateCommand cmd = new GetProtectStateCommand();
         assertEquals(new Flags(null, null, null),
-                cmd.convertResponse(protectStateResponse("{\"isRainProtect\":0}"), ProtocolVersion.JSON_V2, gson));
+                cmd.convertResponse(iotResponse("{\"isRainProtect\":0}"), ProtocolVersion.JSON_V2, gson));
     }
 
     @Test
     void testG1UsesBuiltActiveMapSlot() throws DataParsingException {
         var command = new GetActiveMapIdCommand(true);
         assertEquals("getCachedMapInfo", command.getName(ProtocolVersion.JSON_V2));
-        assertEquals("2049987783", command.convertResponse(protectStateResponse("""
+        assertEquals("2049987783", command.convertResponse(iotResponse("""
                 {"enable":1,"info":[{"mid":"0","using":1,"built":0},
                 {"mid":"123456789","using":0,"built":1},{"mid":2049987783,"using":1,"built":1}]}
                 """), ProtocolVersion.JSON_V2, gson));
-        assertEquals("", command.convertResponse(protectStateResponse("""
+        assertEquals("", command.convertResponse(iotResponse("""
                 {"info":[{"mid":"123456789","using":0,"built":1},{"mid":"0","using":1,"built":0}]}
                 """), ProtocolVersion.JSON_V2, gson));
     }
@@ -218,10 +201,28 @@ class MowerCommandTest {
         assertTrue(rejection.wasSuccessful());
         assertTrue(assertThrows(DataParsingException.class, rejection::validateDeviceResult).getMessage()
                 .contains("20003"));
-        assertDoesNotThrow(protectStateResponse("{}")::validateDeviceResult);
+        assertDoesNotThrow(iotResponse("{}")::validateDeviceResult);
     }
 
-    private PortalIotCommandJsonResponse protectStateResponse(String data) {
+    @Test
+    void acceptsDirectCuttingHeightAndConvertsValidLevels() throws DataParsingException {
+        var command = new GetCuttingHeightCommand();
+
+        assertEquals(47, command.convertResponse(iotResponse("{\"height\":47}"), ProtocolVersion.JSON_V2, gson));
+        assertEquals(30, command.convertResponse(iotResponse("{\"level\":1}"), ProtocolVersion.JSON_V2, gson));
+        assertEquals(75, command.convertResponse(iotResponse("{\"level\":10}"), ProtocolVersion.JSON_V2, gson));
+    }
+
+    @Test
+    void rejectsMissingOrOutOfRangeCuttingHeightLevels() {
+        var command = new GetCuttingHeightCommand();
+        for (String data : new String[] { "{}", "{\"height\":0,\"level\":0}", "{\"level\":-1}", "{\"level\":11}" }) {
+            assertThrows(DataParsingException.class,
+                    () -> command.convertResponse(iotResponse(data), ProtocolVersion.JSON_V2, gson));
+        }
+    }
+
+    private PortalIotCommandJsonResponse iotResponse(String data) {
         JsonElement response = JsonParser.parseString("{\"body\":{\"code\":0,\"data\":" + data + "}}");
         return new PortalIotCommandJsonResponse("ok", response, 0, "");
     }

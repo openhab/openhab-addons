@@ -23,6 +23,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApi;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
+import org.openhab.binding.ecovacs.internal.api.commands.AbstractNoResponseCommand;
 import org.openhab.binding.ecovacs.internal.api.model.CleanMode;
 import org.openhab.binding.ecovacs.internal.api.util.SchedulerTask;
 import org.openhab.binding.ecovacs.internal.config.EcovacsVacuumConfiguration;
@@ -38,6 +39,8 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.FrameworkUtil;
 import org.slf4j.Logger;
@@ -50,7 +53,7 @@ import org.slf4j.LoggerFactory;
  * @author Stefan Höhn - Refactored from vacuum and mower handlers
  */
 @NonNullByDefault
-public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
+public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler implements EcovacsDevice.EventListener {
 
     @FunctionalInterface
     protected interface DeviceAction {
@@ -66,6 +69,12 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
     protected final SchedulerTask reconnectTask;
     protected final SchedulerTask pollTask;
 
+    /**
+     * {@code connectionGeneration} is a marker for the current connection lifecycle.
+     * It lets asynchronous work tell whether the connection it started under is still current.
+     */
+    protected volatile long connectionGeneration;
+    private volatile boolean disposed;
     protected volatile @Nullable EcovacsDevice device;
     protected volatile @Nullable Boolean lastWasCharging;
     protected volatile @Nullable CleanMode lastCleanMode;
@@ -86,6 +95,7 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
 
     @Override
     public void initialize() {
+        disposed = false;
         Bridge bridge = getBridge();
         if (bridge == null) {
             logger.debug("Bridge unavailable while initializing Thing: {}", thing.getUID());
@@ -112,7 +122,8 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
     }
 
     @Override
-    public void dispose() {
+    public synchronized void dispose() {
+        disposed = true;
         logger.debug("{}: Disposing handler", serialNumber);
         teardown(false);
     }
@@ -121,23 +132,28 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
         logger.debug("{}: Bridge status changed to {}", serialNumber, bridgeStatusInfo);
         if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
-            initTask.submit();
+            if (!disposed) {
+                initTask.submit();
+            }
         } else if (bridgeStatusInfo.getStatus() == ThingStatus.OFFLINE) {
             teardown(false);
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
         }
     }
 
+    @Override
     public void onFirmwareVersionChanged(EcovacsDevice device, String fwVersion) {
         updateProperty(Thing.PROPERTY_FIRMWARE_VERSION, fwVersion);
     }
 
+    @Override
     public void onBatteryLevelUpdated(EcovacsDevice device, int newLevelPercent) {
         // Some devices report weird values (> 100%), so better clamp to supported range
         int actualPercent = Math.max(0, Math.min(newLevelPercent, 100));
         updateState(CHANNEL_ID_BATTERY_LEVEL, new DecimalType(actualPercent));
     }
 
+    @Override
     public void onEventStreamFailure(final EcovacsDevice device, Throwable error) {
         logger.debug("{}: Device connection failed, reconnecting", serialNumber, error);
         teardownAndScheduleReconnection();
@@ -148,6 +164,7 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
     }
 
     protected synchronized void teardown(boolean scheduleReconnection) {
+        connectionGeneration++;
         EcovacsDevice device = this.device;
         if (device != null) {
             device.disconnect(scheduler);
@@ -157,7 +174,7 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
         reconnectTask.cancel();
         initTask.cancel();
 
-        if (scheduleReconnection) {
+        if (scheduleReconnection && !disposed) {
             SchedulerTask connectTask = device != null ? reconnectTask : initTask;
             connectTask.schedule(5);
         }
@@ -200,6 +217,59 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
         return device == this.device;
     }
 
+    /**
+     * Dispatches an openHAB channel command to the current device. Refresh requests go to specific
+     * {@link #handleRefresh}, while other commands are converted by the device-specific handler
+     * before they are sent.
+     */
+    @Override
+    public void handleCommand(ChannelUID channelUID, Command command) {
+        final EcovacsDevice device = this.device;
+        if (device == null) {
+            logger.debug("{}: Ignoring command {}, no active connection", serialNumber, command);
+            return;
+        }
+
+        String channel = channelUID.getId();
+        if (command == RefreshType.REFRESH) {
+            handleRefresh(device, channel);
+            return;
+        }
+
+        try {
+            Optional<AbstractNoResponseCommand> deviceCommand = convertCommand(device, channel, command);
+            if (deviceCommand.isPresent()) {
+                sendDeviceCommand(device, deviceCommand.get());
+            } else {
+                logger.debug("{}: Ignoring unsupported command {} for channel {}", serialNumber, command, channel);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (EcovacsApiException e) {
+            logger.debug("{}: Handling device command {} for channel {} failed", serialNumber, command, channel, e);
+        }
+    }
+
+    protected void handleRefresh(EcovacsDevice device, String channel) {
+    }
+
+    /**
+     * Selects the device command for a non-refresh channel command. The implementation can use the
+     * device's capabilities and query any data needed to build the command. The shared handler sends
+     * the returned command to the same device instance.
+     *
+     * @return the command to send, or an empty optional if the command should be skipped
+     * @throws EcovacsApiException if a required device query fails
+     * @throws InterruptedException if a required device query is interrupted
+     */
+    protected abstract Optional<AbstractNoResponseCommand> convertCommand(EcovacsDevice device, String channel,
+            Command command) throws EcovacsApiException, InterruptedException;
+
+    protected void sendDeviceCommand(EcovacsDevice device, AbstractNoResponseCommand command)
+            throws EcovacsApiException, InterruptedException {
+        device.sendCommand(command);
+    }
+
     protected void doWithDevice(DeviceAction action) {
         doWithDevice(action, () -> true);
     }
@@ -234,6 +304,11 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
     }
 
     private void initDevice() {
+        // The device-list request can outlive cancellation of its scheduled task.
+        long generation = connectionGeneration;
+        if (disposed) {
+            return;
+        }
         Bridge bridge = getBridge();
         if (bridge == null) {
             logger.debug("Bridge unavailable for Thing: {}", thing.getUID());
@@ -259,22 +334,31 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
                     .filter(d -> serialNumber.equals(d.getSerialNumber())).findFirst();
             if (deviceOpt.isPresent()) {
                 EcovacsDevice device = deviceOpt.get();
-                this.device = device;
+                synchronized (this) {
+                    if (!isCurrentConnection(generation)) {
+                        return;
+                    }
+                    this.device = device;
+                }
                 updateProperty(Thing.PROPERTY_MODEL_ID, device.getModelName());
                 updateProperty(Thing.PROPERTY_SERIAL_NUMBER, device.getSerialNumber());
-                afterDeviceFound(device);
-                connectToDevice();
-            } else {
+                handleDeviceFound(device);
+                connectToDevice(generation);
+            } else if (isCurrentConnection(generation)) {
                 logger.info("{}: Device not found in device list, setting offline", serialNumber);
                 updateStatus(ThingStatus.OFFLINE);
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ConfigurationException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getRawMessage());
+            if (isCurrentConnection(generation)) {
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getRawMessage());
+            }
         } catch (EcovacsApiException e) {
-            logger.debug("API Exception: {}", e.getMessage(), e);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            if (isCurrentConnection(generation)) {
+                logger.debug("API Exception: {}", e.getMessage(), e);
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+            }
         }
     }
 
@@ -282,12 +366,20 @@ public abstract class AbstractEcovacsDeviceHandler extends BaseThingHandler {
      * Called after the device has been found during initialization, before connecting.
      * Subclasses use this to set up state options and remove unsupported channels.
      */
-    protected abstract void afterDeviceFound(EcovacsDevice device);
+    protected abstract void handleDeviceFound(EcovacsDevice device);
+
+    protected final boolean isCurrentConnection(long generation) {
+        return !disposed && generation == connectionGeneration;
+    }
+
+    protected final void connectToDevice() {
+        connectToDevice(connectionGeneration);
+    }
 
     /**
-     * Connect to the device and fetch initial state.
+     * Connect to the device and fetch initial state for the lifecycle that started the connection.
      */
-    protected abstract void connectToDevice();
+    protected abstract void connectToDevice(long generation);
 
     /**
      * Poll device data.

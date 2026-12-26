@@ -17,11 +17,14 @@ import static org.openhab.binding.ecovacs.internal.EcovacsBindingConstants.*;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
+import org.openhab.binding.ecovacs.internal.api.commands.AbstractNoResponseCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetActiveMapIdCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetBatteryInfoCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetChargeStateCommand;
@@ -69,24 +72,29 @@ import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.MetricPrefix;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
-import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.types.Command;
-import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
 
 /**
- * The {@link EcovacsMowerHandler} is responsible for handling data and commands from/to GOAT mowers.
+ * Handles data and commands for GOAT mowers.
+ *
+ * <p>
+ * The inherited {@link #handleCommand} uses the mower's capabilities and state to select commands,
+ * such as resuming a paused mow. It also handles panel-lock and rain-delay refreshes.
  *
  * @author Stefan Höhn - Initial contribution
  */
 @NonNullByDefault
-public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements EcovacsDevice.EventListener {
+public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler {
 
-    private volatile long connectionGeneration;
+    private static final long CLEAN_V2_RETRY_INTERVAL = TimeUnit.MINUTES.toNanos(5);
+
+    private final LongSupplier nanoTime;
     private volatile boolean pollingEnabled;
     private volatile @Nullable Boolean cleanV2;
+    private long nextCleanV2Probe;
     private volatile String taskType = "auto";
     private long mowerStateRevision;
     private long protectStateRevision;
@@ -98,137 +106,138 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
     private volatile boolean returningToDock;
 
     public EcovacsMowerHandler(Thing thing, TranslationProvider i18Provider, LocaleProvider localeProvider) {
+        this(thing, i18Provider, localeProvider, System::nanoTime);
+    }
+
+    EcovacsMowerHandler(Thing thing, TranslationProvider i18Provider, LocaleProvider localeProvider,
+            LongSupplier nanoTime) {
         super(thing, i18Provider, localeProvider);
+        this.nanoTime = nanoTime;
     }
 
     @Override
-    protected void afterDeviceFound(EcovacsDevice device) {
+    protected void handleDeviceFound(EcovacsDevice device) {
         removeUnsupportedChannels(device);
     }
 
     @Override
-    public void handleCommand(ChannelUID channelUID, Command command) {
-        final EcovacsDevice device = this.device;
-        if (device == null) {
-            logger.debug("{}: Ignoring command {}, no active connection", serialNumber, command);
-            return;
-        }
-        String channel = channelUID.getId();
-
-        if (command instanceof RefreshType) {
-            // These channels are only updated by events, so read their current value for newly linked items
-            if (channel.equals(CHANNEL_ID_PANEL_LOCKED) || channel.equals(CHANNEL_ID_RAIN_DELAY)) {
-                long generation = connectionGeneration;
-                scheduler.execute(() -> doWithDevice(current -> refreshProtectState(current, generation),
-                        () -> connectionGeneration == generation && isCurrentDevice(device)));
-            }
-            return;
-        }
-
-        try {
-            if (channel.equals(CHANNEL_ID_COMMAND) && command instanceof StringType) {
-                handleMowerCommand(device, command.toString());
-                // Schedule a quick poll to pick up state change in case MQTT event is delayed
-                scheduleNextPoll(5);
-                return;
-            } else if (channel.equals(CHANNEL_ID_VOICE_VOLUME) && command instanceof DecimalType volume) {
-                // Device uses 0-10 scale, openHAB uses 0-100 percent. Add 5 for rounding before integer division.
-                int volumePercent = volume.intValue();
-                device.sendCommand(new SetVolumeCommand((volumePercent + 5) / 10));
-                return;
-            } else if (channel.equals(CHANNEL_ID_TRUE_DETECT_3D) && command instanceof OnOffType) {
-                device.sendCommand(new SetTrueDetectCommand(command == OnOffType.ON));
-                return;
-            } else if (channel.equals(CHANNEL_ID_SAFE_PROTECT) && command instanceof OnOffType) {
-                device.sendCommand(new SetSafeProtectCommand(command == OnOffType.ON));
-                return;
-            } else if (channel.equals(CHANNEL_ID_CHILD_LOCK) && command instanceof OnOffType) {
-                device.sendCommand(new SetChildLockCommand(command == OnOffType.ON));
-                return;
-            } else if (channel.equals(CHANNEL_ID_MOVEUP_WARNING) && command instanceof OnOffType) {
-                device.sendCommand(new SetMoveUpWarningCommand(command == OnOffType.ON));
-                return;
-            }
-            logger.debug("{}: Ignoring unsupported command {} for channel {}", serialNumber, command, channel);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (EcovacsApiException e) {
-            logger.debug("{}: Handling device command {} failed", serialNumber, command, e);
+    protected void handleRefresh(EcovacsDevice device, String channel) {
+        // These channels are only updated by events, so read their current value for newly linked items
+        if (channel.equals(CHANNEL_ID_PANEL_LOCKED) || channel.equals(CHANNEL_ID_RAIN_DELAY)) {
+            long generation = connectionGeneration;
+            scheduler.execute(() -> doWithDevice(current -> refreshProtectState(current, generation),
+                    () -> isCurrentConnection(generation) && isCurrentDevice(device)));
         }
     }
 
-    private void handleMowerCommand(EcovacsDevice device, String command)
+    /**
+     * Maps openHAB mowing and settings commands to the mower's device commands.
+     */
+    @Override
+    protected Optional<AbstractNoResponseCommand> convertCommand(EcovacsDevice device, String channel, Command command)
+            throws EcovacsApiException, InterruptedException {
+        if (channel.equals(CHANNEL_ID_COMMAND) && command instanceof StringType) {
+            Optional<AbstractNoResponseCommand> mowerCommand = convertMowerCommand(device, command.toString());
+            if (mowerCommand.isEmpty()) {
+                // Pick up state changes, including command-family detection, even when this command was skipped.
+                scheduleNextPoll(5);
+            }
+            return mowerCommand;
+        } else if (channel.equals(CHANNEL_ID_VOICE_VOLUME) && command instanceof DecimalType volume) {
+            // Device uses 0-10 scale, openHAB uses 0-100 percent. Add 5 for rounding before integer division.
+            int volumePercent = volume.intValue();
+            return Optional.of(new SetVolumeCommand((volumePercent + 5) / 10));
+        } else if (channel.equals(CHANNEL_ID_TRUE_DETECT_3D) && command instanceof OnOffType) {
+            return Optional.of(new SetTrueDetectCommand(command == OnOffType.ON));
+        } else if (channel.equals(CHANNEL_ID_SAFE_PROTECT) && command instanceof OnOffType) {
+            return Optional.of(new SetSafeProtectCommand(command == OnOffType.ON));
+        } else if (channel.equals(CHANNEL_ID_CHILD_LOCK) && command instanceof OnOffType) {
+            return Optional.of(new SetChildLockCommand(command == OnOffType.ON));
+        } else if (channel.equals(CHANNEL_ID_MOVEUP_WARNING) && command instanceof OnOffType) {
+            return Optional.of(new SetMoveUpWarningCommand(command == OnOffType.ON));
+        }
+        return Optional.empty();
+    }
+
+    private Optional<AbstractNoResponseCommand> convertMowerCommand(EcovacsDevice device, String command)
             throws EcovacsApiException, InterruptedException {
         if (CMD_DOCK.equals(command)) {
-            device.sendCommand(new GoChargingCommand());
-            return;
+            return Optional.of(new GoChargingCommand());
         }
 
         Boolean family = cleanV2;
         if (family == null && probesCleanV2(device)) {
             logger.debug("{}: Waiting for mowing command support to be determined", serialNumber);
-            return;
+            return Optional.empty();
         }
         boolean v2 = Boolean.TRUE.equals(family);
         switch (command) {
             case CMD_MOW:
-                // If mower is paused, send resume instead of start (mower ignores start while paused).
-                // If mower is not paused, send start (mower ignores resume while idle).
-                if (lastCleanMode == CleanMode.PAUSE) {
-                    device.sendCommand(new MowerCleanCommand("resume", v2, taskType, null));
-                } else {
-                    startMowing(device, new MowerCleanCommand("start", v2, "auto", null), "auto");
-                }
-                clearReturningToDock();
-                break;
+                // A paused mower only accepts resume, and an idle mower only accepts start.
+                return Optional
+                        .of(lastCleanMode == CleanMode.PAUSE ? new MowerCleanCommand("resume", v2, taskType, null)
+                                : new MowerCleanCommand("start", v2, "auto", null));
             case CMD_PAUSE:
-                device.sendCommand(new MowerCleanCommand("pause", v2, taskType, null));
-                clearReturningToDock();
-                break;
+                return Optional.of(new MowerCleanCommand("pause", v2, taskType, null));
             case CMD_RESUME:
-                device.sendCommand(new MowerCleanCommand("resume", v2, taskType, null));
-                clearReturningToDock();
-                break;
+                return Optional.of(new MowerCleanCommand("resume", v2, taskType, null));
             case CMD_STOP:
-                device.sendCommand(new MowerCleanCommand("stop", v2, taskType, null));
-                clearReturningToDock();
-                break;
+                return Optional.of(new MowerCleanCommand("stop", v2, taskType, null));
             case CMD_EDGE_CUT:
+                if (!device.hasCapability(DeviceCapability.EDGE_MOWING)) {
+                    logger.debug("{}: Edge mowing is unsupported", serialNumber);
+                    return Optional.empty();
+                }
                 String map = v2 ? device.sendCommand(new GetActiveMapIdCommand(true)) : "";
                 if (v2 && (map.isBlank() || "0".equals(map))) {
                     logger.debug("{}: Edge mowing requires an active map", serialNumber);
-                    return;
+                    return Optional.empty();
                 }
-                startMowing(device, new StartEdgeCutCommand(v2, v2 ? map : null), "border");
-                clearReturningToDock();
-                break;
+                return Optional.of(new StartEdgeCutCommand(v2, v2 ? map : null));
             default:
                 if (command.startsWith("zone:") && device.hasCapability(DeviceCapability.ZONE_MOWING)) {
                     String zones = command.substring(5);
                     if (zones.isEmpty()) {
                         logger.debug("{}: Zone mowing command requires zone IDs", serialNumber);
-                        return;
+                        return Optional.empty();
                     }
-                    startMowing(device, new ZoneMowingCommand(zones, v2), "spotArea");
-                    clearReturningToDock();
-                } else {
-                    logger.debug("{}: Unknown mower command: {}", serialNumber, command);
+                    return Optional.of(new ZoneMowingCommand(zones, v2));
                 }
-                break;
+                return Optional.empty();
         }
     }
 
-    private void startMowing(EcovacsDevice device, MowerCleanCommand command, String type)
+    @Override
+    protected void sendDeviceCommand(EcovacsDevice device, AbstractNoResponseCommand command)
+            throws EcovacsApiException, InterruptedException {
+        if (command instanceof MowerCleanCommand mowerCommand) {
+            if (mowerCommand.startsTask()) {
+                startMowing(device, mowerCommand);
+            } else {
+                super.sendDeviceCommand(device, mowerCommand);
+            }
+            clearReturningToDock();
+            // Pick up the state change in case the MQTT event is delayed.
+            scheduleNextPoll(5);
+        } else {
+            super.sendDeviceCommand(device, command);
+            if (command instanceof GoChargingCommand) {
+                scheduleNextPoll(5);
+            }
+        }
+    }
+
+    private void startMowing(EcovacsDevice device, MowerCleanCommand command)
             throws EcovacsApiException, InterruptedException {
         long revision;
         long generation = connectionGeneration;
         synchronized (this) {
             revision = mowerStateRevision;
         }
-        device.sendCommand(command);
+        super.sendDeviceCommand(device, command);
         synchronized (this) {
-            if (generation == connectionGeneration && revision == mowerStateRevision) {
-                taskType = type;
+            if (isCurrentConnection(generation) && revision == mowerStateRevision) {
+                taskType = command.getTaskType();
                 mowerStateRevision++;
             }
         }
@@ -286,6 +295,9 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
         mowerStateRevision++;
         if (newMode.isActive()) {
             returningToDock = false;
+        }
+        if (newMode == CleanMode.PAUSE && mowingStartTimeMs == 0 && reportsIdleDuringMowing(device)) {
+            mowingStartTimeMs = System.currentTimeMillis();
         }
         @Nullable
         String reportedType = type.orElse(null);
@@ -359,6 +371,13 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
         if (!isCurrentDevice(device) || startTimestamp <= lastMowStart || startTimestamp > Instant.MAX.getEpochSecond()
                 || durationSeconds < 0 || areaSqCm < 0) {
             return;
+        }
+        long firstSeenMs = mowingStartTimeMs;
+        if (reportsIdleDuringMowing(device) && hasMowingTask(lastCleanMode) && firstSeenMs > 0
+                && startTimestamp + durationSeconds >= firstSeenMs / 1000) {
+            // A run completed since we first saw this task, even if its final state report was lost.
+            mowerStateRevision++;
+            applyMowerState(CleanMode.IDLE, null);
         }
         lastMowStart = startTimestamp;
         updateState(CHANNEL_ID_LAST_MOW_START, new DateTimeType(Instant.ofEpochSecond(startTimestamp)));
@@ -435,7 +454,6 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
     @Override
     protected synchronized void teardown(boolean scheduleReconnection) {
         pollingEnabled = false;
-        connectionGeneration++;
         super.teardown(scheduleReconnection);
     }
 
@@ -447,11 +465,10 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
     }
 
     @Override
-    protected void connectToDevice() {
-        long generation = connectionGeneration;
+    protected void connectToDevice(long generation) {
         doWithDevice(device -> {
             synchronized (this) {
-                if (generation != connectionGeneration) {
+                if (!isCurrentConnection(generation)) {
                     return;
                 }
                 cleanV2 = null;
@@ -466,14 +483,14 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
             }
             refreshProtectState(device, generation);
             synchronized (this) {
-                if (generation == connectionGeneration) {
+                if (isCurrentConnection(generation)) {
                     pollingEnabled = true;
                     scheduleNextPoll(-1);
                     logger.debug("{}: Mower connected", serialNumber);
                     updateStatus(ThingStatus.ONLINE);
                 }
             }
-        }, () -> generation == connectionGeneration);
+        }, () -> isCurrentConnection(generation));
     }
 
     private void refreshProtectState(EcovacsDevice device, long generation)
@@ -484,7 +501,7 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
         }
         Flags flags = pollCommand(device, generation, new GetProtectStateCommand(), "protect state");
         synchronized (this) {
-            if (flags != null && generation == connectionGeneration && revision == protectStateRevision) {
+            if (flags != null && isCurrentConnection(generation) && revision == protectStateRevision) {
                 onProtectStateUpdated(device, flags);
             }
         }
@@ -497,10 +514,18 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
         return "GOAT G1".equals(model) || "GOAT G1-800".equals(model);
     }
 
+    private static boolean reportsIdleDuringMowing(EcovacsDevice device) {
+        return "GOAT O1200 LiDAR Pro".equals(device.getModelName());
+    }
+
+    private static boolean hasMowingTask(@Nullable CleanMode mode) {
+        return mode != null && (mode.isActive() || mode == CleanMode.PAUSE);
+    }
+
     private boolean readMowerStatus(EcovacsDevice device, long generation)
             throws EcovacsApiException, InterruptedException {
         int battery = device.sendCommand(new GetBatteryInfoCommand());
-        if (generation != connectionGeneration) {
+        if (!isCurrentConnection(generation)) {
             return false;
         }
         long chargeRevision;
@@ -511,8 +536,9 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
 
         long revision;
         Boolean family;
+        boolean probeV2;
         synchronized (this) {
-            if (generation != connectionGeneration) {
+            if (!isCurrentConnection(generation)) {
                 return false;
             }
             onBatteryLevelUpdated(device, battery);
@@ -521,12 +547,16 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
             }
             revision = mowerStateRevision;
             family = cleanV2;
+            // Probe eligible devices on the first read or when the legacy fallback is due for a retry.
+            // Once V2 is confirmed, regular polls already use it.
+            probeV2 = probesCleanV2(device)
+                    && (family == null || (!family && nanoTime.getAsLong() - nextCleanV2Probe >= 0));
         }
         boolean v2 = Boolean.TRUE.equals(family);
         MowerState status;
-        if (family == null && probesCleanV2(device)) {
+        if (probeV2) {
             MowerState probe = pollCommand(device, generation, new GetMowerStateCommand(true), "V2 mower state");
-            if (generation != connectionGeneration) {
+            if (!isCurrentConnection(generation)) {
                 return false;
             }
             v2 = probe != null;
@@ -535,13 +565,17 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
             status = device.sendCommand(new GetMowerStateCommand(v2));
         }
         synchronized (this) {
-            if (generation != connectionGeneration) {
+            if (!isCurrentConnection(generation)) {
                 return false;
             }
             cleanV2 = v2;
+            if (probeV2 && !v2) {
+                // A failed V2 request can be transient even when the legacy read succeeds.
+                nextCleanV2Probe = nanoTime.getAsLong() + CLEAN_V2_RETRY_INTERVAL;
+            }
             // The O1200 LiDAR Pro can return bare idle even while a pushed state shows an active task.
-            boolean misleadingIdle = status.bareIdle() && "GOAT O1200 LiDAR Pro".equals(device.getModelName())
-                    && lastCleanMode != null;
+            boolean misleadingIdle = status.bareIdle() && reportsIdleDuringMowing(device)
+                    && hasMowingTask(lastCleanMode);
             if (revision == mowerStateRevision && !misleadingIdle) {
                 applyMowerState(status.mode(), status.taskType());
             } else {
@@ -554,8 +588,7 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
     @Override
     protected void pollData() {
         long generation = connectionGeneration;
-        doWithDevice(device -> pollData(device, generation),
-                () -> pollingEnabled && generation == connectionGeneration);
+        doWithDevice(device -> pollData(device, generation), () -> pollingEnabled && isCurrentConnection(generation));
     }
 
     private void pollData(EcovacsDevice device, long generation) throws EcovacsApiException, InterruptedException {
@@ -627,26 +660,10 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
             }
         }
 
-        CleanMode modeBeforeStats = lastCleanMode;
-        if (modeBeforeStats != null && modeBeforeStats.isIdle()) {
-            LastTimeStatsReport stats = pollCommand(device, generation, new GetLastTimeStatsCommand(),
-                    "last mowing session");
-            if (stats != null) {
-                Long start = stats.startTimestamp;
-                Integer duration = stats.durationSeconds;
-                Integer area = stats.areaSqCm;
-                if (start != null && duration != null && area != null) {
-                    synchronized (this) {
-                        if (generation == connectionGeneration) {
-                            onMowingSessionFinished(device, start, duration, area);
-                        }
-                    }
-                }
-            }
-        }
+        pollLastMowingSession(device, generation);
 
         synchronized (this) {
-            if (generation == connectionGeneration) {
+            if (isCurrentConnection(generation)) {
                 lastSuccessfulPollTimestamp = System.currentTimeMillis();
                 // Poll more frequently while the mower is active to recover from dropped MQTT messages.
                 CleanMode mode = lastCleanMode;
@@ -657,14 +674,41 @@ public class EcovacsMowerHandler extends AbstractEcovacsDeviceHandler implements
         logger.debug("{}: Mower data polling completed", serialNumber);
     }
 
+    private void pollLastMowingSession(EcovacsDevice device, long generation)
+            throws EcovacsApiException, InterruptedException {
+        long revision;
+        synchronized (this) {
+            CleanMode mode = lastCleanMode;
+            if (mode == null || (!mode.isIdle() && !(reportsIdleDuringMowing(device) && hasMowingTask(mode)))) {
+                return;
+            }
+            revision = mowerStateRevision;
+        }
+        LastTimeStatsReport stats = pollCommand(device, generation, new GetLastTimeStatsCommand(),
+                "last mowing session");
+        if (stats == null) {
+            return;
+        }
+        Long start = stats.startTimestamp;
+        Integer duration = stats.durationSeconds;
+        Integer area = stats.areaSqCm;
+        if (start != null && duration != null && area != null) {
+            synchronized (this) {
+                if (isCurrentConnection(generation) && revision == mowerStateRevision) {
+                    onMowingSessionFinished(device, start, duration, area);
+                }
+            }
+        }
+    }
+
     private <T> @Nullable T pollCommand(EcovacsDevice device, long generation, IotDeviceCommand<T> command, String name)
             throws EcovacsApiException, InterruptedException {
-        if (generation != connectionGeneration) {
+        if (!isCurrentConnection(generation)) {
             return null;
         }
         try {
             T result = device.sendCommand(command);
-            return generation == connectionGeneration ? result : null;
+            return isCurrentConnection(generation) ? result : null;
         } catch (EcovacsApiException e) {
             if (e.isAuthFailure) {
                 throw e;

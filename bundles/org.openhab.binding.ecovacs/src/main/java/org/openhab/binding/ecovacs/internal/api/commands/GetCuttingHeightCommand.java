@@ -53,6 +53,9 @@ public class GetCuttingHeightCommand extends IotDeviceCommand<Integer> {
         if (resp.height > 0) {
             return resp.height;
         }
+        if (resp.level < 1 || resp.level > 10) {
+            throw new DataParsingException("Missing or invalid mower cutting height");
+        }
         return resp.level * 5 + 25;
     }
 }

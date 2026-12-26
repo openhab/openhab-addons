@@ -33,6 +33,10 @@ public class SetDefaultCleanPassesCommand extends AbstractNoResponseCommand {
         this.count = count;
     }
 
+    public int getCount() {
+        return count;
+    }
+
     @Override
     public String getName(ProtocolVersion version) {
         if (version == ProtocolVersion.XML) {

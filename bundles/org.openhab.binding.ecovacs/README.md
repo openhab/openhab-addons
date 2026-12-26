@@ -189,7 +189,7 @@ The binding exposes this channel only for the GOAT G1 family.
 Remarks:
 
 - [M1] See [Mower Command Channel Actions](#mower-command-channel-actions)
-- [M2] Possible states: `mowing`, `paused`, `returning`, `charging`, `idle`, `docked`, `error`, `edgeCutting`
+- [M2] Possible states: `mowing`, `paused`, `returning`, `charging`, `idle`, `error`, `edgeCutting`
 - [M3] Only present if device supports cutting height reporting. Currently read-only.
 - [M4] See [Mower Protection State](#mower-protection-state).
   While the channel is `ON`, the mower ignores commands from openHAB without reporting an error.

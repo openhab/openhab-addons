@@ -69,8 +69,6 @@ public enum DeviceCapability {
     EDGE_MOWING,
     @SerializedName("cutting_height")
     CUTTING_HEIGHT,
-    @SerializedName("remote_cutting_height")
-    REMOTE_CUTTING_HEIGHT,
     @SerializedName("rain_detection")
     RAIN_DETECTION,
     @SerializedName("safe_protect")

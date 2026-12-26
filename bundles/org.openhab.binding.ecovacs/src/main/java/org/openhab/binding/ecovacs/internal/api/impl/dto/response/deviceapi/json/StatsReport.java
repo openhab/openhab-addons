@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.ecovacs.internal.api.impl.dto.response.deviceapi.json;
 
+import org.eclipse.jdt.annotation.Nullable;
+
 import com.google.gson.annotations.SerializedName;
 
 /**
@@ -21,7 +23,7 @@ public class StatsReport {
     @SerializedName("area")
     public int area;
     @SerializedName("mowedArea")
-    public int mowedArea;
+    public @Nullable Integer mowedArea;
     @SerializedName("time")
     public int timeInSeconds;
     @SerializedName("cid")

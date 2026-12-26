@@ -105,10 +105,15 @@ import org.openhab.core.types.UnDefType;
 /**
  * The {@link EcovacsVacuumHandler} is responsible for handling data and commands from/to vacuum cleaners.
  *
+ * <p>
+ * The inherited {@link #handleCommand} routes cleaning and settings commands. Pause and resume use
+ * the last active cleaning mode.
+ *
  * @author Danny Baumann - Initial contribution
+ * @author Stefan Höhn - Shared command dispatch
  */
 @NonNullByDefault
-public class EcovacsVacuumHandler extends AbstractEcovacsDeviceHandler implements EcovacsDevice.EventListener {
+public class EcovacsVacuumHandler extends AbstractEcovacsDeviceHandler {
 
     private final EcovacsDynamicStateDescriptionProvider stateDescriptionProvider;
 
@@ -128,66 +133,45 @@ public class EcovacsVacuumHandler extends AbstractEcovacsDeviceHandler implement
         return Set.of(EcovacsVacuumActions.class);
     }
 
+    /**
+     * Maps openHAB cleaning and settings commands to the vacuum's device commands.
+     */
     @Override
-    public void handleCommand(ChannelUID channelUID, Command command) {
-        final EcovacsDevice device = this.device;
-        if (device == null) {
-            logger.debug("{}: Ignoring command {}, no active connection", serialNumber, command);
-            return;
-        }
-        String channel = channelUID.getId();
-
-        try {
-            if (channel.equals(CHANNEL_ID_COMMAND) && command instanceof StringType) {
-                AbstractNoResponseCommand cmd = determineDeviceCommand(device, command.toString());
-                if (cmd != null) {
-                    device.sendCommand(cmd);
-                    return;
-                }
-            } else if (channel.equals(CHANNEL_ID_VOICE_VOLUME) && command instanceof DecimalType volume) {
-                int volumePercent = volume.intValue();
-                device.sendCommand(new SetVolumeCommand((volumePercent + 5) / 10));
-                return;
-            } else if (channel.equals(CHANNEL_ID_SUCTION_POWER) && command instanceof StringType) {
-                Optional<SuctionPower> power = SUCTION_POWER_MAPPING.findMappedEnumValue(command.toString());
-                if (power.isPresent()) {
-                    device.sendCommand(new SetSuctionPowerCommand(power.get()));
-                    return;
-                }
-            } else if (channel.equals(CHANNEL_ID_WATER_AMOUNT) && command instanceof StringType) {
-                Optional<MoppingWaterAmount> amount = WATER_AMOUNT_MAPPING.findMappedEnumValue(command.toString());
-                if (amount.isPresent()) {
-                    device.sendCommand(new SetMoppingWaterAmountCommand(amount.get()));
-                    return;
-                }
-            } else if (channel.equals(CHANNEL_ID_WATER_AMOUNT_PERCENT) && command instanceof PercentType percent) {
-                device.sendCommand(new SetCustomMoppingWaterAmountCommand(percent.intValue()));
-                return;
-            } else if (channel.equals(CHANNEL_ID_AUTO_EMPTY)) {
-                if (command instanceof OnOffType) {
-                    device.sendCommand(new SetDustbinAutoEmptyCommand(command == OnOffType.ON));
-                    return;
-                } else if (command instanceof StringType && "trigger".equals(command.toString())) {
-                    device.sendCommand(new EmptyDustbinCommand());
-                    return;
-                }
-            } else if (channel.equals(CHANNEL_ID_TRUE_DETECT_3D) && command instanceof OnOffType) {
-                device.sendCommand(new SetTrueDetectCommand(command == OnOffType.ON));
-                return;
-            } else if (channel.equals(CHANNEL_ID_CONTINUOUS_CLEANING) && command instanceof OnOffType) {
-                device.sendCommand(new SetContinuousCleaningCommand(command == OnOffType.ON));
-                return;
-            } else if (channel.equals(CHANNEL_ID_CLEANING_PASSES) && command instanceof DecimalType type) {
-                int passes = type.intValue();
-                device.sendCommand(new SetDefaultCleanPassesCommand(passes));
-                lastDefaultCleaningPasses = passes; // if we get here, the command was executed successfully
-                return;
+    protected Optional<AbstractNoResponseCommand> convertCommand(EcovacsDevice device, String channel,
+            Command command) {
+        if (channel.equals(CHANNEL_ID_COMMAND) && command instanceof StringType) {
+            return Optional.ofNullable(determineDeviceCommand(device, command.toString()));
+        } else if (channel.equals(CHANNEL_ID_VOICE_VOLUME) && command instanceof DecimalType volume) {
+            int volumePercent = volume.intValue();
+            return Optional.of(new SetVolumeCommand((volumePercent + 5) / 10));
+        } else if (channel.equals(CHANNEL_ID_SUCTION_POWER) && command instanceof StringType) {
+            return SUCTION_POWER_MAPPING.findMappedEnumValue(command.toString()).map(SetSuctionPowerCommand::new);
+        } else if (channel.equals(CHANNEL_ID_WATER_AMOUNT) && command instanceof StringType) {
+            return WATER_AMOUNT_MAPPING.findMappedEnumValue(command.toString()).map(SetMoppingWaterAmountCommand::new);
+        } else if (channel.equals(CHANNEL_ID_WATER_AMOUNT_PERCENT) && command instanceof PercentType percent) {
+            return Optional.of(new SetCustomMoppingWaterAmountCommand(percent.intValue()));
+        } else if (channel.equals(CHANNEL_ID_AUTO_EMPTY)) {
+            if (command instanceof OnOffType) {
+                return Optional.of(new SetDustbinAutoEmptyCommand(command == OnOffType.ON));
+            } else if (command instanceof StringType && "trigger".equals(command.toString())) {
+                return Optional.of(new EmptyDustbinCommand());
             }
-            logger.debug("{}: Ignoring unsupported device command {} for channel {}", serialNumber, command, channel);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        } catch (EcovacsApiException e) {
-            logger.debug("{}: Handling device command {} failed", serialNumber, command, e);
+        } else if (channel.equals(CHANNEL_ID_TRUE_DETECT_3D) && command instanceof OnOffType) {
+            return Optional.of(new SetTrueDetectCommand(command == OnOffType.ON));
+        } else if (channel.equals(CHANNEL_ID_CONTINUOUS_CLEANING) && command instanceof OnOffType) {
+            return Optional.of(new SetContinuousCleaningCommand(command == OnOffType.ON));
+        } else if (channel.equals(CHANNEL_ID_CLEANING_PASSES) && command instanceof DecimalType type) {
+            return Optional.of(new SetDefaultCleanPassesCommand(type.intValue()));
+        }
+        return Optional.empty();
+    }
+
+    @Override
+    protected void sendDeviceCommand(EcovacsDevice device, AbstractNoResponseCommand command)
+            throws EcovacsApiException, InterruptedException {
+        super.sendDeviceCommand(device, command);
+        if (command instanceof SetDefaultCleanPassesCommand passes) {
+            lastDefaultCleaningPasses = passes.getCount();
         }
     }
 
@@ -429,23 +413,30 @@ public class EcovacsVacuumHandler extends AbstractEcovacsDeviceHandler implement
     }
 
     @Override
-    protected void afterDeviceFound(EcovacsDevice device) {
+    protected void handleDeviceFound(EcovacsDevice device) {
         updateStateOptions(device);
         removeUnsupportedChannels(device);
     }
 
     @Override
-    protected void connectToDevice() {
+    protected void connectToDevice(long generation) {
         doWithDevice(device -> {
             device.connect(this, scheduler);
+            if (!isCurrentConnection(generation)) {
+                return;
+            }
             fetchInitialBatteryStatus(device);
             fetchInitialStateAndCommandValues(device);
             fetchInitialWaterSystemPresentState(device); // nop if unsupported
             fetchInitialErrorCode(device);
-            scheduleNextPoll(-1);
-            logger.debug("{}: Device connected", serialNumber);
-            updateStatus(ThingStatus.ONLINE);
-        });
+            synchronized (this) {
+                if (isCurrentConnection(generation)) {
+                    scheduleNextPoll(-1);
+                    logger.debug("{}: Device connected", serialNumber);
+                    updateStatus(ThingStatus.ONLINE);
+                }
+            }
+        }, () -> isCurrentConnection(generation));
     }
 
     @Override

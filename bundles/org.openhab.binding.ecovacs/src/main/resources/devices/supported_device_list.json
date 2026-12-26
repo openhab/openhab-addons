@@ -21,6 +21,7 @@
         "deviceClass": "16wdph",
         "deviceClassLink": "dl8fht"
     },
+
     {
         "modelName": "DEEBOT OZMO 610 Series",
         "deviceClass": "130",
@@ -33,6 +34,7 @@
         ],
         "deviceType": "vacuum"
     },
+
     {
         "modelName": "DEEBOT 710",
         "deviceClass": "uv242z",
@@ -59,6 +61,7 @@
         "deviceClass": "eyi9jv",
         "deviceClassLink": "uv242z"
     },
+
     {
         "modelName": "DEEBOT 900 Series",
         "deviceClass": "ls1ok3",
@@ -73,6 +76,7 @@
         ],
         "deviceType": "vacuum"
     },
+
     {
         "modelName": "DEEBOT OZMO 900 Series",
         "deviceClass": "y79a7u",
@@ -93,6 +97,7 @@
         "deviceClass": "2pv572",
         "deviceClassLink": "y79a7u"
     },
+
     {
         "modelName": "DEEBOT OZMO/PRO 930 Series",
         "deviceClass": "115",
@@ -107,6 +112,7 @@
         ],
         "deviceType": "vacuum"
     },
+
     {
         "modelName": "DEEBOT Slim2 Series",
         "deviceClass": "123",
@@ -115,6 +121,7 @@
         "capabilities": [],
         "deviceType": "vacuum"
     },
+
     {
         "modelName": "DEEBOT OZMO Slim10 Series",
         "deviceClass": "02uwxm",
@@ -126,6 +133,7 @@
         ],
         "deviceType": "vacuum"
     },
+
     {
         "modelName": "DEEBOT OZMO 950 Series",
         "deviceClass": "yna5xi",
@@ -153,6 +161,7 @@
         "deviceClass": "9rft3c",
         "deviceClassLink": "yna5xi"
     },
+
     {
         "modelName": "DEEBOT N8",
         "deviceClass": "n6cwdb",
@@ -201,6 +210,7 @@
         "deviceClass": "z0gd1j",
         "deviceClassLink": "n6cwdb"
     },
+
     {
         "modelName": "DEEBOT N8+",
         "deviceClass": "b2jqs4",
@@ -225,6 +235,7 @@
         "deviceClass": "7bryc5",
         "deviceClassLink": "b2jqs4"
     },
+
     {
         "modelName": "DEEBOT OZMO T8",
         "deviceClass": "h18jkh",
@@ -309,6 +320,7 @@
         "deviceClass": "s1f8g7",
         "deviceClassLink": "h18jkh"
     },
+
     {
         "modelName": "DEEBOT OZMO T8+",
         "deviceClass": "fqxoiu",
@@ -364,6 +376,7 @@
         "deviceClass": "ifbw08",
         "deviceClassLink": "fqxoiu"
     },
+
     {
         "modelName": "DEEBOT T9+",
         "deviceClass": "lhbd50",
@@ -420,6 +433,7 @@
         "deviceClass": "c2of2s",
         "deviceClassLink": "lhbd50"
     },
+
     {
         "modelName": "DEEBOT T10",
         "deviceClass": "jtmf04",
@@ -445,6 +459,7 @@
         "deviceClass": "m1wkuw",
         "deviceClassLink": "jtmf04"
     },
+
     {
         "modelName": "DEEBOT T10 PLUS",
         "deviceClass": "rss8xk",
@@ -481,6 +496,7 @@
         "deviceClass": "clojes",
         "deviceClassLink": "rss8xk"
     },
+
     {
         "modelName": "DEEBOT T10 TURBO",
         "deviceClass": "9s1s80",
@@ -527,6 +543,7 @@
         "deviceClass": "s523z1",
         "deviceClassLink": "9s1s80"
     },
+
     {
         "modelName": "DEEBOT T10 OMNI",
         "deviceClass": "lx3j7m",
@@ -570,6 +587,7 @@
         "deviceClass": "bro5wu",
         "deviceClassLink": "lx3j7m"
     },
+
     {
         "modelName": "DEEBOT X1 PLUS",
         "deviceClass": "n4gstt",
@@ -591,6 +609,7 @@
         ],
         "deviceType": "vacuum"
     },
+
     {
         "modelName": "DEEBOT T20 OMNI",
         "deviceClass": "p1jij8",
@@ -673,6 +692,7 @@
         "deviceClass": "py3qif",
         "deviceClassLink": "p1jij8"
     },
+
     {
         "modelName": "DEEBOT U2",
         "deviceClass": "ipzjy0",
@@ -757,6 +777,7 @@
         "deviceClass": "zjna8m",
         "deviceClassLink": "ipzjy0"
     },
+
     {
         "modelName": "DEEBOT X2",
         "deviceClass": "e6ofmn",
@@ -796,6 +817,7 @@
         "deviceClass": "ip3mmy",
         "deviceClassLink": "e6ofmn"
     },
+
     {
         "modelName": "DEEBOT T30 OMNI",
         "deviceClass": "z4lvk7",
@@ -950,6 +972,7 @@
         "deviceClass": "87swps",
         "deviceClassLink": "z4lvk7"
     },
+
     {
         "modelName": "DEEBOT T50 PRO OMNI",
         "deviceClass": "czjwet",
@@ -975,6 +998,7 @@
         ],
         "deviceType": "vacuum"
     },
+
     {
         "modelName": "DEEBOT X8 PRO OMNI",
         "deviceClass": "n0vyif",
@@ -1034,6 +1058,7 @@
         ],
         "deviceType": "vacuum"
     },
+
     {
         "modelName": "GOAT O500 Panorama",
         "deviceClass": "300lc5",
@@ -1052,6 +1077,7 @@
             "read_network_info"
         ]
     },
+
     {
         "modelName": "GOAT G1-800",
         "deviceClass": "guzput",
@@ -1067,24 +1093,6 @@
             "true_detect_3d",
             "safe_protect",
             "child_lock",
-            "read_network_info"
-        ]
-    },
-    {
-        "modelName": "GOAT O800 RTK",
-        "deviceClass": "2px96q",
-        "deviceType": "mower",
-        "protoVersion": "json_v2",
-        "usesMqtt": true,
-        "capabilities": [
-            "edge_mowing",
-            "zone_mowing",
-            "mowing",
-            "cutting_height",
-            "voice_reporting",
-            "true_detect_3d",
-            "safe_protect",
-            "moveup_warning",
             "read_network_info"
         ]
     },
@@ -1112,6 +1120,25 @@
         "modelName": "GOAT G1",
         "deviceClass": "2ap5uq",
         "deviceClassLink": "guzput"
+    },
+
+    {
+        "modelName": "GOAT O800 RTK",
+        "deviceClass": "2px96q",
+        "deviceType": "mower",
+        "protoVersion": "json_v2",
+        "usesMqtt": true,
+        "capabilities": [
+            "edge_mowing",
+            "zone_mowing",
+            "mowing",
+            "cutting_height",
+            "voice_reporting",
+            "true_detect_3d",
+            "safe_protect",
+            "moveup_warning",
+            "read_network_info"
+        ]
     },
     {
         "modelName": "GOAT O600 RTK",
