@@ -303,6 +303,8 @@ public class EventAttributeTest {
         String reason = "Warten auf einen entgegenkommenden Zug";
         assertMessages(List.of(reason), 44, 0);
         assertMessages(List.of(reason), 0, 44);
+        assertMessages(List.of("Verspätetes Personal aus vorheriger Fahrt"), 0, 51);
+        assertMessages(List.of("Ersatzverkehr mit Bus ist eingerichtet"), 0, 78);
         assertMessages(List.of("Verzögerungen im Betriebsablauf"), 0, 99);
         assertMessages(List.of(reason, "ohne 1. Klasse"), 44, 0, 77);
     }
@@ -312,8 +314,9 @@ public class EventAttributeTest {
         String noReason = "keine Verspätungsbegründung";
         assertMessages(List.of(noReason), 0);
         assertMessages(List.of(noReason, "ohne 1. Klasse"), 0, 77);
+        assertMessages(List.of(noReason, "Nähere Informationen in Kürze"), 0, 1);
         // Unknown codes have no text, so they must not suppress the message
-        assertMessages(List.of(noReason), 0, 1);
+        assertMessages(List.of(noReason), 0, 1000);
     }
 
     private static void assertMessages(List<String> expectedTexts, int... codes) {

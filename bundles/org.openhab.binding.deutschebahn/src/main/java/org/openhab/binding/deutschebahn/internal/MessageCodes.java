@@ -23,6 +23,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
  * chapter "2 List of all codes" in Technical Interface Description for external Developers
  *
  * @see <a href="https://developers.deutschebahn.com/db-api-marketplace/apis/product/timetables">DB API Marketplace</a>
+ * @see <a href="https://developer.bahnhoftafel.de/docs/gruende.html">Unofficial list, used for codes missing in the
+ *      official documentation</a>
  *
  * @author Sönke Küper - initial contribution
  */
@@ -37,6 +39,7 @@ public final class MessageCodes {
     private static final Map<Integer, String> CODES = new HashMap<>();
     static {
         CODES.put(NO_DELAY_REASON, "keine Verspätungsbegründung");
+        CODES.put(1, "Nähere Informationen in Kürze");
         CODES.put(2, "Polizeiliche Ermittlung");
         CODES.put(3, "Feuerwehreinsatz an der Strecke");
         CODES.put(4, "kurzfristiger Personalausfall");
@@ -61,14 +64,18 @@ public final class MessageCodes {
         CODES.put(23, "Feuerwehreinsatz auf Bahngelände");
         CODES.put(24, "Verspätung im Ausland");
         CODES.put(25, "Warten auf weitere Wagen");
+        CODES.put(26, "Abhängen von Wagen");
+        CODES.put(27, "Technische Störung am Bus");
         CODES.put(28, "Gegenstände im Gleis");
         CODES.put(29, "Ersatzverkehr mit Bus ist eingerichtet");
+        CODES.put(30, "Personalausfall im Stellwerk");
         CODES.put(31, "Bauarbeiten");
         CODES.put(32, "Verzögerung beim Ein-/Ausstieg");
         CODES.put(33, "Oberleitungsstörung");
         CODES.put(34, "Signalstörung");
         CODES.put(35, "Streckensperrung");
         CODES.put(36, "technische Störung am Zug");
+        CODES.put(37, "Kurzfristiger Fahrzeugausfall");
         CODES.put(38, "technische Störung an der Strecke");
         CODES.put(39, "Anhängen von zusätzlichen Wagen");
         CODES.put(40, "Stellwerksstörung /-ausfall");
@@ -80,6 +87,12 @@ public final class MessageCodes {
         CODES.put(46, "Warten auf freie Einfahrt");
         CODES.put(47, "verspätete Bereitstellung des Zuges");
         CODES.put(48, "Verspätung aus vorheriger Fahrt");
+        CODES.put(49, "Kurzfristiger Personalausfall");
+        CODES.put(50, "Kurzfristige Erkrankung von Personal");
+        CODES.put(51, "Verspätetes Personal aus vorheriger Fahrt");
+        CODES.put(52, "Streik");
+        CODES.put(53, "Unwetterauswirkungen");
+        CODES.put(54, "Verfügbarkeit der Gleise derzeit eingeschränkt");
         CODES.put(55, "technische Störung an einem anderen Zug");
         CODES.put(56, "Warten auf Fahrgäste aus einem Bus");
         CODES.put(57, "Zusätzlicher Halt zum Ein-/Ausstieg für Reisende");
@@ -92,6 +105,9 @@ public final class MessageCodes {
         CODES.put(64, "Weichenstörung");
         CODES.put(65, "Erdrutsch");
         CODES.put(66, "Hochwasser");
+        CODES.put(67, "Behördliche Maßnahme");
+        CODES.put(68, "Hohes Fahrgastaufkommen");
+        CODES.put(69, "Zug verkehrt mit verminderter Geschwindigkeit");
         CODES.put(70, "WLAN im gesamten Zug nicht verfügbar");
         CODES.put(71, "WLAN in einem/mehreren Wagen nicht verfügbar");
         CODES.put(72, "Info-/Entertainment nicht verfügbar");
@@ -100,6 +116,7 @@ public final class MessageCodes {
         CODES.put(75, "Heute: 1. Klasse vorne");
         CODES.put(76, "Heute: 1. Klasse hinten");
         CODES.put(77, "ohne 1. Klasse");
+        CODES.put(78, "Ersatzverkehr mit Bus ist eingerichtet");
         CODES.put(79, "ohne Mehrzweckabteil");
         CODES.put(80, "andere Reihenfolge der Wagen");
         CODES.put(82, "mehrere Wagen fehlen");
@@ -138,10 +155,14 @@ public final class MessageCodes {
     }
 
     /**
-     * Returns whether the given code is a known, actual reason for a delay. Codes 70 to 98 describe the quality of the
-     * train (e.g. missing wagons) and are no delay reasons.
+     * Returns whether the given code is a known, actual reason for a delay. Code 1 only announces further information.
+     * Codes 70 to 98 describe the quality of the train (e.g. missing wagons), except for 78 (replacement bus service).
      */
     static boolean isDelayReason(final int code) {
-        return code != NO_DELAY_REASON && (code < 70 || code > 98) && CODES.containsKey(code);
+        return switch (code) {
+            case NO_DELAY_REASON, 1 -> false;
+            case 78 -> true;
+            default -> (code < 70 || code > 98) && CODES.containsKey(code);
+        };
     }
 }
