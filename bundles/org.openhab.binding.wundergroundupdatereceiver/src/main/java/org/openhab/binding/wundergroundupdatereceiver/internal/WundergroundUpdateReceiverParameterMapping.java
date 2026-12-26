@@ -13,6 +13,7 @@
 package org.openhab.binding.wundergroundupdatereceiver.internal;
 
 import static org.openhab.binding.wundergroundupdatereceiver.internal.WundergroundUpdateReceiverBindingConstants.*;
+import static org.openhab.binding.wundergroundupdatereceiver.internal.WundergroundUpdateReceiverBindingConstants.NAUTICAL_MILE;
 import static org.openhab.core.library.unit.ImperialUnits.*;
 import static org.openhab.core.library.unit.Units.*;
 
