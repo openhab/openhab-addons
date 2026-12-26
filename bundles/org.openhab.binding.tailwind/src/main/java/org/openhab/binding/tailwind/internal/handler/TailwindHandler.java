@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -87,7 +88,8 @@ public class TailwindHandler extends BaseThingHandler {
     private volatile @Nullable TailwindApi api;
     private volatile @Nullable TailwindStatus lastStatus;
     private volatile Set<InetAddress> controllerAddresses = Set.of();
-    private @Nullable String notifyAddress;
+    private @Nullable CompletableFuture<String> notificationRequest;
+    private boolean removing;
     // While false, the status request decides when the controller counts as reachable again
     private volatile boolean reachable;
     // Commands go out only after the controller at the address of the API proved to be this Thing's controller
@@ -135,7 +137,8 @@ public class TailwindHandler extends BaseThingHandler {
         lastStatus = null;
         synchronized (this) {
             controllerAddresses = Set.of();
-            notifyAddress = null;
+            notificationRequest = null;
+            removing = false;
             this.hostname = hostname;
             usingLastKnownAddress = false;
             reportsWarned = false;
@@ -149,21 +152,22 @@ public class TailwindHandler extends BaseThingHandler {
     @Override
     public void handleRemoval() {
         final TailwindApi currentApi;
-        final String registered;
+        final CompletableFuture<String> request;
         synchronized (this) {
+            removing = true;
             currentApi = api;
-            registered = notifyAddress;
+            request = notificationRequest;
         }
-        if (currentApi != null && registered != null) {
-            scheduler.execute(() -> {
+        if (currentApi != null && request != null) {
+            request.thenAcceptAsync(address -> {
                 try {
-                    currentApi.disableNotifyUrl(registered);
+                    currentApi.disableNotifyUrl(address);
                 } catch (TailwindException e) {
                     logger.debug("Could not stop the status reports of {}: {}", thing.getUID(), e.getMessage());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
-            });
+            }, scheduler);
         }
         super.handleRemoval();
     }
@@ -174,11 +178,12 @@ public class TailwindHandler extends BaseThingHandler {
         synchronized (this) {
             api = null;
             controllerAddresses = Set.of();
-            notifyAddress = null;
+            notificationRequest = null;
             pollGeneration++;
             ScheduledFuture<?> job = pollJob;
             if (job != null) {
-                job.cancel(true);
+                // On removal, let any registration finish before disabling reports.
+                job.cancel(!removing);
                 pollJob = null;
             }
             oldRegistration = registration;
@@ -408,7 +413,7 @@ public class TailwindHandler extends BaseThingHandler {
         }
         Registration currentRegistration;
         synchronized (this) {
-            if (!isCurrent(currentApi)) {
+            if (!isCurrent(currentApi) || removing) {
                 return;
             }
             currentRegistration = registration;
@@ -430,7 +435,7 @@ public class TailwindHandler extends BaseThingHandler {
             }
             boolean kept;
             synchronized (this) {
-                kept = isCurrent(currentApi) && registration == null;
+                kept = isCurrent(currentApi) && !removing && registration == null;
                 if (kept) {
                     registration = newRegistration;
                 }
@@ -443,21 +448,27 @@ public class TailwindHandler extends BaseThingHandler {
         }
         int port = currentRegistration.getPort();
         String hostAndPort = address + ":" + port;
+        CompletableFuture<String> request;
         synchronized (this) {
-            if (!isCurrent(currentApi) || !currentRegistration.equals(registration)) {
+            if (!isCurrent(currentApi) || removing || !currentRegistration.equals(registration)) {
+                return;
+            }
+            // Removal waits for the last registration, so keep only one request in flight.
+            CompletableFuture<String> previousRequest = notificationRequest;
+            if (previousRequest != null && !previousRequest.isDone()) {
                 return;
             }
             controllerAddresses = resolved.addresses();
+            request = new CompletableFuture<>();
+            notificationRequest = request;
         }
-        currentApi.setNotifyUrl(hostAndPort);
-        synchronized (this) {
-            // The request can finish after disposal or after another initialization has registered a new address.
-            if (!isCurrent(currentApi) || !currentRegistration.equals(registration)) {
-                return;
-            }
-            notifyAddress = hostAndPort;
+        try {
+            currentApi.setNotifyUrl(hostAndPort);
+        } finally {
+            // Removal can start while the controller is still processing the registration.
+            request.complete(hostAndPort);
         }
-        logger.debug("{} sends its status reports to {}:{}", thing.getUID(), address, port);
+        logger.debug("Configured {} to send status reports to {}", thing.getUID(), hostAndPort);
     }
 
     private record ResolvedHost(String host, Set<InetAddress> addresses) {

@@ -318,10 +318,29 @@ public class TailwindHandlerTest {
 
     @Test
     public void removingTheThingStopsTheStatusReports() {
-        initializeOnline();
-        String registered = controller.requestsNamed("notify_url").get(0).value().get("url").getAsString();
+        CountDownLatch releaseRegistration = new CountDownLatch(1);
+        controller.answerWith(received -> {
+            if ("notify_url".equals(received.name()) && received.value().get("enable").getAsInt() == 1) {
+                try {
+                    assertTrue(releaseRegistration.await(2L * WAIT_MS, TimeUnit.MILLISECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+            }
+            return new Answer(200, "dev_st".equals(received.name()) ? FakeController.STATUS : FakeController.OK);
+        });
 
-        handler.handleRemoval();
+        String registered;
+        try {
+            initializeOnline();
+            registered = controller.requestsNamed("notify_url").get(0).value().get("url").getAsString();
+
+            handler.handleRemoval();
+            handler.dispose();
+        } finally {
+            releaseRegistration.countDown();
+        }
 
         awaitAtLeast("notify_url", 2);
         Received last = controller.requestsNamed("notify_url").get(1);
