@@ -1,0 +1,13 @@
+{
+  "root_info": {
+    "name": "gcodes",
+    "permissions": "rw"
+  },
+  "dirs": [],
+  "files": [],
+  "disk_usage": {
+    "free": 1000000000,
+    "total": 4000000000,
+    "used": 3000000000
+  }
+}

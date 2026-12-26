@@ -12,6 +12,9 @@
  */
 package org.openhab.binding.freeathome.internal.handler;
 
+import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_ID;
+import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_TYPE_UID;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -64,6 +67,9 @@ import org.osgi.framework.FrameworkUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
+
 /**
  * The {@link FreeAtHomeDeviceHandler} is responsible for handling the generic free@home device main communication
  * and thing updates
@@ -83,6 +89,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     private final Map<ChannelUID, FreeAtHomeDatapointGroup> mapChannelUID = new ConcurrentHashMap<>();
     private final Map<String, Set<ChannelUID>> mapEventToChannelUIDs = new ConcurrentHashMap<>();
+    private final Map<String, ChannelUID> mapEventToSceneChannelUID = new ConcurrentHashMap<>();
 
     private volatile boolean disposed = false;
     private long initializationGeneration = 0;
@@ -176,6 +183,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 }
                 device = description;
                 updateChannels();
+                addSceneChannels();
                 bridgeHandler.registerDeviceStateListener(description.getDeviceId(), this);
                 updateStatus(ThingStatus.ONLINE);
             }
@@ -243,6 +251,8 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         mapChannelUID.clear();
 
         mapEventToChannelUIDs.clear();
+
+        mapEventToSceneChannelUID.clear();
 
         logger.debug("Device removed - device id: {}", registeredDeviceId);
     }
@@ -331,6 +341,12 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
+        Channel channel = getThing().getChannel(channelUID);
+
+        if (channel != null && channel.getKind() == ChannelKind.TRIGGER) {
+            return;
+        }
+
         FreeAtHomeBridgeHandler freeAtHomeBridge = null;
 
         Bridge bridge = this.getBridge();
@@ -376,6 +392,12 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     @Override
     public void onDeviceStateChanged(String event, String valueString) {
+        ChannelUID sceneChannelUID = mapEventToSceneChannelUID.get(event);
+
+        if (sceneChannelUID != null && !valueString.isEmpty()) {
+            triggerChannel(sceneChannelUID, valueString);
+        }
+
         Set<ChannelUID> channelUIDs = mapEventToChannelUIDs.get(event);
 
         try {
@@ -385,16 +407,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                     FreeAtHomeDatapointGroup dpg = mapChannelUID.get(channelUID);
 
                     if (dpg != null) {
-                        State state;
-                        state = dpg.getValueStateConverter().convertToState(valueString);
-
-                        // Handle state change
-                        handleEventBasedUpdate(channelUID, state);
-
-                        // if it is virtual device, give a feedback to free@home also
-                        if (isThingHandlesVirtualDevice()) {
-                            feedbackForVirtualDevice(channelUID, valueString);
-                        }
+                        applyValue(channelUID, dpg, valueString);
                     }
                 }
             }
@@ -403,6 +416,54 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error.general-binding-error");
         }
+    }
+
+    /**
+     * A scene reports the requested outputs of a virtual device and expects the device to confirm them. Physical
+     * devices report their new state themselves. Channels that take no command keep their value.
+     */
+    void onSceneTriggered(JsonObject channels) {
+        if (!isThingHandlesVirtualDevice()) {
+            return;
+        }
+
+        try {
+            for (Map.Entry<ChannelUID, FreeAtHomeDatapointGroup> entry : mapChannelUID.entrySet()) {
+                FreeAtHomeDatapointGroup dpg = entry.getValue();
+                String requestedValue = findRequestedValue(channels, dpg.getInputDatapoint());
+
+                if (requestedValue != null && dpg.getOutputDatapoint() != null) {
+                    applyValue(entry.getKey(), dpg, requestedValue);
+                }
+            }
+        } catch (FreeAtHomeGeneralException e) {
+            logger.debug("Scene not applied to virtual device {}: {}", device.getDeviceId(), e.getMessage());
+
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error.general-binding-error");
+        }
+    }
+
+    private @Nullable String findRequestedValue(JsonObject channels, @Nullable FreeAtHomeDatapoint datapoint) {
+        if (datapoint != null && channels.get(datapoint.channelId) instanceof JsonObject channel
+                && channel.get("outputs") instanceof JsonObject outputs
+                && outputs.get(datapoint.getDatapointId()) instanceof JsonObject output
+                && output.get("value") instanceof JsonPrimitive value && !value.getAsString().isEmpty()) {
+            return value.getAsString();
+        }
+
+        return null;
+    }
+
+    private void applyValue(ChannelUID channelUID, FreeAtHomeDatapointGroup dpg, String valueString)
+            throws FreeAtHomeGeneralException {
+        State state = dpg.getValueStateConverter().convertToState(valueString);
+
+        // if it is virtual device, give a feedback to free@home also
+        if (isThingHandlesVirtualDevice()) {
+            feedbackForVirtualDevice(channelUID, valueString);
+        }
+
+        handleEventBasedUpdate(channelUID, state);
     }
 
     private void handleEventBasedUpdate(ChannelUID channelUID, State state) {
@@ -439,12 +500,6 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         if (inputDatapoint == null) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error.inputdatapoint-invalid");
             return;
-        }
-
-        if ((dpg.getDirection() != FreeAtHomeDatapointGroup.DatapointGroupDirection.INPUT)
-                || (dpg.getDirection() != FreeAtHomeDatapointGroup.DatapointGroupDirection.INPUTOUTPUT)) {
-            logger.debug("Handle feedback for virtual device {} - at channel {} - but wrong config",
-                    device.getDeviceId(), channelUID.getAsString());
         }
 
         try {
@@ -575,6 +630,34 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         }
     }
 
+    private void addSceneChannels() {
+        for (int i = 0; i < device.getNumberOfChannels(); i++) {
+            FreeAtHomeDeviceChannel channel = device.getChannel(i);
+            FreeAtHomeDatapoint sceneInput = channel.getSceneInput();
+
+            if (sceneInput != null) {
+                ChannelUID channelUID = new ChannelUID(thing.getUID(), channel.getChannelId(), SCENE_CHANNEL_ID);
+
+                if (getThing().getChannel(channelUID) == null) {
+                    updateThing(editThing().withChannel(createSceneChannel(channelUID, channel)).build());
+                }
+
+                mapEventToSceneChannelUID.put(
+                        device.getDeviceId() + "/" + channel.getChannelId() + "/" + sceneInput.getDatapointId(),
+                        channelUID);
+            }
+        }
+    }
+
+    private Channel createSceneChannel(ChannelUID channelUID, FreeAtHomeDeviceChannel channel) {
+        String label = i18nProvider.getText(bundle, "channel-type.freeathome.scene.label", "Scene", locale);
+        String description = i18nProvider.getText(bundle, "channel-type.freeathome.scene.description", "-", locale);
+
+        return ChannelBuilder.create(channelUID).withKind(ChannelKind.TRIGGER).withType(SCENE_CHANNEL_TYPE_UID)
+                .withLabel(Objects.requireNonNullElse(label, "Scene"))
+                .withDescription(String.format("(%s) %s", channel.getChannelLabel(), description)).build();
+    }
+
     private void refreshLinkedChannels(long generation) {
         for (Channel channel : getThing().getChannels()) {
             synchronized (initializeLock) {
@@ -649,6 +732,8 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         mapChannelUID.clear();
 
         mapEventToChannelUIDs.clear();
+
+        mapEventToSceneChannelUID.clear();
     }
 
     private boolean isThingHandlesVirtualDevice() {
