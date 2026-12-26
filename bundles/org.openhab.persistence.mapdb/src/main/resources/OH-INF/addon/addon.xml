@@ -8,4 +8,8 @@
 	<description>This is the persistence add-on for MapDB.</description>
 	<connection>none</connection>
 
+	<service-id>org.openhab.mapdb</service-id>
+
+	<config-description-ref uri="persistence:mapdb"/>
+
 </addon:addon>

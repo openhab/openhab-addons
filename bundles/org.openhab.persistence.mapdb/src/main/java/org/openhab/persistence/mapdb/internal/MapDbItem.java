@@ -78,12 +78,24 @@ class MapDbItem implements PersistedItem, PersistenceItemInfo {
 
     @Override
     public @Nullable ZonedDateTime getLastStateChange() {
-        return lastStateChange != null ? ZonedDateTime.ofInstant(lastStateChange.toInstant(), ZoneId.systemDefault())
+        Date localLastStateChange = lastStateChange;
+        return localLastStateChange != null
+                ? ZonedDateTime.ofInstant(localLastStateChange.toInstant(), ZoneId.systemDefault())
                 : null;
     }
 
     void setLastStateChange(@Nullable Date lastStateChange) {
         this.lastStateChange = lastStateChange;
+    }
+
+    MapDbItem copy() {
+        MapDbItem copy = new MapDbItem();
+        copy.name = this.name;
+        copy.state = this.state;
+        copy.timestamp = this.timestamp;
+        copy.lastState = this.lastState;
+        copy.lastStateChange = this.lastStateChange;
+        return copy;
     }
 
     @Override
