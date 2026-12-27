@@ -89,9 +89,21 @@ class GermanLanguageSupportTest {
     void extractsTargetNumbersWithTheirWholeUnit() {
         assertEquals("5", german.extractAbsoluteTargetNumber("Stell die Lautstärke auf 5 für mich"));
         assertEquals("5", german.extractAbsoluteTargetNumber("Stell die Lautstärke in der Küche auf 5 bitte"));
+        assertEquals("5", german.extractAbsoluteTargetNumber("Stell die Lautstärke auf 5 in der Küche"));
+        // "am" is the unit symbol of attometre as well
+        assertEquals("5", german.extractAbsoluteTargetNumber("Stell die Lautstärke auf 5 am Fernseher"));
         assertEquals("5 Minuten", german.extractAbsoluteTargetNumber("Stell den Timer auf 5 Minuten"));
         assertEquals("21,5 Grad", german.extractAbsoluteTargetNumber("Stell die Heizung auf 21,5 Grad"));
         assertEquals("20 cm", german.extractAbsoluteTargetNumber("Stell das Licht auf 20 cm"));
+        assertEquals("2700 K", german.extractAbsoluteTargetNumber("Stell das Licht auf 2700 K"));
+        assertEquals("3 kW", german.extractAbsoluteTargetNumber("Stell die Leistung auf 3 kW"));
+        assertEquals("3 Kilowatt", german.extractAbsoluteTargetNumber("Stell die Leistung auf 3 Kilowatt"));
+        assertEquals("10 A", german.extractAbsoluteTargetNumber("Stell den Ladestrom auf 10 A"));
+        assertEquals("21 C", german.extractAbsoluteTargetNumber("Stell die Heizung auf 21 C"));
+        assertEquals("70 Grad Fahrenheit",
+                german.extractAbsoluteTargetNumber("Stell die Heizung auf 70 Grad Fahrenheit"));
+        assertEquals("50%", german.extractAbsoluteTargetNumber("Stell das Licht auf 50% bitte"));
+        assertEquals("50 Prozent", german.extractAbsoluteTargetNumber("Stell das Licht auf 50 Prozent bitte"));
     }
 
     @Test
