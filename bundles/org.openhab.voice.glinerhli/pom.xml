@@ -51,7 +51,7 @@
             <id>embed-dependencies</id>
             <configuration>
               <!-- The debug symbols of ONNX Runtime are never loaded and would add about 100 MB to the bundle -->
-              <excludes>**/module-info.class,**/*.pdb,**/*.dSYM/**</excludes>
+              <excludes>**/module-info.class,**/*.pdb,**/*.dSYM/**,_manifest/**</excludes>
             </configuration>
           </execution>
         </executions>
