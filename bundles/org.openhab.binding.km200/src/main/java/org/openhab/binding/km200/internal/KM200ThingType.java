@@ -108,15 +108,7 @@ public enum KM200ThingType {
     SWITCHPROGRAM("", KM200BindingConstants.THING_TYPE_SWITCH_PROGRAM),
 
     SYSTEMSTATES("/systemStates", KM200BindingConstants.THING_TYPE_SYSTEMSTATES),
-<<<<<<< HEAD
-<<<<<<< HEAD
 
-=======
-    
->>>>>>> 9075c9bbc0 (Add /ventilation directory to support Bosch Vent and Logavent ventilation systems)
-=======
-
->>>>>>> 9ac4835ffd (correct codestyle)
     VENTILATION("/ventilation", KM200BindingConstants.THING_TYPE_VENTILATION);
 
     public final String rootPath;
