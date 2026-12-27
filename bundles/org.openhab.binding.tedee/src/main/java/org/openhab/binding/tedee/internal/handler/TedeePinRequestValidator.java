@@ -129,9 +129,11 @@ final class TedeePinRequestValidator {
         checkDateOrder(startDate, endDate);
         LocalTime dayStartTime = timeOfDay(request, DAY_START_TIME);
         LocalTime dayEndTime = timeOfDay(request, DAY_END_TIME);
-        // The Bridge API treats 0 (midnight) as unbounded, so only two non-zero times can be out of order.
-        if (dayStartTime != null && dayEndTime != null && dayStartTime.toSecondOfDay() != 0
-                && dayEndTime.toSecondOfDay() != 0 && dayEndTime.isBefore(dayStartTime)) {
+        // The Bridge API treats 0 (midnight) as unbounded.
+        if (LocalTime.MIDNIGHT.equals(dayStartTime) || LocalTime.MIDNIGHT.equals(dayEndTime)) {
+            throw new InvalidPinRequestException("the local Tedee Bridge API cannot set a daily limit at midnight");
+        }
+        if (dayStartTime != null && dayEndTime != null && dayEndTime.isBefore(dayStartTime)) {
             throw new InvalidPinRequestException("dayEndTime must not be before dayStartTime");
         }
 
