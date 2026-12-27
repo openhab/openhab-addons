@@ -25,7 +25,9 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BINDING_ID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BRIDGE_TYPE_UID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.DEVICE_TYPE_UID;
 
@@ -89,6 +91,7 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
 
     private final List<Runnable> submittedJobs = new ArrayList<>();
     private final List<Runnable> retries = new ArrayList<>();
+    private @Mock @NonNullByDefault({}) ScheduledExecutorService sharedPool;
     private @Mock @NonNullByDefault({}) ScheduledExecutorService scheduler;
     private @Mock @NonNullByDefault({}) ScheduledFuture<?> scheduledRetry;
     private @NonNullByDefault({}) Thing thing;
@@ -135,7 +138,8 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         }).when(scheduler).schedule(any(Runnable.class), anyLong(), any());
 
         try (MockedStatic<ThreadPoolManager> threadPools = mockStatic(ThreadPoolManager.class)) {
-            threadPools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler);
+            threadPools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(sharedPool);
+            threadPools.when(() -> ThreadPoolManager.getScheduledPool(BINDING_ID)).thenReturn(scheduler);
             handler = new FreeAtHomeDeviceHandler(thing, mock(FreeAtHomeChannelTypeProvider.class),
                     mock(TranslationProvider.class), localeProvider);
         }
@@ -197,6 +201,7 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         verifyStatus(1, ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
         verify(bridgeHandler).registerDeviceStateListener(DEVICE_ID, handler);
         assertEquals(2, retries.size(), "An initialized device must not be read again");
+        verifyNoInteractions(sharedPool);
     }
 
     @ParameterizedTest
@@ -237,6 +242,8 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
 
     @Test
     public void removedDeviceComesBackWhenItIsAdded() {
+        handler.initialize();
+        runSubmittedJob();
         handler.onDeviceRemoved();
         verifyStatus(1, ThingStatus.OFFLINE, ThingStatusDetail.GONE);
         when(thing.getStatus()).thenReturn(ThingStatus.OFFLINE);
@@ -244,7 +251,7 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         handler.onDeviceAdded();
         runSubmittedJob();
 
-        verifyStatus(1, ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        verifyStatus(2, ThingStatus.ONLINE, ThingStatusDetail.NONE);
     }
 
     @Test

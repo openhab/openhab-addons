@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.freeathome.internal.handler;
 
+import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BINDING_ID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_ID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_TYPE_UID;
 
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -39,6 +41,7 @@ import org.openhab.binding.freeathome.internal.util.FreeAtHomeGeneralException;
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
 import org.openhab.binding.freeathome.internal.util.UidUtils;
 import org.openhab.binding.freeathome.internal.valuestateconverter.ValueStateConverter;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.StopMoveType;
@@ -99,6 +102,8 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     private long initializationGeneration = 0;
     private @Nullable Future<?> initializeJob;
     private final Object initializeLock = new Object();
+    // A SysAP that does not answer must not block the threads that all bindings share
+    private final ScheduledExecutorService initializeScheduler = ThreadPoolManager.getScheduledPool(BINDING_ID);
 
     public FreeAtHomeDeviceHandler(Thing thing, FreeAtHomeChannelTypeProvider channelTypeProvider,
             TranslationProvider i18nProvider, LocaleProvider localeProvider) {
@@ -119,7 +124,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             updateStatus(ThingStatus.UNKNOWN);
 
             cancelInitializeJob();
-            initializeJob = scheduler.submit(() -> initializeDevice(generation));
+            initializeJob = initializeScheduler.submit(() -> initializeDevice(generation));
         }
     }
 
@@ -149,7 +154,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     private void scheduleInitializationRetry(long generation) {
         synchronized (initializeLock) {
             if (isCurrentRun(generation)) {
-                initializeJob = scheduler.schedule(() -> initializeDevice(generation),
+                initializeJob = initializeScheduler.schedule(() -> initializeDevice(generation),
                         INITIALIZATION_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
             }
         }
