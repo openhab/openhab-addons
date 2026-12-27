@@ -87,6 +87,7 @@ import org.openhab.core.types.UnDefType;
  * @author Patrik Gfeller - Initial contribution
  * @author Patrik Gfeller - Issue #19079, Regression tests
  * @author Holger Friedrich - Tests for reconnect loop and connection leaks
+ * @author Rouven Weiler - Added tests for device information and command channel state transitions
  */
 @NonNullByDefault
 @ExtendWith(MockitoExtension.class)

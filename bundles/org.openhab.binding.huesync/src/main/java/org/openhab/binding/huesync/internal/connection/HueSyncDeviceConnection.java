@@ -55,6 +55,7 @@ import tools.jackson.databind.node.ObjectNode;
  * 
  * @author Patrik Gfeller - Initial Contribution
  * @author Patrik Gfeller - Issue #18376, Exception message is not resolved using language resource strings
+ * @author Rouven Weiler - Added device information, command, intensity, and background lighting channel support
  */
 @NonNullByDefault
 public class HueSyncDeviceConnection {

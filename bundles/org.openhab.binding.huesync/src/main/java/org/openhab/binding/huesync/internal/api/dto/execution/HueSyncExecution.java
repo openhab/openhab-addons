@@ -27,6 +27,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * Root object for execution resource
  * 
  * @author Patrik Gfeller - Initial Contribution
+ * @author Rouven Weiler - Added general and mode-specific intensity support
  * 
  */
 @NonNullByDefault

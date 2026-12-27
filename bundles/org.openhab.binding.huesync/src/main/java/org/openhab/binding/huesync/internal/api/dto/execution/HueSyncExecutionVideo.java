@@ -22,6 +22,7 @@ import org.eclipse.jdt.annotation.Nullable;
 /**
  * 
  * @author Patrik Gfeller - Initial Contribution
+ * @author Rouven Weiler - Added video intensity and background lighting support
  * 
  */
 @NonNullByDefault

@@ -74,6 +74,7 @@ import org.slf4j.LoggerFactory;
  * @author Patrik Gfeller - Issue #18376, Exception message is not resolved using language resource strings
  * @author Patrik Gfeller - Issue #19079, Fix/improve log message and exception handling
  * @author Holger Friedrich - Fix reconnect loop and connection leaks
+ * @author Rouven Weiler - Added device information, command, intensity, and background lighting channel support
  */
 @NonNullByDefault
 public class HueSyncHandler extends BaseThingHandler {

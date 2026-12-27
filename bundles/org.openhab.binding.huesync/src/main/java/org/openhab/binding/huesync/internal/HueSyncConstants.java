@@ -20,6 +20,7 @@ import org.openhab.core.thing.ThingTypeUID;
  * used across the whole binding.
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Rouven Weiler - Added device information, command, intensity, and background lighting channel support
  */
 @NonNullByDefault
 public class HueSyncConstants {
