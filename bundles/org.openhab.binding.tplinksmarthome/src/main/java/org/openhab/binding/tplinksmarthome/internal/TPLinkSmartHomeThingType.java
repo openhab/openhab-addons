@@ -160,6 +160,13 @@ public enum TPLinkSmartHomeThingType {
     }
 
     /**
+     * @return whether newer hardware revisions of this device speak TP-Link's SMART JSON instead of the Kasa JSON
+     */
+    public boolean supportsSmartProtocol() {
+        return this == EP25 || this == HS200 || this == HS220;
+    }
+
+    /**
      * Returns true if the given {@link ThingTypeUID} matches the {@link ThingTypeUID} in this enum.
      *
      * @param otherThingTypeUID to check

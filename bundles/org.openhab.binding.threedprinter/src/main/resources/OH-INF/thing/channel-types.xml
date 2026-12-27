@@ -34,7 +34,7 @@
 	</channel-type>
 
 	<channel-type id="job-progress">
-		<item-type>Number:Dimensionless</item-type>
+		<item-type unitHint="%">Number:Dimensionless</item-type>
 		<label>Print Progress</label>
 		<description>Percentage of the current print job completed.</description>
 		<tags>
@@ -168,7 +168,7 @@
 	</channel-type>
 
 	<channel-type id="prusa-fan-speed">
-		<item-type>Number:Frequency</item-type>
+		<item-type unitHint="rpm">Number:Frequency</item-type>
 		<label>Fan Speed</label>
 		<description>Part-cooling fan speed in RPM. Read-only: PrusaLink does not support changing the fan speed, and the
 			maximum RPM varies by printer model, so a percentage cannot be derived reliably.</description>
@@ -207,6 +207,27 @@
 			<point>Status</point>
 		</tags>
 		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="camera-snapshot">
+		<item-type>Image</item-type>
+		<label>Camera Snapshot</label>
+		<description>Still image from the Klipper printer camera.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="camera-enabled">
+		<item-type>Switch</item-type>
+		<label>Camera Enabled</label>
+		<description>Controls whether openHAB fetches camera snapshots.</description>
+		<tags>
+			<point>Switch</point>
+			<property>Mode</property>
+		</tags>
+		<state readOnly="false"/>
 	</channel-type>
 
 </thing:thing-descriptions>

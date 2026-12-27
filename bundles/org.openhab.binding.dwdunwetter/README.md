@@ -14,7 +14,7 @@ Each Thing provides one or more warnings for a city.
 | Property     | Default | Required | Description                                                                                                                                |
 |--------------|---------|----------|--------------------------------------------------------------------------------------------------------------------------------------------|
 | cellId       | -       | Yes      | ID of the area to retrieve weather warnings, only IDs starting with an 8 (exception for Berlin: 7) are supported. See [Cell ID](#cell-id). |
-| refresh      | 30      | No       | Time between API requests in minutes. Minimum 15 minutes.                                                                                  |
+| refresh      | 30      | No       | Time between API requests in minutes. Minimum 15 minutes. Failed requests are repeated earlier, at most every 5 minutes.                   |
 | warningCount | 1       | No       | Number of warnings to provide.                                                                                                             |
 
 ### Cell ID

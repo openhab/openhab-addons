@@ -118,6 +118,7 @@ public class FreeAtHomeDeviceDescription {
                         ruleIsDetected)) {
                     if (interfaceType == DEVICE_INTERFACE_VIRTUAL_TYPE) {
                         newChannel.applyChangesForVirtualDevice();
+                        newChannel.detectSceneInput(jsonObjectOfChannels.getAsJsonObject(nextChannel));
                     }
 
                     listOfChannels.add(newChannel);

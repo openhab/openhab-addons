@@ -173,12 +173,15 @@ public abstract class AbstractCommand extends BufferingResponseListener implemen
         }
     }
 
+    /**
+     * just for logging of content. Must not read the buffered content: Jetty calls this before the chunk is buffered,
+     * and the first read fixes the content returned to {@link #onComplete(Result)}.
+     */
     @Override
     @NonNullByDefault({})
     public void onContent(Response response, ByteBuffer content) {
         super.onContent(response, content);
-        String receivedContent = getContentAsString();
-        logger.debug("received content, length: {}", receivedContent == null ? 0 : receivedContent.length());
+        logger.debug("received content, length: {}", content.remaining());
     }
 
     @Override
