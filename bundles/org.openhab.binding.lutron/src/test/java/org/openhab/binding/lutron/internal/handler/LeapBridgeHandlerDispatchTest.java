@@ -727,6 +727,23 @@ public class LeapBridgeHandlerDispatchTest {
     }
 
     @Test
+    public void switchedLevelIsUsedWhenThereIsNoLevel() {
+        RecordingChild switchChild = register(2);
+        parser.handleMessage(DEVICES);
+        String status = """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus"},\
+                "Body":{"ZoneStatus":{"SwitchedLevel":%s,"Zone":{"href":"/zone/1"}}}}""";
+
+        parser.handleMessage(status.formatted("\"On\""));
+        parser.handleMessage(status.formatted("\"Off\""));
+        parser.handleMessage(status.formatted("\"Unknown\""));
+        parser.handleMessage(status.formatted("null"));
+
+        assertEquals(List.of(List.of("OUTPUT", "1", "100"), List.of("OUTPUT", "1", "0")),
+                List.copyOf(switchChild.updates));
+    }
+
+    @Test
     public void unnamedAreasAndZonesDoNotStopDeviceDiscovery() {
         LeapDeviceDiscoveryService discovery = new LeapDeviceDiscoveryService();
         DiscoveryListener listener = mock(DiscoveryListener.class);

@@ -683,6 +683,11 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             } else {
                 // handle switch/dimmer/shade
                 Integer level = zoneStatus.level;
+                if (level == null && zoneStatus.switchedLevelOn()) {
+                    level = 100;
+                } else if (level == null && "Off".equals(zoneStatus.switchedLevel)) {
+                    level = 0;
+                }
                 // An unknown fan speed also arrives here, as Gson reads an unknown enum value as null
                 if (level == null || level < 0 || level > 100) {
                     logger.debug("Ignoring status for zone {} without a level from 0 to 100: {}", zoneStatus.getZone(),
