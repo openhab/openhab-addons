@@ -399,6 +399,9 @@ openhab:send Tedee_Action REFRESH
 A refresh triggers a complete lock refresh rather than updating only the requested channel.
 The API response contains multiple values, so all lock channels and properties are updated together.
 
+Refreshing a keypad channel updates all keypads of the Tedee Cloud Bridge with a single request.
+The name of the connected lock comes from the last successful poll of the bridge, because Tedee limits how often the lock list may be requested.
+
 The default lock polling interval is currently 300 seconds.
 
 ## Local Webhooks

@@ -72,7 +72,14 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     private volatile @Nullable ScheduledFuture<?> deviceRefreshJob;
     private final Object refreshLock = new Object();
     private boolean refreshRunning;
-    private boolean refreshRequested;
+    private boolean bridgeRefreshRequested;
+    private boolean keypadRefreshRequested;
+    /** Set by a successful bridge check and cleared by a failed one. */
+    private volatile @Nullable KnownLocks knownLocks;
+
+    /** Names of the locks by ID, read through the given API session. */
+    private record KnownLocks(TedeeCloudApi api, Map<Integer, String> names) {
+    }
 
     private record KeypadRefreshSession(TedeeCloudApi api, Map<Integer, TedeeKeypadHandler> handlers) {
     }
@@ -116,9 +123,10 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         api = new TedeeCloudApi(client, cfg.personalAccessKey);
         registerChildKeypads();
 
-        scheduler.execute(this::runRefresh);
+        scheduler.execute(this::runBridgeRefresh);
 
-        job = scheduler.scheduleWithFixedDelay(this::runRefresh, cfg.pollInterval, cfg.pollInterval, TimeUnit.SECONDS);
+        job = scheduler.scheduleWithFixedDelay(this::runBridgeRefresh, cfg.pollInterval, cfg.pollInterval,
+                TimeUnit.SECONDS);
     }
 
     private TedeeCloudApi apiOrThrow() {
@@ -240,44 +248,73 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         return !disposed && Objects.equals(api, session);
     }
 
+    private void runBridgeRefresh() {
+        runRefresh(true);
+    }
+
     /**
      * Runs a refresh unless one is already running, in which case that refresh runs once more after it finished.
      *
      * <p>
+     * A bridge refresh checks the bridge and then refreshes the keypads. A keypad refresh only requests the keypads,
+     * because Tedee allows just 10 lock list requests in 10 minutes for a personal access key. When both are
+     * requested while a refresh is running, a single bridge refresh covers them.
+     *
+     * <p>
      * Refreshes are serialized so that the response of an older refresh cannot overwrite the lock, keypad or
      * bridge state already published by a newer one. No lock is held while the cloud requests are made.
+     *
+     * @param includeBridge whether to check the bridge as well, or only refresh the keypads
      */
-    private void runRefresh() {
+    private void runRefresh(boolean includeBridge) {
         synchronized (refreshLock) {
             if (refreshRunning) {
-                refreshRequested = true;
+                if (includeBridge) {
+                    bridgeRefreshRequested = true;
+                } else {
+                    keypadRefreshRequested = true;
+                }
                 return;
             }
             refreshRunning = true;
         }
 
+        boolean checkBridge = includeBridge;
         boolean finished = false;
         try {
             while (true) {
-                check();
+                if (checkBridge) {
+                    check();
+                } else {
+                    refreshKeypads();
+                }
                 synchronized (refreshLock) {
-                    if (disposed || !refreshRequested) {
-                        refreshRequested = false;
-                        refreshRunning = false;
+                    if (disposed || !(bridgeRefreshRequested || keypadRefreshRequested)) {
+                        endRefresh();
                         finished = true;
                         return;
                     }
-                    refreshRequested = false;
+                    checkBridge = bridgeRefreshRequested;
+                    bridgeRefreshRequested = false;
+                    keypadRefreshRequested = false;
                 }
             }
         } finally {
             if (!finished) {
                 synchronized (refreshLock) {
-                    refreshRequested = false;
-                    refreshRunning = false;
+                    endRefresh();
                 }
             }
         }
+    }
+
+    /**
+     * Must be called while holding {@link #refreshLock}.
+     */
+    private void endRefresh() {
+        bridgeRefreshRequested = false;
+        keypadRefreshRequested = false;
+        refreshRunning = false;
     }
 
     private void check() {
@@ -292,12 +329,18 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
             if (!isCurrentApi(currentApi)) {
                 return;
             }
+            Map<Integer, String> lockNames = new HashMap<>();
+            for (TedeeLock lock : locks) {
+                lockNames.put(lock.id, lock.name);
+            }
+            knownLocks = new KnownLocks(currentApi, lockNames);
             updateStatus(ThingStatus.ONLINE);
-            refreshKeypads(currentApi, locks);
+            refreshKeypads();
         } catch (TedeeApiException e) {
             if (!isCurrentApi(currentApi)) {
                 return;
             }
+            knownLocks = null;
             logger.warn("Tedee Cloud check failed: {}", e.getMessage());
 
             ThingStatusDetail detail = e.getStatus() == HttpStatus.UNAUTHORIZED_401
@@ -306,6 +349,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
 
             updateStatus(detail, localizedStatusDescription("status.api-communication-error", e.getMessage()));
         } catch (RuntimeException e) {
+            knownLocks = null;
             logger.error("Unexpected error while checking Tedee Cloud", e);
 
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
@@ -356,6 +400,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         deviceRefreshQueued.set(false);
 
         api = null;
+        knownLocks = null;
         registeredKeypads.clear();
         super.dispose();
     }
@@ -392,7 +437,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
      * <p>
      * Every keypad initialization and every channel REFRESH command calls this method, so at startup it is called
      * many times in quick succession. Requests that arrive while a refresh is still queued are merged into that
-     * refresh, so each burst causes a single set of cloud requests.
+     * refresh, so each burst causes a single keypad request.
      */
     void refreshDevices() {
         if (disposed || !deviceRefreshQueued.compareAndSet(false, true)) {
@@ -406,12 +451,20 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         // Cleared before the refresh so that a request arriving during this refresh queues another one.
         deviceRefreshQueued.set(false);
         if (!disposed && !registeredKeypads.isEmpty()) {
-            runRefresh();
+            runRefresh(false);
         }
     }
 
-    private void refreshKeypads(TedeeCloudApi currentApi, List<TedeeLock> locks) {
-        KeypadRefreshSession session = keypadRefreshSession(currentApi);
+    /**
+     * Refreshes the registered keypads, using the lock names of the last bridge check. Without a successful check
+     * there is nothing to do: the next one refreshes the keypads itself.
+     */
+    private void refreshKeypads() {
+        KnownLocks locks = knownLocks;
+        if (locks == null) {
+            return;
+        }
+        KeypadRefreshSession session = keypadRefreshSession(locks.api());
         if (session == null) {
             return;
         }
@@ -419,7 +472,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         try {
             List<TedeeKeypad> keypads = session.api().getKeypads();
             if (isCurrentSession(session)) {
-                publishKeypadStates(session, keypads, locks);
+                publishKeypadStates(session, keypads, locks.names());
             }
         } catch (TedeeApiException e) {
             logger.debug("Tedee Cloud keypad refresh failed: {}", e.getMessage());
@@ -443,11 +496,8 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         return isCurrentApi(session.api());
     }
 
-    private void publishKeypadStates(KeypadRefreshSession session, List<TedeeKeypad> keypads, List<TedeeLock> locks) {
-        Map<Integer, String> lockNames = new HashMap<>();
-        for (TedeeLock lock : locks) {
-            lockNames.put(lock.id, lock.name);
-        }
+    private void publishKeypadStates(KeypadRefreshSession session, List<TedeeKeypad> keypads,
+            Map<Integer, String> lockNames) {
         Map<Integer, TedeeKeypad> keypadsById = new HashMap<>();
         for (TedeeKeypad keypad : keypads) {
             keypadsById.put(keypad.id, keypad);

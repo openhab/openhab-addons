@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
@@ -24,6 +25,7 @@ import static org.mockito.Mockito.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -257,6 +259,52 @@ class TedeeCloudBridgeHandlerTest {
     }
 
     @Test
+    void shouldRefreshKeypadsWithoutRequestingLocksAgain() throws Exception {
+        HttpClient client = clientReturning(
+                "{\"result\":[{\"id\":456,\"isConnected\":true,\"connectedToLockId\":123}]}");
+        TedeeKeypadHandler keypad = mock(TedeeKeypadHandler.class);
+
+        TestableTedeeCloudBridgeHandler handler = handler(client);
+        handler.registerKeypadHandler(456, keypad);
+        try {
+            handler.initialize();
+            verify(keypad, timeout(5000)).updateKeypadData(any(), eq("Front door"));
+
+            handler.refreshDevices();
+
+            verify(keypad, timeout(5000).times(2)).updateKeypadData(any(), eq("Front door"));
+            verify(client, times(2)).newRequest(KEYPADS_URL);
+            verify(client, times(1)).newRequest(LOCKS_URL);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void shouldNotRefreshKeypadsAfterFailedBridgeCheck() throws Exception {
+        HttpClient client = mock(HttpClient.class);
+        Request request = mock(Request.class, RETURNS_SELF);
+        ContentResponse tooManyRequests = response(HttpStatus.TOO_MANY_REQUESTS_429, "");
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(tooManyRequests);
+
+        TestableTedeeCloudBridgeHandler handler = handler(client);
+        handler.registerKeypadHandler(456, mock(TedeeKeypadHandler.class));
+        try {
+            handler.initialize();
+            verify(client, timeout(5000)).newRequest(LOCKS_URL);
+
+            handler.refreshDevices();
+
+            // The queued refresh is due after 500 ms.
+            verify(client, after(2000).never()).newRequest(KEYPADS_URL);
+            verify(client, times(1)).newRequest(LOCKS_URL);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
     void shouldKeepPollingInitializedKeypadsAfterBridgeReinitialization() throws Exception {
         HttpClient client = clientReturning("{\"result\":[{\"id\":456,\"isConnected\":true}]}");
         TedeeKeypadHandler keypad = mock(TedeeKeypadHandler.class);
@@ -315,12 +363,13 @@ class TedeeCloudBridgeHandlerTest {
             handler.refreshDevices();
 
             // The queued refresh is due after 500 ms; it must wait for the refresh in flight.
-            verify(client, after(2000).times(1)).newRequest(LOCKS_URL);
+            verify(client, after(2000).times(1)).newRequest(KEYPADS_URL);
 
             releaseFirstKeypadRequest.countDown();
 
             verify(keypad, timeout(5000).times(2)).updateKeypadData(any(), any());
-            verify(client, after(1000).times(2)).newRequest(LOCKS_URL);
+            verify(client, after(1000).times(2)).newRequest(KEYPADS_URL);
+            verify(client, times(1)).newRequest(LOCKS_URL);
         } finally {
             releaseFirstKeypadRequest.countDown();
             handler.dispose();
