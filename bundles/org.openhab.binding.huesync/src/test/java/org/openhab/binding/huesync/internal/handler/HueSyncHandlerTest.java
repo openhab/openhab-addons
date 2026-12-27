@@ -27,6 +27,8 @@ import static org.mockito.Mockito.withSettings;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -61,7 +63,9 @@ import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -447,6 +451,39 @@ public class HueSyncHandlerTest {
                     "{\"video\":{\"intensity\":\"subtle\"}}");
             verifyCommandPayload(deviceConnection, connection, "video-backgroundlighting", OnOffType.OFF,
                     "{\"video\":{\"backgroundLighting\":false}}");
+        }
+    }
+
+    @Test
+    @DisplayName("Brightness commands outside the supported range are rejected")
+    void brightnessCommandsRespectSupportedRange() throws Exception {
+        try (var connections = mockConstruction(HueSyncConnection.class, withSettings().defaultAnswer(invocation -> {
+            if ("isRegistered".equals(invocation.getMethod().getName())) {
+                return true;
+            }
+            return Answers.RETURNS_DEFAULTS.answer(invocation);
+        }))) {
+            HueSyncDeviceConnection deviceConnection = new HueSyncDeviceConnection(mock(HttpClient.class),
+                    mock(HueSyncConfiguration.class), exception -> {
+                        throw new AssertionError(exception);
+                    });
+            HueSyncConnection connection = connections.constructed().getFirst();
+            Channel channel = mock(Channel.class);
+            when(channel.getUID()).thenReturn(new ChannelUID(new ThingUID("huesync", "box", "test"),
+                    HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS));
+
+            for (String value : List.of("-1", "201", "-0.1", "200.1", "4294967296")) {
+                assertThat(
+                        deviceConnection.executeCommand(channel, new QuantityType<>(new BigDecimal(value), Units.ONE)),
+                        is(false));
+            }
+            assertThat(mockingDetails(connection).getInvocations().stream()
+                    .anyMatch(invocation -> "executeRequest".equals(invocation.getMethod().getName())), is(false));
+
+            verifyCommandPayload(deviceConnection, connection, "brightness", new QuantityType<>(0, Units.ONE),
+                    "{\"brightness\":0}");
+            verifyCommandPayload(deviceConnection, connection, "brightness", new QuantityType<>(200, Units.ONE),
+                    "{\"brightness\":200}");
         }
     }
 

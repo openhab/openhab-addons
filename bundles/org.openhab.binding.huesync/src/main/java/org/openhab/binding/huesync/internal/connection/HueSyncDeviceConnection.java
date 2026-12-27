@@ -13,6 +13,7 @@
 package org.openhab.binding.huesync.internal.connection;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.URISyntaxException;
 import java.security.cert.CertificateException;
 import java.util.HashMap;
@@ -148,13 +149,20 @@ public class HueSyncDeviceConnection {
             return false;
         }
 
+        String key = path[path.length - 1];
+        if (ENDPOINTS.DATA.BRIGHTNESS.equals(key) && command instanceof QuantityType quantityCommand
+                && (quantityCommand.toBigDecimal().signum() < 0
+                        || quantityCommand.toBigDecimal().compareTo(BigDecimal.valueOf(200)) > 0)) {
+            this.logger.debug("Brightness has to be between 0 and 200 - ignoring command: {}", command);
+            return false;
+        }
+
         ObjectNode payload = HueSyncConnection.OBJECT_MAPPER.createObjectNode();
         ObjectNode target = payload;
         for (int index = 0; index < path.length - 1; index++) {
             target = target.putObject(path[index]);
         }
 
-        String key = path[path.length - 1];
         if (command instanceof QuantityType quantityCommand) {
             target.put(key, quantityCommand.intValue());
         } else if (command instanceof OnOffType) {
