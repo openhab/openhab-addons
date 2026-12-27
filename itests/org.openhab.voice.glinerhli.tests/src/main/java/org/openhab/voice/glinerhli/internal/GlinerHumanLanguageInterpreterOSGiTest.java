@@ -40,6 +40,7 @@ import org.openhab.core.library.items.PlayerItem;
 import org.openhab.core.library.items.RollershutterItem;
 import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.ArithmeticGroupFunction;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.NextPreviousType;
@@ -633,6 +634,37 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
 
         provider.remove(bedroomLights.getName());
         waitForAssert(() -> assertEquals("declined", interpret.get()));
+    }
+
+    @Test
+    public void appliesAllRequestsToItemsOutsideOfAMatchedGroup() throws InterpretationException {
+        TestItemProvider provider = new TestItemProvider();
+        for (String room : List.of("Attic", "Studio")) {
+            GroupItem location = new GroupItem("IT_" + room);
+            location.setLabel(room);
+            location.addTag("Room");
+            SwitchItem light = new SwitchItem("IT_" + room + "_Light");
+            light.setLabel(room + " Light");
+            light.addTag("Switch");
+            light.addTag("Light");
+            light.addGroupName(location.getName());
+            provider.add(location).add(light);
+        }
+        // Holds only one of the lights
+        GroupItem atticLights = new GroupItem("IT_Attic_Lights", new SwitchItem("IT_Attic_Lights_base"),
+                new ArithmeticGroupFunction.Or(OnOffType.ON, OnOffType.OFF));
+        atticLights.setLabel("Attic Lights");
+        provider.add(atticLights);
+        registerItems(provider);
+        atticLights.addMember(Objects.requireNonNull(itemRegistry.get("IT_Attic_Light")));
+
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.TURN_OFF, 0.92f, "lights", null, null, true)),
+                uniformEmbedder(), new GlinerHliConfiguration());
+        interpreter.interpret(Locale.ENGLISH, "Turn off all lights");
+        // The group switches its light, and the lights outside of it are not left out
+        assertCommands(Map.of("IT_Attic_Lights", OnOffType.OFF, "IT_Studio_Light", OnOffType.OFF, KITCHEN_CEILING_LIGHT,
+                OnOffType.OFF, "IT_Kitchen_Counter_Light", OnOffType.OFF, "IT_LivingRoom_Light", OnOffType.OFF));
     }
 
     @Test

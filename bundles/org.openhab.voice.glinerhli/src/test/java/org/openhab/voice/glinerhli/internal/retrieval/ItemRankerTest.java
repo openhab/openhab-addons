@@ -37,6 +37,8 @@ import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.library.items.NumberItem;
 import org.openhab.core.library.items.StringItem;
 import org.openhab.core.library.items.SwitchItem;
+import org.openhab.core.library.types.ArithmeticGroupFunction;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.semantics.Equipment;
 import org.openhab.core.semantics.Location;
 import org.openhab.core.semantics.SemanticTagRegistry;
@@ -45,6 +47,7 @@ import org.openhab.core.types.CommandDescriptionBuilder;
 import org.openhab.core.types.CommandOption;
 import org.openhab.voice.glinerhli.internal.Intent;
 import org.openhab.voice.glinerhli.internal.extraction.ParsedUtterance;
+import org.openhab.voice.glinerhli.internal.item.ItemSupport;
 import org.openhab.voice.glinerhli.internal.language.LanguageRegistry;
 
 /**
@@ -298,7 +301,7 @@ class ItemRankerTest {
         }
         List<IndexedItem> indexed = new ArrayList<>();
         for (Item item : items.values()) {
-            if (!(item instanceof GroupItem)) {
+            if (!(item instanceof GroupItem) || ItemSupport.isAggregatingGroup(item)) {
                 indexed.add(index(item));
             }
         }
@@ -341,6 +344,50 @@ class ItemRankerTest {
     void appliesAllRequestsToEveryMatchingItem() {
         assertEquals(Set.of("KitchenLight", "LivingRoomLight"),
                 Set.copyOf(rank(turnOn("ceiling lights", null, true), "turn on all ceiling lights", null)));
+    }
+
+    private void addLightGroup(String name, String label, String... members) {
+        GroupItem group = new GroupItem(name, new SwitchItem("base"),
+                new ArithmeticGroupFunction.Or(OnOffType.ON, OnOffType.OFF));
+        add(group, label, null);
+        for (String member : members) {
+            group.addMember(Objects.requireNonNull(items.get(member)));
+        }
+    }
+
+    private void addBedroomLight() {
+        add(new GroupItem("Bedroom"), "Bedroom", null, "Room");
+        add(new SwitchItem("BedroomLight"), "Ceiling Light", "Bedroom", "Control", "Light");
+    }
+
+    private List<String> turnOffAllLights(@Nullable String speakerLocation) {
+        return rank(new ParsedUtterance(Intent.TURN_OFF, 0.9f, "lights", null, null, true), "Turn off all lights",
+                speakerLocation);
+    }
+
+    @Test
+    void appliesAllRequestsToItemsOutsideOfAMatchedGroup() {
+        addBedroomLight();
+        addLightGroup("KitchenLights", "Kitchen Lights", "KitchenLight");
+
+        // The group commands the kitchen light, which is not commanded a second time
+        for (String speakerLocation : new @Nullable String[] { null, "LivingRoom" }) {
+            List<String> matches = turnOffAllLights(speakerLocation);
+            assertEquals(3, matches.size());
+            assertEquals(Set.of("KitchenLights", "LivingRoomLight", "BedroomLight"), Set.copyOf(matches));
+        }
+    }
+
+    @Test
+    void appliesAllRequestsToAMatchedGroupContainingAllOtherMatches() {
+        addBedroomLight();
+        addLightGroup("AllLights", "Lights", "KitchenLight", "LivingRoomLight", "BedroomLight");
+        assertEquals(List.of("AllLights"), turnOffAllLights(null));
+
+        // Also with a nested group among the matches
+        addLightGroup("KitchenLights", "Kitchen Lights", "KitchenLight");
+        addLightGroup("AllLights", "Lights", "KitchenLights", "LivingRoomLight", "BedroomLight");
+        assertEquals(List.of("AllLights"), turnOffAllLights(null));
     }
 
     @Test

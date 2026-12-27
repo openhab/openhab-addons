@@ -23,6 +23,7 @@ import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.ItemUtil;
@@ -500,25 +501,41 @@ final class ItemRanker {
     }
 
     /**
-     * Selects the items an "all" request applies to: a matched group with a group function on its own, otherwise all
-     * candidates scoring close to the best one. The matched items are commanded directly rather than through a common
-     * parent group, as such a group may contain more items, e.g. all lights of the house for "all kitchen lights".
+     * Selects the items an "all" request applies to: all candidates scoring close to the best item. Of these, members
+     * of a matched group with a group function are left out, as the group stands for them. The group is thus selected
+     * on
+     * its own only if it contains all other matches, e.g. not "Kitchen Lights" for "all lights" if there are lights in
+     * other rooms. A common parent group that does not match itself is never used, as it may contain more items, e.g.
+     * all lights of the house for "all kitchen lights".
      */
     private static List<Candidate> resolveAllScopeMatches(List<Candidate> sortedCandidates) {
-        Candidate first = sortedCandidates.getFirst();
-        if (ItemSupport.isAggregatingGroup(first.scored().item())) {
-            return List.of(first);
-        }
-
-        float cutoff = first.scored().score() - ALL_SCOPE_SIMILARITY_MARGIN;
-        List<Candidate> withinMargin = new ArrayList<>();
+        // A group often scores higher than the items, as its label names them in the plural like the request does.
+        // So the items are compared with the best of them, not with the group.
+        Candidate best = sortedCandidates.stream()
+                .filter(candidate -> !ItemSupport.isAggregatingGroup(candidate.scored().item())).findFirst()
+                .orElse(sortedCandidates.getFirst());
+        float cutoff = best.scored().score() - ALL_SCOPE_SIMILARITY_MARGIN;
+        List<Candidate> matches = new ArrayList<>();
         for (Candidate candidate : sortedCandidates) {
             if (candidate.scored().score() < cutoff) {
                 break;
             }
-            withinMargin.add(candidate);
+            if (matches.stream().noneMatch(match -> aggregates(match, candidate))) {
+                matches.removeIf(match -> aggregates(candidate, match));
+                matches.add(candidate);
+            }
         }
-        return withinMargin;
+        return matches;
+    }
+
+    /**
+     * Returns {@code true} if the first candidate is a group with a group function that contains the second one,
+     * directly or through other groups.
+     */
+    private static boolean aggregates(Candidate group, Candidate member) {
+        Item memberItem = member.scored().item();
+        return group.scored().item() instanceof GroupItem groupItem && ItemSupport.isAggregatingGroup(groupItem)
+                && !groupItem.getMembers(item -> item.getName().equals(memberItem.getName())).isEmpty();
     }
 
     /**
