@@ -317,7 +317,7 @@ public class TailwindHandlerTest {
     }
 
     @Test
-    public void removingTheThingStopsTheStatusReports() {
+    public void removingTheThingStopsTheStatusReports() throws Exception {
         CountDownLatch releaseRegistration = new CountDownLatch(1);
         controller.answerWith(received -> {
             if ("notify_url".equals(received.name()) && received.value().get("enable").getAsInt() == 1) {
@@ -338,6 +338,9 @@ public class TailwindHandlerTest {
 
             handler.handleRemoval();
             handler.dispose();
+            // The controller could process a request to stop before the registration that is still in progress
+            Thread.sleep(500);
+            assertEquals(1, controller.requestsNamed("notify_url").size());
         } finally {
             releaseRegistration.countDown();
         }
@@ -347,6 +350,40 @@ public class TailwindHandlerTest {
         assertEquals(registered, last.value().get("url").getAsString());
         assertEquals(0, last.value().get("enable").getAsInt());
         verifyStatus(ThingStatus.REMOVED, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    public void removalDuringAStatusRequestDoesNotRegisterAgain() throws Exception {
+        initializeOnline();
+        CountDownLatch statusRequested = new CountDownLatch(1);
+        CountDownLatch releaseStatus = new CountDownLatch(1);
+        controller.answerWith(received -> {
+            if ("dev_st".equals(received.name())) {
+                statusRequested.countDown();
+                try {
+                    assertTrue(releaseStatus.await(2L * WAIT_MS, TimeUnit.MILLISECONDS));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(e);
+                }
+                return new Answer(200, FakeController.STATUS);
+            }
+            return new Answer(200, FakeController.OK);
+        });
+        FutureTask<@Nullable Void> poll = new FutureTask<>(handler::poll, null);
+        Thread.startVirtualThread(poll);
+        try {
+            assertTrue(statusRequested.await(WAIT_MS, TimeUnit.MILLISECONDS));
+            handler.handleRemoval();
+            awaitRequests("notify_url", 2);
+        } finally {
+            releaseStatus.countDown();
+        }
+        poll.get(WAIT_MS, TimeUnit.MILLISECONDS);
+
+        List<Received> requests = controller.requestsNamed("notify_url");
+        assertEquals(2, requests.size());
+        assertEquals(0, requests.get(1).value().get("enable").getAsInt());
     }
 
     @Test
