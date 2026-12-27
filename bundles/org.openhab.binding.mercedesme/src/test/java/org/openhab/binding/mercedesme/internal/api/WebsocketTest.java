@@ -161,8 +161,10 @@ public class WebsocketTest {
 
         ws.onConnectFailed(attempt, new TimeoutException("Total timeout 30000 ms elapsed"));
 
-        assertEquals(Websocket.WebsocketState.DISCONNECTED, ws.state,
-                "a failed connect must end the STARTED state so the next refresh can connect again");
+        // Asynchronous cleanup may already have advanced DISCONNECTED to STOPPED.
+        Websocket.WebsocketState state = ws.state;
+        assertTrue(state == Websocket.WebsocketState.DISCONNECTED || state == Websocket.WebsocketState.STOPPED,
+                () -> "Expected DISCONNECTED or STOPPED after a failed connect, got " + state);
     }
 
     @Test
