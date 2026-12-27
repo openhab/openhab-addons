@@ -83,6 +83,17 @@ public class ZmAuth {
         return isAuthorized;
     }
 
+    /**
+     * Cached login state without contacting ZoneMinder. Token renewal stays on the refresh job.
+     */
+    public synchronized boolean hasCachedAuthorization() {
+        if (!usingAuthorization) {
+            return true;
+        }
+        String token = accessToken;
+        return isAuthorized && token != null && !token.isEmpty() && !isExpired(accessTokenExpiresAt);
+    }
+
     private void checkTokens() {
         if (isExpired(refreshTokenExpiresAt)) {
             getNewRefreshToken();

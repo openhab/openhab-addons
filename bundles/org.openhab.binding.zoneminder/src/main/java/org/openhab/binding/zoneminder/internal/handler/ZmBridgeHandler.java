@@ -105,7 +105,7 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
 
     private @Nullable Future<?> refreshMonitorsJob;
 
-    private List<Monitor> savedMonitors = new ArrayList<>();
+    private volatile ZmMonitorCache.State monitorState = ZmMonitorCache.State.unloaded();
 
     private String host = "";
     private boolean useSSL;
@@ -206,13 +206,12 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
             updateState(urlChannelId, UnDefType.UNDEF);
         } else if (command instanceof StringType stringCommand) {
             String id = stringCommand.toString();
-            List<Monitor> monitors = savedMonitors;
-            if (!ZmMonitorCache.isUsableMonitorId(monitors, id)) {
+            if (!ZmMonitorCache.isUsableMonitorId(monitorState, id)) {
                 updateState(monitorIdChannelId, UnDefType.UNDEF);
                 updateState(urlChannelId, UnDefType.UNDEF);
                 return;
             }
-            if (!zmAuth.isAuthorized()) {
+            if (!zmAuth.hasCachedAuthorization()) {
                 logger.debug("Bridge: Not authorized; skipping stream URL update for monitor {}", id);
                 return;
             }
@@ -244,7 +243,7 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
     }
 
     public List<Monitor> getSavedMonitors() {
-        return savedMonitors;
+        return monitorState.monitors();
     }
 
     public Gson getGson() {
@@ -317,48 +316,53 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
     }
 
     @SuppressWarnings("null")
-    private synchronized List<Monitor> getMonitors() {
-        List<Monitor> monitorList = new ArrayList<>();
+    private synchronized @Nullable List<Monitor> getMonitors() {
         if (!zmAuth.isAuthorized()) {
-            return monitorList;
+            return null;
         }
         try {
             String response = executeGet(buildUrl("/api/monitors.json"));
-            MonitorsDTO monitorsDTO = GSON.fromJson(response, MonitorsDTO.class);
-            if (monitorsDTO != null && monitorsDTO.monitorItems != null) {
-                List<StateOption> options = new ArrayList<>();
-                for (MonitorItemDTO monitorItemDTO : monitorsDTO.monitorItems) {
-                    MonitorDTO monitorDTO = monitorItemDTO.monitor;
-                    MonitorStatusDTO monitorStatusDTO = monitorItemDTO.monitorStatus;
-                    if (monitorDTO != null && monitorStatusDTO != null) {
-                        Monitor monitor = new Monitor(monitorDTO.id, monitorDTO.name, monitorDTO.function,
-                                monitorDTO.enabled, monitorStatusDTO.status);
-                        extractEventCounts(monitor, monitorItemDTO);
-                        monitor.setImageUrl(buildStreamUrl(monitorDTO.id, STREAM_IMAGE));
-                        monitor.setVideoUrl(buildStreamUrl(monitorDTO.id, STREAM_VIDEO));
-                        monitorList.add(monitor);
-                        options.add(new StateOption(monitorDTO.id, "Monitor " + monitorDTO.id));
-                    }
-                }
-                // Update state options
-                stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_IMAGE_MONITOR_ID),
-                        options);
-                stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_VIDEO_MONITOR_ID),
-                        options);
-                // Only update alarm and event info for monitors whose handlers are initialized
-                Set<String> ids = monitorHandlers.keySet();
-                for (Monitor m : monitorList) {
-                    if (ids.contains(m.getId())) {
-                        m.setState(getState(m.getId()));
-                        m.setLastEvent(getLastEvent(m.getId()));
-                    }
-                }
-                updateRunStates();
+            if (response == null) {
+                return null;
             }
+            MonitorsDTO monitorsDTO = GSON.fromJson(response, MonitorsDTO.class);
+            if (monitorsDTO == null || monitorsDTO.monitorItems == null) {
+                return null;
+            }
+            List<Monitor> monitorList = new ArrayList<>();
+            List<StateOption> options = new ArrayList<>();
+            for (MonitorItemDTO monitorItemDTO : monitorsDTO.monitorItems) {
+                MonitorDTO monitorDTO = monitorItemDTO.monitor;
+                MonitorStatusDTO monitorStatusDTO = monitorItemDTO.monitorStatus;
+                if (monitorDTO != null && monitorStatusDTO != null) {
+                    Monitor monitor = new Monitor(monitorDTO.id, monitorDTO.name, monitorDTO.function,
+                            monitorDTO.enabled, monitorStatusDTO.status);
+                    extractEventCounts(monitor, monitorItemDTO);
+                    monitor.setImageUrl(buildStreamUrl(monitorDTO.id, STREAM_IMAGE));
+                    monitor.setVideoUrl(buildStreamUrl(monitorDTO.id, STREAM_VIDEO));
+                    monitorList.add(monitor);
+                    options.add(new StateOption(monitorDTO.id, "Monitor " + monitorDTO.id));
+                }
+            }
+            // Update state options
+            stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_IMAGE_MONITOR_ID),
+                    options);
+            stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_VIDEO_MONITOR_ID),
+                    options);
+            // Only update alarm and event info for monitors whose handlers are initialized
+            Set<String> ids = monitorHandlers.keySet();
+            for (Monitor m : monitorList) {
+                if (ids.contains(m.getId())) {
+                    m.setState(getState(m.getId()));
+                    m.setLastEvent(getLastEvent(m.getId()));
+                }
+            }
+            updateRunStates();
+            return monitorList;
         } catch (JsonSyntaxException e) {
             logger.debug("Bridge: JsonSyntaxException: {}", e.getMessage(), e);
         }
-        return monitorList;
+        return null;
     }
 
     private void extractEventCounts(Monitor monitor, MonitorItemDTO monitorItemDTO) {
@@ -620,16 +624,20 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
         return false;
     }
 
-    @SuppressWarnings("null")
     private void refreshMonitors() {
+        @Nullable
         List<Monitor> monitors = getMonitors();
-        savedMonitors = ZmMonitorCache.applyRefresh(savedMonitors, monitors);
-        if (monitors.isEmpty()) {
-            logger.debug("Bridge: Monitor refresh returned no monitors, keeping last known list of {} monitors",
-                    savedMonitors.size());
+        ZmMonitorCache.State previous = monitorState;
+        monitorState = ZmMonitorCache.applyRefresh(previous, monitors);
+        if (monitors == null) {
+            logger.debug("Bridge: Monitor refresh failed, keeping last known list of {} monitors",
+                    previous.monitors().size());
             return;
         }
-        for (Monitor monitor : savedMonitors) {
+        if (monitors.isEmpty()) {
+            logger.debug("Bridge: Monitor refresh returned an empty monitor list");
+        }
+        for (Monitor monitor : monitorState.monitors()) {
             ZmMonitorHandler handler = monitorHandlers.get(monitor.getId());
             if (handler != null) {
                 handler.updateStatus(monitor);

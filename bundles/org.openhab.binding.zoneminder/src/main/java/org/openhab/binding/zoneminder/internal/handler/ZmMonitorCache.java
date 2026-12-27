@@ -13,8 +13,10 @@
 package org.openhab.binding.zoneminder.internal.handler;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
  * Policy for the bridge monitor list used to validate stream-URL commands.
@@ -24,28 +26,43 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 final class ZmMonitorCache {
 
+    private static final Pattern MONITOR_ID = Pattern.compile("[1-9][0-9]*");
+
     private ZmMonitorCache() {
     }
 
     /**
-     * Keep the last successful monitor list when a refresh returns nothing.
-     * An empty result is how the bridge reports HTTP, parse, and auth failures.
+     * Snapshot of the last successfully loaded monitor list.
+     * {@code loaded} is false until the first successful fetch, including a successful empty list.
      */
-    static List<Monitor> applyRefresh(List<Monitor> previous, List<Monitor> refreshed) {
-        return refreshed.isEmpty() ? previous : refreshed;
+    record State(List<Monitor> monitors, boolean loaded) {
+        static State unloaded() {
+            return new State(List.of(), false);
+        }
     }
 
     /**
-     * Unknown IDs are rejected only after at least one successful refresh.
-     * An empty cache must not treat a still-valid ID as invalid.
+     * Keep the previous list when the fetch failed ({@code refreshed == null}).
+     * A successful empty list is applied so deleted monitors are not kept.
      */
-    static boolean isUsableMonitorId(List<Monitor> monitors, String id) {
-        if (id.isBlank()) {
+    static State applyRefresh(State previous, @Nullable List<Monitor> refreshed) {
+        if (refreshed == null) {
+            return previous;
+        }
+        return new State(List.copyOf(refreshed), true);
+    }
+
+    /**
+     * Monitor IDs are ZoneMinder autoincrement integers.
+     * Membership is checked only after a successful fetch; until then any positive decimal ID is allowed.
+     */
+    static boolean isUsableMonitorId(State state, String id) {
+        if (!MONITOR_ID.matcher(id).matches()) {
             return false;
         }
-        if (monitors.isEmpty()) {
+        if (!state.loaded()) {
             return true;
         }
-        return monitors.stream().anyMatch(monitor -> id.equals(monitor.getId()));
+        return state.monitors().stream().anyMatch(monitor -> id.equals(monitor.getId()));
     }
 }

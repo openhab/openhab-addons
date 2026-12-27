@@ -14,11 +14,11 @@ package org.openhab.binding.zoneminder.internal.handler;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
-import static org.hamcrest.Matchers.sameInstance;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.zoneminder.internal.handler.ZmMonitorCache.State;
 
 /**
  * @author Zachary Christiansen - Initial contribution
@@ -29,42 +29,69 @@ class ZmMonitorCacheTest {
     private static final Monitor KNOX = new Monitor("2", "Knox", "Mocord", "1", "Connected");
 
     @Test
-    void emptyRefreshKeepsPreviousMonitors() {
-        List<Monitor> previous = List.of(LIVING, KNOX);
+    void failedRefreshKeepsPreviousMonitors() {
+        State previous = ZmMonitorCache.applyRefresh(State.unloaded(), List.of(LIVING, KNOX));
 
-        List<Monitor> applied = ZmMonitorCache.applyRefresh(previous, List.of());
+        State applied = ZmMonitorCache.applyRefresh(previous, null);
 
-        assertThat(applied, sameInstance(previous));
+        assertThat(applied, is(previous));
+        assertThat(applied.loaded(), is(true));
+        assertThat(applied.monitors(), is(List.of(LIVING, KNOX)));
     }
 
     @Test
     void successfulRefreshReplacesPreviousMonitors() {
-        List<Monitor> previous = List.of(LIVING);
+        State previous = ZmMonitorCache.applyRefresh(State.unloaded(), List.of(LIVING));
         List<Monitor> refreshed = List.of(KNOX);
 
-        List<Monitor> applied = ZmMonitorCache.applyRefresh(previous, refreshed);
+        State applied = ZmMonitorCache.applyRefresh(previous, refreshed);
 
-        assertThat(applied, sameInstance(refreshed));
+        assertThat(applied.loaded(), is(true));
+        assertThat(applied.monitors(), is(refreshed));
+    }
+
+    @Test
+    void successfulEmptyListClearsPreviousMonitors() {
+        State previous = ZmMonitorCache.applyRefresh(State.unloaded(), List.of(LIVING, KNOX));
+
+        State applied = ZmMonitorCache.applyRefresh(previous, List.of());
+
+        assertThat(applied.loaded(), is(true));
+        assertThat(applied.monitors().isEmpty(), is(true));
+        assertThat(ZmMonitorCache.isUsableMonitorId(applied, "1"), is(false));
     }
 
     @Test
     void knownMonitorIdIsUsableAfterSuccessfulRefresh() {
-        assertThat(ZmMonitorCache.isUsableMonitorId(List.of(LIVING, KNOX), "2"), is(true));
+        State state = ZmMonitorCache.applyRefresh(State.unloaded(), List.of(LIVING, KNOX));
+
+        assertThat(ZmMonitorCache.isUsableMonitorId(state, "2"), is(true));
     }
 
     @Test
     void unknownMonitorIdIsRejectedAfterSuccessfulRefresh() {
-        assertThat(ZmMonitorCache.isUsableMonitorId(List.of(LIVING, KNOX), "4"), is(false));
+        State state = ZmMonitorCache.applyRefresh(State.unloaded(), List.of(LIVING, KNOX));
+
+        assertThat(ZmMonitorCache.isUsableMonitorId(state, "4"), is(false));
     }
 
     @Test
-    void emptyCacheDoesNotRejectAMonitorId() {
-        assertThat(ZmMonitorCache.isUsableMonitorId(List.of(), "1"), is(true));
+    void unloadedCacheAllowsPositiveDecimalMonitorId() {
+        assertThat(ZmMonitorCache.isUsableMonitorId(State.unloaded(), "1"), is(true));
+        assertThat(ZmMonitorCache.isUsableMonitorId(State.unloaded(), "18"), is(true));
     }
 
     @Test
-    void blankMonitorIdIsNeverUsable() {
-        assertThat(ZmMonitorCache.isUsableMonitorId(List.of(), " "), is(false));
-        assertThat(ZmMonitorCache.isUsableMonitorId(List.of(LIVING), ""), is(false));
+    void monitorIdMustBePositiveDecimal() {
+        State unloaded = State.unloaded();
+        State loaded = ZmMonitorCache.applyRefresh(unloaded, List.of(LIVING));
+
+        assertThat(ZmMonitorCache.isUsableMonitorId(unloaded, " "), is(false));
+        assertThat(ZmMonitorCache.isUsableMonitorId(unloaded, ""), is(false));
+        assertThat(ZmMonitorCache.isUsableMonitorId(unloaded, "0"), is(false));
+        assertThat(ZmMonitorCache.isUsableMonitorId(unloaded, "01"), is(false));
+        assertThat(ZmMonitorCache.isUsableMonitorId(unloaded, "abc"), is(false));
+        assertThat(ZmMonitorCache.isUsableMonitorId(unloaded, "2a"), is(false));
+        assertThat(ZmMonitorCache.isUsableMonitorId(loaded, ""), is(false));
     }
 }
