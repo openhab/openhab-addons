@@ -70,6 +70,7 @@
 			<channel id="jammed" typeId="jammed"/>
 			<channel id="connected" typeId="connected"/>
 			<channel id="action" typeId="action"/>
+			<channel id="pin-result" typeId="pin-result"/>
 
 			<channel id="auto-lock-enabled" typeId="setting-switch"/>
 			<channel id="auto-lock-delay" typeId="setting-number"/>
@@ -92,6 +93,7 @@
 			<property name="serialNumber"/>
 			<property name="deviceType"/>
 			<property name="firmwareVersion"/>
+			<property name="thingTypeVersion">1</property>
 		</properties>
 
 		<config-description>
@@ -103,6 +105,25 @@
 				<label>Poll Interval</label>
 				<description>Interval in seconds for reading the lock status.</description>
 				<default>300</default>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="keypad">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="cloud-bridge"/>
+		</supported-bridge-type-refs>
+		<label>Tedee Keypad</label>
+		<description>State of a Tedee keypad reported by the Tedee Cloud API.</description>
+		<channels>
+			<channel id="battery" typeId="system.battery-level"/>
+			<channel id="keypad-connected" typeId="keypad-connected"/>
+			<channel id="connected-lock" typeId="connected-lock"/>
+		</channels>
+		<config-description>
+			<parameter name="keypadId" type="integer" min="1" required="true">
+				<label>Keypad ID</label>
+				<description>Numeric Tedee keypad ID.</description>
 			</parameter>
 		</config-description>
 	</thing-type>
@@ -214,6 +235,36 @@
 				<option value="PULL">Pull</option>
 			</options>
 		</command>
+	</channel-type>
+
+	<channel-type id="pin-result">
+		<item-type>String</item-type>
+		<label>PIN Result</label>
+		<description>Result of the last PIN creation through the createPin action.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="keypad-connected">
+		<item-type>Switch</item-type>
+		<label>Keypad Connected</label>
+		<description>Whether the keypad is connected to the Tedee Cloud.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="connected-lock">
+		<item-type>String</item-type>
+		<label>Connected Lock</label>
+		<description>Name of the lock the accessory is paired with.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
 	</channel-type>
 
 	<!-- Read-only boolean settings -->

@@ -365,31 +365,29 @@ public final class EventAttribute<VALUE_TYPE, STATE_TYPE extends State> {
         if (messages == null || messages.isEmpty()) {
             return StringType.EMPTY;
         } else {
-            final String messageTexts = messages //
-                    .stream()//
-                    .filter((Message message) -> message.getC() != null) //
-                    .map(Message::getC) //
-                    .distinct() //
-                    .map(MessageCodes::getMessage) //
-                    .filter((String messageText) -> !messageText.isEmpty()) //
-                    .collect(Collectors.joining(" - "));
-
-            return new StringType(messageTexts);
+            return new StringType(String.join(" - ", mapMessagesToList(messages)));
         }
     }
 
     /**
      * Maps the status codes from the messages into string list.
+     * The text for "no delay reason" is omitted if the messages also contain an actual delay reason.
      */
     private static List<String> mapMessagesToList(final @Nullable List<Message> messages) {
         if (messages == null || messages.isEmpty()) {
             return List.of();
         } else {
-            return messages //
+            final List<Integer> codes = messages //
                     .stream()//
                     .filter((Message message) -> message.getC() != null) //
                     .map(Message::getC) //
                     .distinct() //
+                    .collect(Collectors.toList());
+            final boolean hasDelayReason = codes.stream().anyMatch(MessageCodes::isDelayReason);
+
+            return codes //
+                    .stream()//
+                    .filter((Integer code) -> !hasDelayReason || code != MessageCodes.NO_DELAY_REASON) //
                     .map(MessageCodes::getMessage) //
                     .filter((String messageText) -> !messageText.isEmpty()) //
                     .collect(Collectors.toList());

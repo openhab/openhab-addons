@@ -16,14 +16,17 @@ import java.io.IOException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.StreamReadConstraints;
-import com.fasterxml.jackson.core.StreamReadFeature;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.dataformat.cbor.CBORFactory;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamReadFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.dataformat.cbor.CBORFactory;
+import tools.jackson.dataformat.cbor.CBORReadFeature;
 
 /**
  * Bounded CBOR representations with unambiguous map keys for the appliance's OIC 1.1 interface.
@@ -33,8 +36,9 @@ import com.google.gson.JsonParseException;
 @NonNullByDefault
 final class Cbor {
     static final int MAX_BODY_SIZE = 65536;
-    private static final ObjectMapper MAPPER = new ObjectMapper(CBORFactory
-            .builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).streamReadConstraints(StreamReadConstraints
+    private static final ObjectMapper MAPPER = new ObjectMapper(CBORFactory.builder()
+            .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+            .disable(CBORReadFeature.READ_SIMPLE_VALUE_AS_EMBEDDED_OBJECT).streamReadConstraints(StreamReadConstraints
                     .builder().maxNestingDepth(64).maxStringLength(MAX_BODY_SIZE).maxNumberLength(100).build())
             .build());
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -56,7 +60,7 @@ final class Cbor {
             } catch (JsonParseException e) {
                 throw new IOException("Invalid CBOR representation");
             }
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IOException("Invalid CBOR representation");
         }
     }
@@ -68,7 +72,7 @@ final class Cbor {
                 throw new IOException("CBOR representation is too large");
             }
             return result;
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new IOException("Cannot encode appliance CBOR representation");
         }
     }

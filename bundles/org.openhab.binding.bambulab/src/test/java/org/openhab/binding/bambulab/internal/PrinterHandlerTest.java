@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.bambulab.internal;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.stream;
 import static java.util.function.Predicate.not;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,13 +48,10 @@ import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import pl.grzeslowski.jbambuapi.mqtt.PrinterClient;
 import pl.grzeslowski.jbambuapi.mqtt.PrinterClient.Channel.Command;
 import pl.grzeslowski.jbambuapi.mqtt.PrinterClient.Channel.PrintSpeedCommand;
-import pl.grzeslowski.jbambuapi.mqtt.Report;
+import pl.grzeslowski.jbambuapi.mqtt.PrinterWatcher;
 
 /**
  * @author Martin Grześlowski - Initial contribution
@@ -145,7 +143,7 @@ class PrinterHandlerTest {
 
     @Test
     @DisplayName("after a reconnect the AMS reports still reach the AMS handler")
-    void amsSurvivesReconnect() throws Exception {
+    void amsSurvivesReconnect() {
         // given an AMS registered with the printer
         var ams = mock(AmsDeviceHandler.class);
         when(ams.getAmsNumber()).thenReturn(1);
@@ -154,9 +152,12 @@ class PrinterHandlerTest {
 
         // when the connection is lost and made again
         printerHandler.reconnectNow();
-        var report = new ObjectMapper().configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false).readValue(
-                "{\"print\":{\"ams\":{\"ams\":[{\"id\":\"0\",\"humidity_raw\":\"5\",\"tray\":[]}]}}}", Report.class);
-        printerHandler.newState(report, report);
+        try (var watcher = new PrinterWatcher()) {
+            watcher.subscribe(printerHandler);
+            watcher.consume("device/test/report", """
+                    {"print":{"ams":{"ams":[{"id":"0","humidity_raw":"5","tray":[]}]}}}
+                    """.getBytes(UTF_8));
+        }
 
         // then the AMS thing (which stayed ONLINE and is never initialized again) still gets its reports
         verify(ams).updateAms(any());
