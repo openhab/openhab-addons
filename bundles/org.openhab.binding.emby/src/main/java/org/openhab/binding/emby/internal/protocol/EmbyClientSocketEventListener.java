@@ -13,6 +13,7 @@
 package org.openhab.binding.emby.internal.protocol;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.websocket.api.Session;
 import org.openhab.binding.emby.internal.model.EmbyPlayStateModel;
 
 /**
@@ -30,8 +31,9 @@ public interface EmbyClientSocketEventListener {
      * Implementers should handle the new {@link EmbyPlayStateModel} accordingly.
      *
      * @param playstate the updated playback state information
+     * @param originating the WebSocket session that delivered the payload
      */
-    void handleEvent(EmbyPlayStateModel playstate);
+    void handleEvent(EmbyPlayStateModel playstate, Session originating);
 
     /**
      * Called when the connection to the Emby server has been successfully opened.

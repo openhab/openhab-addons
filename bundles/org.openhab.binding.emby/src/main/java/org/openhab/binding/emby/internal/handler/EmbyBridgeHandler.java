@@ -157,14 +157,8 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
                 return;
             }
 
-            ScheduledFuture<?> checker = exec.scheduleWithFixedDelay(() -> {
-                if (!isCurrentInitialization(id)) {
-                    return;
-                }
-                if (!conn.checkConnection()) {
-                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionLost");
-                }
-            }, CONNECTION_CHECK_INTERVAL_MS, CONNECTION_CHECK_INTERVAL_MS, TimeUnit.MILLISECONDS);
+            ScheduledFuture<?> checker = exec.scheduleWithFixedDelay(() -> recoverDisconnectedConnection(id, conn),
+                    CONNECTION_CHECK_INTERVAL_MS, CONNECTION_CHECK_INTERVAL_MS, TimeUnit.MILLISECONDS);
             synchronized (connectionLock) {
                 if (isCurrentInitialization(id)) {
                     this.connectionCheckerFuture = checker;
@@ -241,8 +235,29 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
         }
     }
 
+    /**
+     * Marks the bridge offline only while {@code conn} still belongs to {@code id}
+     * and is disconnected, then starts reconnect. Reconnect is not scheduled
+     * before the status write so a zero-delay open cannot be overwritten as
+     * {@code OFFLINE}.
+     */
+    void recoverDisconnectedConnection(int id, EmbyConnection conn) {
+        if (!isCurrentInitialization(id) || !Objects.equals(this.connection, conn) || conn.isConnected()) {
+            return;
+        }
+        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionLost");
+        if (!isCurrentInitialization(id) || !Objects.equals(this.connection, conn) || conn.isConnected()) {
+            return;
+        }
+        conn.attemptReconnect();
+    }
+
     @Override
-    public void handleEvent(EmbyPlayStateModel playstate, String hostname, int embyport) {
+    public void handleEvent(EmbyPlayStateModel playstate, String hostname, int embyport, EmbyConnection source) {
+        if (!Objects.equals(this.connection, source)) {
+            logger.debug("Ignoring playback event from superseded Emby connection");
+            return;
+        }
         final EmbyClientDiscoveryService service = this.clientDiscoveryService;
         final EmbyBridgeConfiguration cfg = requireNonNull(this.config, "config must not be null");
 

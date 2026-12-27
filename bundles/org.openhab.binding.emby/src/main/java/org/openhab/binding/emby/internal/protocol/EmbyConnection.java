@@ -20,6 +20,7 @@ import java.util.concurrent.ScheduledExecutorService;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.emby.internal.EmbyBridgeListener;
 import org.openhab.binding.emby.internal.model.EmbyPlayStateModel;
@@ -127,21 +128,34 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
     }
 
     @Override
-    public void handleEvent(EmbyPlayStateModel playstate) {
+    public synchronized void handleEvent(EmbyPlayStateModel playstate, Session originating) {
+        if (disposed) {
+            return;
+        }
+        final EmbyClientSocket sock = this.socket;
+        if (sock == null || !sock.isCurrentSession(originating)) {
+            logger.debug("Ignoring playback event from superseded websocket session");
+            return;
+        }
         logger.debug("Received event from EMBY server, passing to bridge: host={}, port={}", hostname, embyport);
-        listener.handleEvent(playstate, hostname, embyport);
+        listener.handleEvent(playstate, hostname, embyport, this);
     }
 
-    public boolean checkConnection() {
+    public boolean isConnected() {
         final EmbyClientSocket sock = this.socket;
-        if (sock == null || !sock.isConnected()) {
-            logger.debug("Connection down, scheduling reconnect to {}:{}", hostname, embyport);
-            if (sock != null) {
-                sock.attemptReconnect();
-            }
-            return false;
+        return sock != null && sock.isConnected();
+    }
+
+    public void attemptReconnect() {
+        if (disposed) {
+            return;
         }
-        return true;
+        final EmbyClientSocket sock = this.socket;
+        if (sock == null) {
+            return;
+        }
+        logger.debug("Connection down, scheduling reconnect to {}:{}", hostname, embyport);
+        sock.attemptReconnect();
     }
 
     public String getConnectionName() {

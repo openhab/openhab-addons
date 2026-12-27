@@ -186,6 +186,10 @@ public class EmbyClientSocket {
         return s != null && s.isOpen();
     }
 
+    boolean isCurrentSession(Session candidate) {
+        return Objects.equals(session, candidate);
+    }
+
     public synchronized void attemptReconnect() {
         if (!shouldReconnect || closing || isConnected()) {
             return;
@@ -290,14 +294,20 @@ public class EmbyClientSocket {
         }
 
         @OnWebSocketMessage
-        public void onMessage(String message) {
+        public void onMessage(Session source, String message) {
             logger.trace("Message received from server: {}", message);
             try {
                 JsonObject json = EmbyWebSocketPayload.parseObject(message);
                 String type = EmbyWebSocketPayload.messageType(json);
                 List<EmbyPlayStateModel> states = EmbyWebSocketPayload.parseSessions(json, mapper);
                 if (states != null) {
-                    states.forEach(eventHandler::handleEvent);
+                    for (EmbyPlayStateModel state : states) {
+                        if (!isCurrentSession(source)) {
+                            logger.debug("Ignoring playback event from superseded websocket session");
+                            return;
+                        }
+                        eventHandler.handleEvent(state, source);
+                    }
                     return;
                 }
                 logger.debug("Ignoring Emby websocket message type {}", type.isEmpty() ? "(none)" : type);

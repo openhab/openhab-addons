@@ -37,6 +37,7 @@ import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelGroupUID;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
@@ -110,6 +111,36 @@ public class EmbyBridgeHandlerTest {
         staleConn.dispose();
     }
 
+    @Test
+    public void checkerDoesNotMarkOfflineForASupersededConnection() throws Exception {
+        Bridge bridge = BridgeBuilder.create(THING_TYPE_EMBY_CONTROLLER, "test")
+                .withConfiguration(new Configuration(
+                        Map.of("api", "secret-key", "ipAddress", "127.0.0.1", "port", 8096, "refreshInterval", 10000)))
+                .build();
+        EmbyBridgeHandler handler = new EmbyBridgeHandler(bridge, new WebSocketClient(), new HttpClient(),
+                silentI18n());
+        NoopCallback callback = new NoopCallback();
+        handler.setCallback(callback);
+
+        handler.initialize();
+        EmbyBridgeConfiguration cfg = new EmbyBridgeConfiguration();
+        cfg.api = "secret-key";
+        cfg.ipAddress = "127.0.0.1";
+        EmbyHTTPUtils http = new EmbyHTTPUtils(new HttpClient(), 30, "secret-key", "127.0.0.1", 8096, false);
+        EmbyConnection conn = new EmbyConnection(handler, new WebSocketClient());
+        assertThat(handler.installConnection(1, conn, cfg, http), is(true));
+
+        handler.recoverDisconnectedConnection(1, conn);
+        assertThat(callback.lastStatus, is(ThingStatus.OFFLINE));
+
+        handler.initialize();
+        assertThat(callback.lastStatus, is(ThingStatus.UNKNOWN));
+        handler.recoverDisconnectedConnection(1, conn);
+        assertThat(callback.lastStatus, is(ThingStatus.UNKNOWN));
+        handler.dispose();
+        conn.dispose();
+    }
+
     private static TranslationProvider silentI18n() {
         return new TranslationProvider() {
             @Override
@@ -127,6 +158,8 @@ public class EmbyBridgeHandlerTest {
     }
 
     private static final class NoopCallback implements ThingHandlerCallback {
+        volatile @Nullable ThingStatus lastStatus;
+
         @Override
         public void stateUpdated(ChannelUID channelUID, State state) {
         }
@@ -141,6 +174,7 @@ public class EmbyBridgeHandlerTest {
 
         @Override
         public void statusUpdated(Thing thing, ThingStatusInfo thingStatus) {
+            lastStatus = thingStatus.getStatus();
         }
 
         @Override

@@ -211,6 +211,29 @@ public class EmbyClientSocketTest {
         assertThat(socket.isConnected(), is(false));
     }
 
+    @Test
+    @Timeout(5)
+    public void playbackFromAbandonedSessionIsIgnoredAfterReplacement() throws Exception {
+        AtomicInteger events = new AtomicInteger();
+        RecordingListener listener = new RecordingListener(new CountDownLatch(1), new AtomicBoolean(), events);
+        Session abandoned = openSession(new AtomicBoolean(true), new AtomicInteger());
+        Session replacement = openSession(new AtomicBoolean(true), new AtomicInteger());
+        EmbyClientSocket socket = new EmbyClientSocket(listener, URI.create("ws://127.0.0.1:8096"), requireScheduler(),
+                (websocket, uri, request) -> CompletableFuture.completedFuture(replacement));
+
+        socket.open();
+        assertThat(socket.isConnected(), is(true));
+
+        String payload = "{\"MessageType\":\"Sessions\",\"Data\":[{\"DeviceName\":\"Nook TV\",\"DeviceId\":\"abc\",\"Id\":\"sess1\"}]}";
+        EmbyClientSocket.EmbyWebSocketListener callbacks = socket.new EmbyWebSocketListener();
+        callbacks.onMessage(abandoned, payload);
+        assertThat(events.get(), is(0));
+
+        callbacks.onMessage(replacement, payload);
+        assertThat(events.get(), is(1));
+        socket.close();
+    }
+
     private ScheduledExecutorService requireScheduler() {
         ScheduledExecutorService local = scheduler;
         if (local == null) {
@@ -315,14 +338,21 @@ public class EmbyClientSocketTest {
     private static final class RecordingListener implements EmbyClientSocketEventListener {
         private final CountDownLatch opened;
         private final AtomicBoolean closed;
+        private final AtomicInteger events;
 
         RecordingListener(CountDownLatch opened, AtomicBoolean closed) {
+            this(opened, closed, new AtomicInteger());
+        }
+
+        RecordingListener(CountDownLatch opened, AtomicBoolean closed, AtomicInteger events) {
             this.opened = opened;
             this.closed = closed;
+            this.events = events;
         }
 
         @Override
-        public void handleEvent(EmbyPlayStateModel playstate) {
+        public void handleEvent(EmbyPlayStateModel playstate, Session originating) {
+            events.incrementAndGet();
         }
 
         @Override
