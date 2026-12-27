@@ -506,7 +506,7 @@ class ParakeetSTTServiceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "de-DE,de-DE", "de-AT,de", "de,de", "pt-BR,pt-BR", "th,th-TH" })
+    @CsvSource({ "de-DE,de-DE", "de-AT,de", "de,de", "pt-BR,pt-BR", "pt-PT-POSIX,pt-PT", "th,th-TH" })
     void streamingModeForcesLanguageOfRecognitionLocale(String locale, String expectedLanguage) throws Exception {
         createGgufModelFile("multilingual.gguf", null, "parakeet",
                 List.of("en-US", "en", "de-DE", "de", "pt-BR", "pt-PT", "th-TH"));

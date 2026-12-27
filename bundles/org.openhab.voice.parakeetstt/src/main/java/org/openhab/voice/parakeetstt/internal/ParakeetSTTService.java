@@ -217,7 +217,8 @@ public class ParakeetSTTService implements STTService {
      *
      * <p>
      * parakeet.cpp only accepts tags exactly as spelled by the model and rejects all others, so prefer the tag of the
-     * locale, then the tag of its language, then the first regional variant of its language.
+     * locale, then the tag of its language and country, then the tag of its language, then the first regional variant
+     * of its language.
      *
      * @param modelName name of the ASR model
      * @param locale requested locale
@@ -228,10 +229,13 @@ public class ParakeetSTTService implements STTService {
     private @Nullable String resolveLanguage(String modelName, Locale locale) throws IOException, STTException {
         List<String> languages = readModelLanguages(modelName);
         if (languages.isEmpty()) {
-            logger.debug("Model '{}' does not declare its languages, not forcing locale '{}'", modelName, locale);
+            logger.debug(
+                    "Model '{}' has no target language support and detects the language itself, ignoring locale '{}'",
+                    modelName, locale);
             return null;
         }
-        for (String tag : List.of(locale.toLanguageTag(), locale.getLanguage())) {
+        String languageAndCountry = locale.getLanguage() + "-" + locale.getCountry();
+        for (String tag : List.of(locale.toLanguageTag(), languageAndCountry, locale.getLanguage())) {
             for (String language : languages) {
                 if (language.equalsIgnoreCase(tag)) {
                     return language;
@@ -315,7 +319,9 @@ public class ParakeetSTTService implements STTService {
                 AudioWaveUtils.removeFMT(audioStream);
             }
             String language = resolveLanguage(currentConfig.modelName, locale);
-            logger.debug("Transcribing in language '{}' for locale '{}'", language, locale);
+            if (language != null) {
+                logger.debug("Transcribing in language '{}' for locale '{}'", language, locale);
+            }
             models = modelManager.acquire(currentConfig);
             if (aborted.get()) {
                 return;
