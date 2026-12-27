@@ -131,12 +131,15 @@ The same format is used for both APIs; the binding converts the values for the A
 
 The request is checked against the rules of the API used by the Lock's bridge before it is sent:
 
-| Parameter                      | Local Bridge API                                          | Cloud API                                                                   |
-|--------------------------------|-----------------------------------------------------------|-----------------------------------------------------------------------------|
-| `pin`                          | 5 to 8 digits                                             | 5 to 8 digits, at least 3 different digits, no ascending or descending run  |
-| `alias`                        | optional, at most 32 bytes                                | required                                                                    |
-| `startDate`, `endDate`         | between 1970 and 2038                                     | any date                                                                    |
-| `dayStartTime`, `dayEndTime`   | `dayEndTime` must not be before `dayStartTime`            | no further restriction                                                      |
+| Parameter                      | Local Bridge API                                            | Cloud API                                                                   |
+|--------------------------------|-------------------------------------------------------------|-----------------------------------------------------------------------------|
+| `pin`                          | 5 to 8 digits                                               | 5 to 8 digits, at least 3 different digits, no ascending or descending run  |
+| `alias`                        | optional, at most 32 bytes                                  | required                                                                    |
+| `startDate`, `endDate`         | between 1970 and 2038                                       | any date                                                                    |
+| `dayStartTime`, `dayEndTime`   | not `00:00`; `dayEndTime` must not be before `dayStartTime` | no further restriction                                                      |
+
+The local Bridge API treats a daily time of `00:00` as no limit, so the binding rejects it for local bridges.
+Omit the time if you do not need that limit, or use `00:00:01` as the start or `23:59:59` as the end.
 
 The action waits for the Tedee API and returns `CREATED`, or an error with the reason, for example `ERROR: invalid PIN request: an alias is required by the Tedee Cloud API`.
 The same result is published on the read-only `pin-result` channel; neither contains the PIN.

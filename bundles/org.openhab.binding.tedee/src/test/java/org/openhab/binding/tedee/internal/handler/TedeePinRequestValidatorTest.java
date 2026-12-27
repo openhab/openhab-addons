@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.tedee.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -108,6 +109,26 @@ class TedeePinRequestValidatorTest {
     @Test
     void shouldRejectLocalDailyWindowThatEndsBeforeItStarts() {
         assertInvalidLocal("{\"pin\":\"12345\",\"alias\":\"\",\"dayStartTime\":\"16:00\",\"dayEndTime\":\"08:00\"}");
+    }
+
+    @Test
+    void shouldRejectMidnightAsDailyLimitForLocalApiOnly() {
+        for (String window : new String[] { "\"dayStartTime\":\"00:00\"", "\"dayEndTime\":\"00:00:00\"",
+                "\"dayStartTime\":\"00:00\",\"dayEndTime\":\"08:00\"",
+                "\"dayStartTime\":\"18:00\",\"dayEndTime\":\"00:00\"" }) {
+            String json = "{\"pin\":\"918273\",\"alias\":\"Cleaner\"," + window + "}";
+            assertInvalidLocal(json);
+            assertDoesNotThrow(() -> TedeePinRequestValidator.toCloudRequest(request(json), ZONE));
+        }
+    }
+
+    @Test
+    void shouldAcceptLocalDailyLimitsNextToMidnight() {
+        JsonObject converted = TedeePinRequestValidator.toLocalRequest(request(
+                "{\"pin\":\"918273\",\"alias\":\"\",\"dayStartTime\":\"00:00:01\",\"dayEndTime\":\"23:59:59\"}"), ZONE);
+
+        assertEquals(1, converted.get("dayStartTime").getAsInt());
+        assertEquals(86399, converted.get("dayEndTime").getAsInt());
     }
 
     @Test

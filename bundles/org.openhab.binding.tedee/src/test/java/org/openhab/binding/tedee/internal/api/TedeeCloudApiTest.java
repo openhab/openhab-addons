@@ -121,6 +121,31 @@ class TedeeCloudApiTest {
     }
 
     @Test
+    void getKeypadsRejectsListWithInvalidEntry() throws InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+
+        for (String entry : List.of("null", "\"keypad\"", "[]", "{\"name\":\"Keypad\"}", "{\"id\":null}", "{\"id\":0}",
+                "{\"id\":-1}")) {
+            when(response.getContentAsString()).thenReturn("{\"result\":[{\"id\":456}," + entry + "]}");
+
+            assertThrows(TedeeApiException.class, api::getKeypads, entry);
+        }
+    }
+
+    @Test
+    void getKeypadsAcceptsEmptyList()
+            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn("{\"result\":[]}");
+
+        assertEquals(List.of(), api.getKeypads());
+    }
+
+    @Test
     void createPinUsesCloudPinEndpoint()
             throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
         when(client.newRequest(anyString())).thenReturn(request);
