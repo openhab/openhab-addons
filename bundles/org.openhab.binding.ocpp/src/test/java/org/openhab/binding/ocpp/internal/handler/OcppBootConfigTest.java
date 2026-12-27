@@ -184,10 +184,14 @@ class OcppBootConfigTest {
         CompletableFuture<eu.chargetime.ocpp.model.Confirmation> firstProbe = new CompletableFuture<>();
         when(transport.send(any(), any())).thenReturn(firstProbe);
 
-        handler.sendNow(new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
-                eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification), null);
-        handler.sendNow(new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
-                eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification), null);
+        handler.sendNow(
+                new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
+                        eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification),
+                unbooted());
+        handler.sendNow(
+                new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
+                        eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification),
+                unbooted());
 
         verify(transport, timeout(1000).times(1)).send(any(), any());
         verify(transport, org.mockito.Mockito.after(400).times(1)).send(any(), any());
@@ -258,7 +262,7 @@ class OcppBootConfigTest {
     void aReplyFromTheChargerCountsAsActivity() {
         clearInvocations(callback);
 
-        handler.sendNow(new GetConfigurationRequest(), null);
+        handler.sendNow(new GetConfigurationRequest(), unbooted());
 
         verify(callback, timeout(2000)).stateUpdated(eq(new ChannelUID(CP_UID, CHANNEL_LAST_SEEN)), any());
     }
@@ -280,7 +284,7 @@ class OcppBootConfigTest {
     void aReplyOnAReplacedSessionDoesNotCountAsActivity() {
         CompletableFuture<eu.chargetime.ocpp.model.Confirmation> pending = new CompletableFuture<>();
         when(transport.send(any(), any())).thenReturn(pending);
-        handler.sendNow(new GetConfigurationRequest(), null);
+        handler.sendNow(new GetConfigurationRequest(), unbooted());
         handler.onConnected(UUID.randomUUID());
         org.mockito.Mockito.clearInvocations(callback);
 
@@ -683,6 +687,78 @@ class OcppBootConfigTest {
         handler.onBootConfirmationSent(session);
         verify(transport, timeout(3000)).send(any(), eq(second));
         verify(connector, timeout(3000)).onChargePointReady();
+    }
+
+    @Test
+    void aBootHoldsBackWhatWaitsBehindAnUnansweredRequest() throws InterruptedException {
+        handler.onHeartbeat();
+        awaitReady();
+        ChangeConfigurationRequest first = new ChangeConfigurationRequest("First", "1");
+        ChangeConfigurationRequest older = new ChangeConfigurationRequest("Limit", "older");
+        ChangeConfigurationRequest between = new ChangeConfigurationRequest("Limit", "between");
+        ChangeConfigurationRequest newer = new ChangeConfigurationRequest("Limit", "newer");
+        CompletableFuture<Confirmation> firstResult = new CompletableFuture<>();
+        when(transport.send(any(), eq(first))).thenReturn(firstResult);
+        // Stays busy with the boot, so its answer and the backstop cannot come in between.
+        OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
+        doAnswer(invocation -> {
+            handler.send(newer);
+            firstResult.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+            verify(transport, after(300).never()).send(any(), eq(older));
+            return null;
+        }).when(busy).onChargerBooted();
+        handler.registerConnector(1, busy);
+        handler.send(first);
+        handler.send(older);
+        handler.send(between);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(busy).onChargerBooted();
+        handler.onBootConfirmationSent(session);
+
+        verify(transport, timeout(3000)).send(any(), eq(newer));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(transport);
+        order.verify(transport).send(any(), eq(older));
+        order.verify(transport).send(any(), eq(between));
+        order.verify(transport).send(any(), eq(newer));
+    }
+
+    @Test
+    void aMessageDoesNotMakeAChargerReadyWhoseBootIsUnanswered() {
+        OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
+        doAnswer(invocation -> {
+            handler.onHeartbeat();
+            verify(busy, after(300).never()).onChargePointReady();
+            return null;
+        }).when(busy).onChargerBooted();
+        handler.registerConnector(1, busy);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        verify(busy).onChargerBooted();
+        assertFalse(handler.isReady());
+        handler.onBootConfirmationSent(session);
+        assertTrue(handler.isReady());
+    }
+
+    @Test
+    void theBackstopOfAnEarlierBootDoesNotAnswerForANewerOne() {
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        handler.onBootConfirmationSent(session);
+        OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
+        java.util.concurrent.atomic.AtomicInteger readyDuringBoot = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(invocation -> {
+            Thread.sleep(700);
+            readyDuringBoot.set(handler.isReady() ? 1 : 0);
+            return null;
+        }).when(busy).onChargerBooted();
+        handler.registerConnector(1, busy);
+        verify(busy, after(500).never()).onChargerBooted();
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        verify(busy).onChargerBooted();
+        assertEquals(0, readyDuringBoot.get());
     }
 
     @Test
@@ -1226,6 +1302,10 @@ class OcppBootConfigTest {
         String[] sentTags = data == null ? new String[0]
                 : java.util.Arrays.stream(data).map(d -> d.getIdTag()).toArray(String[]::new);
         return java.util.Arrays.equals(sentTags, tags);
+    }
+
+    private OcppChargePointHandler.BootConfigRun unbooted() {
+        return new OcppChargePointHandler.BootConfigRun(session, 0);
     }
 
     private static boolean isStatusTrigger(Request request) {
