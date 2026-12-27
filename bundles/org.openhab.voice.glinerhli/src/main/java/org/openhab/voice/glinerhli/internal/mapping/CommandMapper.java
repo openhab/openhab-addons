@@ -358,15 +358,17 @@ public class CommandMapper {
     /**
      * Maps a relative change. A spoken amount (e.g. "5 degrees warmer", "20 % brighter") is applied to the current
      * state; without an amount, or with a value that has no number (e.g. "a bit"), the item is changed by one step.
+     * An amount whose number cannot be read (e.g. "2,5" in English) is rejected instead.
      *
      * @param rawValue spoken amount, or {@code null} if none was given
      */
     private Command mapIncreaseDecrease(@Nullable String rawValue, Item targetItem, String baseType, boolean increase,
             Locale locale) throws InterpretationException {
         String normalized = rawValue != null ? normalizeLocalizedValue(locale, rawValue.trim()) : "";
-        BigDecimal amount = extractNumber(normalized);
-        if ((amount != null && amount.signum() < 0) || hasExtraNumber(normalized, locale)
-                || hasTextBeforeNumber(normalized, locale)) {
+        NumberWithUnit spoken = parseNumber(normalized);
+        BigDecimal amount = spoken != null ? spoken.decimal() : null;
+        if ((spoken != null && amount == null) || (amount != null && amount.signum() < 0)
+                || hasExtraNumber(normalized, locale) || hasTextBeforeNumber(normalized, locale)) {
             throw invalidAmount(targetItem, Objects.requireNonNull(rawValue), locale);
         }
         switch (baseType) {

@@ -25,6 +25,7 @@ import javax.measure.quantity.Temperature;
 import javax.measure.quantity.Time;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.i18n.TranslationProvider;
@@ -536,6 +537,48 @@ class CommandMapperTest {
                 new ParsedUtterance(Intent.INCREASE, 0.9f, "shutter", null, "20 %", false), shutter, Locale.ENGLISH));
         assertEquals(new PercentType(70), mapper.mapCommand(
                 new ParsedUtterance(Intent.DECREASE, 0.9f, "shutter", null, "20 %", false), shutter, Locale.ENGLISH));
+    }
+
+    @Test
+    void rejectsAdjustingByAnUnreadableAmount() throws InterpretationException {
+        NumberItem limit = new NumberItem("PowerLimit");
+        limit.setState(new DecimalType(500));
+        DimmerItem dimmer = new DimmerItem("LivingRoomLight");
+        dimmer.setState(new PercentType(30));
+        RollershutterItem shutter = new RollershutterItem("LivingRoomShutter");
+        shutter.setState(new PercentType(50));
+
+        // English has no decimal comma, so the number is rejected rather than taken as one step
+        for (Intent intent : List.of(Intent.INCREASE, Intent.DECREASE)) {
+            assertThrows(InterpretationException.class,
+                    () -> mapper.mapCommand(adjust(intent, "2,5"), limit, Locale.ENGLISH));
+            assertThrows(InterpretationException.class,
+                    () -> mapper.mapCommand(adjust(intent, "2,5 %"), dimmer, Locale.ENGLISH));
+            assertThrows(InterpretationException.class,
+                    () -> mapper.mapCommand(adjust(intent, "2,5 %"), shutter, Locale.ENGLISH));
+        }
+
+        // The English comma separates thousands
+        assertEquals(new DecimalType(1500),
+                mapper.mapCommand(adjust(Intent.INCREASE, "by 1,000 watts"), limit, Locale.ENGLISH));
+
+        // No amount, or a value without a number, is one step
+        for (String noAmount : new @Nullable String[] { null, "a bit" }) {
+            assertEquals(new DecimalType(501),
+                    mapper.mapCommand(adjust(Intent.INCREASE, noAmount), limit, Locale.ENGLISH));
+            assertEquals(IncreaseDecreaseType.INCREASE,
+                    mapper.mapCommand(adjust(Intent.INCREASE, noAmount), dimmer, Locale.ENGLISH));
+            assertEquals(UpDownType.UP, mapper.mapCommand(adjust(Intent.INCREASE, noAmount), shutter, Locale.ENGLISH));
+        }
+
+        // German uses a decimal comma
+        assertEquals(new DecimalType("502.5"), mapper.mapCommand(adjust(Intent.INCREASE, "2,5"), limit, Locale.GERMAN));
+        assertEquals(new PercentType(33), mapper.mapCommand(adjust(Intent.INCREASE, "2,5 %"), dimmer, Locale.GERMAN));
+        assertEquals(new PercentType(48), mapper.mapCommand(adjust(Intent.INCREASE, "2,5 %"), shutter, Locale.GERMAN));
+    }
+
+    private static ParsedUtterance adjust(Intent intent, @Nullable String amount) {
+        return new ParsedUtterance(intent, 0.9f, null, null, amount, false);
     }
 
     @Test

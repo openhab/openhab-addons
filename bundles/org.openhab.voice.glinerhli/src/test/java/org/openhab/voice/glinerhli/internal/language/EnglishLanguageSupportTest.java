@@ -262,6 +262,17 @@ class EnglishLanguageSupportTest {
     }
 
     @Test
+    void dropsThousandsSeparators() {
+        assertEquals("3500 W", english.normalizeValue("3,500 watts"));
+        assertEquals("1234567", english.normalizeValue("1,234,567"));
+        assertEquals("3500.5 W", english.normalizeValue("3,500.5 watts"));
+        // Not groups of three digits. English has no decimal comma, so these are kept and the value is rejected.
+        assertEquals("2,5", english.normalizeValue("2,5"));
+        assertEquals("0,125", english.normalizeValue("0,125"));
+        assertEquals("21.5 °C", english.normalizeValue("21.5 degrees celsius"));
+    }
+
+    @Test
     void readsLongValues() {
         String words = "one ".repeat(10000) + "x";
         assertEquals(words, assertTimeoutPreemptively(Duration.ofSeconds(10), () -> english.normalizeValue(words)));

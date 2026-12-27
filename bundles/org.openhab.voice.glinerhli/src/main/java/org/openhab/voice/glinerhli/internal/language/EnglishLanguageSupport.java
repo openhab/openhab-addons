@@ -52,6 +52,13 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     private static final Set<String> SPEAKER_ROOM_PHRASES = Set.of("here", "in here", "right here", "this room",
             "in this room");
 
+    /**
+     * A comma between groups of three digits, as speech-to-text may write "3,500" for 3500. English has no decimal
+     * comma, so any other comma in a number is left for the value to be rejected.
+     */
+    private static final Pattern THOUSANDS_SEPARATOR_PATTERN = Pattern
+            .compile("(?<![\\d.,])[1-9]\\d{0,2}(?:,\\d{3})+(?!\\d)");
+
     private static final Map<String, HSBType> COLORS = Map.ofEntries( //
             Map.entry("red", HSBType.RED), //
             Map.entry("green", HSBType.GREEN), //
@@ -150,6 +157,8 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             String digits = toDigits(number.group());
             return Matcher.quoteReplacement(digits != null ? digits : number.group());
         });
+        normalized = THOUSANDS_SEPARATOR_PATTERN.matcher(normalized)
+                .replaceAll(number -> number.group().replace(",", ""));
         normalized = normalized.replaceAll("(?iu)\\bpercent\\b", "%");
         normalized = normalized.replaceAll("(?iu)\\bdegrees?\\s+celsius\\b", "°C");
         normalized = normalized.replaceAll("(?iu)\\bdegrees?\\s+fahrenheit\\b", "°F");
