@@ -26,6 +26,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -39,6 +41,8 @@ import org.openhab.binding.hue.internal.api.dto.clip2.enums.ResourceType;
 import org.openhab.binding.hue.internal.api.dto.clip2.enums.UpdateStatusV2;
 import org.openhab.binding.hue.internal.api.dto.clip2.enums.ZigbeeStatus;
 import org.openhab.binding.hue.internal.api.serialization.InstantDeserializer;
+import org.openhab.core.config.core.Configuration;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingRegistry;
 import org.openhab.core.thing.ThingStatus;
@@ -353,5 +357,78 @@ class Clip2ThingHandlerConnectivityTest {
         assertEquals(ThingStatus.OFFLINE, statusInfo.getStatus());
         assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, statusInfo.getStatusDetail());
         assertEquals(TEXT_OFFLINE_ZIGBEE_CONNECTIVITY_ISSUE, statusInfo.getDescription());
+    }
+
+    @Test
+    void testDeletedOwnResourceSetsTheThingGone() {
+        Fixture fixture = new Fixture(Map.of());
+        when(fixture.handler.getThing().getConfiguration())
+                .thenReturn(new Configuration(Map.of(PROPERTY_RESOURCE_ID, "test")));
+        fixture.handler.initialize();
+        fixture.setThingStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
+
+        fixture.handler.onResources(
+                List.of(new Resource(ResourceType.ROOM).setId("other").setContentType(ContentType.DELETE)));
+        assertEquals(ThingStatus.ONLINE, fixture.statusInfo.get().getStatus());
+
+        fixture.handler
+                .onResources(List.of(new Resource(ResourceType.ROOM).setId("test").setContentType(ContentType.DELETE)));
+        assertEquals(ThingStatus.OFFLINE, fixture.statusInfo.get().getStatus());
+        assertEquals(ThingStatusDetail.GONE, fixture.statusInfo.get().getStatusDetail());
+    }
+
+    @Test
+    void testDeletedThingStaysGoneOnLaterEventsUntilReinitialized() {
+        Fixture fixture = new Fixture(Map.of());
+        when(fixture.handler.getThing().getConfiguration())
+                .thenReturn(new Configuration(Map.of(PROPERTY_RESOURCE_ID, "test")));
+        fixture.handler.initialize();
+        fixture.handler
+                .onResources(List.of(new Resource(ResourceType.ROOM).setId("test").setContentType(ContentType.DELETE)));
+
+        fixture.handler.updateChannels(zigbeeResource(ZigbeeStatus.CONNECTED));
+        fixture.handler.refreshSoftwareStatusUI(softwareUpdateResource("no_update"));
+        fixture.handler
+                .bridgeStatusChanged(ThingStatusInfoBuilder.create(ThingStatus.ONLINE, ThingStatusDetail.NONE).build());
+        fixture.handler.updateChannels(zigbeeResource(ZigbeeStatus.CONNECTIVITY_ISSUE));
+        fixture.handler.onResources(List.of(new Resource(ResourceType.DEVICE).setId("test")));
+        assertEquals(ThingStatusDetail.GONE, fixture.statusInfo.get().getStatusDetail());
+
+        fixture.handler.handleRemoval();
+        assertEquals(ThingStatus.REMOVED, fixture.statusInfo.get().getStatus());
+
+        fixture.handler.initialize();
+        assertEquals(ThingStatus.UNKNOWN, fixture.statusInfo.get().getStatus());
+        fixture.handler.updateStatus(ThingStatus.ONLINE);
+        assertEquals(ThingStatus.ONLINE, fixture.statusInfo.get().getStatus());
+    }
+
+    @Test
+    void testDeleteDuringDependencyUpdateStaysGone() throws Exception {
+        Fixture fixture = new Fixture(Map.of());
+        when(fixture.handler.getThing().getConfiguration())
+                .thenReturn(new Configuration(Map.of(PROPERTY_RESOURCE_ID, "test")));
+        ThingUID bridgeUID = new ThingUID(THING_TYPE_BRIDGE_API2, "bridge");
+        Bridge bridge = mock(Bridge.class);
+        Clip2BridgeHandler bridgeHandler = mock(Clip2BridgeHandler.class);
+        when(fixture.handler.getThing().getBridgeUID()).thenReturn(bridgeUID);
+        when(fixture.callback.getBridge(bridgeUID)).thenReturn(bridge);
+        when(bridge.getHandler()).thenReturn(bridgeHandler);
+        CountDownLatch deleted = new CountDownLatch(1);
+        when(bridgeHandler.getResources(any())).thenAnswer(invocation -> {
+            fixture.handler.onResources(
+                    List.of(new Resource(ResourceType.DEVICE).setId("test").setContentType(ContentType.DELETE)));
+            deleted.countDown();
+            return new Resources();
+        });
+        fixture.handler.initialize();
+
+        fixture.handler.onResources(
+                List.of(new Resource(ResourceType.DEVICE).setId("test").setContentType(ContentType.FULL_STATE)));
+        assertTrue(deleted.await(10, TimeUnit.SECONDS));
+        synchronized (fixture.handler) {
+            assertEquals(ThingStatus.OFFLINE, fixture.statusInfo.get().getStatus());
+            assertEquals(ThingStatusDetail.GONE, fixture.statusInfo.get().getStatusDetail());
+        }
     }
 }
