@@ -81,14 +81,16 @@ class EnglishLanguageSupportTest {
         for (String utterance : List.of("Don't turn off the kitchen light", "Do not turn off the kitchen light",
                 "Never open the garage door", "Turn off all lights except the kitchen",
                 "Turn off everything but the kitchen light", "Turn off the kitchen light in ten minutes",
-                "Turn on the heater for 30 minutes", "Open the blinds at 8 am", "Close the blinds at sunset",
-                "Turn on the light tomorrow", "Turn on the light when it gets dark",
+                "Turn on the heater for 30 minutes", "Open the blinds at 8 am", "Turn off the bedside light at 22:00",
+                "Turn off the bedside light at 10:30", "Turn off the bedside light at 10.30",
+                "Close the blinds at sunset", "Turn on the light tomorrow", "Turn on the light when it gets dark",
                 "Turn on the light if the garage door is open", "The garage door is open", "It's too dark in here")) {
             assertTrue(english.excludesCommand(utterance), utterance);
         }
         for (String utterance : List.of("Turn off the kitchen light", "Can you turn on the light in the kitchen?",
                 "Set the timer to 10 minutes", "Set the thermostat to 21 degrees", "Dim the light in the hallway",
-                "Make it warmer by 2 degrees", "Turn on the night light", "Play the next song")) {
+                "Make it warmer by 2 degrees", "Turn on the night light", "Play the next song",
+                "Set the thermostat to 21.50 degrees")) {
             assertFalse(english.excludesCommand(utterance), utterance);
         }
         assertNull(english.openCloseCommand("Close the blinds in ten minutes"));
@@ -297,6 +299,30 @@ class EnglishLanguageSupportTest {
         for (String utterance : List.of("Turn the fan off", "Switch off the bedroom lamp")) {
             assertEquals(Intent.TURN_OFF, english.resolveFallbackIntent(null, null, utterance), utterance);
         }
+    }
+
+    @Test
+    void distinguishesSwitchingOnFromPlaces() {
+        for (String utterance : List.of("Put on the light", "Turn the light on", "Turn the light on, please",
+                "Put the kitchen light on please", "Switch the lamp on upstairs", "Kitchen light on",
+                "Lights on in the kitchen", "Switch on the lamp on the desk", "Turn the lamp on the desk on", "On")) {
+            assertEquals(Intent.TURN_ON, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Reduce the volume on the TV", "Turn the volume up on the TV",
+                "Turn the volume down on Oliver's speaker", "Mute the speaker on my desk", "The lamp on the desk")) {
+            assertNull(english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        assertEquals(Intent.TURN_OFF, english.resolveFallbackIntent(null, null, "Turn the lamp on the desk off"));
+    }
+
+    @Test
+    void distinguishesTargetsFromAmounts() {
+        assertEquals(Intent.SET_VALUE, english.resolveFallbackIntent("increase", "50%", "Increase the light to 50%"));
+        // The number does not follow the preposition
+        assertEquals(Intent.INCREASE,
+                english.resolveFallbackIntent("increase", "10", "I want to increase the volume by 10"));
+        assertEquals(Intent.INCREASE, english.resolveFallbackIntent("increase", "2 degrees",
+                "I'd like to increase the temperature by 2 degrees"));
     }
 
     @Test

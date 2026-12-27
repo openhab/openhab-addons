@@ -364,6 +364,19 @@ class GermanLanguageSupportTest {
     }
 
     @Test
+    void distinguishesTargetsFromAmounts() {
+        assertEquals(Intent.SET_VALUE, german.resolveFallbackIntent("Erhöhe", "50", "Erhöhe die Lautstärke auf 50"));
+        // The number does not follow the preposition
+        assertEquals(Intent.INCREASE,
+                german.resolveFallbackIntent("Erhöhe", "2 Grad", "Erhöhe die Temperatur auf dem Dachboden um 2 Grad"));
+        // The action phrase may be only the set verb
+        assertEquals(Intent.INCREASE, german.resolveFallbackIntent("Mach", "10 Prozent",
+                "Mach das Licht auf der Terrasse um 10 Prozent heller"));
+        assertEquals(Intent.SET_VALUE, german.resolveFallbackIntent("Mach", "10 Prozent",
+                "Mach das Licht auf der Terrasse heller auf 10 Prozent"));
+    }
+
+    @Test
     void detectsAllScopeQuantifiers() {
         assertTrue(german.isAllQuantifier("alle"));
         assertTrue(german.isAllQuantifier("sämtliche"));

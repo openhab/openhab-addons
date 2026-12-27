@@ -201,6 +201,14 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 command("Set the office speaker volume to 50", "Office_Speaker_Volume", QuantityType.valueOf("50 %")), //
                 command("Turn down the volume in the living room", "LivingRoom_Receiver_Volume",
                         QuantityType.valueOf("24 %")), //
+                command("I want to increase the kitchen speaker volume by 10", "Kitchen_Speaker_Volume",
+                        QuantityType.valueOf("35 %")), //
+                command("I'd like to increase the bedroom temperature by 2 degrees", "Bedroom_HVAC_TemperatureSet",
+                        QuantityType.valueOf("22.5 °C")), //
+                command("Reduce the volume on the kitchen speaker", "Kitchen_Speaker_Volume",
+                        QuantityType.valueOf("24 %")), //
+                command("Turn the volume up on the kitchen speaker", "Kitchen_Speaker_Volume",
+                        QuantityType.valueOf("26 %")), //
                 command("Turn on the kitchen speaker", "Kitchen_Speaker_Power", OnOffType.ON), //
                 command("Turn off the office speaker", "Office_Speaker_Power", OnOffType.OFF), //
                 command("Set the kitchen speaker input to Radio", "Kitchen_Speaker_Input", new StringType("FM")), //
@@ -375,6 +383,10 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 reject("Never unlock the front door"), //
                 reject("I forgot to unlock the front door"), //
                 reject("Unlock the front door at 8"), //
+                reject("Turn off the master bedroom light at 22:00"), //
+                reject("Turn on the garage light at 10:30"), //
+                // English has no decimal comma
+                reject("Increase the kitchen speaker volume by 2,5"), //
                 reject("Unlock the front door in ten minutes"), //
                 reject("Unlock the front door and turn on the light"), //
                 reject("Unlock the neighbor's front door"), //

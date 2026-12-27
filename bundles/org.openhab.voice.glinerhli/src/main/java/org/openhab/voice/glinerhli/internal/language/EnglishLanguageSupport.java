@@ -79,6 +79,16 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     // "If" asks for a state after e.g. "tell me" or "I wonder". Elsewhere it names a condition.
     private static final String QUERY_IF = "(?<=\\b(?:me|wonder|know|check|see)\\s{1,2})if";
 
+    private static final String SWITCH_VERB = "(?:turn|switch|put|flip|power)";
+    // "On" is also a preposition, e.g. in "reduce the volume on the TV". It is an action
+    // - right after a switch verb: "put on the light"
+    // - later after a switch verb, unless a place follows or something is turned up or down: "turn the light on"
+    // - elsewhere only at the end or before words that name no place: "lights on in the kitchen"
+    private static final String ON = SWITCH_VERB + "\\s+on" //
+            + "|" + SWITCH_VERB + "\\b(?!.*\\b(?:up|down)\\b).*\\bon"
+            + "(?!\\s+(?:(?:the|an?|my|our|your|his|her|their|this|that|these|those|all|every|both)\\b|\\p{L}+['’]s\\b))"
+            + "|on(?=\\s*(?:$|[.,;!?])|\\s+(?:in|at|for|and|please|now|again|here|there|upstairs|downstairs|outside|inside|everywhere)\\b)";
+
     private static final String DURATION = "(?:seconds?|minutes?|hours?|days?)";
     private static final Pattern COMMAND_EXCLUSIONS = keywords( //
             // Negations
@@ -87,9 +97,9 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
                     + "|except|excluding|but|besides|without|apart\\s+from|other\\s+than"
                     // Conditions
                     + "|if|unless|when|while|once|until|before|after"
-                    // Times, e.g. "in ten minutes" or "at 8 pm"
+                    // Times, e.g. "in ten minutes", "at 8 pm" or "at 22:00"
                     + "|(?:in|for)\\s+(?:\\S+\\s+){1,3}?" + DURATION
-                    + "|at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|a\\.m|p\\.m|o['’]?clock)"
+                    + "|at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|a\\.m|p\\.m|o['’]?clock)|at\\s+\\d{1,2}[:.]\\d{2}"
                     + "|at\\s+(?:noon|midnight|night|sunrise|sunset)|tomorrow|tonight|later"
                     // Statements
                     + "|is|are|was|were|it['’]s|that['’]s|there['’]s|i['’]m");
@@ -111,7 +121,7 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
                 entry(Intent.OPEN, keywords("open\\w*|raise")), //
                 entry(Intent.CLOSE, keywords("clos\\w*|shut")), //
                 entry(Intent.TURN_OFF, keywords("off|turn\\s+off|switch\\s+off")), //
-                entry(Intent.TURN_ON, keywords("on|start\\w*|turn\\s+on|switch\\s+on")), //
+                entry(Intent.TURN_ON, keywords(ON + "|start\\w*")), //
                 entry(Intent.LOCK, keywords("lock\\s+(?:the|all|every|both|my|our|it|this|that|up)"
                         + "|^(?:(?:please|can|could|would|will|you|so|ok|okay|and)[\\s,]+)*lock\\s+(?!.*\\b(?:on|off|open)\\b)\\p{L}+")), //
                 entry(Intent.UNLOCK, keywords("unlock|unlocking"))), //

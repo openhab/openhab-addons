@@ -40,6 +40,7 @@ class UtteranceResolver {
 
     private static final float FALLBACK_CONFIDENCE = 0.80f;
     private static final int MAX_OPTION_VALUE_WORDS = 2;
+    private static final Pattern DIGIT = Pattern.compile("\\d");
 
     private record TargetSlots(@Nullable String device, @Nullable String value) {
     }
@@ -177,7 +178,8 @@ class UtteranceResolver {
                         Math.max(intentScore, Math.max(confidenceThreshold, FALLBACK_CONFIDENCE)));
             }
         } else if ((intent == Intent.INCREASE || intent == Intent.DECREASE) && value != null && !value.isBlank()
-                && language.hasAbsoluteTargetPreposition(actionPhrase, text)) {
+                && language.hasAbsoluteTargetPreposition(actionPhrase, text)
+                && (!DIGIT.matcher(value).find() || language.extractAbsoluteTargetNumber(text) != null)) {
             return new ScoredIntent(Intent.SET_VALUE, intentScore);
         } else {
             Intent deterministic = language.resolveFallbackIntent(actionPhrase, value, text);

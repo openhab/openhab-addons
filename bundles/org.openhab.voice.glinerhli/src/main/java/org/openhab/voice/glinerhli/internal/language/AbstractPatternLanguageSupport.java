@@ -380,7 +380,8 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         if (matches(Intent.UNLOCK, fullText)) {
             return Intent.UNLOCK;
         }
-        boolean hasAbsolutePreposition = inEither(absoluteTargetPreposition, primary, fullText);
+        boolean hasAbsolutePreposition = inEither(absoluteTargetPreposition, primary, fullText)
+                && (!hasNumericValue || extractAbsoluteTargetNumber(fullText) != null);
         if (hasNumericValue && (hasAbsolutePreposition || !inEither(relativeComparative, primary, fullText))) {
             return Intent.SET_VALUE;
         }
@@ -394,7 +395,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         if (action != null) {
             return action;
         }
-        if ((hasValue || absoluteTargetPreposition.matcher(fullText).find()) && hasSetVerb) {
+        if (!hasNumericValue && (hasValue || absoluteTargetPreposition.matcher(fullText).find()) && hasSetVerb) {
             return Intent.SET_VALUE;
         }
         if (!primary.equals(fullText)) {

@@ -164,6 +164,10 @@ public class GermanE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                         QuantityType.valueOf("40 %")), //
                 command("Mach die Musik in der Küche leiser", "Kitchen_Speaker_Volume", QuantityType.valueOf("24 %")), //
                 command("Mach den Lautsprecher im Büro lauter", "Office_Speaker_Volume", QuantityType.valueOf("26 %")), //
+                command("Erhöhe die Lautstärke auf dem Lautsprecher in der Küche um 10", "Kitchen_Speaker_Volume",
+                        QuantityType.valueOf("35 %")), //
+                command("Erhöhe die Temperatur im Schlafzimmer um 2 Grad", "Bedroom_HVAC_TemperatureSet",
+                        QuantityType.valueOf("22.5 °C")), //
                 command("Stell die Lautstärke im Wohnzimmer auf 30 Prozent", "LivingRoom_Receiver_Volume",
                         QuantityType.valueOf("30 %")), //
                 command("Schalte den Lautsprecher in der Küche aus", "Kitchen_Speaker_Power", OnOffType.OFF), //
