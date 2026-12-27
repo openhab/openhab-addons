@@ -500,7 +500,7 @@ public class ApplianceHandler extends BaseThingHandler {
                 return false;
             }
             try {
-                current.resources.update(observation.href, notification.payload());
+                current.resources.updatePartially(observation.href, notification.payload());
                 // A successful initial response alone does not prove that push delivery has recovered.
                 if (observation.established) {
                     observation.failures = 0;
@@ -531,9 +531,7 @@ public class ApplianceHandler extends BaseThingHandler {
                 return false;
             }
             // Drain initial responses before deciding which registrations have timed out.
-            while (!current.notifications.isEmpty()) {
-                applyNotification(current, current.notifications.removeFirst());
-            }
+            applyQueuedNotifications(current);
             affected = current.observations.values().stream()
                     .filter(observation -> !observation.established || observation.failed).toList();
             for (Observation observation : affected) {
@@ -579,15 +577,23 @@ public class ApplianceHandler extends BaseThingHandler {
     private void mergeReadResponse(Session current, Resources resources, String href, JsonElement payload)
             throws IOException {
         synchronized (lifecycle) {
-            // Merge queued partial events first so they cannot subsequently overwrite a newer readback.
-            while (!current.notifications.isEmpty()) {
-                applyNotification(current, current.notifications.removeFirst());
-            }
+            applyQueuedNotifications(current);
             resources.update(href, payload);
-            if (logger.isTraceEnabled()) {
-                logger.trace("Appliance {} resource {}: {}", getThing().getUID(), href,
-                        ApplianceDiagnostics.sanitize(payload));
-            }
+            traceResource(href, payload);
+        }
+    }
+
+    /** Merges queued partial events first so they cannot subsequently overwrite a newer read. */
+    private void applyQueuedNotifications(Session current) {
+        while (!current.notifications.isEmpty()) {
+            applyNotification(current, current.notifications.removeFirst());
+        }
+    }
+
+    private void traceResource(String href, JsonElement payload) {
+        if (logger.isTraceEnabled()) {
+            logger.trace("Appliance {} resource {}: {}", getThing().getUID(), href,
+                    ApplianceDiagnostics.sanitize(payload));
         }
     }
 
@@ -748,32 +754,24 @@ public class ApplianceHandler extends BaseThingHandler {
                     getThing().getUID(), pending.channel(), point.href());
             // A non-confirmable write may not be applied yet, so the readback can still report the previous value.
             // Record what has to change before the channel state is authoritative again.
-            JsonElement readback = transport.get(point.href());
-            rememberCommandExpectation(current, point, pending.command(), readback);
-            mergeReadResponse(current, current.resources, point.href(), readback);
+            applyCommandReadback(current, point, pending.command(), transport.get(point.href()));
         }
     }
 
-    private void rememberCommandExpectation(Session current, Point point, Command command, JsonElement readback) {
+    private void applyCommandReadback(Session current, Point point, Command command, JsonElement readback)
+            throws IOException {
         synchronized (lifecycle) {
-            if (!isActive(current)) {
-                return;
-            }
+            current.expectations.remove(point.id());
+            applyQueuedNotifications(current);
+            current.resources.updatePartially(point.href(), readback);
+            traceResource(point.href(), readback);
             State expected = expectedState(point, command);
-            if (expected == null) {
-                current.expectations.remove(point.id());
+            if (!isActive(current) || expected == null) {
                 return;
             }
-            Resources reported = new Resources();
-            try {
-                reported.update(point.href(), readback);
-            } catch (IOException | IllegalArgumentException e) {
-                current.expectations.remove(point.id());
-                return;
-            }
-            State previous = reported.state(point);
+            // The readback may omit the written value, so use the merged state that would be published.
+            State previous = current.resources.state(point);
             if (previous.equals(expected)) {
-                current.expectations.remove(point.id());
                 return;
             }
             current.expectations.put(point.id(), new CommandExpectation(previous, expected,
@@ -900,8 +898,8 @@ public class ApplianceHandler extends BaseThingHandler {
                     ChannelTypeUID typeUID = switch (point.itemType()) {
                         case "Switch" ->
                             "Power".equals(point.label()) && point.writable() ? new ChannelTypeUID("system:power")
-                                    : new ChannelTypeUID(BINDING_ID, point.advanced() ? type + "-readonly-advanced"
-                                            : point.writable() ? type : type + "-readonly");
+                                    : new ChannelTypeUID(BINDING_ID, type + (point.writable() ? "" : "-readonly")
+                                            + (point.advanced() ? "-advanced" : ""));
                         case "Number:Power" -> new ChannelTypeUID("system:electric-power");
                         case "Number:Temperature" -> "Current Temperature".equals(point.label())
                                 ? new ChannelTypeUID("system:indoor-temperature")

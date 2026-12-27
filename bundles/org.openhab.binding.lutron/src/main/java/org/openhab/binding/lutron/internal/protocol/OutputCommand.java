@@ -109,6 +109,10 @@ public class OutputCommand extends LutronCommandNew {
         this.delayTime = delayTime;
     }
 
+    public Integer getAction() {
+        return action;
+    }
+
     @Override
     public String lipCommand() {
         StringBuilder builder = new StringBuilder().append(operation).append(commandType);

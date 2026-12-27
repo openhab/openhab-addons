@@ -86,10 +86,20 @@ public interface HomeAssistantConnectionListener {
     void onEntityRegistrySnapshot(List<JsonObject> entities);
 
     /**
-     * Called when a compressed entity event is received from Home Assistant via the WebSocket
-     * {@code subscribe_entities} stream. Initial entity states are snapshots; subsequent state changes are diffs.
+     * Called with the initial snapshot of a {@code subscribe_entities} subscription: the current states of all
+     * requested entities that exist in Home Assistant. Requested entities missing from it do not exist.
      *
-     * @param compressedEvent the payload containing initial snapshots, state diffs, or removals
+     * @param subscriptionRequestId the ID of the request the subscription was made for, as passed to
+     *            {@code HomeAssistantWebSocketClient.updateEntitySubscriptions}
+     * @param snapshot the payload with the initial entity states
+     */
+    void onInitialEntityStates(long subscriptionRequestId, EntityStateCompressedEvent snapshot);
+
+    /**
+     * Called when a compressed entity event is received from Home Assistant via the WebSocket
+     * {@code subscribe_entities} stream after the initial snapshot: added entities, state diffs, or removals.
+     *
+     * @param compressedEvent the payload containing added entities, state diffs, or removals
      */
     void onCompressedEvent(EntityStateCompressedEvent compressedEvent);
 

@@ -130,6 +130,9 @@ public abstract class AbstractOpenWeatherMapHandler extends BaseThingHandler {
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getRawMessage());
         } catch (ConfigurationException e) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getRawMessage());
+        } catch (RuntimeException e) {
+            logger.warn("Unexpected error while updating weather data of thing '{}'.", getThing().getUID(), e);
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.communication-error");
         }
     }
 

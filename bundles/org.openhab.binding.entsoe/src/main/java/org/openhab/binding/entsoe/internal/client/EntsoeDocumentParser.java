@@ -50,6 +50,8 @@ public class EntsoeDocumentParser implements ErrorHandler {
     private final Logger logger = LoggerFactory.getLogger(EntsoeDocumentParser.class);
     private final TreeMap<String, String> sequenceDurationMap = new TreeMap<>();
     private final TreeMap<String, TreeMap<Instant, SpotPrice>> sequencePriceMap = new TreeMap<>();
+    /** Received periods of each sequence as exclusive end by start */
+    private final TreeMap<String, TreeMap<Instant, Instant>> sequencePeriodMap = new TreeMap<>();
     private @Nullable String failureReason;
     private @Nullable Document document;
 
@@ -136,7 +138,40 @@ public class EntsoeDocumentParser implements ErrorHandler {
     }
 
     /**
+     * Get the exclusive end of the time covered by the prices of a given sequence number.
+     * It cannot be derived from the price map: keys are interval starts, and trailing intervals with an unchanged price
+     * are omitted in curve type A03.
+     *
+     * @param sequenceNumber The sequence number to retrieve the end for
+     * @return The end of the latest period, or {@link Instant#MIN} if the sequence is unknown
+     */
+    public Instant getEndTime(String sequenceNumber) {
+        TreeMap<Instant, Instant> periods = sequencePeriodMap.get(sequenceNumber);
+        Instant latestEnd = Instant.MIN;
+        if (periods != null) {
+            for (Instant end : periods.values()) {
+                latestEnd = end.isAfter(latestEnd) ? end : latestEnd;
+            }
+        }
+        return latestEnd;
+    }
+
+    /**
+     * Check if a received period of a given sequence number covers the given time. In contrast to a lookup in the price
+     * map this detects gaps between periods.
+     *
+     * @param sequenceNumber The sequence number to check
+     * @param time The time to check
+     * @return true if the time is within a received period
+     */
+    public boolean isCovered(String sequenceNumber, Instant time) {
+        TreeMap<Instant, Instant> periods = sequencePeriodMap.get(sequenceNumber);
+        return periods != null && periods.headMap(time, true).values().stream().anyMatch(time::isBefore);
+    }
+
+    /**
      * Transform the price map of one sequence to a different resolution by averaging prices over the new time windows.
+     * Time windows starting in a gap between the received periods are omitted.
      *
      * @param sequenceNumber The sequence number to transform
      * @param targetResolution The target resolution in ISO 8601 duration format (e.g. "PT15M" for 15 minutes)
@@ -153,14 +188,16 @@ public class EntsoeDocumentParser implements ErrorHandler {
             throw new EntsoeResponseException("No duration found for sequence " + sequenceNumber);
         }
         Instant timeWindowStart = priceMap.firstKey();
-        Instant endTime = priceMap.lastKey().plus(Duration.parse(duration));
+        Instant endTime = getEndTime(sequenceNumber);
         SpotPrice investigationPrice = priceMap.firstEntry().getValue();
 
         while (timeWindowStart.isBefore(endTime)) {
             Instant timeWindowEnd = timeWindowStart.plus(targetDuration.toMinutes(), ChronoUnit.MINUTES);
-            SortedMap<Instant, SpotPrice> subMap = priceMap.subMap(timeWindowStart, timeWindowEnd);
-            SpotPrice averagePrice = average(timeWindowStart, timeWindowEnd, subMap, investigationPrice);
-            targetMap.put(timeWindowStart, averagePrice);
+            if (isCovered(sequenceNumber, timeWindowStart)) {
+                SortedMap<Instant, SpotPrice> subMap = priceMap.subMap(timeWindowStart, timeWindowEnd);
+                SpotPrice averagePrice = average(timeWindowStart, timeWindowEnd, subMap, investigationPrice);
+                targetMap.put(timeWindowStart, averagePrice);
+            }
             // shift time window and get starting price for next window
             timeWindowStart = timeWindowEnd;
             investigationPrice = priceMap.floorEntry(timeWindowStart).getValue();
@@ -244,9 +281,14 @@ public class EntsoeDocumentParser implements ErrorHandler {
                 String startTime = startTimeElement.getElementsByTagName("start").item(0).getTextContent();
                 Instant startTimeInstant = ZonedDateTime.parse(startTime, DateTimeFormatter.ISO_ZONED_DATE_TIME)
                         .toInstant();
+                String endTime = startTimeElement.getElementsByTagName("end").item(0).getTextContent();
+                Instant endTimeInstant = ZonedDateTime.parse(endTime, DateTimeFormatter.ISO_ZONED_DATE_TIME)
+                        .toInstant();
 
                 // now we have sequence number and resolution so we can store it
                 sequenceDurationMap.put(sequenceNumber, resolution);
+                sequencePeriodMap.computeIfAbsent(sequenceNumber, key -> new TreeMap<>()).merge(startTimeInstant,
+                        endTimeInstant, (a, b) -> a.isAfter(b) ? a : b);
                 TreeMap<Instant, SpotPrice> responseMap = sequencePriceMap.get(sequenceNumber);
                 if (responseMap == null) {
                     responseMap = new TreeMap<>();

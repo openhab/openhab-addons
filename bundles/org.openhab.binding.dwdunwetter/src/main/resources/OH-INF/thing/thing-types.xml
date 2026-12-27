@@ -27,7 +27,9 @@
 			<parameter name="refresh" type="integer" unit="min" min="15">
 				<default>30</default>
 				<label>Refresh in Minutes</label>
-				<description>Time between to API requests in minutes. Minimum 15 minutes.</description>
+				<description>Time between API requests in minutes. Minimum 15 minutes.
+					Failed requests are repeated earlier, at most
+					every 5 minutes.</description>
 			</parameter>
 			<parameter name="warningCount" type="integer" min="1" max="15">
 				<default>1</default>

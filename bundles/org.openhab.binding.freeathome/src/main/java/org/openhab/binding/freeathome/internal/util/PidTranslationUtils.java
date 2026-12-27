@@ -30,6 +30,7 @@ public class PidTranslationUtils {
     public static final String PID_VALUETYPE_INTEGER = "integer";
     public static final String PID_VALUETYPE_STRING = "string";
     public static final String PID_VALUETYPE_SHUTTERMOVEMENT = "shuttermovement";
+    public static final String PID_VALUETYPE_COLORTEMPERATURE = "colortemperature";
     public static final String PID_VALUETYPE_ENUM = "enum";
 
     public static final String CATEGORY_UNDEFINED = "-";
@@ -84,8 +85,8 @@ public class PidTranslationUtils {
                     new PIdContainerClass(PID_VALUETYPE_UNKNOWN, CATEGORY_UNDEFINED, "", "", "pid-rgb-color",
                             "pid-rgb-color-text")),
             Map.entry("0x0016",
-                    new PIdContainerClass(PID_VALUETYPE_UNKNOWN, CATEGORY_UNDEFINED, "", "", "pid-color-temperature",
-                            "pid-color-temperature-text")),
+                    new PIdContainerClass(PID_VALUETYPE_COLORTEMPERATURE, CATEGORY_UNDEFINED, "", "",
+                            "pid-color-temperature", "pid-color-temperature-text")),
             Map.entry("0x0017",
                     new PIdContainerClass(PID_VALUETYPE_UNKNOWN, CATEGORY_UNDEFINED, "", "", "pid-hsv",
                             "pid-hsv-text")),
@@ -195,7 +196,7 @@ public class PidTranslationUtils {
                     new PIdContainerClass(PID_VALUETYPE_INTEGER, CATEGORY_UNDEFINED, "", "", "pid-sysap-infoerror",
                             "pid-sysap-infoerror-text")),
             Map.entry("0x0118",
-                    new PIdContainerClass(PID_VALUETYPE_UNKNOWN, CATEGORY_UNDEFINED, "", "",
+                    new PIdContainerClass(PID_VALUETYPE_COLORTEMPERATURE, CATEGORY_UNDEFINED, "", "",
                             "pid-info-color-temperature", "pid-info-color-temperature-text")),
             Map.entry("0x011A",
                     new PIdContainerClass(PID_VALUETYPE_UNKNOWN, CATEGORY_UNDEFINED, "", "",
