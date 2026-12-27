@@ -60,10 +60,14 @@ public class Event extends AbstractComponent<Event.Configuration> implements Cha
         super(componentContext, Configuration.class);
 
         Value template = componentContext.getPython().newRawTemplate(EVENT_TYPE_TRANFORMATION);
-        transformation = new HomeAssistantChannelTransformation(getPython(), this, template, false);
+        Value valueTemplate = config.getValueTemplate();
+        // The extraction template consumes rendered text when a value template is configured.
+        boolean rawInput = valueTemplate == null && config.getEncoding().isEmpty();
+        transformation = new HomeAssistantChannelTransformation(getPython(), this, template,
+                HomeAssistantChannelTransformation.PAYLOAD_SENTINEL_NONE, rawInput);
 
         buildChannel(EVENT_TYPE_CHANNEL_ID, ComponentChannelType.TRIGGER, new TextValue(), "Event", this)
-                .stateTopic(config.getStateTopic(), config.getValueTemplate()).trigger(true).build();
+                .stateTopic(config.getStateTopic(), valueTemplate).trigger(true).build();
 
         finalizeChannels();
     }

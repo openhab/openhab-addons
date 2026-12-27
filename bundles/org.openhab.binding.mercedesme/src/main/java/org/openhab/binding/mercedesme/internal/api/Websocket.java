@@ -110,7 +110,7 @@ public class Websocket extends RestApi {
     // package-private for WebsocketTest, which reads/seeds the watchdog state directly. Atomic because the
     // check-then-set in sendPing() and the clear in handlePong() run on different threads.
     final AtomicReference<@Nullable Instant> pingSentAt = new AtomicReference<>();
-    private final Queue<ClientMessage> commandQueue = new ConcurrentLinkedQueue<>();
+    private final Queue<QueuedCommand> commandQueue = new ConcurrentLinkedQueue<>();
     private volatile Instant runTill = Instant.now();
     volatile WebsocketState state = WebsocketState.STOPPED;
     private volatile boolean keepAlive = false;
@@ -124,6 +124,30 @@ public class Websocket extends RestApi {
     private volatile int reloginAttempts = 0;
     // consecutive 429 reconnect attempts, reset once vehicle data is received again
     private volatile int rateLimitRetryCounter = 0;
+
+    // Refresh requests share the command queue but have no command lifecycle to track.
+    private static final CommandWriteListener REFRESH_LISTENER = new CommandWriteListener() {
+        @Override
+        public boolean beforeWrite() {
+            return true;
+        }
+
+        @Override
+        public boolean isDiscarded() {
+            return false;
+        }
+
+        @Override
+        public void onWritten() {
+        }
+
+        @Override
+        public void onNotWritten() {
+        }
+    };
+
+    private record QueuedCommand(ClientMessage message, CommandWriteListener listener) {
+    }
 
     public enum WebsocketState {
         STOPPED,
@@ -160,8 +184,10 @@ public class Websocket extends RestApi {
     // package-private for WebsocketTest
     void doForceUpdate(String vin) {
         if (!disposed && state == WebsocketState.CONNECTED && !intentionalClose) {
-            websocketAddCommand(ClientMessage.newBuilder()
-                    .setRefreshVehicleStatus(RefreshVehicleStatus.newBuilder().setFinOrVin(vin)).build());
+            websocketAddCommand(
+                    ClientMessage.newBuilder()
+                            .setRefreshVehicleStatus(RefreshVehicleStatus.newBuilder().setFinOrVin(vin)).build(),
+                    REFRESH_LISTENER);
         } else {
             // not open: the full data arrives with the connection, so this is exactly the regular refresh
             doRefresh();
@@ -195,9 +221,10 @@ public class Websocket extends RestApi {
      * possible.
      *
      * @param command to be sent
+     * @param listener informed once the command was written or dropped
      */
-    public void websocketAddCommand(ClientMessage command) {
-        commandQueue.add(command);
+    public void websocketAddCommand(ClientMessage command, CommandWriteListener listener) {
+        commandQueue.add(new QueuedCommand(command, listener));
         // add time to execute command and websocket can cover updates
         runTill = Instant.now().plusMillis(ADDON_MESSAGE_TIME_MS);
         scheduler.execute(this::doRefresh);
@@ -242,13 +269,16 @@ public class Websocket extends RestApi {
     }
 
     /**
-     * Send message to the server if there is a command available in the command queue.
+     * Send message to the server if there is a command available in the command queue. Messages that their listener
+     * refuses are dropped. Package-private for WebsocketTest.
      *
      * @return true if command is successfully submitted, false otherwise
      */
-    private boolean sendMessage() {
-        ClientMessage message = commandQueue.poll();
-        if (message != null) {
+    boolean sendMessage() {
+        QueuedCommand queued = pollWritable();
+        if (queued != null) {
+            ClientMessage message = queued.message();
+            CommandWriteListener listener = queued.listener();
             if (logger.isTraceEnabled()) {
                 logger.trace("Send Message {}", Utils.loggableText(message));
             }
@@ -257,21 +287,45 @@ public class Websocket extends RestApi {
                 message.writeTo(baos);
                 Session localSession = session;
                 if (localSession != null) {
-                    localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()), Callback.from(() -> {
-                    }, e -> logger.warn("Error sending message {} : {}", Utils.loggableText(message), e.getMessage())));
+                    localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()),
+                            Callback.from(listener::onWritten, e -> {
+                                logger.warn("Error sending message {} : {}", Utils.loggableText(message),
+                                        e.getMessage());
+                                listener.onNotWritten();
+                            }));
                     if (logger.isTraceEnabled()) {
                         logger.trace("Send Message {} done", Utils.loggableText(message));
                     }
                     return true;
                 } else {
                     logger.warn("Cannot send message {} - no session available", Utils.loggableText(message));
+                    listener.onNotWritten();
                     return false;
                 }
             } catch (IOException e) {
                 logger.warn("Error sending message {} : {}", Utils.loggableText(message), e.getMessage());
+                listener.onNotWritten();
             }
         }
         return false;
+    }
+
+    /**
+     * Drops queued commands that will never be written. The account refresh calls it also when the login fails, so a
+     * queued listener cannot keep a disposed vehicle handler.
+     */
+    public void websocketDropDiscardedCommands() {
+        commandQueue.removeIf(queued -> queued.listener().isDiscarded());
+    }
+
+    private @Nullable QueuedCommand pollWritable() {
+        QueuedCommand queued;
+        while ((queued = commandQueue.poll()) != null) {
+            if (queued.listener().beforeWrite()) {
+                return queued;
+            }
+        }
+        return null;
     }
 
     /**
@@ -357,6 +411,8 @@ public class Websocket extends RestApi {
      * itself, otherwise it (re)starts the connection. Does nothing when disposed.
      */
     private void doRefresh() {
+        // also without a connection, so a queued listener cannot keep a disposed vehicle handler
+        websocketDropDiscardedCommands();
         if (disposed) {
             logger.trace("Refresh: Websocket disposed - state {}", state);
             return;

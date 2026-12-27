@@ -132,6 +132,8 @@ public class ElroConnectsDeviceGenericAlarm extends ElroConnectsDevice {
                 handler.updateState(LOW_BATTERY, OnOffType.from(batteryLevel < 15));
                 handler.updateStatus(ThingStatus.ONLINE);
         }
+
+        updateAlarmState(handler, elroStatus);
     }
 
     @Override

@@ -322,6 +322,12 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         connectors.remove(connectorId, handler);
     }
 
+    /** A charger has one ChargePointMaxProfile, so only the lowest connector set to send it does. */
+    public OptionalInt chargePointMaxOwner() {
+        return connectors.entrySet().stream().filter(e -> e.getValue().sendsChargePointMax())
+                .mapToInt(Map.Entry::getKey).min();
+    }
+
     public CompletionStage<Confirmation> send(Request request) {
         UUID localSession = session;
         if (localSession == null) {
@@ -663,20 +669,21 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
         OcppConnectorHandler connector = transactions.remove(transactionId);
         OcppServerBridgeHandler serverHandler = server;
-        boolean ownsTransaction = connector != null;
-        if (connector == null && serverHandler != null) {
-            // Not in memory after a restart mid-transaction.
-            Integer connectorId = serverHandler.transactionConnector(transactionId, chargePointId);
-            if (connectorId != null) {
-                ownsTransaction = true;
-                connector = connectors.get(connectorId);
-            }
+        // The only trace of it after a restart mid-transaction.
+        Integer storedConnectorId = serverHandler != null
+                ? serverHandler.transactionConnector(transactionId, chargePointId)
+                : null;
+        if (serverHandler != null && (connector != null || storedConnectorId != null)) {
+            serverHandler.forgetTransaction(transactionId);
+        }
+        if (storedConnectorId != null) {
+            // Looked up after the release: a connector that still recovered the transaction is registered by now, and
+            // may have replaced the handler that saw it start.
+            OcppConnectorHandler registered = connectors.get(storedConnectorId);
+            connector = registered != null ? registered : connector;
         }
         if (connector != null) {
             connector.onTransactionStopped(request);
-        }
-        if (ownsTransaction && serverHandler != null) {
-            serverHandler.forgetTransaction(transactionId);
         }
     }
 

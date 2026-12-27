@@ -551,22 +551,22 @@ The `vacuum` handler decouples passive device status from imperative cleaning co
 
 ### Supported Commands
 
-| Command                                    | Argument        | Description                                             |
-|:-------------------------------------------|:----------------|:--------------------------------------------------------|
-| `start`, `on`                              | —               | Start cleaning cycle                                   |
-| `stop`, `off`                              | —               | Stop cleaning                                          |
-| `pause`                                    | —               | Pause current cleaning task                            |
-| `dock`, `home`, `return`, `return_to_base` | —               | Return to charging dock                                |
-| `spot`, `spot_clean`, `clean_spot`         | —               | Perform spot cleaning                                  |
-| `locate`                                   | —               | Trigger audible locate signal on vacuum                |
-| `clean_segments`, `segment`                | `segment_id(s)` | Clean specific room/zone IDs (colon-separated argument) |
+| Command          | Argument              | Description                                             |
+|:-----------------|:----------------------|:--------------------------------------------------------|
+| `start`          | —                     | Start cleaning cycle                                    |
+| `stop`           | —                     | Stop cleaning                                           |
+| `pause`          | —                     | Pause current cleaning task                             |
+| `return_to_base` | —                     | Return to charging dock                                 |
+| `clean_spot`     | —                     | Perform spot cleaning                                   |
+| `clean_area`     | `cleaning_area_id(s)` | Clean specific room/zone IDs (colon-separated argument) |
+| `locate`         | —                     | Trigger audible locate signal on vacuum                 |
 
-#### Segment Cleaning Example
+#### Area Cleaning
 
-To clean specific rooms or mapped segments, pass segment IDs separated by a colon:
+Before using `clean_area`, [map your vacuum's segments to Home Assistant areas](https://www.home-assistant.io/integrations/vacuum/#mapping-your-vacuum-areas-to-home-assistant-areas).
+Once configured, send `clean_area:<area-ids>` with a comma-separated list of Home Assistant area IDs:
 
-- `clean_segments:2` — Cleans segment ID `2`
-- `clean_segments:2,3,5` — Cleans segments `2`, `3`, and `5`
+- `clean_area:kitchen,dining_room` - Cleans the specified areas
 
 ---
 

@@ -19,6 +19,8 @@ import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.mqtt.generic.values.TextValue;
 
 /**
@@ -79,6 +81,25 @@ public class EventTests extends AbstractComponentTests {
 
         publishMessage("zigbee2mqtt/doorbell/action", "{ \"event_type\": \"press\" }");
         assertTriggered(component, "json-attributes", "{ \"event_type\": \"press\" }");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    public void testRawEncodingWithUnicodeEventType(boolean withValueTemplate) {
+        String valueTemplate = withValueTemplate ? """
+                "value_template": "{{ value.decode('utf-8') }}",
+                """ : "";
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "encoding": "",
+                  "event_types": ["€"],
+                  %s
+                  "state_topic": "zigbee2mqtt/doorbell/action"
+                }
+                """.formatted(valueTemplate));
+
+        publishMessage("zigbee2mqtt/doorbell/action", "{ \"event_type\": \"€\" }");
+        assertTriggered(component, Event.EVENT_TYPE_CHANNEL_ID, "€");
     }
 
     @Override

@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Function;
@@ -69,7 +70,7 @@ public class SpotifyApi {
     private static final char QSM = '?';
     private static final CurrentlyPlayingContext EMPTY_CURRENTLYPLAYINGCONTEXT = new CurrentlyPlayingContext();
     private static final String PLAY_TRACK_URIS = "{\"uris\":[%s],\"offset\":{\"position\":%d},\"position_ms\":%d}";
-    private static final String PLAY_TRACK_CONTEXT_URI = "{\"context_uri\":\"%s\",\"offset\":{\"position\":%d},\"position_ms\":%d}}";
+    private static final String PLAY_TRACK_CONTEXT_URI = "{\"context_uri\":\"%s\",\"offset\":{\"position\":%d},\"position_ms\":%d}";
     private static final String TRANSFER_PLAY = "{\"device_ids\":[\"%s\"],\"play\":%b}";
 
     private final Logger logger = LoggerFactory.getLogger(SpotifyApi.class);
@@ -108,15 +109,21 @@ public class SpotifyApi {
      */
     public void playTrack(String deviceId, String trackId, int offset, int positionMs) {
         final String url = "play" + optionalDeviceId(deviceId, QSM);
-        final String play;
+        requestPlayer(PUT, url, playTrackBody(trackId, offset, positionMs), String.class);
+    }
+
+    /**
+     * Builds the JSON body of a play request. Numbers are formatted with {@link Locale#ROOT}, as some locales use
+     * digits that are not valid in JSON.
+     */
+    static String playTrackBody(String trackId, int offset, int positionMs) {
         if (trackId.contains(":track:")) {
-            play = String.format(PLAY_TRACK_URIS,
+            return String.format(Locale.ROOT, PLAY_TRACK_URIS,
                     Arrays.asList(trackId.split(",")).stream().map(t -> '"' + t + '"').collect(Collectors.joining(",")),
                     offset, positionMs);
         } else {
-            play = String.format(PLAY_TRACK_CONTEXT_URI, trackId, offset, positionMs);
+            return String.format(Locale.ROOT, PLAY_TRACK_CONTEXT_URI, trackId, offset, positionMs);
         }
-        requestPlayer(PUT, url, play, String.class);
     }
 
     /**
@@ -174,7 +181,8 @@ public class SpotifyApi {
      * @param volumePercent volume percentage value to set
      */
     public void setVolume(String deviceId, int volumePercent) {
-        requestPlayer(PUT, String.format("volume?volume_percent=%1d", volumePercent) + optionalDeviceId(deviceId, AMP));
+        requestPlayer(PUT, String.format(Locale.ROOT, "volume?volume_percent=%1d", volumePercent)
+                + optionalDeviceId(deviceId, AMP));
     }
 
     /**
@@ -226,8 +234,8 @@ public class SpotifyApi {
      * @return Returns the playlists of the user.
      */
     public List<Playlist> getPlaylists(int offset, int limit) {
-        final Playlists playlists = request(GET, SPOTIFY_API_URL + "/playlists?offset" + offset + "&limit=" + limit, "",
-                Playlists.class);
+        final Playlists playlists = request(GET, SPOTIFY_API_URL + "/playlists?offset=" + offset + "&limit=" + limit,
+                "", Playlists.class);
 
         return playlists == null || playlists.getItems() == null ? Collections.emptyList() : playlists.getItems();
     }

@@ -75,7 +75,7 @@ public class SpotifyActions implements ThingActions, ThingHandlerService {
      * @param positionMs position in the track in milliseconds, default 0,
      */
     public static void play(ThingActions actions, String contextUri, final int offset, final int positionMs) {
-        ((SpotifyActions) actions).play(contextUri, null, positionMs, positionMs);
+        ((SpotifyActions) actions).play(contextUri, null, offset, positionMs);
     }
 
     /**
@@ -101,7 +101,7 @@ public class SpotifyActions implements ThingActions, ThingHandlerService {
      */
     public static void play(ThingActions actions, String contextUri, @Nullable String deviceId, final int offset,
             final int positionMs) {
-        ((SpotifyActions) actions).play(contextUri, deviceId, positionMs, positionMs);
+        ((SpotifyActions) actions).play(contextUri, deviceId, offset, positionMs);
     }
 
     @Override

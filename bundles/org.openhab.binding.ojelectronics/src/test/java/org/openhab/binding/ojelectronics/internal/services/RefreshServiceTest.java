@@ -103,6 +103,12 @@ public class RefreshServiceTest {
         return captor.getValue();
     }
 
+    private Runnable connectedCallbackOf(Connection connection) {
+        ArgumentCaptor<Runnable> captor = ArgumentCaptor.forClass(Runnable.class);
+        verify(connection).connected(captor.capture());
+        return captor.getValue();
+    }
+
     private void completeGroupContentsRequest(int index) throws Exception {
         BufferingResponseListener listener = (BufferingResponseListener) groupContentRequests.get(index);
         Response response = mock(Response.class);
@@ -157,9 +163,11 @@ public class RefreshServiceTest {
     }
 
     @Test
-    public void connectionLostAfterStopIsIgnored() {
+    public void connectionLostAfterStopIsIgnored() throws Exception {
         start();
+        completeGroupContentsRequest(0);
         Connection connection = connections.get(0);
+        connectedCallbackOf(connection).run();
 
         refreshService.stop();
         stateChangedCallbackOf(connection).stateChanged(ConnectionState.Connected, ConnectionState.Disconnected);
@@ -169,10 +177,12 @@ public class RefreshServiceTest {
     }
 
     @Test
-    public void restartStopsAndIgnoresThePreviousConnection() {
+    public void restartStopsAndIgnoresThePreviousConnection() throws Exception {
         start();
-        start();
+        completeGroupContentsRequest(0);
         Connection previous = connections.get(0);
+        connectedCallbackOf(previous).run();
+        start();
 
         stateChangedCallbackOf(previous).stateChanged(ConnectionState.Connected, ConnectionState.Disconnected);
 
@@ -183,6 +193,136 @@ public class RefreshServiceTest {
                 ConnectionState.Disconnected);
 
         verify(connectionInterrupted).run();
+    }
+
+    @Test
+    public void connectionIsStoppedOnceItIsConnectedIfStoppedWhileStillConnecting() throws Exception {
+        start();
+        completeGroupContentsRequest(0);
+        Connection connection = connections.get(0);
+
+        refreshService.stop();
+
+        // signalr4j 2.0.4 can neither stop nor disconnect a connection that is still connecting
+        verify(connection, never()).stop();
+        verify(connection, never()).disconnect();
+
+        connectedCallbackOf(connection).run();
+
+        verify(connection).stop();
+        verify(connection, never()).send(anyString());
+    }
+
+    @Test
+    public void connectionThatFailsToConnectAfterStopIsIgnored() throws Exception {
+        start();
+        completeGroupContentsRequest(0);
+        Connection connection = connections.get(0);
+
+        refreshService.stop();
+        stateChangedCallbackOf(connection).stateChanged(ConnectionState.Connecting, ConnectionState.Disconnected);
+
+        verify(connection, never()).stop();
+        verify(connection, never()).disconnect();
+        verifyNoInteractions(connectionInterrupted, connectionLost);
+    }
+
+    @Test
+    public void restartWhileThePreviousConnectionIsStillConnectingStartsTheNewConnection() throws Exception {
+        start();
+        completeGroupContentsRequest(0);
+        Connection previous = connections.get(0);
+
+        start();
+        completeGroupContentsRequest(1);
+
+        verify(previous, never()).stop();
+        verify(previous, never()).disconnect();
+        verify(connections.get(1)).start();
+
+        connectedCallbackOf(previous).run();
+
+        verify(previous).stop();
+        verify(previous, never()).send(anyString());
+    }
+
+    @Test
+    public void connectionOfARunReplacedTwiceIsStoppedOnceConnected() throws Exception {
+        start();
+        completeGroupContentsRequest(0);
+        Connection first = connections.get(0);
+
+        start();
+        start();
+        completeGroupContentsRequest(2);
+        connectedCallbackOf(first).run();
+
+        verify(first).stop();
+        verify(first, never()).send(anyString());
+        verify(connections.get(1), never()).start();
+        verify(connections.get(2)).start();
+    }
+
+    @Test
+    public void connectionStartedWhileItsRunIsStoppedIsStoppedOnceConnected() throws Exception {
+        start();
+        Connection connection = connections.get(0);
+        doAnswer(invocation -> {
+            refreshService.stop();
+            return null;
+        }).when(connection).start();
+
+        completeGroupContentsRequest(0);
+
+        verify(connection).start();
+        verify(connection, never()).stop();
+
+        connectedCallbackOf(connection).run();
+
+        verify(connection).stop();
+        verify(connection, never()).send(anyString());
+    }
+
+    @Test
+    public void stopAfterAReconnectStopsTheConnection() throws Exception {
+        start();
+        completeGroupContentsRequest(0);
+        Connection connection = connections.get(0);
+        connectedCallbackOf(connection).run();
+        stateChangedCallbackOf(connection).stateChanged(ConnectionState.Connected, ConnectionState.Reconnecting);
+        reconnectedCallbackOf(connection).run();
+
+        refreshService.stop();
+
+        verify(connection).stop();
+    }
+
+    @Test
+    public void failingStopOfTheLibraryDoesNotPreventARestart() throws Exception {
+        start();
+        completeGroupContentsRequest(0);
+        Connection previous = connections.get(0);
+        connectedCallbackOf(previous).run();
+        // signalr4j 2.0.4 fails like this if it disconnects the connection itself at the same time
+        doThrow(new NullPointerException()).when(previous).stop();
+
+        refreshService.stop();
+        start();
+        completeGroupContentsRequest(1);
+
+        verify(connections.get(1)).start();
+    }
+
+    @Test
+    public void connectionOfTheCurrentRunSendsTheSessionOnceConnected() throws Exception {
+        start();
+        completeGroupContentsRequest(0);
+        Connection connection = connections.get(0);
+
+        connectedCallbackOf(connection).run();
+
+        verify(connection).send("session");
+        verify(connection, never()).stop();
     }
 
     @Test
@@ -253,8 +393,8 @@ public class RefreshServiceTest {
 
         // the new connection only starts once its own group contents have been read
         verify(connections.get(1), never()).start();
-        // the connection of the replaced run is stopped, also if it was started after the restart stopped it
-        verify(connections.get(0), atLeastOnce()).stop();
+        // the connection of the replaced run is not started anymore
+        verify(connections.get(0), never()).start();
     }
 
     @Test

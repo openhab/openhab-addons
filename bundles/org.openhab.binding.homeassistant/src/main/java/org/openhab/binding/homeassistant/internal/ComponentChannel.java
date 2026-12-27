@@ -26,7 +26,6 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.homeassistant.internal.component.AbstractComponent;
 import org.openhab.binding.mqtt.generic.ChannelConfig;
 import org.openhab.binding.mqtt.generic.ChannelConfigBuilder;
-import org.openhab.binding.mqtt.generic.ChannelState;
 import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.values.Value;
 import org.openhab.core.config.core.Configuration;
@@ -58,7 +57,7 @@ import org.openhab.core.util.UIDUtils;
  * <br>
  * <br>
  * An object of this class creates the required {@link ChannelType} and {@link ChannelTypeUID} as well
- * as keeps the {@link ChannelState} and {@link Channel} in one place.
+ * as keeps the {@link HomeAssistantChannelState} and {@link Channel} in one place.
  *
  * @author David Graeff - Initial contribution
  * @author Cody Cutrer - Dynamic numeric channel types with unit hints
@@ -66,14 +65,14 @@ import org.openhab.core.util.UIDUtils;
  */
 @NonNullByDefault
 public class ComponentChannel {
-    private final ChannelState channelState;
+    private final HomeAssistantChannelState channelState;
     private Channel channel;
     private final @Nullable ChannelType channelType;
     private final @Nullable StateDescription stateDescription;
     private final @Nullable CommandDescription commandDescription;
     private final ChannelStateUpdateListener channelStateUpdateListener;
 
-    private ComponentChannel(ChannelState channelState, Channel channel, @Nullable ChannelType channelType,
+    private ComponentChannel(HomeAssistantChannelState channelState, Channel channel, @Nullable ChannelType channelType,
             @Nullable StateDescription stateDescription, @Nullable CommandDescription commandDescription,
             ChannelStateUpdateListener channelStateUpdateListener) {
         this.channelState = channelState;
@@ -111,7 +110,7 @@ public class ComponentChannel {
         resetConfiguration(new Configuration());
     }
 
-    public ChannelState getState() {
+    public HomeAssistantChannelState getState() {
         return channelState;
     }
 
@@ -310,7 +309,7 @@ public class ComponentChannel {
 
         public ComponentChannel build(boolean addToComponent) {
             ChannelUID channelUID;
-            ChannelState channelState;
+            HomeAssistantChannelState channelState;
             Channel channel;
             ChannelTransformation incomingTransformation = null, outgoingTransformation = null;
 
@@ -334,9 +333,9 @@ public class ComponentChannel {
             ImageDownload downloader = imageDownload;
             channelState = downloader != null
                     ? new ImageUrlChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
-                            incomingTransformation, downloader)
+                            incomingTransformation, downloader, component.getPayloadCodec())
                     : new HomeAssistantChannelState(channelConfig, channelUID, valueState, channelStateUpdateListener,
-                            commandFilter, incomingTransformation, outgoingTransformation);
+                            commandFilter, incomingTransformation, outgoingTransformation, component.getPayloadCodec());
 
             if (!component.isEnabledByDefault() || !component.isVisibleByDefault()) {
                 isAdvanced = true;

@@ -35,6 +35,8 @@ import org.openhab.core.thing.type.AutoUpdatePolicy;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.CommandOption;
 import org.openhab.core.types.StateDescriptionFragment;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The {@link VacuumEntity} class represents a vacuum entity type in the Home Assistant binding.
@@ -58,8 +60,8 @@ public class VacuumEntity implements EntityType {
     private static final String START_CMD = "start";
     private static final String STOP_CMD = "stop";
     private static final String PAUSE_CMD = "pause";
-    private static final String DOCK_CMD = "dock";
-    private static final String SPOT_CMD = "spot";
+    private static final String RETURN_TO_BASE_CMD = "return_to_base";
+    private static final String CLEAN_SPOT_CMD = "clean_spot";
     private static final String LOCATE_CMD = "locate";
 
     private static final Map<Long, CommandOption> COMMAND_MAP;
@@ -68,11 +70,13 @@ public class VacuumEntity implements EntityType {
         map.put(START, new CommandOption(START_CMD, "Start Cleaning"));
         map.put(STOP, new CommandOption(STOP_CMD, "Stop Cleaning"));
         map.put(PAUSE, new CommandOption(PAUSE_CMD, "Pause Cleaning"));
-        map.put(RETURN_HOME, new CommandOption(DOCK_CMD, "Return to Base"));
-        map.put(CLEAN_SPOT, new CommandOption(SPOT_CMD, "Spot Clean"));
+        map.put(RETURN_HOME, new CommandOption(RETURN_TO_BASE_CMD, "Return to Base"));
+        map.put(CLEAN_SPOT, new CommandOption(CLEAN_SPOT_CMD, "Spot Clean"));
         map.put(LOCATE, new CommandOption(LOCATE_CMD, "Locate Vacuum"));
         COMMAND_MAP = Collections.unmodifiableMap(map);
     }
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(VacuumEntity.class);
 
     @Override
     public String getType() {
@@ -127,14 +131,19 @@ public class VacuumEntity implements EntityType {
                             case START_CMD, "on" -> "start";
                             case STOP_CMD, "off" -> "stop";
                             case PAUSE_CMD -> "pause";
-                            case DOCK_CMD, "return_to_base", "return", "home" -> "return_to_base";
-                            case SPOT_CMD, "clean_spot", "spot_clean" -> "clean_spot";
+                            case RETURN_TO_BASE_CMD, "dock", "home", "return" -> "return_to_base";
+                            case CLEAN_SPOT_CMD, "spot", "spot_clean" -> "clean_spot";
                             case LOCATE_CMD -> "locate";
-                            case "clean_segments", "segment" -> {
-                                if (arg != null) {
-                                    params.put("segments", CommandMapper.csvToList(arg));
+                            case "clean_area" -> {
+                                List<String> areas = CommandMapper.csvToList(arg);
+                                if (areas.isEmpty()) {
+                                    LOGGER.warn(
+                                            "Ignoring clean_area command for {}: missing area IDs. Command syntax: clean_area:<comma-separated-area-ids>",
+                                            entityId);
+                                    yield null;
                                 }
-                                yield "clean_segments";
+                                params.put("cleaning_area_id", areas);
+                                yield "clean_area";
                             }
                             default -> action;
                         });

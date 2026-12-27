@@ -14,9 +14,6 @@ package org.openhab.binding.elroconnects.internal.handler;
 
 import static org.openhab.binding.elroconnects.internal.ElroConnectsBindingConstants.*;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.elroconnects.internal.ElroConnectsBindingConstants.ElroDeviceType;
@@ -29,9 +26,11 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.thing.type.ChannelKind;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -57,6 +56,7 @@ public class ElroConnectsDeviceHandler extends BaseThingHandler {
 
         ElroConnectsBridgeHandler bridgeHandler = getBridgeHandler();
         if (bridgeHandler == null) {
+            invalidateChannels();
             return;
         }
 
@@ -67,6 +67,7 @@ public class ElroConnectsDeviceHandler extends BaseThingHandler {
                 if ((deviceType == null) || !thing.getThingTypeUID().equals(THING_TYPE_MAP.get(deviceType))) {
                     String msg = String.format("@text/offline.invalid-device-type [ \"%s\" ]", deviceType);
                     updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, msg);
+                    invalidateChannels();
                 } else {
                     bridgeHandler.setDeviceHandler(deviceId, this);
                     updateProperties(bridgeHandler);
@@ -76,9 +77,11 @@ public class ElroConnectsDeviceHandler extends BaseThingHandler {
             } else {
                 String msg = String.format("@text/offline.invalid-device-id [ \"%d\" ]", deviceId);
                 updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, msg);
+                invalidateChannels();
             }
         } else {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            invalidateChannels();
         }
     }
 
@@ -119,7 +122,20 @@ public class ElroConnectsDeviceHandler extends BaseThingHandler {
             initialize();
         } else {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            invalidateChannels();
         }
+    }
+
+    /**
+     * Set all state channels to UNDEF when the device status cannot be received, because the K1 hub is offline or
+     * the device cannot be found. They are updated again from the device status after the next device sync. Command
+     * only channels are skipped, as their state is never updated.
+     */
+    private void invalidateChannels() {
+        thing.getChannels().stream()
+                .filter(channel -> channel.getKind() == ChannelKind.STATE
+                        && !COMMAND_ONLY_CHANNELS.contains(channel.getUID().getId()))
+                .forEach(channel -> updateState(channel.getUID(), UnDefType.UNDEF));
     }
 
     @Override
@@ -140,9 +156,7 @@ public class ElroConnectsDeviceHandler extends BaseThingHandler {
     protected void updateProperties(ElroConnectsBridgeHandler bridgeHandler) {
         ElroConnectsDevice device = bridgeHandler.getDevice(deviceId);
         if (device != null) {
-            Map<String, String> properties = new HashMap<>();
-            properties.put("deviceType", ElroConnectsUtil.stringOrEmpty(device.getDeviceType()));
-            thing.setProperties(properties);
+            updateProperty("deviceType", ElroConnectsUtil.stringOrEmpty(device.getDeviceType()));
         }
     }
 

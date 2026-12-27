@@ -204,6 +204,7 @@ public class TestResponse {
             Map<Instant, SpotPrice> map = parser.getPriceMap(parser.getSequences().firstKey());
 
             assertEquals(2 * 24 * 4 - 1, map.size(), "Unexpected number of spot prices parsed");
+            assertEquals(Instant.parse("2025-11-01T23:00:00Z"), parser.getEndTime(parser.getSequences().firstKey()));
 
             // Check some prices
             verifySpotPrice(map, "2025-10-30T23:00:00Z", 0.10281);
@@ -223,6 +224,7 @@ public class TestResponse {
             assertEquals("PT60M", parser.getSequences().firstEntry().getValue(), "Wrong duration for first sequence");
             Map<Instant, SpotPrice> map = parser.getPriceMap(parser.getSequences().firstKey());
             assertEquals(2 * 24, map.size(), "Unexpected number of spot prices parsed");
+            assertEquals(Instant.parse("2025-11-27T23:00:00Z"), parser.getEndTime(parser.getSequences().firstKey()));
             // Check some prices
             verifySpotPrice(map, "2025-11-26T14:00:00Z", 0.27661);
             verifySpotPrice(map, "2025-11-26T19:00:00Z", 0.15303);

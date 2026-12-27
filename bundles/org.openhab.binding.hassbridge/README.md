@@ -63,14 +63,13 @@ For full installation options, see the official [Home Assistant Installation Gui
 If running in Docker, a basic setup requires `network_mode: host` to allow mDNS discovery and local API connectivity:
 
 ```yaml
-version: '3.8'
-
 services:
   homeassistant:
     container_name: homeassistant
     image: ghcr.io/home-assistant/home-assistant:stable
     volumes:
       - /opt/homeassistant/config:/config
+      - /opt/homeassistant/media:/media
       - /etc/localtime:/etc/localtime:ro
     restart: unless-stopped
     network_mode: host
@@ -156,6 +155,9 @@ The `device` Thing maps one or more Home Assistant entities to openHAB channels 
 > **Note:** At least one of `deviceId` or `entityIds` must be defined.
 
 For full evaluation semantics and details on composite filtering, see [filtering](doc/filtering.md).
+
+The `device` Thing goes `OFFLINE` when Home Assistant reports all of its entities as `unavailable`, for example when the integration providing them has failed, and back `ONLINE` as soon as any of them becomes available again.
+Individual `unavailable` or `unknown` entities only set their channels to `UNDEF`.
 
 ::: tip
 The device ID can be obtained from **Settings → Devices & Services → Devices**.

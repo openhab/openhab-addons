@@ -30,6 +30,8 @@ import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.api.Session.Listener;
 import org.eclipse.jetty.websocket.client.ClientUpgradeRequest;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
+import org.eclipse.jetty.websocket.common.JettyWebSocketFrameHandlerFactory;
+import org.eclipse.jetty.websocket.core.WebSocketComponents;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.tibber.internal.config.TibberConfiguration;
@@ -140,6 +142,17 @@ class TibberWebsocketTest {
         connected.onWebSocketText("{\"type\":\"connection_ack\"}");
         verify(session).sendText(eq(String.format(SUBSCRIPTION_MESSAGE, config.homeid)), any(Callback.class));
         verify(handler, never()).newMessage("{\"type\":\"connection_ack\"}");
+    }
+
+    @Test
+    void jettyCanAccessTheListenerMethods() {
+        socket.start();
+        Listener listener = Objects.requireNonNull(endpoint);
+        JettyWebSocketFrameHandlerFactory factory = new JettyWebSocketFrameHandlerFactory(new WebSocketClient(),
+                new WebSocketComponents());
+
+        // The mocked client skips this step, which a real client runs on every connect
+        assertDoesNotThrow(() -> factory.newJettyFrameHandler(listener));
     }
 
     private Listener openConnection() {

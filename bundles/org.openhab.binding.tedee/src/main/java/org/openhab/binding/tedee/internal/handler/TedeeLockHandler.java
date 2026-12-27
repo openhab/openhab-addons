@@ -13,7 +13,10 @@
 
 package org.openhab.binding.tedee.internal.handler;
 
+import java.time.ZoneId;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
@@ -24,8 +27,11 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
+import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
 import org.openhab.binding.tedee.internal.configuration.TedeeLockConfiguration;
+import org.openhab.binding.tedee.internal.handler.TedeePinRequestValidator.InvalidPinRequestException;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
@@ -35,25 +41,33 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 
 /**
  * Handles a Tedee lock Thing, including polling its status, processing commands,
  * and applying updates received through webhooks.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - PIN creation support
  */
 @NonNullByDefault
 public class TedeeLockHandler extends BaseThingHandler {
+    static final String PIN_CREATED = "CREATED";
+    static final String PIN_LOCK_RECONFIGURED = "ERROR: the lock was reconfigured, the PIN was not created";
+    static final String PIN_BRIDGE_RECONFIGURED = "ERROR: the Tedee bridge was reconfigured, the PIN was not created";
+
     private volatile TedeeLockConfiguration cfg = new TedeeLockConfiguration();
     private @Nullable ScheduledFuture<?> job;
     private final Logger logger = LoggerFactory.getLogger(TedeeLockHandler.class);
     private final Set<ScheduledFuture<?>> pendingCommands = new HashSet<>();
+    private final TimeZoneProvider timeZoneProvider;
 
     private long commandGeneration;
     private boolean disposed;
@@ -62,9 +76,11 @@ public class TedeeLockHandler extends BaseThingHandler {
      * Creates a handler for a Tedee lock.
      *
      * @param t the Tedee lock Thing
+     * @param timeZoneProvider provides the time zone of PIN dates given without offset
      */
-    public TedeeLockHandler(Thing t) {
+    public TedeeLockHandler(Thing t, TimeZoneProvider timeZoneProvider) {
         super(t);
+        this.timeZoneProvider = timeZoneProvider;
     }
 
     /**
@@ -79,24 +95,27 @@ public class TedeeLockHandler extends BaseThingHandler {
             job = null;
         }
 
+        TedeeLockConfiguration newCfg = getConfigAs(TedeeLockConfiguration.class);
         final long generation;
         synchronized (pendingCommands) {
+            // Configuration and generation change together, so that a command never pairs one with the other's
+            // previous value.
             disposed = false;
             commandGeneration++;
             generation = commandGeneration;
+            cfg = newCfg;
             pendingCommands.forEach(future -> future.cancel(false));
             pendingCommands.clear();
         }
 
-        cfg = getConfigAs(TedeeLockConfiguration.class);
-        if (cfg.deviceId <= 0) {
+        if (newCfg.deviceId <= 0) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/status.lock.device-id-required");
             return;
         }
 
-        int n = Math.max(2, cfg.pollInterval);
+        int n = Math.max(2, newCfg.pollInterval);
 
-        logger.info("Starting polling for Tedee lock {} every {} seconds", cfg.deviceId, n);
+        logger.info("Starting polling for Tedee lock {} every {} seconds", newCfg.deviceId, n);
 
         job = scheduler.scheduleWithFixedDelay(() -> refresh(generation), 0, n, TimeUnit.SECONDS);
     }
@@ -112,7 +131,14 @@ public class TedeeLockHandler extends BaseThingHandler {
      */
     @Override
     public void handleCommand(ChannelUID c, Command x) {
-        final int deviceId = cfg.deviceId;
+        // Captured together: a reconfiguration during the transport lookup below must not pair the previous device
+        // ID with the new generation, which would let the action pass its lifecycle checks.
+        final int deviceId;
+        final long generation;
+        synchronized (pendingCommands) {
+            deviceId = cfg.deviceId;
+            generation = commandGeneration;
+        }
 
         if (x instanceof RefreshType) {
             logger.debug("Refresh requested for Tedee lock {}", deviceId);
@@ -123,33 +149,161 @@ public class TedeeLockHandler extends BaseThingHandler {
         logger.debug("Command '{}' received on channel '{}' for Tedee lock {}", x, c.getId(), deviceId);
 
         TedeeTransportProvider provider = transportProvider();
-        if (provider == null || !provider.ready()) {
+        TedeeClient session = provider == null ? null : provider.session();
+        if (provider == null || session == null) {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, "@text/status.lock.transport-offline");
             return;
         }
 
         if (TedeeBindingConstants.C_LOCK.equals(c.getId()) && x instanceof OnOffType) {
-            queueAction(provider, deviceId, x == OnOffType.ON ? "LOCK" : "UNLOCK");
+            queueAction(provider, session, deviceId, generation, x == OnOffType.ON ? "LOCK" : "UNLOCK");
         } else if (TedeeBindingConstants.C_ACTION.equals(c.getId()) && x instanceof StringType) {
-            queueAction(provider, deviceId, x.toString().toUpperCase(Locale.ROOT));
+            queueAction(provider, session, deviceId, generation, x.toString().toUpperCase(Locale.ROOT));
         }
     }
 
     /**
-     * Executes a lock action through the associated bridge's transport provider.
+     * Returns the services provided by this handler.
      *
-     * @param provider the provider used to communicate with the lock
+     * @return the Thing actions of the lock
+     */
+    @Override
+    public Collection<Class<? extends ThingHandlerService>> getServices() {
+        return List.of(TedeeLockActions.class);
+    }
+
+    /**
+     * Creates a PIN on the lock and waits for the result.
+     *
+     * <p>
+     * This is called by {@link TedeeLockActions}, so the PIN is passed directly and never travels over the event bus
+     * as an Item command. The result is also published on the {@code pin-result} channel; neither the result nor
+     * any log message contains the PIN.
+     *
+     * @param pin the PIN, 5 to 8 digits
+     * @param alias the name of the PIN, or {@code null} for none
+     * @param startDate the ISO-8601 start of the validity, or {@code null} for unbounded
+     * @param endDate the ISO-8601 end of the validity, or {@code null} for unbounded
+     * @param dayStartTime the daily start time such as {@code 08:00}, or {@code null} for unbounded
+     * @param dayEndTime the daily end time such as {@code 18:00}, or {@code null} for unbounded
+     * @param weekdays the comma-separated day numbers from 1 (Monday) to 7 (Sunday), or {@code null} for every day
+     * @return {@link #PIN_CREATED}, or a message starting with {@code ERROR:} that gives the reason
+     */
+    String createPin(@Nullable String pin, @Nullable String alias, @Nullable String startDate, @Nullable String endDate,
+            @Nullable String dayStartTime, @Nullable String dayEndTime, @Nullable String weekdays) {
+        final int deviceId;
+        final long generation;
+        synchronized (pendingCommands) {
+            if (disposed) {
+                return "ERROR: the lock handler is not initialized";
+            }
+            deviceId = cfg.deviceId;
+            generation = commandGeneration;
+        }
+
+        TedeeTransportProvider provider = transportProvider();
+        TedeeClient session = provider == null ? null : provider.session();
+        if (provider == null || session == null) {
+            return updatePinResult(generation, "ERROR: the Tedee bridge is offline");
+        }
+
+        JsonObject request;
+        try {
+            JsonObject input = pinRequest(pin, alias, startDate, endDate, dayStartTime, dayEndTime, weekdays);
+            ZoneId zone = timeZoneProvider.getTimeZone();
+            request = provider instanceof TedeeCloudBridgeHandler ? TedeePinRequestValidator.toCloudRequest(input, zone)
+                    : TedeePinRequestValidator.toLocalRequest(input, zone);
+        } catch (InvalidPinRequestException e) {
+            return updatePinResult(generation, "ERROR: invalid PIN request: " + e.getMessage());
+        }
+
+        // The device ID and the request belong to the lock configuration and the bridge session captured above.
+        // Sending them after either changed could create the PIN on another lock or through other credentials.
+        synchronized (pendingCommands) {
+            if (disposed || generation != commandGeneration) {
+                return PIN_LOCK_RECONFIGURED;
+            }
+        }
+        if (!provider.isCurrentSession(session)) {
+            return updatePinResult(generation, PIN_BRIDGE_RECONFIGURED);
+        }
+
+        logger.debug("Creating a PIN on Tedee lock {}", deviceId);
+        try {
+            session.createPin(deviceId, request);
+            return updatePinResult(generation, PIN_CREATED);
+        } catch (TedeeApiException e) {
+            logger.debug("PIN creation failed for Tedee lock {}: {}", deviceId, e.getMessage());
+            return updatePinResult(generation, "ERROR: " + e.getMessage());
+        }
+    }
+
+    private String updatePinResult(long generation, String result) {
+        synchronized (pendingCommands) {
+            if (!disposed && generation == commandGeneration) {
+                updateState(TedeeBindingConstants.C_PIN_RESULT, new StringType(result));
+            }
+        }
+        return result;
+    }
+
+    private static JsonObject pinRequest(@Nullable String pin, @Nullable String alias, @Nullable String startDate,
+            @Nullable String endDate, @Nullable String dayStartTime, @Nullable String dayEndTime,
+            @Nullable String weekdays) {
+        JsonObject request = new JsonObject();
+        addIfPresent(request, "pin", pin);
+        request.addProperty("alias", alias == null ? "" : alias);
+        addIfPresent(request, "startDate", startDate);
+        addIfPresent(request, "endDate", endDate);
+        addIfPresent(request, "dayStartTime", dayStartTime);
+        addIfPresent(request, "dayEndTime", dayEndTime);
+        if (weekdays != null && !weekdays.isBlank()) {
+            request.addProperty("weekDays", weekdaysMask(weekdays));
+        }
+        return request;
+    }
+
+    private static void addIfPresent(JsonObject request, String name, @Nullable String value) {
+        if (value != null && !value.isBlank()) {
+            request.addProperty(name, value);
+        }
+    }
+
+    /**
+     * Converts a comma-separated list of day numbers such as {@code 1,2,5}, where {@code 1} is Monday and
+     * {@code 7} is Sunday, into the weekday bitmask expected by the Tedee API (Monday is bit 0).
+     *
+     * @param days the comma-separated day numbers
+     * @return the weekday bitmask
+     * @throws InvalidPinRequestException if an entry is not a day number from 1 to 7
+     */
+    static int weekdaysMask(String days) {
+        int mask = 0;
+        for (String entry : days.split(",", -1)) {
+            String day = entry.trim();
+            if (!day.matches("[1-7]")) {
+                throw new InvalidPinRequestException("weekdays must be day numbers from 1 to 7");
+            }
+            mask |= 1 << (Integer.parseInt(day) - 1);
+        }
+        return mask;
+    }
+
+    /**
+     * Executes a lock action through the API client of a bridge session.
+     *
+     * @param client the API client used to communicate with the lock
      * @param deviceId the identifier of the Tedee lock
      * @param action the action to execute
      * @throws TedeeApiException if the API request fails
      */
-    void executeAction(TedeeTransportProvider provider, int deviceId, String action) throws TedeeApiException {
+    void executeAction(TedeeClient client, int deviceId, String action) throws TedeeApiException {
         switch (action) {
-            case "LOCK" -> provider.lock(deviceId);
-            case "UNLOCK" -> provider.unlock(deviceId);
-            case "UNLOCK_NO_PULL" -> provider.unlockWithoutPull(deviceId);
-            case "UNLOCK_OR_PULL" -> provider.unlockOrPull(deviceId);
-            case "PULL" -> provider.pull(deviceId);
+            case "LOCK" -> client.lock(deviceId);
+            case "UNLOCK" -> client.unlock(deviceId);
+            case "UNLOCK_NO_PULL" -> client.unlockWithoutPull(deviceId);
+            case "UNLOCK_OR_PULL" -> client.unlockOrPull(deviceId);
+            case "PULL" -> client.pull(deviceId);
             default -> logger.warn("Unsupported Tedee action '{}'", action);
         }
     }
@@ -397,21 +551,23 @@ public class TedeeLockHandler extends BaseThingHandler {
     }
 
     /**
-     * Queues a lock action while binding the action to the current device configuration.
+     * Queues a lock action while binding the action to the current device configuration and bridge session.
      *
-     * @param provider transport provider to use for the action
+     * @param provider transport provider that returned the session
+     * @param session bridge session captured when the command was accepted
      * @param deviceId device ID captured when the command was accepted
+     * @param generation lock generation captured together with the device ID
      * @param action Tedee action to execute
      */
-    private void queueAction(TedeeTransportProvider provider, int deviceId, String action) {
+    private void queueAction(TedeeTransportProvider provider, TedeeClient session, int deviceId, long generation,
+            String action) {
         synchronized (pendingCommands) {
-            if (disposed) {
-                logger.debug("Ignoring Tedee action '{}' because the lock handler is disposed", action);
+            if (disposed || generation != commandGeneration) {
+                logger.debug("Ignoring stale Tedee action '{}' for lock {}", action, deviceId);
                 return;
             }
 
-            final long generation = commandGeneration;
-            schedulePending(() -> runQueuedAction(provider, deviceId, action, generation), 0);
+            schedulePending(() -> runQueuedAction(provider, session, deviceId, action, generation), 0);
         }
     }
 
@@ -449,7 +605,8 @@ public class TedeeLockHandler extends BaseThingHandler {
         pendingCommands.add(scheduler.schedule(task, delaySeconds, TimeUnit.SECONDS));
     }
 
-    private void runQueuedAction(TedeeTransportProvider provider, int deviceId, String action, long generation) {
+    private void runQueuedAction(TedeeTransportProvider provider, TedeeClient session, int deviceId, String action,
+            long generation) {
         try {
             synchronized (pendingCommands) {
                 if (disposed || generation != commandGeneration) {
@@ -463,6 +620,13 @@ public class TedeeLockHandler extends BaseThingHandler {
                 return;
             }
 
+            // Sending the captured device ID through a bridge session with other settings or credentials could
+            // operate another lock.
+            if (!provider.isCurrentSession(session)) {
+                logger.debug("Ignoring Tedee action '{}' because the Tedee bridge was reconfigured", action);
+                return;
+            }
+
             synchronized (pendingCommands) {
                 if (disposed || generation != commandGeneration) {
                     logger.debug("Ignoring stale Tedee action '{}' for lock {}", action, deviceId);
@@ -472,7 +636,7 @@ public class TedeeLockHandler extends BaseThingHandler {
 
             logger.debug("Sending Tedee action '{}' to lock {}", action, deviceId);
 
-            executeAction(provider, deviceId, action);
+            executeAction(session, deviceId, action);
 
             logger.debug("Tedee action '{}' accepted for lock {}", action, deviceId);
 
@@ -491,10 +655,6 @@ public class TedeeLockHandler extends BaseThingHandler {
                             ? ThingStatusDetail.CONFIGURATION_ERROR
                             : ThingStatusDetail.COMMUNICATION_ERROR,
                     localizedStatusDescription("status.lock.action-error", e.getMessage()));
-        } catch (IllegalStateException e) {
-            logger.warn("Tedee transport unavailable for lock {}: {}", deviceId, e.getMessage());
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE,
-                    localizedStatusDescription("status.lock.transport-unavailable", e.getMessage()));
         } finally {
             synchronized (pendingCommands) {
                 pendingCommands.removeIf(ScheduledFuture::isDone);

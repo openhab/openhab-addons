@@ -15,7 +15,9 @@ package org.openhab.binding.verisure.internal.handler;
 import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -26,9 +28,12 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.verisure.internal.DeviceStatusListener;
 import org.openhab.binding.verisure.internal.VerisureBridgeConfiguration;
+import org.openhab.binding.verisure.internal.VerisureMfaState;
 import org.openhab.binding.verisure.internal.VerisureSession;
 import org.openhab.binding.verisure.internal.discovery.VerisureThingDiscoveryService;
 import org.openhab.binding.verisure.internal.dto.VerisureThingDTO;
+import org.openhab.core.config.core.Configuration;
+import org.openhab.core.storage.Storage;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.ThingStatus;
@@ -58,16 +63,20 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
     private final Logger logger = LoggerFactory.getLogger(VerisureBridgeHandler.class);
     private final ReentrantLock immediateRefreshJobLock = new ReentrantLock();
     private final HttpClient httpClient;
+    private final Storage<String> storage;
+    private final VerisureMfaState mfaState = new VerisureMfaState();
 
     private String authstring = "";
     private @Nullable String pinCode;
     private @Nullable ScheduledFuture<?> refreshJob;
     private @Nullable ScheduledFuture<?> immediateRefreshJob;
+    private @Nullable Future<?> initializeJob;
     private @Nullable VerisureSession session;
 
-    public VerisureBridgeHandler(Bridge bridge, HttpClient httpClient) {
+    public VerisureBridgeHandler(Bridge bridge, HttpClient httpClient, Storage<String> storage) {
         super(bridge);
         this.httpClient = httpClient;
+        this.storage = storage;
     }
 
     @Override
@@ -102,25 +111,28 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
 
         this.pinCode = config.pin;
         if (config.username.isBlank() || config.password.isBlank()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Configuration of username and password is mandatory");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error-missing-credentials");
 
         } else if (config.refresh < 10) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Refresh time is lower than min value of 10!");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error-refresh");
         } else {
             authstring = "j_username=" + config.username;
-            scheduler.execute(() -> {
-                if (session == null) {
-                    logger.debug("Session is null, let's create a new one");
-                    session = new VerisureSession(this.httpClient);
+            VerisureSession session = new VerisureSession(httpClient, mfaState, storage,
+                    getThing().getUID().toString());
+            this.session = session;
+            updateStatus(ThingStatus.UNKNOWN);
+            initializeJob = scheduler.submit(() -> {
+                session.setClimateRefreshInterval(config.climateRefresh);
+                boolean initialized = session.initialize(authstring, pinCode, config.username, config.password,
+                        config.mfaCode);
+                if (!session.equals(this.session)) {
+                    // The handler was disposed while the session logged in
+                    return;
                 }
-                VerisureSession session = this.session;
-                updateStatus(ThingStatus.UNKNOWN);
-                if (session != null) {
-                    session.setClimateRefreshInterval(config.climateRefresh);
-                    if (!session.initialize(authstring, pinCode, config.username, config.password)) {
-                        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                                "Failed to login to Verisure, please check your account settings! Is MFA activated?");
-                    }
+                if (initialized) {
+                    clearMfaCode();
+                } else {
+                    updateOfflineStatus("@text/offline.login-failed");
                 }
                 startAutomaticRefresh(config.refresh);
             });
@@ -130,9 +142,44 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
     @Override
     public void dispose() {
         logger.debug("Handler disposed.");
+        Future<?> initializeJob = this.initializeJob;
+        if (initializeJob != null) {
+            initializeJob.cancel(true);
+            this.initializeJob = null;
+        }
         stopAutomaticRefresh();
         stopImmediateRefresh();
-        session = null;
+        VerisureSession session = this.session;
+        if (session != null) {
+            session.dispose();
+        }
+        this.session = null;
+    }
+
+    @Override
+    public void handleConfigurationUpdate(Map<String, Object> configurationParameters) {
+        if (mfaState.getStatus() != VerisureMfaState.Status.NOT_REQUIRED
+                && !isModifyingCurrentConfig(configurationParameters)) {
+            // Saving the unchanged configuration requests a new verification code
+            mfaState.restart();
+            dispose();
+            initialize();
+            return;
+        }
+        super.handleConfigurationUpdate(configurationParameters);
+    }
+
+    @Override
+    public void handleRemoval() {
+        VerisureSession session = this.session;
+        // A login that is still running must not store the trust token again
+        dispose();
+        if (session != null) {
+            session.clearCookies();
+        }
+        // Forget the trusted device
+        storage.remove(getThing().getUID().toString());
+        super.handleRemoval();
     }
 
     public <T extends VerisureThingDTO> boolean registerObjectStatusListener(
@@ -166,9 +213,47 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
         if (session != null) {
             if (session.refresh()) {
                 updateStatus(ThingStatus.ONLINE);
+                clearMfaCode();
             } else {
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
+                updateOfflineStatus(null);
             }
+        }
+    }
+
+    private void updateOfflineStatus(@Nullable String description) {
+        switch (mfaState.getStatus()) {
+            case CODE_REQUESTED:
+                updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING,
+                        (mfaState.isPreviousCodeRejected() ? "@text/offline.mfa-code-rejected-retry"
+                                : "@text/offline.mfa-code-requested") + " [\"" + mfaState.getDestination() + "\"]");
+                break;
+            case CODE_REJECTED:
+                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.mfa-code-rejected");
+                break;
+            case REQUEST_FAILED:
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.mfa-request-failed");
+                break;
+            default:
+                if (description != null) {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, description);
+                } else {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR);
+                }
+        }
+    }
+
+    // A verification code can only be used once
+    private void clearMfaCode() {
+        Object mfaCode = getConfig().get(CONFIG_MFA_CODE);
+        if (mfaCode == null || mfaCode.toString().isBlank()) {
+            return;
+        }
+        try {
+            Configuration configuration = editConfiguration();
+            configuration.put(CONFIG_MFA_CODE, "");
+            updateConfiguration(configuration);
+        } catch (IllegalStateException e) {
+            logger.debug("Failed to clear the verification code: {}", e.getMessage());
         }
     }
 

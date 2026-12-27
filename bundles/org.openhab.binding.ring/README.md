@@ -24,16 +24,33 @@ Just add a new Thing, select the Ring binding, then Ring Account Binding Thing, 
 Optionally, you can also specify a unique hardware ID and refresh interval for how often to check ring.com for events.
 If hardware ID is not specified, a random UUID is used.
 
-| Parameter           | Description                                                         | Default     |
-|---------------------|---------------------------------------------------------------------|-------------|
-| username            | The user name you use to subscribe to the Ring services.            | N/A         |
-| password            | The password you use to subscribe to the Ring services.             | N/A         |
-| twofactorCode       | 2 factor authentication code (Where enabled)                        | N/A         |
-| hardwareId          | A unique hardware id                                                | N/A         |
-| refreshInterval     | Refresh interval                                                    | 5           |
-| videoStoragePath    | Video Download Path                                                 | N/A         |
-| videoRetentionCount | Number of videos to keep                                            | 10          |
-| limitToOwner        | Limit discovery to devices you own                                  | false       |
+| Parameter            | Description                                                         | Default     |
+|----------------------|---------------------------------------------------------------------|-------------|
+| username             | The user name you use to subscribe to the Ring services.            | N/A         |
+| password             | The password you use to subscribe to the Ring services.             | N/A         |
+| twofactorCode        | 2 factor authentication code (Where enabled)                        | N/A         |
+| hardwareId           | A unique hardware id                                                | N/A         |
+| refreshInterval      | Refresh interval                                                    | 5           |
+| videoStoragePath     | Video Download Path                                                 | See below   |
+| videoRetentionCount  | Number of videos to keep                                            | 10          |
+| useHttpsForVideoUrls | Publish HTTPS recording URLs                                        | false       |
+| limitToOwner         | Limit discovery to devices you own                                  | false       |
+
+When recordings are stored locally, openHAB serves the index and downloads under `/ring/video`.
+These endpoints follow openHAB API Security, including Implicit User Role and Trusted Networks.
+The `event#url` channel uses the openHAB HTTP port by default, with HTTPS as a fallback when no HTTP port is available.
+When API Security requires authentication, enable `useHttpsForVideoUrls` on the Ring Account Thing and connect over HTTPS.
+Use an [openHAB API token](https://www.openhab.org/docs/configuration/apitokens.html) as the username with an empty password when the client prompts for credentials.
+Clients opening HTTPS links must trust the openHAB server certificate.
+If openHAB cannot determine the host address or the selected port, the channel publishes a relative path.
+External consumers of a relative path need the full openHAB server URL.
+Browser scripts must fetch recordings from the same origin because the endpoint does not grant cross-origin read access.
+
+The default recording directory is `$OPENHAB_USERDATA/ring/video`.
+The binding moves existing MP4 recordings from the former default, `$OPENHAB_CONF/html/ring/video`, to the new default.
+If the migration logs a warning, move any remaining recordings out of the public directory manually.
+If you configured a different directory under `$OPENHAB_CONF/html`, move its recordings to a private directory and update `videoStoragePath`.
+The Ring Account Thing reports a configuration error if its download directory is invalid or under the public HTML folder.
 
 ## Channels
 

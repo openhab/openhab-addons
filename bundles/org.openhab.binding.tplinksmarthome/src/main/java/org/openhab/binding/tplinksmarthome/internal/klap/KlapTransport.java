@@ -13,7 +13,6 @@
 package org.openhab.binding.tplinksmarthome.internal.klap;
 
 import java.io.IOException;
-import java.io.InterruptedIOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
@@ -21,9 +20,7 @@ import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -36,6 +33,8 @@ import org.eclipse.jetty.http.HttpCookie;
 import org.eclipse.jetty.http.HttpCookieStore;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.binding.tplinksmarthome.internal.transport.DeviceTransport;
+import org.openhab.binding.tplinksmarthome.internal.transport.RequestGate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -52,7 +51,7 @@ import org.slf4j.LoggerFactory;
  * @author Christopher Smith - Initial contribution, derived from the tapocontrol KLAP session by Christian Wild
  */
 @NonNullByDefault
-public class KlapTransport {
+public class KlapTransport implements DeviceTransport {
 
     private static final int SEED_LENGTH = 16;
     private static final long TIMEOUT_MS = 5_000;
@@ -72,6 +71,8 @@ public class KlapTransport {
     private volatile @Nullable KlapCipher cipher;
     private volatile String cookie = "";
     private volatile long renewAt;
+    // Closed for good by close(), so an exchange that captured this transport before then doesn't log in again
+    private final RequestGate gate = new RequestGate();
 
     /**
      * @param httpClient started HTTP client
@@ -89,10 +90,11 @@ public class KlapTransport {
     /**
      * Changes the device address and drops the current session.
      */
+    @Override
     public synchronized void setHost(String host) {
         if (!host.equals(this.host)) {
             this.host = host;
-            close();
+            dropSession();
         }
     }
 
@@ -103,6 +105,7 @@ public class KlapTransport {
      * @throws KlapAuthenticationException if no candidate credential is accepted
      * @throws IOException on any other communication failure
      */
+    @Override
     public String exchange(String payload) throws IOException {
         List<TPLinkCredentials> candidates = credentials.get();
         synchronized (this) {
@@ -129,11 +132,11 @@ public class KlapTransport {
                 try {
                     return activeCipher.decrypt(response.getContent(), seq);
                 } catch (GeneralSecurityException e) {
-                    close();
+                    dropSession();
                     throw new IOException("Failed to decrypt KLAP response", e);
                 }
             }
-            close();
+            dropSession();
             if (status != 403 || attempt >= 2) {
                 throw new IOException("KLAP request failed with HTTP status " + status);
             }
@@ -161,18 +164,23 @@ public class KlapTransport {
         return cipher != null && System.currentTimeMillis() < renewAt;
     }
 
-    /**
-     * Drops the current session. The next {@link #exchange(String)} logs in again. It doesn't wait for an exchange in
-     * progress, so it can be called while a Thing is disposed.
-     */
+    @Override
     public void close() {
+        gate.close();
+        dropSession();
+    }
+
+    /**
+     * Drops the current session, so the next {@link #exchange(String)} logs in again.
+     */
+    private void dropSession() {
         cipher = null;
         cookie = "";
         renewAt = 0;
     }
 
     private KlapCipher handshake(List<TPLinkCredentials> candidates) throws IOException {
-        close();
+        dropSession();
         if (candidates.isEmpty()) {
             throw new KlapAuthenticationException("No TP-Link account credentials available");
         }
@@ -225,10 +233,10 @@ public class KlapTransport {
             logger.trace("KLAP {} session established with {}", version, host);
             return newCipher;
         } catch (GeneralSecurityException e) {
-            close();
+            dropSession();
             throw new IOException("KLAP handshake failed", e);
         } catch (IOException e) {
-            close();
+            dropSession();
             throw e;
         }
     }
@@ -316,20 +324,10 @@ public class KlapTransport {
         if (!sessionCookie.isEmpty()) {
             request.headers(headers -> headers.put(HttpHeader.COOKIE, sessionCookie));
         }
-        try {
-            ContentResponse response = request.method(HttpMethod.POST).body(new BytesRequestContent(body))
-                    .timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS).send();
-            forgetStoredSessionCookies(request.getURI());
-            return response;
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new InterruptedIOException("Interrupted while waiting for the device");
-        } catch (TimeoutException e) {
-            throw new IOException("Timeout waiting for the device", e);
-        } catch (ExecutionException e) {
-            Throwable cause = e.getCause();
-            throw new IOException(cause != null ? cause.getMessage() : e.getMessage(), e);
-        }
+        ContentResponse response = gate.send(request.method(HttpMethod.POST).body(new BytesRequestContent(body))
+                .timeout(TIMEOUT_MS, TimeUnit.MILLISECONDS));
+        forgetStoredSessionCookies(request.getURI());
+        return response;
     }
 
     /**

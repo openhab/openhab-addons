@@ -72,6 +72,8 @@ public final class RefreshService implements AutoCloseable {
         private final Connection connection;
         // guarded by RefreshService.this
         private boolean initializing;
+        // guarded by RefreshService.this, set by the connected callback of the connection
+        private boolean connected;
 
         private Run(String sessionId) {
             this.sessionId = sessionId;
@@ -127,7 +129,7 @@ public final class RefreshService implements AutoCloseable {
         }
         // outside the lock: the library calls back into this service while holding its own locks
         if (previousRun != null) {
-            previousRun.connection.stop();
+            stopIfConnected(previousRun);
         }
         initializeGroups(run, true);
     }
@@ -142,7 +144,38 @@ public final class RefreshService implements AutoCloseable {
             currentRun = null;
         }
         if (run != null) {
-            run.connection.stop();
+            stopIfConnected(run);
+        }
+    }
+
+    /**
+     * Stops the connection of a run that is no longer current, if it has connected. A connection that has not connected
+     * yet is stopped by its connected callback instead.
+     */
+    private void stopIfConnected(Run run) {
+        // signalr4j 2.0.4 cannot stop or disconnect a connection that is still connecting: stop() fails with a
+        // NullPointerException until a transport has been chosen, and disconnect() makes the transport selection try
+        // the next transport.
+        // The caller has replaced currentRun before this reads the flag, and the connected callback sets the flag and
+        // reads currentRun in one section under this lock, so at least one of the two stops the connection. If both
+        // do, the second stop() returns early in the library.
+        final boolean connected;
+        synchronized (this) {
+            connected = run.connected;
+        }
+        if (connected) {
+            stopQuietly(run.connection);
+        }
+    }
+
+    private void stopQuietly(Connection connection) {
+        try {
+            connection.stop();
+        } catch (NullPointerException e) {
+            // signalr4j 2.0.4 also fails like this if the library disconnects the connection concurrently, for
+            // example after a heartbeat timeout; the connection is then already disconnected. The library leaves the
+            // connection marked as aborting, which does no harm because a connection is never started again.
+            logger.debug("Stopping the SignalR connection failed", e);
         }
     }
 
@@ -186,8 +219,16 @@ public final class RefreshService implements AutoCloseable {
             initializeGroups(run, false);
         });
         signalRConnection.connected(() -> {
-            if (isCurrent(run)) {
+            final boolean current;
+            synchronized (this) {
+                run.connected = true;
+                current = isCurrent(run);
+            }
+            if (current) {
                 signalRConnection.send(run.sessionId);
+            } else {
+                // the run was replaced or stopped while the connection was still connecting, see stopIfConnected
+                stopQuietly(signalRConnection);
             }
         });
         signalRConnection.error(error -> logger.debug("SignalR error {}", error.getLocalizedMessage()));
@@ -252,12 +293,8 @@ public final class RefreshService implements AutoCloseable {
         if (!isCurrent(run)) {
             return;
         }
+        // if a concurrent start() or stop() replaces the run from here on, the connected callback stops the connection
         run.connection.start();
-        // a concurrent start() or stop() replaces the run first and then stops its connection; if that stop came
-        // before this start, the connection is stopped here
-        if (!isCurrent(run)) {
-            run.connection.stop();
-        }
     }
 
     private static boolean isUnauthorized(int status) {

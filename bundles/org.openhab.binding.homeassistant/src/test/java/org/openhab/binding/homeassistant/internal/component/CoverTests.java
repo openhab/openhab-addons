@@ -17,6 +17,7 @@ import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -371,6 +372,40 @@ public class CoverTests extends AbstractComponentTests {
         failedPublish.complete(false);
         assertThat(result.getNow(true), is(false));
         assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(80, Units.DEGREE_ANGLE));
+    }
+
+    @Test
+    public void testRawTiltPayloads() {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "encoding": "",
+                  "tilt_status_topic": "cover/tilt",
+                  "tilt_status_template": "{{ (value.decode('utf-8') | replace('°', '') | int) + tilt_min }}",
+                  "tilt_command_topic": "cover/tilt/set",
+                  "tilt_command_template": "{{ ('%s:%s:°' | format(value, tilt_position)).encode('utf-8') }}",
+                  "tilt_min": 10,
+                  "tilt_max": 110,
+                  "tilt_start_angle": -50,
+                  "tilt_end_angle": 50,
+                  "payload_stop_tilt": null
+                }
+                """);
+        linkAllChannels(component);
+
+        publishMessage("cover/tilt", "30°".getBytes(StandardCharsets.UTF_8));
+        assertState(component, Cover.TILT_CHANNEL_ID, new PercentType(70));
+        assertState(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(-20, Units.DEGREE_ANGLE));
+
+        assertThat(component.getChannel(Cover.TILT_CHANNEL_ID).getState().publishValue(StopMoveType.STOP).getNow(true),
+                is(false));
+
+        sendCommand(component, Cover.TILT_CHANNEL_ID, new PercentType(75));
+        verify(bridgeConnection).publish(eq("cover/tilt/set"), eq("35:25:°".getBytes(StandardCharsets.UTF_8)), anyInt(),
+                anyBoolean());
+
+        sendCommand(component, Cover.TILT_ANGLE_CHANNEL_ID, new QuantityType<>(10, Units.DEGREE_ANGLE));
+        verify(bridgeConnection).publish(eq("cover/tilt/set"), eq("70:60:°".getBytes(StandardCharsets.UTF_8)), anyInt(),
+                anyBoolean());
     }
 
     @Override

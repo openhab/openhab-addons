@@ -222,7 +222,7 @@ public class JSONSchemaLight extends AbstractRawSchemaLight<JSONSchemaLight.Conf
                 JSONState.Color color = json.color = new JSONState.Color();
                 if (supportedColorModes.contains(LightColorMode.COLOR_MODE_HS)) {
                     color.h = state.getHue().doubleValue();
-                    color.s = state.getSaturation().doubleValue() / 100d;
+                    color.s = state.getSaturation().doubleValue();
                 } else if (LightColorMode.hasRGB(supportedColorModes)) {
                     var rgb = ColorUtil.hsbToRgb(state);
                     color.r = rgb[0];

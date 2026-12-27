@@ -73,6 +73,7 @@ public class LGHorizonBindingConstants {
     public static final String CHANNEL_SEASON = "season";
     public static final String CHANNEL_EPISODE = "episode";
     public static final String CHANNEL_MEDIA_IMAGE = "media-image";
+    public static final String CHANNEL_MEDIA_IMAGE_URL = "media-image-url";
     public static final String CHANNEL_PLAYER = "player";
     public static final String CHANNEL_STOP = "stop";
     public static final String CHANNEL_RECORD = "record";
@@ -83,6 +84,7 @@ public class LGHorizonBindingConstants {
     public static final String CHANNEL_ARROW_LEFT = "arrow-left";
     public static final String CHANNEL_ARROW_RIGHT = "arrow-right";
     public static final String CHANNEL_TOP_MENU = "top-menu";
+    public static final String CHANNEL_GUIDE = "guide";
     public static final String CHANNEL_INFO = "info";
     public static final String CHANNEL_CONTEXT_MENU = "context-menu";
     public static final String CHANNEL_TV = "tv";

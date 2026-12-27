@@ -13,7 +13,6 @@
 package org.openhab.io.neeo.internal;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -47,6 +46,9 @@ public abstract class AbstractServlet extends HttpServlet implements AutoCloseab
 
     /** The logger */
     private final Logger logger = LoggerFactory.getLogger(AbstractServlet.class);
+
+    /** The maximum number of bytes (or characters) of a post body that are logged */
+    static final int MAX_LOGGED_BODY_SIZE = 16 * 1024;
 
     /** The services for this servlet */
     private final ServletService[] services;
@@ -134,19 +136,23 @@ public abstract class AbstractServlet extends HttpServlet implements AutoCloseab
         Objects.requireNonNull(req, "req cannot be null");
         Objects.requireNonNull(resp, "resp cannot be null");
 
-        if (logger.isDebugEnabled()) {
-            req.getReader().mark(150000);
-            logger.debug("doPost: {} with {}", getFullURL(req),
-                    new String(req.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
-            req.getReader().reset();
-        }
-
         final String pathInfo = NeeoUtil.decodeURIComponent(req.getPathInfo());
         final String[] paths = StringUtils.split(pathInfo.startsWith("/") ? pathInfo.substring(1) : pathInfo, "/");
         final ServletService service = getService(paths);
 
         if (service == null) {
             logger.debug("Unknown/unhandled route: {}", pathInfo);
+            return;
+        }
+
+        if (logger.isDebugEnabled()) {
+            // capture the start of the body while the service reads it, so its decoding is not changed by logging
+            final BodyCaptureRequest captureReq = new BodyCaptureRequest(req, MAX_LOGGED_BODY_SIZE);
+            try {
+                service.handlePost(captureReq, paths, resp);
+            } finally {
+                logger.debug("doPost: {} with {}", getFullURL(req), captureReq.getCapturedBody());
+            }
         } else {
             service.handlePost(req, paths, resp);
         }

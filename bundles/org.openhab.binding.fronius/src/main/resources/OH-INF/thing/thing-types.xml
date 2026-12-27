@@ -591,7 +591,7 @@
 		<description>Reserved battery capacity for backup power. The battery is not discharged below this state of
 			charge
 			during normal operation (writable, requires battery control)</description>
-		<state pattern="%d %%" min="10" max="95" step="1"/>
+		<state pattern="%d %%" min="5" max="100" step="1"/>
 	</channel-type>
 	<channel-type id="backupCriticalSoc">
 		<item-type>Number:Dimensionless</item-type>

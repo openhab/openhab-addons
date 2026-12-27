@@ -87,6 +87,7 @@
 			<channel id="season" typeId="season"/>
 			<channel id="episode" typeId="episode"/>
 			<channel id="media-image" typeId="media-image"/>
+			<channel id="media-image-url" typeId="media-image-url"/>
 			<channel id="player" typeId="system.media-control"/>
 			<channel id="stop" typeId="stop"/>
 			<channel id="record" typeId="record"/>
@@ -97,6 +98,7 @@
 			<channel id="arrow-left" typeId="arrow-left"/>
 			<channel id="arrow-right" typeId="arrow-right"/>
 			<channel id="top-menu" typeId="top-menu"/>
+			<channel id="guide" typeId="guide"/>
 			<channel id="info" typeId="info"/>
 			<channel id="context-menu" typeId="context-menu"/>
 			<channel id="tv" typeId="tv"/>
@@ -104,6 +106,10 @@
 			<channel id="escape" typeId="escape"/>
 			<channel id="key-code" typeId="key-code"/>
 		</channels>
+
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 
 		<representation-property>deviceId</representation-property>
 
@@ -205,6 +211,13 @@
 		<state readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="media-image-url" advanced="true">
+		<item-type>String</item-type>
+		<label>Media Image URL</label>
+		<description>URL for the media image.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
 	<channel-type id="stop">
 		<item-type>Switch</item-type>
 		<label>Stop</label>
@@ -281,6 +294,13 @@
 		<item-type>Switch</item-type>
 		<label>Home</label>
 		<description>Opens the main menu, or jumps back to the top of the screen from anywhere.</description>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
+	<channel-type id="guide">
+		<item-type>Switch</item-type>
+		<label>Guide</label>
+		<description>Opens the TV guide.</description>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 

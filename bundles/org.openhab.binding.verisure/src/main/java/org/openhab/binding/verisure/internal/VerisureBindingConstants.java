@@ -170,6 +170,10 @@ public class VerisureBindingConstants {
     public static final String START_GRAPHQL_MYPAGES = "/graphql/mypages";
     public static final String AUTH_TOKEN = "/auth/token";
     public static final String AUTH_LOGIN = "/auth/login";
+    public static final String AUTH_MFA = "/auth/mfa";
+    public static final String CONFIG_MFA_CODE = "mfaCode";
+    public static final String AUTH_MFA_VALIDATE = "/auth/mfa/validate";
+    public static final String AUTH_TRUST = "/auth/trust";
 
     public static final String ALARMSTATUS_PATH = "/remotecontrol";
     public static final String DOORWINDOW_PATH = "/settings/doorwindow";

@@ -16,6 +16,7 @@ import static org.openhab.binding.matter.internal.MatterBindingConstants.*;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.measure.quantity.ElectricCurrent;
@@ -45,6 +46,13 @@ import org.openhab.core.types.UnDefType;
 @NonNullByDefault
 public class ElectricalPowerMeasurementConverter extends GenericConverter<ElectricalPowerMeasurementCluster> {
 
+    // IDs of the optional measurement attributes in the Electrical Power Measurement cluster, see the Matter
+    // specification (global attribute AttributeList)
+    private static final Long ATTRIBUTE_ID_VOLTAGE = 4L;
+    private static final Long ATTRIBUTE_ID_ACTIVE_CURRENT = 5L;
+    private static final Long ATTRIBUTE_ID_RMS_VOLTAGE = 11L;
+    private static final Long ATTRIBUTE_ID_RMS_CURRENT = 12L;
+
     public ElectricalPowerMeasurementConverter(ElectricalPowerMeasurementCluster cluster,
             MatterBaseThingHandler handler, int endpointNumber, String labelPrefix) {
         super(cluster, handler, endpointNumber, labelPrefix);
@@ -60,8 +68,7 @@ public class ElectricalPowerMeasurementConverter extends GenericConverter<Electr
                 .withType(CHANNEL_ELECTRICALPOWERMEASUREMENT_ACTIVEPOWER).build();
         map.put(activePowerChannel, null);
 
-        // optional cluster if not null
-        if (initializingCluster.activeCurrent != null) {
+        if (isSupported(ElectricalPowerMeasurementCluster.ATTRIBUTE_ACTIVE_CURRENT)) {
             Channel activeCurrentChannel = ChannelBuilder
                     .create(new ChannelUID(channelGroupUID, CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_ACTIVECURRENT),
                             "Number:ElectricCurrent")
@@ -69,13 +76,28 @@ public class ElectricalPowerMeasurementConverter extends GenericConverter<Electr
             map.put(activeCurrentChannel, null);
         }
 
-        // optional cluster if not null
-        if (initializingCluster.voltage != null) {
+        if (isSupported(ElectricalPowerMeasurementCluster.ATTRIBUTE_VOLTAGE)) {
             Channel voltageChannel = ChannelBuilder
                     .create(new ChannelUID(channelGroupUID, CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_VOLTAGE),
                             "Number:ElectricPotential")
                     .withType(CHANNEL_ELECTRICALPOWERMEASUREMENT_VOLTAGE).build();
             map.put(voltageChannel, null);
+        }
+
+        if (isSupported(ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_VOLTAGE)) {
+            Channel rmsVoltageChannel = ChannelBuilder
+                    .create(new ChannelUID(channelGroupUID, CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE),
+                            "Number:ElectricPotential")
+                    .withType(CHANNEL_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE).build();
+            map.put(rmsVoltageChannel, null);
+        }
+
+        if (isSupported(ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_CURRENT)) {
+            Channel rmsCurrentChannel = ChannelBuilder
+                    .create(new ChannelUID(channelGroupUID, CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSCURRENT),
+                            "Number:ElectricCurrent")
+                    .withType(CHANNEL_ELECTRICALPOWERMEASUREMENT_RMSCURRENT).build();
+            map.put(rmsCurrentChannel, null);
         }
         return map;
     }
@@ -89,11 +111,19 @@ public class ElectricalPowerMeasurementConverter extends GenericConverter<Electr
                 break;
             case ElectricalPowerMeasurementCluster.ATTRIBUTE_ACTIVE_CURRENT:
                 updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_ACTIVECURRENT,
-                        message.value instanceof Number number ? activeCurrentToAmps(number) : UnDefType.UNDEF);
+                        message.value instanceof Number number ? milliAmpsToAmps(number) : UnDefType.UNDEF);
                 break;
             case ElectricalPowerMeasurementCluster.ATTRIBUTE_VOLTAGE:
                 updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_VOLTAGE,
                         message.value instanceof Number number ? milliVoltsToVolts(number) : UnDefType.UNDEF);
+                break;
+            case ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_VOLTAGE:
+                updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE,
+                        message.value instanceof Number number ? milliVoltsToVolts(number) : UnDefType.UNDEF);
+                break;
+            case ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_CURRENT:
+                updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSCURRENT,
+                        message.value instanceof Number number ? milliAmpsToAmps(number) : UnDefType.UNDEF);
                 break;
         }
         super.onEvent(message);
@@ -104,24 +134,56 @@ public class ElectricalPowerMeasurementConverter extends GenericConverter<Electr
         updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_ACTIVEPOWER,
                 initializingCluster.activePower != null ? activePowerToWatts(initializingCluster.activePower)
                         : UnDefType.NULL);
-        // optional cluster
-        if (initializingCluster.activeCurrent != null) {
+        if (isSupported(ElectricalPowerMeasurementCluster.ATTRIBUTE_ACTIVE_CURRENT)) {
             updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_ACTIVECURRENT,
-                    initializingCluster.activeCurrent != null ? activeCurrentToAmps(initializingCluster.activeCurrent)
-                            : UnDefType.NULL);
+                    initializingCluster.activeCurrent != null ? milliAmpsToAmps(initializingCluster.activeCurrent)
+                            : UnDefType.UNDEF);
         }
-        if (initializingCluster.voltage != null) {
+        if (isSupported(ElectricalPowerMeasurementCluster.ATTRIBUTE_VOLTAGE)) {
             updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_VOLTAGE,
                     initializingCluster.voltage != null ? milliVoltsToVolts(initializingCluster.voltage)
-                            : UnDefType.NULL);
+                            : UnDefType.UNDEF);
         }
+        if (isSupported(ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_VOLTAGE)) {
+            updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSVOLTAGE,
+                    initializingCluster.rmsVoltage != null ? milliVoltsToVolts(initializingCluster.rmsVoltage)
+                            : UnDefType.UNDEF);
+        }
+        if (isSupported(ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_CURRENT)) {
+            updateState(CHANNEL_ID_ELECTRICALPOWERMEASUREMENT_RMSCURRENT,
+                    initializingCluster.rmsCurrent != null ? milliAmpsToAmps(initializingCluster.rmsCurrent)
+                            : UnDefType.UNDEF);
+        }
+    }
+
+    /**
+     * The optional measurement attributes may be null while a measurement is not available, so support is taken
+     * from the attribute list. Only devices that do not report one fall back to the initial value.
+     */
+    private boolean isSupported(String attributeName) {
+        List<Long> attributeList = initializingCluster.attributeList;
+        return switch (attributeName) {
+            case ElectricalPowerMeasurementCluster.ATTRIBUTE_VOLTAGE ->
+                attributeList != null ? attributeList.contains(ATTRIBUTE_ID_VOLTAGE)
+                        : initializingCluster.voltage != null;
+            case ElectricalPowerMeasurementCluster.ATTRIBUTE_ACTIVE_CURRENT ->
+                attributeList != null ? attributeList.contains(ATTRIBUTE_ID_ACTIVE_CURRENT)
+                        : initializingCluster.activeCurrent != null;
+            case ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_VOLTAGE ->
+                attributeList != null ? attributeList.contains(ATTRIBUTE_ID_RMS_VOLTAGE)
+                        : initializingCluster.rmsVoltage != null;
+            case ElectricalPowerMeasurementCluster.ATTRIBUTE_RMS_CURRENT ->
+                attributeList != null ? attributeList.contains(ATTRIBUTE_ID_RMS_CURRENT)
+                        : initializingCluster.rmsCurrent != null;
+            default -> true;
+        };
     }
 
     private QuantityType<Power> activePowerToWatts(Number number) {
         return new QuantityType<Power>(milliToUnit(number), Units.WATT);
     }
 
-    private QuantityType<ElectricCurrent> activeCurrentToAmps(Number number) {
+    private QuantityType<ElectricCurrent> milliAmpsToAmps(Number number) {
         return new QuantityType<ElectricCurrent>(milliToUnit(number), Units.AMPERE);
     }
 

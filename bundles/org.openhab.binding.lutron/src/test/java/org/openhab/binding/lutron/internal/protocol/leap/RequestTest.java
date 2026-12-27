@@ -145,4 +145,17 @@ public class RequestTest {
         String request = Request.getZoneStatuses();
         assertTrue(request.contains("\\\"Dimmed\\\""), request);
     }
+
+    @Test
+    public void smartAwayRequestSetsTheEnabledState() {
+        JsonObject enable = JsonParser.parseString(Request.setAwayStatus(true)).getAsJsonObject();
+        assertEquals("UpdateRequest", enable.get("CommuniqueType").getAsString());
+        assertEquals("/system/away/1/status", enable.getAsJsonObject("Header").get("Url").getAsString());
+        assertEquals("Enabled",
+                enable.getAsJsonObject("Body").getAsJsonObject("AwayStatus").get("EnabledState").getAsString());
+
+        JsonObject disable = JsonParser.parseString(Request.setAwayStatus(false)).getAsJsonObject();
+        assertEquals("Disabled",
+                disable.getAsJsonObject("Body").getAsJsonObject("AwayStatus").get("EnabledState").getAsString());
+    }
 }

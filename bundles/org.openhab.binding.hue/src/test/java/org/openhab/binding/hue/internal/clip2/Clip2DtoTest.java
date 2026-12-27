@@ -904,6 +904,7 @@ class Clip2DtoTest {
         assertEquals(new DateTimeType("2020-04-01T20:04:30.395Z"), resource.getMotionLastUpdatedState());
     }
 
+    @Test
     void testFixedEffectSetter() {
         Resource source;
         Resource target;
