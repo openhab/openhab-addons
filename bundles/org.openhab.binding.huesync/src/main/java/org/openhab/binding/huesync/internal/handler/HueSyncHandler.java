@@ -60,6 +60,7 @@ import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.builder.ThingStatusInfoBuilder;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
@@ -168,6 +169,7 @@ public class HueSyncHandler extends BaseThingHandler {
 
     private @Nullable HueSyncDevice deviceInfo = null;
     private @Nullable HueSyncDeviceConnection connection = null;
+    private State lastIntensity = UnDefType.UNDEF;
     private volatile boolean disposed = false;
 
     private final HttpClient httpClient;
@@ -326,10 +328,6 @@ public class HueSyncHandler extends BaseThingHandler {
                 executionStatus.hdmiSource == null
                         || !HueSyncExecution.KNOWN_HDMI_SOURCES.contains(executionStatus.hdmiSource) ? UnDefType.UNDEF
                                 : new StringType(executionStatus.hdmiSource));
-        String intensity = currentIntensity(executionStatus);
-        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.INTENSITY,
-                enumState(intensity, HueSyncExecutionGame.KNOWN_INTENSITIES));
-
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS, new DecimalType(executionStatus.brightness));
         if (executionStatus.syncActive == false) {
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, OnOffType.OFF);
@@ -390,25 +388,6 @@ public class HueSyncHandler extends BaseThingHandler {
 
     private State enumState(@Nullable String value, java.util.List<String> supportedValues) {
         return value == null || !supportedValues.contains(value) ? UnDefType.UNDEF : new StringType(value);
-    }
-
-    private @Nullable String currentIntensity(HueSyncExecution executionStatus) {
-        if (!executionStatus.syncActive) {
-            return null;
-        }
-        var game = executionStatus.game;
-        if ("game".equals(executionStatus.getMode()) && game != null) {
-            return game.intensity;
-        }
-        var music = executionStatus.music;
-        if ("music".equals(executionStatus.getMode()) && music != null) {
-            return music.intensity;
-        }
-        var video = executionStatus.video;
-        if ("video".equals(executionStatus.getMode()) && video != null) {
-            return video.intensity;
-        }
-        return null;
     }
 
     private synchronized void handleConnection(HueSyncDeviceConnection connectionInstance) {
@@ -486,6 +465,8 @@ public class HueSyncHandler extends BaseThingHandler {
     @Override
     public synchronized void initialize() {
         this.disposed = false;
+        this.lastIntensity = UnDefType.UNDEF;
+        this.updateState(HueSyncConstants.CHANNELS.COMMANDS.INTENSITY, this.lastIntensity);
 
         try {
             scheduler.execute(initializeHandler());
@@ -518,13 +499,21 @@ public class HueSyncHandler extends BaseThingHandler {
             return;
         }
 
+        String channelId = channelUID.getId();
+        if (channelId.equals(HueSyncConstants.CHANNELS.COMMANDS.INTENSITY) && command == RefreshType.REFRESH) {
+            this.updateState(channelId, this.lastIntensity);
+            return;
+        }
+
         boolean commandSucceeded = localConnection.executeCommand(channel, command);
         if (!commandSucceeded) {
             return;
         }
 
-        String channelId = channel.getUID().getId();
-        if (channelId.equals(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER)) {
+        if (channelId.equals(HueSyncConstants.CHANNELS.COMMANDS.INTENSITY) && command instanceof StringType intensity) {
+            this.lastIntensity = intensity;
+            this.updateState(channelId, intensity);
+        } else if (channelId.equals(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER)) {
             if (command instanceof OnOffType onOffCommand) {
                 logger.debug(
                         "Since received {} command for channel {}, updating SYNCACTIVE channel state to {} as well.",

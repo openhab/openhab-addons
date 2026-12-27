@@ -298,7 +298,7 @@
 	<channel-type id="execution-intensity">
 		<item-type>String</item-type>
 		<label>Intensity</label>
-		<description>Synchronization intensity</description>
+		<description>Last synchronization intensity command successfully sent by this binding</description>
 		<category>text</category>
 		<tags>
 			<point>Control</point>

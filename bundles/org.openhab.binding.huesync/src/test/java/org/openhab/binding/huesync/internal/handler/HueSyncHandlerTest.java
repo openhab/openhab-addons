@@ -71,6 +71,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.Command;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -136,6 +137,7 @@ public class HueSyncHandlerTest {
     @DisplayName("Initialize and dispose sequence should work correctly")
     void initializeAndDisposeSequence() {
         HueSyncHandler h = Objects.requireNonNull(handler);
+        when(thing.getUID()).thenReturn(new ThingUID("huesync", "box", "test"));
         assertDoesNotThrow(() -> {
             h.initialize();
             h.dispose();
@@ -241,8 +243,9 @@ public class HueSyncHandlerTest {
         var thingCallback = Objects.requireNonNull(callback);
         verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.POWER),
                 OnOffType.ON);
-        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY),
-                new StringType("high"));
+        verify(thingCallback, never()).stateUpdated(
+                org.mockito.ArgumentMatchers.eq(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY)),
+                any());
         verify(thingCallback).stateUpdated(
                 new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), OnOffType.ON);
         verify(thingCallback).stateUpdated(
@@ -268,12 +271,54 @@ public class HueSyncHandlerTest {
 
         execution.syncActive = false;
         update.invoke(h, execution);
-        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY),
-                UnDefType.UNDEF);
         verify(thingCallback).stateUpdated(
                 new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), OnOffType.OFF);
         verify(thingCallback).stateUpdated(
                 new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), new PercentType(63));
+    }
+
+    @Test
+    @DisplayName("General intensity retains the last successful command across polling and refresh")
+    void generalIntensityRetainsLastSuccessfulCommand() throws Exception {
+        HueSyncHandler h = Objects.requireNonNull(handler);
+        var thingUID = new ThingUID("huesync", "box", "test");
+        var channelUID = new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY);
+        when(thing.getUID()).thenReturn(thingUID);
+        when(thing.getStatus()).thenReturn(ThingStatus.ONLINE);
+        Channel channel = mock(Channel.class);
+        when(thing.getChannel(channelUID)).thenReturn(channel);
+        HueSyncDeviceConnection connection = mock(HueSyncDeviceConnection.class);
+        var accepted = new StringType("high");
+        var rejected = new StringType("moderate");
+        when(connection.executeCommand(channel, accepted)).thenReturn(true);
+        when(connection.executeCommand(channel, rejected)).thenReturn(false);
+        Field connectionField = HueSyncHandler.class.getDeclaredField("connection");
+        connectionField.setAccessible(true);
+        connectionField.set(h, connection);
+
+        h.handleCommand(channelUID, accepted);
+        h.handleCommand(channelUID, rejected);
+        HueSyncExecution execution = new HueSyncExecution();
+        execution.setMode("game");
+        execution.syncActive = true;
+        execution.game = new HueSyncExecutionGame();
+        execution.game.intensity = "subtle";
+        Method update = HueSyncHandler.class.getDeclaredMethod("updateExecutionInformation", HueSyncExecution.class);
+        update.setAccessible(true);
+        update.invoke(h, execution);
+        h.handleCommand(channelUID, RefreshType.REFRESH);
+
+        var thingCallback = Objects.requireNonNull(callback);
+        verify(thingCallback, org.mockito.Mockito.times(2)).stateUpdated(channelUID, accepted);
+        verify(thingCallback, never()).stateUpdated(channelUID, rejected);
+        verify(thingCallback, never()).stateUpdated(channelUID, new StringType("subtle"));
+        verify(connection, never()).executeCommand(channel, RefreshType.REFRESH);
+        Field schedulerField = BaseThingHandler.class.getDeclaredField("scheduler");
+        schedulerField.setAccessible(true);
+        schedulerField.set(h, mockScheduler);
+        h.initialize();
+        h.handleCommand(channelUID, RefreshType.REFRESH);
+        verify(thingCallback, org.mockito.Mockito.times(2)).stateUpdated(channelUID, UnDefType.UNDEF);
     }
 
     @Test
@@ -328,7 +373,7 @@ public class HueSyncHandlerTest {
     }
 
     @Test
-    @DisplayName("Null nested execution data clears stale nested and mode intensity states")
+    @DisplayName("Null nested execution data clears stale nested states")
     void nullNestedExecutionDataClearsStaleStates() throws Exception {
         HueSyncHandler h = Objects.requireNonNull(handler);
         var thingUID = new ThingUID("huesync", "box", "test");
@@ -348,8 +393,9 @@ public class HueSyncHandlerTest {
         var thingCallback = Objects.requireNonNull(callback);
         verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.MODE),
                 new StringType("game"));
-        verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY),
-                UnDefType.UNDEF);
+        verify(thingCallback, never()).stateUpdated(
+                org.mockito.ArgumentMatchers.eq(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY)),
+                any());
         verify(thingCallback).stateUpdated(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY),
                 UnDefType.UNDEF);
         verify(thingCallback).stateUpdated(
