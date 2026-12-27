@@ -43,6 +43,7 @@ import org.eclipse.jetty.client.InputStreamResponseListener;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.http.HttpMethod;
+import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.core.OpenHAB;
 import org.openhab.voice.glinerhli.internal.GlinerHliConfiguration;
 import org.openhab.voice.glinerhli.internal.GlinerHliConstants;
@@ -108,6 +109,12 @@ public class ModelManager {
      * @param embeddingModelFile path to the primary ONNX embedding model file
      */
     public record ModelPaths(Path baseDir, Path glinerDir, Path embeddingDir, Path embeddingModelFile) {
+    }
+
+    private enum RemoteFile {
+        PRESENT,
+        ABSENT,
+        UNKNOWN
     }
 
     /**
@@ -284,22 +291,29 @@ public class ModelManager {
 
         String normalizedModelRelPath = normalizeRelativePath(config.embeddingModelRelPath);
         Path modelPath = resolveSafeChild(embeddingDir, normalizedModelRelPath);
-        ensureFilePresent(config.embeddingRepoId, config.embeddingRepoRevision, normalizedModelRelPath, modelPath,
-                config.autoDownloadModels);
 
         String externalDataRelPath = normalizedModelRelPath + "_data";
         Path externalDataPath = resolveSafeChild(embeddingDir, externalDataRelPath);
         if (!Files.isRegularFile(externalDataPath)) {
             boolean needsExternalData = declaresExternalData(configJsonPath, normalizedModelRelPath);
             if (!needsExternalData && config.autoDownloadModels) {
-                needsExternalData = remoteFileExists(config.embeddingRepoId, config.embeddingRepoRevision,
+                RemoteFile externalData = probeRemoteFile(config.embeddingRepoId, config.embeddingRepoRevision,
                         externalDataRelPath);
+                // The model file is downloaded last, so its presence tells that this was settled before. Then the
+                // probe is only an attempt, and a start without network does not fail for it.
+                if (externalData == RemoteFile.UNKNOWN && !Files.isRegularFile(modelPath)) {
+                    throw new IOException("Could not find out whether " + externalDataRelPath + " exists in "
+                            + config.embeddingRepoId);
+                }
+                needsExternalData = externalData == RemoteFile.PRESENT;
             }
             if (needsExternalData) {
                 ensureFilePresent(config.embeddingRepoId, config.embeddingRepoRevision, externalDataRelPath,
                         externalDataPath, config.autoDownloadModels);
             }
         }
+        ensureFilePresent(config.embeddingRepoId, config.embeddingRepoRevision, normalizedModelRelPath, modelPath,
+                config.autoDownloadModels);
 
         return modelPath;
     }
@@ -396,20 +410,29 @@ public class ModelManager {
      * @param repoId Hugging Face repository identifier ({@code owner/name})
      * @param revision VCS reference (commit hash or branch name)
      * @param repoRelPath repository-relative path of the artifact
-     * @return {@code true} if the server responds with a 2xx status code; {@code false} otherwise or on I/O error
+     * @return whether the artifact exists (2xx status code) or not (404), or that this is unknown for any other status
+     *         code or an I/O error, e.g. without network or while requests are rate limited
      * @throws InterruptedException if interrupted while awaiting the response
      * @throws URISyntaxException if the download URL is invalid
      */
-    private boolean remoteFileExists(String repoId, String revision, String repoRelPath)
+    private RemoteFile probeRemoteFile(String repoId, String revision, String repoRelPath)
             throws InterruptedException, URISyntaxException {
         URI uri = buildResolveUri(repoId, revision, repoRelPath);
         try {
             ContentResponse response = httpClient.newRequest(uri).method(HttpMethod.HEAD).followRedirects(true)
                     .timeout(HEAD_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS).send();
-            return response.getStatus() >= 200 && response.getStatus() < 300;
+            int status = response.getStatus();
+            if (status >= 200 && status < 300) {
+                return RemoteFile.PRESENT;
+            }
+            if (status == HttpStatus.NOT_FOUND_404) {
+                return RemoteFile.ABSENT;
+            }
+            logger.debug("HEAD probe for {} was answered with HTTP {}", uri, status);
+            return RemoteFile.UNKNOWN;
         } catch (TimeoutException | ExecutionException e) {
             logger.debug("HEAD probe failed for {}: {}", uri, e.getMessage());
-            return false;
+            return RemoteFile.UNKNOWN;
         }
     }
 

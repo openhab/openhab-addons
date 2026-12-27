@@ -103,6 +103,11 @@ class ModelManagerTest {
         String path = exchange.getRequestURI().getPath();
         requests.add(exchange.getRequestMethod() + " " + path);
         String body = files.get(path);
+        if (body != null && body.startsWith("HTTP ")) {
+            exchange.sendResponseHeaders(Integer.parseInt(body.substring(5)), -1);
+            exchange.close();
+            return;
+        }
         if (body == null || "HEAD".equals(exchange.getRequestMethod())) {
             exchange.sendResponseHeaders(body == null ? 404 : 200, -1);
             exchange.close();
@@ -198,6 +203,31 @@ class ModelManagerTest {
         assertEquals("embedding data", Files.readString(paths.embeddingDir().resolve("onnx/model.onnx_data")));
         assertTrue(requests.contains("HEAD /test/embedding/resolve/embedding-revision/onnx/model.onnx_data"),
                 requests.toString());
+    }
+
+    @Test
+    void retriesAProbeWithoutAnswerUntilTheModelIsDownloaded() throws Exception {
+        String externalData = "/test/embedding/resolve/embedding-revision/onnx/model.onnx_data";
+        // Neither found nor missing, e.g. while requests are rate limited
+        files.put(externalData, "HTTP 429");
+
+        IOException e = assertThrows(IOException.class, () -> modelManager.ensureModelsAvailable(config(true)));
+        assertTrue(String.valueOf(e.getMessage()).contains("onnx/model.onnx_data"), e.getMessage());
+        // Not downloaded yet, so that the next attempt probes again
+        assertFalse(Files.exists(modelDir.resolve("embedding/test--embedding/onnx/model.onnx")));
+
+        files.put(externalData, "embedding data");
+        ModelManager.ModelPaths paths = modelManager.ensureModelsAvailable(config(true));
+        assertEquals("embedding data", Files.readString(paths.embeddingDir().resolve("onnx/model.onnx_data")));
+        assertTrue(Files.exists(paths.embeddingModelFile()));
+    }
+
+    @Test
+    void usesFilesAlreadyPresentWithoutNetwork() throws Exception {
+        ModelManager.ModelPaths paths = modelManager.ensureModelsAvailable(config(true));
+
+        server.stop(0);
+        assertEquals(paths, modelManager.ensureModelsAvailable(config(true)));
     }
 
     @Test
