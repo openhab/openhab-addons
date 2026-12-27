@@ -41,6 +41,13 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
 
     private static final Pattern DECIMAL_COMMA_PATTERN = Pattern.compile("(?<=\\d),(?=\\d)");
 
+    /**
+     * A dot between groups of three digits, as speech-to-text may write "3.500" for 3500. Decimals are written with a
+     * comma. A leading zero is no thousands group, so "0.125" stays a decimal.
+     */
+    private static final Pattern THOUSANDS_SEPARATOR_PATTERN = Pattern
+            .compile("(?<![\\d.,])[1-9]\\d{0,2}(?:\\.\\d{3})+(?!\\d)");
+
     /** Linking elements ("Fugenlaute") joining compound parts, e.g. "Küche" + "n" + "fenster". */
     private static final List<String> COMPOUND_LINKING_ELEMENTS = List.of("", "s", "n", "en", "es");
 
@@ -156,6 +163,8 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             String digits = toDigits(number.group());
             return Matcher.quoteReplacement(digits != null ? digits : number.group());
         });
+        normalized = THOUSANDS_SEPARATOR_PATTERN.matcher(normalized)
+                .replaceAll(number -> number.group().replace(".", ""));
         normalized = DECIMAL_COMMA_PATTERN.matcher(normalized).replaceAll(".");
         normalized = normalized.replaceAll("(?iu)\\bprozent\\b", "%");
         normalized = normalized.replaceAll("(?iu)\\bgrad\\s+celsius\\b", "°C");

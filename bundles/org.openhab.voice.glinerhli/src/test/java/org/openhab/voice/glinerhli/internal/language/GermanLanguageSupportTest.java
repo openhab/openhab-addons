@@ -120,6 +120,17 @@ class GermanLanguageSupportTest {
     }
 
     @Test
+    void dropsThousandsSeparators() {
+        assertEquals("3500 W", german.normalizeValue("3.500 Watt"));
+        assertEquals("1234567", german.normalizeValue("1.234.567"));
+        assertEquals("3500.5 W", german.normalizeValue("3.500,5 Watt"));
+        // Not groups of three digits, so these are decimals
+        assertEquals("3.5 W", german.normalizeValue("3.5 Watt"));
+        assertEquals("0.125", german.normalizeValue("0.125"));
+        assertEquals("21.5 °C", german.normalizeValue("21,5 Grad Celsius"));
+    }
+
+    @Test
     void recognizesTheSpeakerRoom() {
         assertTrue(german.namesSpeakerRoom("hier", "Schalte die Heizung hier aus"));
         assertTrue(german.namesSpeakerRoom("Zimmer", "Schalte die Heizung in diesem Zimmer aus"));

@@ -290,6 +290,27 @@ class CommandMapperTest {
                 new ParsedUtterance(Intent.INCREASE, 0.9f, "volume", null, null, false), volume, Locale.ENGLISH));
         assertEquals(QuantityType.valueOf("24 %"), mapper.mapCommand(
                 new ParsedUtterance(Intent.DECREASE, 0.9f, "volume", null, null, false), volume, Locale.ENGLISH));
+
+        volume.setState(new QuantityType<>(0.25, Units.ONE));
+        assertEquals(QuantityType.valueOf("26 %"), mapper.mapCommand(
+                new ParsedUtterance(Intent.INCREASE, 0.9f, "volume", null, null, false), volume, Locale.ENGLISH));
+    }
+
+    @Test
+    void stepsOtherDimensionlessUnitsInTheirUnit() throws InterpretationException {
+        when(unitProvider.getUnit(Dimensionless.class)).thenReturn(Units.DECIBEL);
+        NumberItem volume = new NumberItem("Number:Dimensionless", "ReceiverVolume", unitProvider);
+        volume.setState(QuantityType.valueOf("-30 dB"));
+        assertEquals(QuantityType.valueOf("-29 dB"), mapper.mapCommand(
+                new ParsedUtterance(Intent.INCREASE, 0.9f, "volume", null, null, false), volume, Locale.ENGLISH));
+        assertEquals(QuantityType.valueOf("-31 dB"), mapper.mapCommand(
+                new ParsedUtterance(Intent.DECREASE, 0.9f, "volume", null, null, false), volume, Locale.ENGLISH));
+
+        when(unitProvider.getUnit(Dimensionless.class)).thenReturn(Units.PARTS_PER_MILLION);
+        NumberItem threshold = new NumberItem("Number:Dimensionless", "Co2Threshold", unitProvider);
+        threshold.setState(QuantityType.valueOf("400 ppm"));
+        assertEquals(QuantityType.valueOf("401 ppm"), mapper.mapCommand(
+                new ParsedUtterance(Intent.INCREASE, 0.9f, "threshold", null, null, false), threshold, Locale.ENGLISH));
     }
 
     @Test

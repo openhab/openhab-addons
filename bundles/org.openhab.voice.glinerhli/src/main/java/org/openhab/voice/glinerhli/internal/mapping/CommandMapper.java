@@ -386,8 +386,7 @@ public class CommandMapper {
                     QuantityType<?> base = quantityState;
                     // Dimensionless states are commonly held in the system unit "one" (e.g. 0.25 for 25 %), where
                     // a step of 1 would mean 100 %, so step them in percent as they are presented
-                    if (Units.ONE.isCompatible(quantityState.getUnit())
-                            && !Units.PERCENT.equals(quantityState.getUnit())) {
+                    if (Units.ONE.equals(quantityState.getUnit())) {
                         QuantityType<?> percent = quantityState.toUnit(Units.PERCENT);
                         if (percent != null) {
                             base = percent;
