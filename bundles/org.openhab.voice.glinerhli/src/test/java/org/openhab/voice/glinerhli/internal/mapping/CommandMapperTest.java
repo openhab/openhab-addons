@@ -793,6 +793,19 @@ class CommandMapperTest {
         assertEquals("Set Setpoint to 21,5 °C.", mapper.formatCommandConfirmation(List.of(setpoint),
                 QuantityType.valueOf("21.5 °C"), Locale.GERMAN, utc));
 
+        // A pattern that shows the state rounded must not round the value that was sent
+        for (String pattern : List.of("%.0f %unit%", "%d %unit%")) {
+            var roundingDesc = StateDescriptionFragmentBuilder.create().withPattern(pattern).build()
+                    .toStateDescription();
+            doReturn(roundingDesc).when(setpoint).getStateDescription(Locale.ENGLISH);
+            assertEquals("Set Setpoint to 22.5 °C.", mapper.formatCommandConfirmation(List.of(setpoint),
+                    QuantityType.valueOf("22.5 °C"), Locale.ENGLISH, utc), pattern);
+            assertEquals("Set Setpoint to 22 °C.", mapper.formatCommandConfirmation(List.of(setpoint),
+                    QuantityType.valueOf("22 °C"), Locale.ENGLISH, utc), pattern);
+            setpoint.setState(QuantityType.valueOf("22.5 °C"));
+            assertEquals("Setpoint is 23 °C", mapper.formatStateResponse(setpoint, Locale.ENGLISH, utc), pattern);
+        }
+
         StringItem mode = spy(new StringItem("ThermostatMode"));
         mode.setLabel("Thermostat Mode");
         var modeDesc = StateDescriptionFragmentBuilder.create()

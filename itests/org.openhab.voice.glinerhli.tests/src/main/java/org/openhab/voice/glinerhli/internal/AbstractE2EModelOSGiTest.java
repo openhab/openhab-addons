@@ -83,9 +83,10 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
 
     /**
      * @param speakerLocation name of the location group the utterance is spoken in, if any
+     * @param expectedResponse the confirmation, if it is checked
      */
     protected record CommandCase(String utterance, @Nullable String speakerLocation, Set<String> expectedItems,
-            Command expectedCommand) {
+            Command expectedCommand, @Nullable String expectedResponse) {
     }
 
     /**
@@ -105,12 +106,17 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
     }
 
     protected static CommandCase command(String utterance, Set<String> expectedItems, Command expectedCommand) {
-        return new CommandCase(utterance, null, expectedItems, expectedCommand);
+        return new CommandCase(utterance, null, expectedItems, expectedCommand, null);
+    }
+
+    protected static CommandCase command(String utterance, String expectedItem, Command expectedCommand,
+            String expectedResponse) {
+        return new CommandCase(utterance, null, Set.of(expectedItem), expectedCommand, expectedResponse);
     }
 
     protected static CommandCase commandIn(String speakerLocation, String utterance, String expectedItem,
             Command expectedCommand) {
-        return new CommandCase(utterance, speakerLocation, Set.of(expectedItem), expectedCommand);
+        return new CommandCase(utterance, speakerLocation, Set.of(expectedItem), expectedCommand, null);
     }
 
     protected static QueryCase query(String utterance, String expectedSubstring) {
@@ -342,9 +348,11 @@ public abstract class AbstractE2EModelOSGiTest extends AbstractGlinerHliOSGiTest
                             .collect(Collectors.joining(", "))));
             return false;
         }
-        report.append(String.format("PASS [%s] -> (%s, %s) '%s'%n", utterance, tc.expectedItems(), tc.expectedCommand(),
-                response));
-        return true;
+        String expectedResponse = tc.expectedResponse();
+        boolean confirmed = expectedResponse == null || expectedResponse.equals(response);
+        report.append(String.format("%s [%s] -> (%s, %s) '%s'%n", confirmed ? "PASS" : "FAIL", utterance,
+                tc.expectedItems(), tc.expectedCommand(), response));
+        return confirmed;
     }
 
     private boolean evaluateQuery(HumanLanguageInterpreter interpreter, QueryCase qc, StringBuilder report) {

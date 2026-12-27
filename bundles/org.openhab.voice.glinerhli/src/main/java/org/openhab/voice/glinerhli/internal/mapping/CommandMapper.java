@@ -31,6 +31,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -88,6 +89,9 @@ public class CommandMapper {
     private static final int DIMMER_STEP_PERCENT = 10;
     // Linear time RegEx
     private static final Pattern INTEGER_CONVERSION_PATTERN = Pattern.compile("%(?:\\d+\\$)?[-#+ 0,(]*\\d*d");
+    private static final Pattern NUMBER_CONVERSION_PATTERN = Pattern
+            .compile("%(?:\\d+\\$)?[-#+ 0,(]*\\d*(?:\\.(?<precision>\\d+))?[df]");
+    private static final int MAX_FRACTION_DIGITS = 2;
     private static final Pattern SEPARATE_NUMBER = Pattern.compile("\\b\\d");
 
     private final I18nSupport i18n;
@@ -619,7 +623,7 @@ public class CommandMapper {
             return i18n.getText(locale, "glinerhli.state.unavailable", "{0} is currently unavailable.", name);
         }
 
-        String formattedValue = formatLocalizedStateValue(item, state, locale, zoneId, i18n);
+        String formattedValue = formatLocalizedStateValue(item, state, locale, zoneId, i18n, false);
         return i18n.getText(locale, "glinerhli.state.format", "{0} is {1}", name, formattedValue);
     }
 
@@ -630,15 +634,18 @@ public class CommandMapper {
      * formats them in the default locale of the JVM. State options, transformations, and other patterns (e.g. dates or
      * durations) are delegated to {@link ItemDisplayStateUtil}. States without pattern or option are spoken naturally
      * rather than as raw values such as {@code ON} or {@code 21.481577496826375 °C}.
+     *
+     * @param exact whether a pattern may not round the number, as for a value that was just sent
      */
-    static String formatLocalizedStateValue(Item item, State state, Locale locale, ZoneId zoneId, I18nSupport i18n) {
+    static String formatLocalizedStateValue(Item item, State state, Locale locale, ZoneId zoneId, I18nSupport i18n,
+            boolean exact) {
         StateDescription stateDesc = item.getStateDescription(locale);
         if (stateDesc != null) {
             String pattern = stateDesc.getPattern();
             boolean hasPattern = pattern != null && !pattern.isBlank();
             boolean hasOption = hasMatchingOption(stateDesc, state);
             if (pattern != null && hasPattern && !hasOption) {
-                String formatted = formatNumber(state, pattern, locale);
+                String formatted = formatNumber(state, pattern, locale, exact);
                 if (formatted != null) {
                     return formatted;
                 }
@@ -672,7 +679,7 @@ public class CommandMapper {
             case QuantityType<?> quantity -> {
                 NumberFormat nf = NumberFormat.getNumberInstance(locale);
                 nf.setGroupingUsed(false);
-                nf.setMaximumFractionDigits(2);
+                nf.setMaximumFractionDigits(MAX_FRACTION_DIGITS);
                 String numStr = nf.format(quantity.toBigDecimal());
                 String unitStr = quantity.getUnit().toString();
                 return unitStr.isEmpty() || "one".equalsIgnoreCase(unitStr) ? numStr : numStr + " " + unitStr;
@@ -680,7 +687,7 @@ public class CommandMapper {
             case DecimalType decimal -> {
                 NumberFormat nf = NumberFormat.getNumberInstance(locale);
                 nf.setGroupingUsed(false);
-                nf.setMaximumFractionDigits(2);
+                nf.setMaximumFractionDigits(MAX_FRACTION_DIGITS);
                 return nf.format(decimal.toBigDecimal());
             }
             default -> {
@@ -699,8 +706,10 @@ public class CommandMapper {
      * Formats a number or quantity with a plain format pattern in the given locale, converting quantities to the
      * pattern unit and substituting {@code %unit%} like {@link QuantityType#format(String)}. Returns {@code null} for
      * other states and patterns, e.g. transformations, {@code %s}, or time patterns of durations.
+     *
+     * @param exact whether to show the fraction digits that the pattern would round away, e.g. 22.5 for {@code %.0f}
      */
-    private static @Nullable String formatNumber(State state, String pattern, Locale locale) {
+    private static @Nullable String formatNumber(State state, String pattern, Locale locale, boolean exact) {
         if (ItemDisplayStateUtil.EXTRACT_TRANSFORM_FUNCTION_PATTERN.matcher(pattern).find() || pattern.contains("%s")
                 || pattern.contains("%S")) {
             return null;
@@ -731,6 +740,15 @@ public class CommandMapper {
             value = decimal.toBigDecimal();
         } else {
             return null;
+        }
+        int fractionDigits = Math.min(value.stripTrailingZeros().scale(), MAX_FRACTION_DIGITS);
+        if (exact && fractionDigits > 0) {
+            formatPattern = NUMBER_CONVERSION_PATTERN.matcher(formatPattern).replaceAll(conversion -> {
+                String precision = conversion.group("precision");
+                boolean rounds = conversion.group().endsWith("d")
+                        || (precision != null && Integer.parseInt(precision) < fractionDigits);
+                return Matcher.quoteReplacement(rounds ? "%." + fractionDigits + "f" : conversion.group());
+            });
         }
         try {
             return String.format(locale, formatPattern, formatArgument(formatPattern, value));
@@ -764,7 +782,7 @@ public class CommandMapper {
     /**
      * Formats a concise spoken confirmation after dispatching one or more commands.
      * A new value is said by the label of the first Item's command option for it, e.g. "Morning Jazz", otherwise the
-     * same way as its state, e.g. "30%".
+     * same way as its state, e.g. "30%", but without rounding it.
      */
     public String formatCommandConfirmation(List<Item> items, Command command, Locale locale, ZoneId zoneId) {
         String names = items.stream()
@@ -791,7 +809,7 @@ public class CommandMapper {
             case HSBType color -> i18n.getText(locale, "glinerhli.confirm.color", "Changed the color of {0}.", names);
             case State state -> i18n.getText(locale, "glinerhli.confirm.set", "Set {0} to {1}.", names,
                     Objects.requireNonNullElseGet(commandOptionLabel(items.getFirst(), command, locale),
-                            () -> formatLocalizedStateValue(items.getFirst(), state, locale, zoneId, i18n)));
+                            () -> formatLocalizedStateValue(items.getFirst(), state, locale, zoneId, i18n, true)));
             default -> i18n.getText(locale, "glinerhli.confirm.set", "Set {0} to {1}.", names, command.toFullString());
         };
     }

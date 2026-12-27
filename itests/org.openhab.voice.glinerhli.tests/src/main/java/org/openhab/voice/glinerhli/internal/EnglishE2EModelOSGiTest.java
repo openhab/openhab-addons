@@ -204,7 +204,7 @@ public class EnglishE2EModelOSGiTest extends AbstractE2EModelOSGiTest {
                 command("I want to increase the kitchen speaker volume by 10", "Kitchen_Speaker_Volume",
                         QuantityType.valueOf("35 %")), //
                 command("I'd like to increase the bedroom temperature by 2 degrees", "Bedroom_HVAC_TemperatureSet",
-                        QuantityType.valueOf("22.5 °C")), //
+                        QuantityType.valueOf("22.5 °C"), "Set Master Bedroom HVAC Temperature Setpoint to 22.5 °C."), //
                 command("Reduce the volume on the kitchen speaker", "Kitchen_Speaker_Volume",
                         QuantityType.valueOf("24 %")), //
                 command("Turn the volume up on the kitchen speaker", "Kitchen_Speaker_Volume",
