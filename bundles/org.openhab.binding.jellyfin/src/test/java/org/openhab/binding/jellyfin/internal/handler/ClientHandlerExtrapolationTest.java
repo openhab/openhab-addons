@@ -170,13 +170,24 @@ class ClientHandlerExtrapolationTest {
     }
 
     @Test
-    void testTimestampRefresherIsCalledEachTick() throws InterruptedException {
+    void testTimestampRefresherIsCalledEachTick() {
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        PlaybackExtrapolator extrapolation = new PlaybackExtrapolator(channel -> true, (channel, state) -> {
+        }, refreshCount::incrementAndGet, scheduler);
         SessionInfoDto session = buildPlayingSession(0L, 100_000_000L);
 
-        extrapolator.start(session);
-        Thread.sleep(2_200);
+        try {
+            extrapolation.start(session);
+            ArgumentCaptor<Runnable> tick = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).scheduleWithFixedDelay(tick.capture(), eq(1L), eq(1L), eq(TimeUnit.SECONDS));
 
-        assertTrue(refreshCount.get() >= 2, "Timestamp refresher should have been called at least twice after ~2 s");
+            tick.getValue().run();
+            tick.getValue().run();
+
+            assertEquals(2, refreshCount.get(), "Timestamp refresher should be called once per tick");
+        } finally {
+            extrapolation.dispose();
+        }
     }
 
     @Test
