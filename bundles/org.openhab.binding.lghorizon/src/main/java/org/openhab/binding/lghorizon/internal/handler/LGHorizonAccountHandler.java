@@ -105,7 +105,14 @@ public class LGHorizonAccountHandler extends BaseBridgeHandler implements LGHori
     private Map<String, String> languageByProfileId = Map.of();
     private Map<String, Map<String, ChannelDto>> channelsByLanguage = Map.of();
 
-    private final Map<String, LGHorizonBoxHandler> registeredBoxes = new ConcurrentHashMap<>();
+    private final Map<String, BoxRegistration> registeredBoxes = new ConcurrentHashMap<>();
+
+    /**
+     * A registered box handler, with the registration id it passed in. Status messages are delivered with that id, so
+     * the handler can discard a message read before it was disposed or reconfigured.
+     */
+    private record BoxRegistration(LGHorizonBoxHandler handler, long id) {
+    }
 
     // Fields used to debounce repeated state requests from the same box
     private final Map<String, Long> lastStateRequestMillis = new ConcurrentHashMap<>();
@@ -530,8 +537,8 @@ public class LGHorizonAccountHandler extends BaseBridgeHandler implements LGHori
             channelsByLanguage.put(lang, filtered);
         }
         this.channelsByLanguage = Map.copyOf(channelsByLanguage);
-        registeredBoxes.values().forEach(LGHorizonBoxHandler::updateChannelNumberOptions);
-        registeredBoxes.values().forEach(LGHorizonBoxHandler::updateDeviceProperties);
+        registeredBoxes.values().forEach(box -> box.handler().updateChannelNumberOptions());
+        registeredBoxes.values().forEach(box -> box.handler().updateDeviceProperties());
 
         String customerId = customerDto.customerId;
         if (customerId != null) {
@@ -808,14 +815,16 @@ public class LGHorizonAccountHandler extends BaseBridgeHandler implements LGHori
      * topics needed to actually receive them for this specific box.
      *
      * @param deviceId the box's device id
+     * @param handler the box handler
+     * @param registrationId id of this registration, passed back with every status message for the box
      */
-    public void registerBox(String deviceId, LGHorizonBoxHandler handler) {
-        registeredBoxes.put(deviceId, handler);
+    public void registerBox(String deviceId, LGHorizonBoxHandler handler, long registrationId) {
+        registeredBoxes.put(deviceId, new BoxRegistration(handler, registrationId));
         JsonObject cachedState = lastKnownStatusByDeviceId.get(deviceId);
         if (cachedState != null) {
             JsonElement stateElement = cachedState.get("state");
             if (stateElement != null && stateElement.isJsonPrimitive()) {
-                handler.handleStatusMessage(cachedState.get("state").getAsString());
+                handler.handleStatusMessage(registrationId, cachedState.get("state").getAsString());
             }
         }
         handler.updateChannelNumberOptions();
@@ -986,9 +995,9 @@ public class LGHorizonAccountHandler extends BaseBridgeHandler implements LGHori
         if (topic.contains("status") && payload.has("source") && payload.has("state")) {
             String source = payload.get("source").getAsString();
             lastKnownStatusByDeviceId.put(source, payload);
-            LGHorizonBoxHandler handler = registeredBoxes.get(source);
-            if (handler != null) {
-                handler.handleStatusMessage(payload.get("state").getAsString());
+            BoxRegistration box = registeredBoxes.get(source);
+            if (box != null) {
+                box.handler().handleStatusMessage(box.id(), payload.get("state").getAsString());
             }
             CompletableFuture<JsonObject> pendingStatus = pendingStatusCaptures.remove(source);
             if (pendingStatus != null) {
@@ -999,9 +1008,9 @@ public class LGHorizonAccountHandler extends BaseBridgeHandler implements LGHori
 
         if (payload.has("type") && "CPE.uiStatus".equals(payload.get("type").getAsString()) && payload.has("source")) {
             String source = payload.get("source").getAsString();
-            LGHorizonBoxHandler handler = registeredBoxes.get(source);
-            if (handler != null) {
-                handler.handleUiStatusMessage(payload);
+            BoxRegistration box = registeredBoxes.get(source);
+            if (box != null) {
+                box.handler().handleUiStatusMessage(box.id(), payload);
             }
             return;
         }
