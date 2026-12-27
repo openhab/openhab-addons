@@ -475,6 +475,35 @@ class SmaInverterHandlerTest {
     }
 
     @Test
+    void reconnectsAfterTheBridgeHadNoConnection() {
+        FakeDevice device = new FakeDevice(SmaProbeFixtures.STP_SE);
+        Setup s = setup("hybrid-inverter", device);
+        device.scheduler.runDelayed(); // recheck of channels without a definite answer
+        device.tickAll();
+        device.reachable = false;
+        device.tickAll();
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, s.thing().getStatusInfo().getStatusDetail());
+
+        // the bridge gets an invalid configuration: it closes its connection, but the Thing is not initialized again
+        when(s.endpoint().getCommunicationInterface()).thenReturn(null);
+        s.handler().bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        device.scheduler.runDelayed();
+        device.scheduler.runDelayed();
+        assertEquals(1, device.scheduler.delayedJobs(), "goes on trying without a connection of the bridge");
+        assertEquals(ThingStatusDetail.BRIDGE_OFFLINE, s.thing().getStatusInfo().getStatusDetail());
+
+        when(s.endpoint().getCommunicationInterface()).thenReturn(device);
+        s.handler().bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+        device.scheduler.runDelayed();
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, s.thing().getStatusInfo().getStatusDetail(),
+                "the bridge is back, the inverter still does not answer");
+
+        device.reachable = true;
+        device.scheduler.runDelayed();
+        assertEquals(ThingStatus.ONLINE, s.thing().getStatus());
+    }
+
+    @Test
     void answersAfterDisposeAreIgnored() {
         FakeDevice device = new FakeDevice(SmaProbeFixtures.STP_SE);
         Setup s = setup("hybrid-inverter", device);
@@ -496,7 +525,7 @@ class SmaInverterHandlerTest {
     // ---------------------------------------------------------------------------------------------------------
 
     private record Setup(SmaInverterHandler handler, ThingHandlerCallback callback, Map<ChannelUID, State> states,
-            Thing[] current) {
+            Thing[] current, ModbusEndpointThingHandler endpoint) {
 
         Thing thing() {
             return current[0];
@@ -566,7 +595,7 @@ class SmaInverterHandlerTest {
         handler.setCallback(callback);
         handlers.add(handler);
         handler.initialize();
-        return new Setup(handler, callback, states, current);
+        return new Setup(handler, callback, states, current, endpoint);
     }
 
     /** Device whose registers follow the probe results; callbacks run synchronously. */

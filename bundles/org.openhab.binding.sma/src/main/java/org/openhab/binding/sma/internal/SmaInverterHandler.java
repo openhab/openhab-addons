@@ -688,11 +688,16 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
             return;
         }
         due.clear();
-        long delay = nextRetrySeconds(config.refresh);
-        if (!connectionLost) {
+        // UNKNOWN: the bridge came back while the connection was lost
+        if (!connectionLost || thing.getStatus() == ThingStatus.UNKNOWN) {
             connectionLost = true;
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, communicationError(reason));
         }
+        scheduleReconnect(gen, readPlan, reason);
+    }
+
+    private void scheduleReconnect(int gen, int readPlan, @Nullable String reason) {
+        long delay = nextRetrySeconds(config.refresh);
         logger.debug("{}: no answer ({}), next try with one request in {} s", thing.getUID(), reason, delay);
         ScheduledFuture<?> job = reconnectJob;
         if (job != null) {
@@ -709,6 +714,10 @@ public class SmaInverterHandler extends BaseModbusThingHandler {
         if (!blocks.isEmpty()) {
             due.add(blocks.get(0));
             readNext(gen, readPlan);
+            if (connectionLost && inFlight == 0 && reconnectJob == null) {
+                // nothing was sent: the bridge has no connection, and it does not initialize this Thing again
+                scheduleReconnect(gen, readPlan, "no connection of the bridge");
+            }
         }
     }
 
