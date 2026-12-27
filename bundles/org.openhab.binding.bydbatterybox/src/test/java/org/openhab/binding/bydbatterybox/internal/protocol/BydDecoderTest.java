@@ -347,7 +347,7 @@ class BydDecoderTest {
     }
 
     /**
-     * The slots a ring buffer never wrote, as the tail of an exported log of a battery whose buffer has not wrapped
+     * The slots a ring buffer never wrote, as the tail of an exported log of an HVS 7.7 whose buffer has not wrapped
      * yet holds them: every byte is {@code 0xFF}, so the code reads as 255 and the timestamp names month 255.
      */
     @Test
@@ -359,9 +359,9 @@ class BydDecoderTest {
     }
 
     /**
-     * The page that reaches the end of the log: written slots followed by unwritten ones. Returning it shorter than
-     * a full page is what tells a reading that walks back through the log that the ring buffer ends here, so the
-     * unwritten slots must neither be decoded nor cut the written ones short.
+     * The page that reaches the end of the log: written slots followed by unwritten ones. It comes back shorter than
+     * a full page, which is what a reading that walks back through the log stops on, so the unwritten slots must
+     * neither be decoded nor cut the written ones short.
      */
     @Test
     void aPageEndingInUnwrittenSlotsKeepsTheEntriesBeforeThem() throws BydCommunicationException {
@@ -376,7 +376,24 @@ class BydDecoderTest {
         // the entries before the unwritten slots are decoded as they are in a full page
         assertEquals(LocalDateTime.of(2026, 11, 16, 7, 42, 4), records.getFirst().getTimestamp());
         assertEquals(38, records.getFirst().getCode());
-        assertTrue(records.stream().noneMatch(record -> record.getCode() == 0xFF));
+    }
+
+    /**
+     * A slot is skipped for its timestamp and not for its code, so {@code 0xFF} next to a valid date is an ordinary
+     * entry with a code the protocol does not define. Without this, a decoder that rejected that code outright would
+     * pass {@link #aPageEndingInUnwrittenSlotsKeepsTheEntriesBeforeThem} as well, because only the unwritten slots
+     * carry it there.
+     */
+    @Test
+    void aWrittenEventSlotIsKeptWhateverItsCode() throws BydCommunicationException {
+        byte[] buffer = Fixtures.chunkPayloads("event-bmu", 5);
+        buffer[0] = (byte) 0xFF;
+
+        List<EventRecord> records = BydDecoder.decodeEventLog(EventRecord.UNIT_BMU, buffer);
+
+        assertEquals(BydDecoder.EVENT_RECORDS, records.size());
+        assertEquals(0xFF, records.getFirst().getCode());
+        assertEquals(LocalDateTime.of(2026, 11, 16, 7, 42, 4), records.getFirst().getTimestamp());
     }
 
     @Test

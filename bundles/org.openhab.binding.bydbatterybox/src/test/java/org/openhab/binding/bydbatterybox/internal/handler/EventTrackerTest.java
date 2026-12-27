@@ -205,7 +205,7 @@ class EventTrackerTest {
 
     /**
      * The log ends inside a page: the battery fills it from the written slots of its ring buffer and leaves the rest
-     * unwritten, which the decoder drops, so the page arrives short and ends the reading.
+     * unwritten, which the decoder cannot decode, so the page arrives short and ends the reading.
      */
     @Test
     void historyReadStopsAtTheEndOfTheLog() throws Exception {
@@ -216,8 +216,8 @@ class EventTrackerTest {
     }
 
     /**
-     * The log ends at a page boundary: the next page holds nothing but unwritten slots, which the decoder drops
-     * altogether, so it arrives empty. A recovery that is allowed more pages must stop there and not keep asking the
+     * The log ends at a page boundary: the next page holds nothing but unwritten slots, none of which the decoder
+     * can decode, so it arrives empty. A recovery that is allowed more pages must stop there and not keep asking the
      * battery for pages it cannot fill, which is what a newly installed battery answers after a few pages.
      */
     @Test

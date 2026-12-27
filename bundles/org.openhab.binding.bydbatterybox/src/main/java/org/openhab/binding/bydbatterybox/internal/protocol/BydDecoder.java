@@ -155,13 +155,16 @@ public final class BydDecoder {
      * Decodes the concatenated payloads of the five event log chunks of one unit. The battery lists the newest entry
      * first; the returned list keeps that order.
      * <p>
-     * Slots that the ring buffer never wrote are skipped. Every byte of such a slot is {@code 0xFF}, its code and its
-     * timestamp included, as the tail of an exported log of a battery whose buffer has not wrapped yet shows. A slot
-     * is told apart by its timestamp and not by its code, because the protocol defines no code as the empty one; a
-     * slot of zeroes, as an erased buffer holds, fails the same check.
+     * A slot whose six date bytes cannot be a date is skipped. That is what a slot the ring buffer never wrote looks
+     * like: on an HVS 7.7 every byte of such a slot is {@code 0xFF}, its code included, as the tail of an exported log
+     * of a battery whose buffer has not wrapped yet shows, and a slot of zeroes fails the same check. The check is on
+     * the timestamp alone, because the protocol defines no code as the empty one: a slot with a valid date is decoded
+     * whatever its code, {@code 0xFF} included, and reported as an event the protocol does not define.
      * <p>
-     * A page shorter than {@link #EVENT_RECORDS} therefore says that the log ends within it, which is how a reading
-     * that walks back through the log recognises the end of the ring buffer.
+     * A page therefore comes back shorter than {@link #EVENT_RECORDS} wherever a slot cannot be decoded. That is the
+     * stopping rule of a reading that walks back through the log rather than proof that the log ends there: a written
+     * slot with a corrupt timestamp would shorten a page just as an unwritten one does, and only the end of the ring
+     * buffer has been observed to do so.
      */
     public static List<EventRecord> decodeEventLog(int unit, byte[] buffer) throws BydCommunicationException {
         requireLength(buffer, EVENT_LOG_LENGTH, "event log");
@@ -186,8 +189,8 @@ public final class BydDecoder {
     }
 
     /**
-     * @return the timestamp the six bytes hold, or {@code null} where they cannot be a date, which is what tells a
-     *         written event log slot from an unwritten or erased one
+     * @return the timestamp the six bytes hold, or {@code null} where they cannot be a date, as the bytes of an event
+     *         log slot that was never written or was erased cannot
      */
     private static @Nullable LocalDateTime dateTime(byte[] b, int offset) {
         try {
