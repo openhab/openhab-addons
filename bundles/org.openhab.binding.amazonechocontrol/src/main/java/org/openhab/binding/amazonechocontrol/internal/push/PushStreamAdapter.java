@@ -29,7 +29,6 @@ import org.eclipse.jetty.http2.api.Session;
 import org.eclipse.jetty.http2.api.Stream;
 import org.eclipse.jetty.http2.frames.HeadersFrame;
 import org.eclipse.jetty.http2.frames.PingFrame;
-import org.eclipse.jetty.http2.frames.ResetFrame;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.util.QuotedStringTokenizer;
 import org.openhab.binding.amazonechocontrol.internal.dto.push.PushMessageTO;
@@ -69,6 +68,9 @@ public class PushStreamAdapter implements Stream.Listener {
 
     @Override
     public void onHeaders(@NonNullByDefault({}) Stream stream, @NonNullByDefault({}) HeadersFrame frame) {
+        if (logger.isTraceEnabled()) {
+            logger.trace("Received headers: {}", HttpUtil.logToString(frame.getMetaData().getHttpFields()));
+        }
         if (frame.getMetaData() instanceof MetaData.Response response
                 && response.getStatus() >= HttpStatus.MULTIPLE_CHOICES_300) {
             listener.onStreamEnded(session.hashCode(), "refused with status " + response.getStatus());
@@ -83,10 +85,8 @@ public class PushStreamAdapter implements Stream.Listener {
     }
 
     @Override
-    public void onReset(@NonNullByDefault({}) Stream stream, @NonNullByDefault({}) ResetFrame frame,
-            @NonNullByDefault({}) Callback callback) {
-        listener.onStreamEnded(session.hashCode(), "stream reset");
-        callback.succeeded();
+    public void onClosed(@NonNullByDefault({}) Stream stream) {
+        listener.onStreamEnded(session.hashCode(), "stream closed");
     }
 
     private void demandUnlessEnded(Stream stream, boolean ended) {
@@ -99,9 +99,6 @@ public class PushStreamAdapter implements Stream.Listener {
 
     private void processHeaders(HeadersFrame frame) {
         HttpFields headers = frame.getMetaData().getHttpFields();
-        if (logger.isTraceEnabled()) {
-            logger.trace("Received headers: {}", HttpUtil.logToString(headers));
-        }
         String contentType = headers.get(CONTENT_TYPE);
         if (contentType == null || contentType.isBlank()) {
             logger.warn("Headers of HTTP/2 stream don't contain content-type");

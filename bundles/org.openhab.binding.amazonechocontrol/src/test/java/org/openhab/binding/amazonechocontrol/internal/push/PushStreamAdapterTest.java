@@ -36,13 +36,11 @@ import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.MetaData;
-import org.eclipse.jetty.http2.ErrorCode;
 import org.eclipse.jetty.http2.api.Session;
 import org.eclipse.jetty.http2.api.Stream;
 import org.eclipse.jetty.http2.frames.DataFrame;
 import org.eclipse.jetty.http2.frames.HeadersFrame;
 import org.eclipse.jetty.http2.frames.PingFrame;
-import org.eclipse.jetty.http2.frames.ResetFrame;
 import org.eclipse.jetty.util.Callback;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -165,10 +163,10 @@ public class PushStreamAdapterTest {
     }
 
     @Test
-    public void aResetStreamIsReportedAsEnded() {
-        adapter.onReset(stream, new ResetFrame(1, ErrorCode.NO_ERROR.code), Callback.NOOP);
+    public void aClosedStreamIsReportedAsEnded() {
+        adapter.onClosed(stream);
 
-        assertThat(endReasons, contains("stream reset"));
+        assertThat(endReasons, contains("stream closed"));
     }
 
     @Test
