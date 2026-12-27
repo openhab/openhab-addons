@@ -16,8 +16,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * Keeps a local copy of every notification sent through the openHAB Cloud connector, including the image attached
- * to it, so past notifications can be browsed without the cloud.
+ * Lets rules add a notification to the local notification history that they did not send.
  *
  * @author Stamate Viorel - Initial contribution
  */
@@ -32,7 +31,7 @@ public interface NotificationHistory {
      * @param icon the icon, or null
      * @param tag the tag, or null
      * @param title the title, or null
-     * @param mediaAttachmentUrl the media attachment ({@code item:Name} or an http(s) URL), or null
+     * @param mediaAttachmentUrl the media attachment ({@code item:Name} or an inline picture), or null
      * @param reason why it was not sent, shown next to the entry
      */
     void recordSuppressed(String message, @Nullable String icon, @Nullable String tag, @Nullable String title,
