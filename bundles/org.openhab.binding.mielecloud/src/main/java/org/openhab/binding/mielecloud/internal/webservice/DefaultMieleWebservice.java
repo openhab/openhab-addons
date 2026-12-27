@@ -15,10 +15,12 @@ package org.openhab.binding.mielecloud.internal.webservice;
 import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
@@ -87,6 +89,10 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
     private static final int SLOTS_RESERVED_FOR_COMMANDS = 1;
     private static final long FETCH_DELAY_SECONDS = 2;
     private static final int FETCH_ATTEMPTS = 3;
+    /** The errors that pass by themselves, so that a fetch which failed with one of them is worth another attempt. */
+    private static final Set<ConnectionError> PASSING_ERRORS = Set.of(ConnectionError.TIMEOUT,
+            ConnectionError.SERVER_ERROR, ConnectionError.SERVICE_UNAVAILABLE, ConnectionError.REQUEST_EXECUTION_FAILED,
+            ConnectionError.RESPONSE_MALFORMED);
 
     private static final Gson GSON = new Gson();
 
@@ -104,7 +110,9 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
     private volatile Predicate<String> fetchActionsPolicy = deviceId -> false;
     private final ScheduledExecutorService scheduler;
     private final Map<String, State> lastDiscreteStates = new ConcurrentHashMap<>();
-    private final Map<String, ScheduledFuture<?>> pendingFetches = new ConcurrentHashMap<>();
+    /** The fetches waiting for their delay to pass, by device. Guards itself and {@link #closed}. */
+    private final Map<String, PendingFetch> pendingFetches = new HashMap<>();
+    private boolean closed;
 
     private final SseConnection sseConnection;
 
@@ -225,9 +233,9 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
 
     /**
      * Schedules the fetch of the actions for each device the policy names whose state changed in a way that can change
-     * its actions, or that is seen for the first time. The values that merely tick while a device works are ignored,
-     * see {@link State#hasSameDiscreteStateAs(State)}. The fetch is delayed a little so that the endpoint has settled,
-     * and a newer change of the same device replaces a fetch that is still pending.
+     * its actions, or that is seen for the first time since the policy names it. The values that merely tick while a
+     * device works are ignored, see {@link State#hasSameDiscreteStateAs(State)}. The fetch is delayed a little so that
+     * the endpoint has settled, and a newer change of the same device replaces a fetch that is still pending.
      */
     private void scheduleFetchesForChangedDevices(DeviceCollection devices) {
         for (String deviceIdentifier : devices.getDeviceIdentifiers()) {
@@ -235,47 +243,84 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
             if (state.isEmpty()) {
                 continue;
             }
+            if (!fetchActionsPolicy.test(deviceIdentifier)) {
+                lastDiscreteStates.remove(deviceIdentifier);
+                continue;
+            }
 
             State previous = lastDiscreteStates.put(deviceIdentifier, state.get());
-            boolean changed = previous == null || !previous.hasSameDiscreteStateAs(state.get());
-            if (changed && fetchActionsPolicy.test(deviceIdentifier)) {
+            if (previous == null || !previous.hasSameDiscreteStateAs(state.get())) {
                 scheduleFetch(deviceIdentifier, FETCH_DELAY_SECONDS, 1);
             }
         }
     }
 
     private void scheduleFetch(String deviceId, long delaySeconds, int attempt) {
-        ScheduledFuture<?> future = scheduler.schedule(() -> fetchActionsAfterStateChange(deviceId, attempt),
-                delaySeconds, TimeUnit.SECONDS);
-        ScheduledFuture<?> replaced = pendingFetches.put(deviceId, future);
-        if (replaced != null) {
-            replaced.cancel(false);
+        synchronized (pendingFetches) {
+            if (closed) {
+                return;
+            }
+            PendingFetch fetch = new PendingFetch();
+            PendingFetch replaced = pendingFetches.put(deviceId, fetch);
+            if (replaced != null) {
+                replaced.cancel();
+            }
+            fetch.future = scheduler.schedule(() -> fetchActionsAfterStateChange(deviceId, attempt, fetch),
+                    delaySeconds, TimeUnit.SECONDS);
         }
     }
 
-    private void fetchActionsAfterStateChange(String deviceId, int attempt) {
-        try {
-            if (fetchActionsWithinBudget(deviceId)) {
+    private void fetchActionsAfterStateChange(String deviceId, int attempt, PendingFetch fetch) {
+        synchronized (pendingFetches) {
+            if (!pendingFetches.remove(deviceId, fetch)) {
+                // Replaced by a newer fetch or dropped by close() when it was too late to cancel it.
                 return;
             }
-            if (attempt < FETCH_ATTEMPTS) {
-                long delay = Math.max(FETCH_DELAY_SECONDS,
-                        requestBudget.secondsUntilFreeKeeping(SLOTS_RESERVED_FOR_COMMANDS)) + 1;
-                logger.debug("Fetching the actions of Miele device {} again in {} s (attempt {} of {}).", deviceId,
-                        delay, attempt + 1, FETCH_ATTEMPTS);
-                scheduleFetch(deviceId, delay, attempt + 1);
-            } else {
-                logger.debug("Giving up fetching the actions of Miele device {}: the request budget stayed used up.",
-                        deviceId);
+        }
+        if (!fetchActionsPolicy.test(deviceId)) {
+            // The device is not fetched anymore. Its state is forgotten, so that the next event counts as the first one
+            // in case its thing was only missing for a moment.
+            lastDiscreteStates.remove(deviceId);
+            return;
+        }
+        try {
+            if (!fetchActionsWithinBudget(deviceId)) {
+                retryOrGiveUp(deviceId, attempt, true, "The budget of REST requests is used up.");
             }
         } catch (MieleWebserviceException e) {
             logger.debug("Failed to fetch action state for device {}: {} - {}", deviceId, e.getConnectionError(),
                     e.getMessage());
+            retryOrGiveUp(deviceId, attempt, PASSING_ERRORS.contains(e.getConnectionError()), e.getMessage());
         } catch (AuthorizationFailedException e) {
             logger.warn("Failed to fetch action state for device {}: {}", deviceId, e.getMessage());
             onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
         } catch (TooManyRequestsException e) {
             logger.warn("Failed to fetch action state for device {}: {}", deviceId, e.getMessage());
+        }
+    }
+
+    /**
+     * Schedules the next attempt of a fetch that did not get through, after the pause of the request budget if one is
+     * running, or logs that the actions stay unfetched. Neither happens after {@link #close()} or when a newer state
+     * change has its own fetch pending.
+     */
+    private void retryOrGiveUp(String deviceId, int attempt, boolean worthRetrying, @Nullable String reason) {
+        long delay = Math.max(FETCH_DELAY_SECONDS, requestBudget.secondsUntilFreeKeeping(SLOTS_RESERVED_FOR_COMMANDS))
+                + 1;
+        synchronized (pendingFetches) {
+            if (closed || pendingFetches.containsKey(deviceId)) {
+                return;
+            }
+            if (!worthRetrying || attempt >= FETCH_ATTEMPTS) {
+                logger.debug(
+                        "Giving up fetching the actions of Miele device {}, they can be outdated until its next state change: {}",
+                        deviceId, reason);
+                return;
+            }
+
+            logger.debug("Fetching the actions of Miele device {} again in {} s (attempt {} of {}).", deviceId, delay,
+                    attempt + 1, FETCH_ATTEMPTS);
+            scheduleFetch(deviceId, delay, attempt + 1);
         }
     }
 
@@ -520,8 +565,26 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
 
     @Override
     public void close() throws Exception {
-        pendingFetches.values().forEach(future -> future.cancel(false));
-        pendingFetches.clear();
+        synchronized (pendingFetches) {
+            closed = true;
+            pendingFetches.values().forEach(PendingFetch::cancel);
+            pendingFetches.clear();
+        }
         requestFactory.close();
+    }
+
+    /**
+     * A fetch waiting for its delay to pass. Cancelling does not stop a task which has started already, so the task
+     * compares this object with the pending one of its device before it sends anything.
+     */
+    private static final class PendingFetch {
+        private @Nullable ScheduledFuture<?> future;
+
+        private void cancel() {
+            ScheduledFuture<?> scheduled = future;
+            if (scheduled != null) {
+                scheduled.cancel(false);
+            }
+        }
     }
 }

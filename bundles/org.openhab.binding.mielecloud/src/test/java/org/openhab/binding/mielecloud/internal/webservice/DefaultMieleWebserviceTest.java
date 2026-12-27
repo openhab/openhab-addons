@@ -26,6 +26,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -35,6 +37,7 @@ import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpFields;
 import org.junit.jupiter.api.Test;
+import org.mockito.stubbing.Answer;
 import org.openhab.binding.mielecloud.internal.MieleCloudBindingTestConstants;
 import org.openhab.binding.mielecloud.internal.auth.OAuthTokenRefresher;
 import org.openhab.binding.mielecloud.internal.util.MockUtil;
@@ -912,6 +915,8 @@ public class DefaultMieleWebserviceTest {
         final List<Long> delays = new ArrayList<>();
         final List<ScheduledFuture<?>> futures = new ArrayList<>();
         final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        Runnable whileScheduling = () -> {
+        };
 
         RecordingScheduler() {
             when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenAnswer(invocation -> {
@@ -919,6 +924,7 @@ public class DefaultMieleWebserviceTest {
                 delays.add(invocation.getArgument(1));
                 ScheduledFuture<?> future = mock(ScheduledFuture.class);
                 futures.add(future);
+                whileScheduling.run();
                 return future;
             });
         }
@@ -1095,8 +1101,360 @@ public class DefaultMieleWebserviceTest {
             // when:
             scheduler.tasks.get(0).run();
 
-            // then:
+            // then: an error that stays is not tried again
             verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
+            assertEquals(1, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aFetchThatTimesOutIsTriedAgainAndThatAttemptDispatchesTheActions() throws Exception {
+        // given: the request and the immediate retry both time out, the next one succeeds
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var response = createContentResponseMock(200, "{}");
+        when(request.send()).thenThrow(new TimeoutException()).thenThrow(new TimeoutException()).thenReturn(response);
+        var dispatcher = mock(DeviceStateDispatcher.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(1), dispatcher,
+                scheduler.scheduler, new RequestBudget(5))) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            scheduler.tasks.get(0).run();
+
+            // then: nothing dispatched yet, but the next attempt is scheduled
+            verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
+            assertEquals(List.of(2L, 3L), scheduler.delays);
+
+            // and when that attempt runs:
+            scheduler.tasks.get(1).run();
+
+            // then:
+            verify(request, times(3)).send();
+            verify(dispatcher).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
+            assertEquals(2, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aFetchAnsweredWithServiceUnavailableIsTriedAgainAfterThePause() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var unavailable = createContentResponseMock(503, MESSAGE_SERVICE_UNAVAILABLE);
+        var success = createContentResponseMock(200, "{}");
+        when(request.send()).thenReturn(unavailable).thenReturn(success);
+        var dispatcher = mock(DeviceStateDispatcher.class);
+        var scheduler = new RecordingScheduler();
+        var now = new AtomicLong();
+        var clock = mock(Clock.class);
+        when(clock.millis()).thenAnswer(invocation -> now.get());
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(1), dispatcher,
+                scheduler.scheduler, new RequestBudget(clock, 5, Duration.ofMinutes(1)))) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            scheduler.tasks.get(0).run();
+
+            // then: one request, and the next attempt only after the pause of one minute
+            verify(request, times(1)).send();
+            assertEquals(List.of(2L, 61L), scheduler.delays);
+
+            // and when the pause has passed:
+            now.set(61_000);
+            scheduler.tasks.get(1).run();
+
+            // then:
+            verify(request, times(2)).send();
+            verify(dispatcher).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
+        }
+    }
+
+    @Test
+    public void aFetchAnsweredWithAServerErrorIsTriedAgain() throws Exception {
+        var response = createContentResponseMock(500, MESSAGE_INTERNAL_SERVER_ERROR);
+
+        assertFetchIsTriedAgain(invocation -> response);
+    }
+
+    @Test
+    public void aFetchWhoseRequestCannotBeExecutedIsTriedAgain() throws Exception {
+        assertFetchIsTriedAgain(invocation -> {
+            throw new ExecutionException(new java.io.IOException("Connection reset"));
+        });
+    }
+
+    @Test
+    public void aFetchWithAMalformedAnswerIsTriedAgain() throws Exception {
+        var response = createContentResponseMock(200, MESSAGE_INVALID_JSON);
+
+        assertFetchIsTriedAgain(invocation -> response);
+    }
+
+    private void assertFetchIsTriedAgain(Answer<ContentResponse> answer) throws Exception {
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        when(request.send()).thenAnswer(answer);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            scheduler.tasks.get(0).run();
+
+            assertEquals(2, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aFetchThatKeepsFailingIsGivenUpAfterThreeAttempts() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        when(request.send()).thenThrow(new TimeoutException());
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            scheduler.tasks.get(0).run();
+            scheduler.tasks.get(1).run();
+            scheduler.tasks.get(2).run();
+
+            // then:
+            verify(request, times(3)).send();
+            assertEquals(3, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void theRetryOfAFailedFetchDoesNotReplaceTheFetchOfANewerStateChange() throws Exception {
+        // given: the state changes again while the request is under way, then the request times out
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            when(request.send()).thenAnswer(invocation -> {
+                webservice.onServerSentEvent(devicesEvent(7, 100, 20));
+                throw new TimeoutException();
+            });
+
+            // when:
+            scheduler.tasks.get(0).run();
+
+            // then: only the fetch of the newer change is pending
+            assertEquals(List.of(2L, 2L), scheduler.delays);
+            verify(scheduler.futures.get(1), never()).cancel(anyBoolean());
+        }
+    }
+
+    @Test
+    public void aFetchThatFailsWhileTheWebserviceIsClosedIsNotTriedAgain() throws Exception {
+        // given: the webservice is closed while the request is under way, then the request times out
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            when(request.send()).thenAnswer(invocation -> {
+                webservice.close();
+                throw new TimeoutException();
+            });
+
+            // when:
+            scheduler.tasks.get(0).run();
+
+            // then:
+            assertEquals(1, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aPendingRetryIsNotSentOnceTheDeviceIsNotFetchedAnymore() throws Exception {
+        // given: a fetch timed out and its retry is pending
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        when(request.send()).thenThrow(new TimeoutException());
+        var scheduler = new RecordingScheduler();
+        var fetched = new AtomicBoolean(true);
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> fetched.get());
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            scheduler.tasks.get(0).run();
+
+            // when:
+            fetched.set(false);
+            scheduler.tasks.get(1).run();
+
+            // then:
+            verify(request, times(1)).send();
+            assertEquals(2, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aFetchDroppedBecauseTheDeviceWasNotFetchedIsScheduledAgainByTheNextEvent() throws Exception {
+        // given: the device is not fetched at the moment its pending fetch is due
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+        var fetched = new AtomicBoolean(true);
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setFetchActionsPolicy(deviceId -> fetched.get());
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            fetched.set(false);
+            scheduler.tasks.get(0).run();
+
+            // when: it is fetched again and an event brings the same state
+            fetched.set(true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // then:
+            assertEquals(2, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aDeviceThatStartsToBeFetchedIsFetchedByTheNextEventEvenIfNothingChanged() throws Exception {
+        // given: an event arrived while the device was not fetched
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+        var fetched = new AtomicBoolean(false);
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setFetchActionsPolicy(deviceId -> fetched.get());
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            fetched.set(true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // then:
+            assertEquals(1, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aStateChangeAfterCloseSchedulesNoFetch() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.close();
+
+            // when:
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // then:
+            assertTrue(scheduler.tasks.isEmpty());
+        }
+    }
+
+    @Test
+    public void aFetchThatStartsAfterCloseSendsNothing() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            webservice.close();
+
+            // when: the task had started already, so cancelling did not stop it
+            scheduler.tasks.get(0).run();
+
+            // then:
+            verify(requestFactory, never()).createGetRequest(anyString(), anyString());
+        }
+    }
+
+    @Test
+    public void aReplacedFetchThatStartsAnywaySendsNothingAndLeavesTheNewerOnePending() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            webservice.onServerSentEvent(devicesEvent(7, 100, 20));
+
+            // when: the replaced task had started already, so cancelling did not stop it
+            scheduler.tasks.get(0).run();
+
+            // then: nothing is sent, and close() still finds the newer fetch
+            verify(requestFactory, never()).createGetRequest(anyString(), anyString());
+            webservice.close();
+            verify(scheduler.futures.get(1)).cancel(false);
+        }
+    }
+
+    @Test
+    public void closeCancelsAFetchThatIsJustBeingScheduled() throws Exception {
+        // given: another thread calls close() while a fetch is being scheduled
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            var closing = new Thread(() -> assertDoesNotThrow(webservice::close));
+            scheduler.whileScheduling = () -> {
+                closing.start();
+                awaitBlockedOrTerminated(closing);
+            };
+
+            // when:
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            closing.join(TimeUnit.SECONDS.toMillis(5));
+
+            // then:
+            assertFalse(closing.isAlive());
+            verify(scheduler.futures.get(0)).cancel(false);
+        }
+    }
+
+    private static void awaitBlockedOrTerminated(Thread thread) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (thread.getState() != Thread.State.BLOCKED && thread.getState() != Thread.State.TERMINATED
+                && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
         }
     }
 
@@ -1152,6 +1510,7 @@ public class DefaultMieleWebserviceTest {
             // then:
             verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
             verify(connectionStatusListener).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+            assertEquals(1, scheduler.tasks.size());
         }
     }
 
