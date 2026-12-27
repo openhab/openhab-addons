@@ -40,4 +40,22 @@
       <version>${djl.version}</version>
     </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <executions>
+          <execution>
+            <id>embed-dependencies</id>
+            <configuration>
+              <!-- The debug symbols of ONNX Runtime are never loaded and would add about 100 MB to the bundle -->
+              <excludes>**/module-info.class,**/*.pdb,**/*.dSYM/**</excludes>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
 </project>
