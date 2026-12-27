@@ -126,11 +126,6 @@ public class TedeeBridgeHandler extends BaseBridgeHandler implements TedeeTransp
                 TimeUnit.SECONDS);
     }
 
-    private synchronized void runInitialChecks() {
-        runHealthCheck();
-        runCallbackCheck();
-    }
-
     private synchronized void runHealthCheck() {
         try {
             check();
