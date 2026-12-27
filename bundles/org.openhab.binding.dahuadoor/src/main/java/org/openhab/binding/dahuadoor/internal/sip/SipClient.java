@@ -1126,12 +1126,36 @@ public class SipClient implements SipListener {
             if (!shouldNotifyEnded) {
                 return;
             }
+            // The SIP stack can report the termination of a rejected call several seconds late. A new call may already
+            // be in progress by then and must not be ended by this event.
+            String terminatedCallId = getCallId(dialogTerminatedEvent);
+            String currentCallId = getCurrentCallIdLocked();
+            if (terminatedCallId != null && currentCallId != null && !terminatedCallId.equals(currentCallId)) {
+                logger.debug("Ignoring termination of previous dialog {} (current call {})", terminatedCallId,
+                        currentCallId);
+                return;
+            }
             cancelAnsweringTimeout();
             cancelOutgoingRingingTimeout();
             clearAudioPath("dialog-terminated");
             clearCallContextLocked(SipCallState.IDLE);
         }
         listener.onCallEnded();
+    }
+
+    private static @Nullable String getCallId(@Nullable DialogTerminatedEvent event) {
+        Dialog dialog = event != null ? event.getDialog() : null;
+        CallIdHeader callIdHeader = dialog != null ? dialog.getCallId() : null;
+        return callIdHeader != null ? callIdHeader.getCallId() : null;
+    }
+
+    private @Nullable String getCurrentCallIdLocked() {
+        Request localInviteRequest = inviteRequest;
+        if (localInviteRequest != null
+                && localInviteRequest.getHeader(CallIdHeader.NAME) instanceof CallIdHeader callIdHeader) {
+            return callIdHeader.getCallId();
+        }
+        return outgoingCallId;
     }
 
     private void handleOutgoingInviteResponse(Response response, @Nullable ClientTransaction clientTransaction,
