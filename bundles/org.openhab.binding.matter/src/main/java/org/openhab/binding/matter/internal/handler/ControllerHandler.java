@@ -72,6 +72,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
 import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
+import org.openhab.core.thing.util.ThingHandlerHelper;
 import org.openhab.core.types.Command;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -118,7 +119,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
     private Map<BigInteger, NodeHandler> linkedNodes = Collections.synchronizedMap(new HashMap<>());
     private @Nullable MatterDiscoveryService discoveryService;
     private @Nullable ScheduledFuture<?> reconnectFuture;
-    private MatterControllerClient client;
+    private volatile MatterControllerClient client = new MatterControllerClient();
     private boolean ready = false;
     private final TranslationService translationService;
     private final MatterFirmwareProvider firmwareProvider;
@@ -128,8 +129,6 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
             TranslationService translationService, MatterFirmwareProvider firmwareProvider,
             TimeZoneProvider timeZoneProvider) {
         super(bridge);
-        client = new MatterControllerClient();
-        client.addListener(this);
         this.websocketService = websocketService;
         this.translationService = translationService;
         this.firmwareProvider = firmwareProvider;
@@ -144,6 +143,15 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
     @Override
     public void initialize() {
         logger.debug("initialize");
+        // A connection closed by dispose() reports that only later, so it must not share a client with the new one
+        client = new MatterControllerClient();
+        client.addListener(this);
+        // A settings change does not initialize the nodes again
+        for (Thing thing : getThing().getThings()) {
+            if (thing.getHandler() instanceof NodeHandler handler && ThingHandlerHelper.isHandlerInitialized(thing)) {
+                linkedNodes.put(handler.getNodeId(), handler);
+            }
+        }
         connect();
     }
 

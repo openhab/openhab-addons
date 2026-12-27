@@ -14,11 +14,13 @@ package org.openhab.binding.matter.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -27,6 +29,7 @@ import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_S
 import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_STATUS_DETAIL_NODE_CONNECTING;
 import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_STATUS_DETAIL_NODE_NOT_FOUND;
 
+import java.io.File;
 import java.lang.reflect.Field;
 import java.math.BigInteger;
 import java.time.Clock;
@@ -44,7 +47,9 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
 import org.openhab.binding.matter.internal.MatterFirmwareProvider;
 import org.openhab.binding.matter.internal.client.MatterRequestException;
@@ -64,12 +69,15 @@ import org.openhab.binding.matter.internal.client.dto.ws.TriggerEvent;
 import org.openhab.binding.matter.internal.controller.MatterControllerClient;
 import org.openhab.binding.matter.internal.controller.TimeSynchronizer;
 import org.openhab.binding.matter.internal.util.TranslationService;
+import org.openhab.core.OpenHAB;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
 
 import com.google.gson.JsonNull;
 
@@ -336,6 +344,38 @@ public class ControllerHandlerTest {
                 () -> handler.pairDevice("12345678901").get(5, TimeUnit.SECONDS));
         assertTrue(e.getCause() instanceof MatterRequestException);
         verify(client, never()).pairNode(any());
+    }
+
+    /**
+     * A settings change disposes and initializes the same handler, while the node handlers stay as they are.
+     */
+    @Test
+    public void nodesAreUpdatedAfterSettingsChange(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        Thing nodeThing = nodeHandler.getThing();
+        when(nodeThing.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+
+        MatterControllerClient newClient;
+        try (MockedConstruction<MatterControllerClient> clients = mockConstruction(MatterControllerClient.class,
+                (mock, context) -> when(mock.initializeNode(any(), any())).thenReturn(completedVoid()))) {
+            System.setProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT, userData.toString());
+            handler.dispose();
+            handler.initialize();
+            newClient = clients.constructed().getFirst();
+        } finally {
+            System.clearProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT);
+        }
+
+        // The old connection reports its end only after initialize(), so it must no longer reach the handler
+        verify(client).removeListener(handler);
+        verify(client, never()).addListener(any());
+        verify(newClient).addListener(handler);
+        assertSame(newClient, handler.getClient());
+
+        handler.onReady();
+        verify(newClient).initializeNode(eq(NODE_ID), any());
     }
 
     /**
