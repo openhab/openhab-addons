@@ -39,7 +39,6 @@ public class MediaSegmentDtoQueryResult {
     }
 
     public MediaSegmentDtoQueryResult items(@org.eclipse.jdt.annotation.Nullable List<MediaSegmentDto> items) {
-
         this.items = items;
         return this;
     }
@@ -68,7 +67,6 @@ public class MediaSegmentDtoQueryResult {
     }
 
     public MediaSegmentDtoQueryResult totalRecordCount(@org.eclipse.jdt.annotation.Nullable Integer totalRecordCount) {
-
         this.totalRecordCount = totalRecordCount;
         return this;
     }
@@ -89,7 +87,6 @@ public class MediaSegmentDtoQueryResult {
     }
 
     public MediaSegmentDtoQueryResult startIndex(@org.eclipse.jdt.annotation.Nullable Integer startIndex) {
-
         this.startIndex = startIndex;
         return this;
     }

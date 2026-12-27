@@ -40,7 +40,6 @@ public class ServerDiscoveryInfo {
     }
 
     public ServerDiscoveryInfo address(@org.eclipse.jdt.annotation.Nullable String address) {
-
         this.address = address;
         return this;
     }
@@ -61,7 +60,6 @@ public class ServerDiscoveryInfo {
     }
 
     public ServerDiscoveryInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -82,7 +80,6 @@ public class ServerDiscoveryInfo {
     }
 
     public ServerDiscoveryInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -103,7 +100,6 @@ public class ServerDiscoveryInfo {
     }
 
     public ServerDiscoveryInfo endpointAddress(@org.eclipse.jdt.annotation.Nullable String endpointAddress) {
-
         this.endpointAddress = endpointAddress;
         return this;
     }

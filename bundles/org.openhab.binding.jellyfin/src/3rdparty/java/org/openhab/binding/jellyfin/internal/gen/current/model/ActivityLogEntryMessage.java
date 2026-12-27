@@ -50,7 +50,6 @@ public class ActivityLogEntryMessage {
     }
 
     public ActivityLogEntryMessage data(@org.eclipse.jdt.annotation.Nullable List<ActivityLogEntry> data) {
-
         this.data = data;
         return this;
     }
@@ -79,7 +78,6 @@ public class ActivityLogEntryMessage {
     }
 
     public ActivityLogEntryMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

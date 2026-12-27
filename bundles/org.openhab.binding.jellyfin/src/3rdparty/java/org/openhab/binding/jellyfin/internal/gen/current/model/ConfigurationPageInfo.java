@@ -47,7 +47,6 @@ public class ConfigurationPageInfo {
     }
 
     public ConfigurationPageInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -68,7 +67,6 @@ public class ConfigurationPageInfo {
     }
 
     public ConfigurationPageInfo enableInMainMenu(@org.eclipse.jdt.annotation.Nullable Boolean enableInMainMenu) {
-
         this.enableInMainMenu = enableInMainMenu;
         return this;
     }
@@ -89,7 +87,6 @@ public class ConfigurationPageInfo {
     }
 
     public ConfigurationPageInfo menuSection(@org.eclipse.jdt.annotation.Nullable String menuSection) {
-
         this.menuSection = menuSection;
         return this;
     }
@@ -110,7 +107,6 @@ public class ConfigurationPageInfo {
     }
 
     public ConfigurationPageInfo menuIcon(@org.eclipse.jdt.annotation.Nullable String menuIcon) {
-
         this.menuIcon = menuIcon;
         return this;
     }
@@ -131,7 +127,6 @@ public class ConfigurationPageInfo {
     }
 
     public ConfigurationPageInfo displayName(@org.eclipse.jdt.annotation.Nullable String displayName) {
-
         this.displayName = displayName;
         return this;
     }
@@ -152,7 +147,6 @@ public class ConfigurationPageInfo {
     }
 
     public ConfigurationPageInfo pluginId(@org.eclipse.jdt.annotation.Nullable UUID pluginId) {
-
         this.pluginId = pluginId;
         return this;
     }

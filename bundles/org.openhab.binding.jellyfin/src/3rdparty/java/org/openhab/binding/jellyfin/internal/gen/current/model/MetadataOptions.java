@@ -51,7 +51,6 @@ public class MetadataOptions {
     }
 
     public MetadataOptions itemType(@org.eclipse.jdt.annotation.Nullable String itemType) {
-
         this.itemType = itemType;
         return this;
     }
@@ -73,7 +72,6 @@ public class MetadataOptions {
 
     public MetadataOptions disabledMetadataSavers(
             @org.eclipse.jdt.annotation.Nullable List<String> disabledMetadataSavers) {
-
         this.disabledMetadataSavers = disabledMetadataSavers;
         return this;
     }
@@ -103,7 +101,6 @@ public class MetadataOptions {
 
     public MetadataOptions localMetadataReaderOrder(
             @org.eclipse.jdt.annotation.Nullable List<String> localMetadataReaderOrder) {
-
         this.localMetadataReaderOrder = localMetadataReaderOrder;
         return this;
     }
@@ -134,7 +131,6 @@ public class MetadataOptions {
 
     public MetadataOptions disabledMetadataFetchers(
             @org.eclipse.jdt.annotation.Nullable List<String> disabledMetadataFetchers) {
-
         this.disabledMetadataFetchers = disabledMetadataFetchers;
         return this;
     }
@@ -165,7 +161,6 @@ public class MetadataOptions {
 
     public MetadataOptions metadataFetcherOrder(
             @org.eclipse.jdt.annotation.Nullable List<String> metadataFetcherOrder) {
-
         this.metadataFetcherOrder = metadataFetcherOrder;
         return this;
     }
@@ -195,7 +190,6 @@ public class MetadataOptions {
 
     public MetadataOptions disabledImageFetchers(
             @org.eclipse.jdt.annotation.Nullable List<String> disabledImageFetchers) {
-
         this.disabledImageFetchers = disabledImageFetchers;
         return this;
     }
@@ -224,7 +218,6 @@ public class MetadataOptions {
     }
 
     public MetadataOptions imageFetcherOrder(@org.eclipse.jdt.annotation.Nullable List<String> imageFetcherOrder) {
-
         this.imageFetcherOrder = imageFetcherOrder;
         return this;
     }

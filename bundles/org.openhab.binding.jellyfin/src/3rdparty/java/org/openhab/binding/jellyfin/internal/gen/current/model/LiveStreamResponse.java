@@ -29,7 +29,6 @@ public class LiveStreamResponse {
     }
 
     public LiveStreamResponse mediaSource(@org.eclipse.jdt.annotation.Nullable MediaSourceInfo mediaSource) {
-
         this.mediaSource = mediaSource;
         return this;
     }

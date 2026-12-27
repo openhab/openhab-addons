@@ -66,7 +66,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions enableHwAcceleration(@org.eclipse.jdt.annotation.Nullable Boolean enableHwAcceleration) {
-
         this.enableHwAcceleration = enableHwAcceleration;
         return this;
     }
@@ -87,7 +86,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions enableHwEncoding(@org.eclipse.jdt.annotation.Nullable Boolean enableHwEncoding) {
-
         this.enableHwEncoding = enableHwEncoding;
         return this;
     }
@@ -109,7 +107,6 @@ public class TrickplayOptions {
 
     public TrickplayOptions enableKeyFrameOnlyExtraction(
             @org.eclipse.jdt.annotation.Nullable Boolean enableKeyFrameOnlyExtraction) {
-
         this.enableKeyFrameOnlyExtraction = enableKeyFrameOnlyExtraction;
         return this;
     }
@@ -132,7 +129,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions scanBehavior(@org.eclipse.jdt.annotation.Nullable TrickplayScanBehavior scanBehavior) {
-
         this.scanBehavior = scanBehavior;
         return this;
     }
@@ -153,7 +149,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions processPriority(@org.eclipse.jdt.annotation.Nullable ProcessPriorityClass processPriority) {
-
         this.processPriority = processPriority;
         return this;
     }
@@ -174,7 +169,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions interval(@org.eclipse.jdt.annotation.Nullable Integer interval) {
-
         this.interval = interval;
         return this;
     }
@@ -195,7 +189,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions widthResolutions(@org.eclipse.jdt.annotation.Nullable List<Integer> widthResolutions) {
-
         this.widthResolutions = widthResolutions;
         return this;
     }
@@ -224,7 +217,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions tileWidth(@org.eclipse.jdt.annotation.Nullable Integer tileWidth) {
-
         this.tileWidth = tileWidth;
         return this;
     }
@@ -245,7 +237,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions tileHeight(@org.eclipse.jdt.annotation.Nullable Integer tileHeight) {
-
         this.tileHeight = tileHeight;
         return this;
     }
@@ -266,7 +257,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions qscale(@org.eclipse.jdt.annotation.Nullable Integer qscale) {
-
         this.qscale = qscale;
         return this;
     }
@@ -287,7 +277,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions jpegQuality(@org.eclipse.jdt.annotation.Nullable Integer jpegQuality) {
-
         this.jpegQuality = jpegQuality;
         return this;
     }
@@ -308,7 +297,6 @@ public class TrickplayOptions {
     }
 
     public TrickplayOptions processThreads(@org.eclipse.jdt.annotation.Nullable Integer processThreads) {
-
         this.processThreads = processThreads;
         return this;
     }

@@ -40,7 +40,6 @@ public class LibraryStorageDto {
     }
 
     public LibraryStorageDto id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -61,7 +60,6 @@ public class LibraryStorageDto {
     }
 
     public LibraryStorageDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -82,7 +80,6 @@ public class LibraryStorageDto {
     }
 
     public LibraryStorageDto folders(@org.eclipse.jdt.annotation.Nullable List<FolderStorageDto> folders) {
-
         this.folders = folders;
         return this;
     }

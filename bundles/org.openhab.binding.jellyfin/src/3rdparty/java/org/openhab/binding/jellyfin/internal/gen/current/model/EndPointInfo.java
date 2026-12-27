@@ -34,7 +34,6 @@ public class EndPointInfo {
     }
 
     public EndPointInfo isLocal(@org.eclipse.jdt.annotation.Nullable Boolean isLocal) {
-
         this.isLocal = isLocal;
         return this;
     }
@@ -55,7 +54,6 @@ public class EndPointInfo {
     }
 
     public EndPointInfo isInNetwork(@org.eclipse.jdt.annotation.Nullable Boolean isInNetwork) {
-
         this.isInNetwork = isInNetwork;
         return this;
     }

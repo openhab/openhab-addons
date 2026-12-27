@@ -31,7 +31,6 @@ public class ClientLogDocumentResponseDto {
     }
 
     public ClientLogDocumentResponseDto fileName(@org.eclipse.jdt.annotation.Nullable String fileName) {
-
         this.fileName = fileName;
         return this;
     }

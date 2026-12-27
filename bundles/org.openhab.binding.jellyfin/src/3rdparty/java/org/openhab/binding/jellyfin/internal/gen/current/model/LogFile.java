@@ -41,7 +41,6 @@ public class LogFile {
     }
 
     public LogFile dateCreated(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateCreated) {
-
         this.dateCreated = dateCreated;
         return this;
     }
@@ -62,7 +61,6 @@ public class LogFile {
     }
 
     public LogFile dateModified(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateModified) {
-
         this.dateModified = dateModified;
         return this;
     }
@@ -83,7 +81,6 @@ public class LogFile {
     }
 
     public LogFile size(@org.eclipse.jdt.annotation.Nullable Long size) {
-
         this.size = size;
         return this;
     }
@@ -104,7 +101,6 @@ public class LogFile {
     }
 
     public LogFile name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }

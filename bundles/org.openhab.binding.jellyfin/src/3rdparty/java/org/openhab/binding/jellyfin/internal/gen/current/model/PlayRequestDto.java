@@ -40,7 +40,6 @@ public class PlayRequestDto {
     }
 
     public PlayRequestDto playingQueue(@org.eclipse.jdt.annotation.Nullable List<UUID> playingQueue) {
-
         this.playingQueue = playingQueue;
         return this;
     }
@@ -69,7 +68,6 @@ public class PlayRequestDto {
     }
 
     public PlayRequestDto playingItemPosition(@org.eclipse.jdt.annotation.Nullable Integer playingItemPosition) {
-
         this.playingItemPosition = playingItemPosition;
         return this;
     }
@@ -90,7 +88,6 @@ public class PlayRequestDto {
     }
 
     public PlayRequestDto startPositionTicks(@org.eclipse.jdt.annotation.Nullable Long startPositionTicks) {
-
         this.startPositionTicks = startPositionTicks;
         return this;
     }

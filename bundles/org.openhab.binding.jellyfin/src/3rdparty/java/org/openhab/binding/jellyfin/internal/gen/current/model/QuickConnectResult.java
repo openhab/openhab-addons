@@ -53,7 +53,6 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult authenticated(@org.eclipse.jdt.annotation.Nullable Boolean authenticated) {
-
         this.authenticated = authenticated;
         return this;
     }
@@ -74,7 +73,6 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult secret(@org.eclipse.jdt.annotation.Nullable String secret) {
-
         this.secret = secret;
         return this;
     }
@@ -95,7 +93,6 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult code(@org.eclipse.jdt.annotation.Nullable String code) {
-
         this.code = code;
         return this;
     }
@@ -116,7 +113,6 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult deviceId(@org.eclipse.jdt.annotation.Nullable String deviceId) {
-
         this.deviceId = deviceId;
         return this;
     }
@@ -137,7 +133,6 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult deviceName(@org.eclipse.jdt.annotation.Nullable String deviceName) {
-
         this.deviceName = deviceName;
         return this;
     }
@@ -158,7 +153,6 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult appName(@org.eclipse.jdt.annotation.Nullable String appName) {
-
         this.appName = appName;
         return this;
     }
@@ -179,7 +173,6 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult appVersion(@org.eclipse.jdt.annotation.Nullable String appVersion) {
-
         this.appVersion = appVersion;
         return this;
     }
@@ -200,7 +193,6 @@ public class QuickConnectResult {
     }
 
     public QuickConnectResult dateAdded(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateAdded) {
-
         this.dateAdded = dateAdded;
         return this;
     }

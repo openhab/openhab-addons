@@ -71,7 +71,6 @@ public class DeviceProfile {
     }
 
     public DeviceProfile name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -92,7 +91,6 @@ public class DeviceProfile {
     }
 
     public DeviceProfile id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -113,7 +111,6 @@ public class DeviceProfile {
     }
 
     public DeviceProfile maxStreamingBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStreamingBitrate) {
-
         this.maxStreamingBitrate = maxStreamingBitrate;
         return this;
     }
@@ -134,7 +131,6 @@ public class DeviceProfile {
     }
 
     public DeviceProfile maxStaticBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStaticBitrate) {
-
         this.maxStaticBitrate = maxStaticBitrate;
         return this;
     }
@@ -156,7 +152,6 @@ public class DeviceProfile {
 
     public DeviceProfile musicStreamingTranscodingBitrate(
             @org.eclipse.jdt.annotation.Nullable Integer musicStreamingTranscodingBitrate) {
-
         this.musicStreamingTranscodingBitrate = musicStreamingTranscodingBitrate;
         return this;
     }
@@ -178,7 +173,6 @@ public class DeviceProfile {
     }
 
     public DeviceProfile maxStaticMusicBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStaticMusicBitrate) {
-
         this.maxStaticMusicBitrate = maxStaticMusicBitrate;
         return this;
     }
@@ -200,7 +194,6 @@ public class DeviceProfile {
 
     public DeviceProfile directPlayProfiles(
             @org.eclipse.jdt.annotation.Nullable List<DirectPlayProfile> directPlayProfiles) {
-
         this.directPlayProfiles = directPlayProfiles;
         return this;
     }
@@ -230,7 +223,6 @@ public class DeviceProfile {
 
     public DeviceProfile transcodingProfiles(
             @org.eclipse.jdt.annotation.Nullable List<TranscodingProfile> transcodingProfiles) {
-
         this.transcodingProfiles = transcodingProfiles;
         return this;
     }
@@ -261,7 +253,6 @@ public class DeviceProfile {
 
     public DeviceProfile containerProfiles(
             @org.eclipse.jdt.annotation.Nullable List<ContainerProfile> containerProfiles) {
-
         this.containerProfiles = containerProfiles;
         return this;
     }
@@ -290,7 +281,6 @@ public class DeviceProfile {
     }
 
     public DeviceProfile codecProfiles(@org.eclipse.jdt.annotation.Nullable List<CodecProfile> codecProfiles) {
-
         this.codecProfiles = codecProfiles;
         return this;
     }
@@ -319,7 +309,6 @@ public class DeviceProfile {
     }
 
     public DeviceProfile subtitleProfiles(@org.eclipse.jdt.annotation.Nullable List<SubtitleProfile> subtitleProfiles) {
-
         this.subtitleProfiles = subtitleProfiles;
         return this;
     }

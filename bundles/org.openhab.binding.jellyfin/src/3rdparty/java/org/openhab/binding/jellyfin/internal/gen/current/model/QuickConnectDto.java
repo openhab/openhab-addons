@@ -32,7 +32,6 @@ public class QuickConnectDto {
     }
 
     public QuickConnectDto secret(@org.eclipse.jdt.annotation.NonNull String secret) {
-
         this.secret = secret;
         return this;
     }

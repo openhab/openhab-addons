@@ -36,7 +36,6 @@ public class PinRedeemResult {
     }
 
     public PinRedeemResult success(@org.eclipse.jdt.annotation.Nullable Boolean success) {
-
         this.success = success;
         return this;
     }
@@ -57,7 +56,6 @@ public class PinRedeemResult {
     }
 
     public PinRedeemResult usersReset(@org.eclipse.jdt.annotation.Nullable List<String> usersReset) {
-
         this.usersReset = usersReset;
         return this;
     }

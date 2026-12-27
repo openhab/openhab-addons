@@ -34,7 +34,6 @@ public class AuthenticateUserByName {
     }
 
     public AuthenticateUserByName username(@org.eclipse.jdt.annotation.Nullable String username) {
-
         this.username = username;
         return this;
     }
@@ -55,7 +54,6 @@ public class AuthenticateUserByName {
     }
 
     public AuthenticateUserByName pw(@org.eclipse.jdt.annotation.Nullable String pw) {
-
         this.pw = pw;
         return this;
     }

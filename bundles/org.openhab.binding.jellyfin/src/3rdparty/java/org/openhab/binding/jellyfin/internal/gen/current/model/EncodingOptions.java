@@ -171,7 +171,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions encodingThreadCount(@org.eclipse.jdt.annotation.Nullable Integer encodingThreadCount) {
-
         this.encodingThreadCount = encodingThreadCount;
         return this;
     }
@@ -192,7 +191,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions transcodingTempPath(@org.eclipse.jdt.annotation.Nullable String transcodingTempPath) {
-
         this.transcodingTempPath = transcodingTempPath;
         return this;
     }
@@ -213,7 +211,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions fallbackFontPath(@org.eclipse.jdt.annotation.Nullable String fallbackFontPath) {
-
         this.fallbackFontPath = fallbackFontPath;
         return this;
     }
@@ -234,7 +231,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableFallbackFont(@org.eclipse.jdt.annotation.Nullable Boolean enableFallbackFont) {
-
         this.enableFallbackFont = enableFallbackFont;
         return this;
     }
@@ -255,7 +251,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableAudioVbr(@org.eclipse.jdt.annotation.Nullable Boolean enableAudioVbr) {
-
         this.enableAudioVbr = enableAudioVbr;
         return this;
     }
@@ -276,7 +271,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions downMixAudioBoost(@org.eclipse.jdt.annotation.Nullable Double downMixAudioBoost) {
-
         this.downMixAudioBoost = downMixAudioBoost;
         return this;
     }
@@ -298,7 +292,6 @@ public class EncodingOptions {
 
     public EncodingOptions downMixStereoAlgorithm(
             @org.eclipse.jdt.annotation.Nullable DownMixStereoAlgorithms downMixStereoAlgorithm) {
-
         this.downMixStereoAlgorithm = downMixStereoAlgorithm;
         return this;
     }
@@ -320,7 +313,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions maxMuxingQueueSize(@org.eclipse.jdt.annotation.Nullable Integer maxMuxingQueueSize) {
-
         this.maxMuxingQueueSize = maxMuxingQueueSize;
         return this;
     }
@@ -341,7 +333,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableThrottling(@org.eclipse.jdt.annotation.Nullable Boolean enableThrottling) {
-
         this.enableThrottling = enableThrottling;
         return this;
     }
@@ -362,7 +353,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions throttleDelaySeconds(@org.eclipse.jdt.annotation.Nullable Integer throttleDelaySeconds) {
-
         this.throttleDelaySeconds = throttleDelaySeconds;
         return this;
     }
@@ -383,7 +373,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableSegmentDeletion(@org.eclipse.jdt.annotation.Nullable Boolean enableSegmentDeletion) {
-
         this.enableSegmentDeletion = enableSegmentDeletion;
         return this;
     }
@@ -404,7 +393,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions segmentKeepSeconds(@org.eclipse.jdt.annotation.Nullable Integer segmentKeepSeconds) {
-
         this.segmentKeepSeconds = segmentKeepSeconds;
         return this;
     }
@@ -426,7 +414,6 @@ public class EncodingOptions {
 
     public EncodingOptions hardwareAccelerationType(
             @org.eclipse.jdt.annotation.Nullable HardwareAccelerationType hardwareAccelerationType) {
-
         this.hardwareAccelerationType = hardwareAccelerationType;
         return this;
     }
@@ -448,7 +435,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions encoderAppPath(@org.eclipse.jdt.annotation.Nullable String encoderAppPath) {
-
         this.encoderAppPath = encoderAppPath;
         return this;
     }
@@ -469,7 +455,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions encoderAppPathDisplay(@org.eclipse.jdt.annotation.Nullable String encoderAppPathDisplay) {
-
         this.encoderAppPathDisplay = encoderAppPathDisplay;
         return this;
     }
@@ -490,7 +475,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions vaapiDevice(@org.eclipse.jdt.annotation.Nullable String vaapiDevice) {
-
         this.vaapiDevice = vaapiDevice;
         return this;
     }
@@ -511,7 +495,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions qsvDevice(@org.eclipse.jdt.annotation.Nullable String qsvDevice) {
-
         this.qsvDevice = qsvDevice;
         return this;
     }
@@ -532,7 +515,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableTonemapping(@org.eclipse.jdt.annotation.Nullable Boolean enableTonemapping) {
-
         this.enableTonemapping = enableTonemapping;
         return this;
     }
@@ -553,7 +535,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableVppTonemapping(@org.eclipse.jdt.annotation.Nullable Boolean enableVppTonemapping) {
-
         this.enableVppTonemapping = enableVppTonemapping;
         return this;
     }
@@ -575,7 +556,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableVideoToolboxTonemapping(
             @org.eclipse.jdt.annotation.Nullable Boolean enableVideoToolboxTonemapping) {
-
         this.enableVideoToolboxTonemapping = enableVideoToolboxTonemapping;
         return this;
     }
@@ -598,7 +578,6 @@ public class EncodingOptions {
 
     public EncodingOptions tonemappingAlgorithm(
             @org.eclipse.jdt.annotation.Nullable TonemappingAlgorithm tonemappingAlgorithm) {
-
         this.tonemappingAlgorithm = tonemappingAlgorithm;
         return this;
     }
@@ -620,7 +599,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingMode(@org.eclipse.jdt.annotation.Nullable TonemappingMode tonemappingMode) {
-
         this.tonemappingMode = tonemappingMode;
         return this;
     }
@@ -641,7 +619,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingRange(@org.eclipse.jdt.annotation.Nullable TonemappingRange tonemappingRange) {
-
         this.tonemappingRange = tonemappingRange;
         return this;
     }
@@ -662,7 +639,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingDesat(@org.eclipse.jdt.annotation.Nullable Double tonemappingDesat) {
-
         this.tonemappingDesat = tonemappingDesat;
         return this;
     }
@@ -683,7 +659,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingPeak(@org.eclipse.jdt.annotation.Nullable Double tonemappingPeak) {
-
         this.tonemappingPeak = tonemappingPeak;
         return this;
     }
@@ -704,7 +679,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions tonemappingParam(@org.eclipse.jdt.annotation.Nullable Double tonemappingParam) {
-
         this.tonemappingParam = tonemappingParam;
         return this;
     }
@@ -726,7 +700,6 @@ public class EncodingOptions {
 
     public EncodingOptions vppTonemappingBrightness(
             @org.eclipse.jdt.annotation.Nullable Double vppTonemappingBrightness) {
-
         this.vppTonemappingBrightness = vppTonemappingBrightness;
         return this;
     }
@@ -747,7 +720,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions vppTonemappingContrast(@org.eclipse.jdt.annotation.Nullable Double vppTonemappingContrast) {
-
         this.vppTonemappingContrast = vppTonemappingContrast;
         return this;
     }
@@ -768,7 +740,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions h264Crf(@org.eclipse.jdt.annotation.Nullable Integer h264Crf) {
-
         this.h264Crf = h264Crf;
         return this;
     }
@@ -789,7 +760,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions h265Crf(@org.eclipse.jdt.annotation.Nullable Integer h265Crf) {
-
         this.h265Crf = h265Crf;
         return this;
     }
@@ -810,7 +780,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions encoderPreset(@org.eclipse.jdt.annotation.Nullable EncoderPreset encoderPreset) {
-
         this.encoderPreset = encoderPreset;
         return this;
     }
@@ -831,7 +800,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions deinterlaceDoubleRate(@org.eclipse.jdt.annotation.Nullable Boolean deinterlaceDoubleRate) {
-
         this.deinterlaceDoubleRate = deinterlaceDoubleRate;
         return this;
     }
@@ -852,7 +820,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions deinterlaceMethod(@org.eclipse.jdt.annotation.Nullable DeinterlaceMethod deinterlaceMethod) {
-
         this.deinterlaceMethod = deinterlaceMethod;
         return this;
     }
@@ -874,7 +841,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableDecodingColorDepth10Hevc(
             @org.eclipse.jdt.annotation.Nullable Boolean enableDecodingColorDepth10Hevc) {
-
         this.enableDecodingColorDepth10Hevc = enableDecodingColorDepth10Hevc;
         return this;
     }
@@ -897,7 +863,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableDecodingColorDepth10Vp9(
             @org.eclipse.jdt.annotation.Nullable Boolean enableDecodingColorDepth10Vp9) {
-
         this.enableDecodingColorDepth10Vp9 = enableDecodingColorDepth10Vp9;
         return this;
     }
@@ -920,7 +885,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableDecodingColorDepth10HevcRext(
             @org.eclipse.jdt.annotation.Nullable Boolean enableDecodingColorDepth10HevcRext) {
-
         this.enableDecodingColorDepth10HevcRext = enableDecodingColorDepth10HevcRext;
         return this;
     }
@@ -943,7 +907,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableDecodingColorDepth12HevcRext(
             @org.eclipse.jdt.annotation.Nullable Boolean enableDecodingColorDepth12HevcRext) {
-
         this.enableDecodingColorDepth12HevcRext = enableDecodingColorDepth12HevcRext;
         return this;
     }
@@ -966,7 +929,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableEnhancedNvdecDecoder(
             @org.eclipse.jdt.annotation.Nullable Boolean enableEnhancedNvdecDecoder) {
-
         this.enableEnhancedNvdecDecoder = enableEnhancedNvdecDecoder;
         return this;
     }
@@ -988,7 +950,6 @@ public class EncodingOptions {
 
     public EncodingOptions preferSystemNativeHwDecoder(
             @org.eclipse.jdt.annotation.Nullable Boolean preferSystemNativeHwDecoder) {
-
         this.preferSystemNativeHwDecoder = preferSystemNativeHwDecoder;
         return this;
     }
@@ -1011,7 +972,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableIntelLowPowerH264HwEncoder(
             @org.eclipse.jdt.annotation.Nullable Boolean enableIntelLowPowerH264HwEncoder) {
-
         this.enableIntelLowPowerH264HwEncoder = enableIntelLowPowerH264HwEncoder;
         return this;
     }
@@ -1034,7 +994,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableIntelLowPowerHevcHwEncoder(
             @org.eclipse.jdt.annotation.Nullable Boolean enableIntelLowPowerHevcHwEncoder) {
-
         this.enableIntelLowPowerHevcHwEncoder = enableIntelLowPowerHevcHwEncoder;
         return this;
     }
@@ -1056,7 +1015,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions enableHardwareEncoding(@org.eclipse.jdt.annotation.Nullable Boolean enableHardwareEncoding) {
-
         this.enableHardwareEncoding = enableHardwareEncoding;
         return this;
     }
@@ -1077,7 +1035,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions allowHevcEncoding(@org.eclipse.jdt.annotation.Nullable Boolean allowHevcEncoding) {
-
         this.allowHevcEncoding = allowHevcEncoding;
         return this;
     }
@@ -1098,7 +1055,6 @@ public class EncodingOptions {
     }
 
     public EncodingOptions allowAv1Encoding(@org.eclipse.jdt.annotation.Nullable Boolean allowAv1Encoding) {
-
         this.allowAv1Encoding = allowAv1Encoding;
         return this;
     }
@@ -1120,7 +1076,6 @@ public class EncodingOptions {
 
     public EncodingOptions enableSubtitleExtraction(
             @org.eclipse.jdt.annotation.Nullable Boolean enableSubtitleExtraction) {
-
         this.enableSubtitleExtraction = enableSubtitleExtraction;
         return this;
     }
@@ -1142,7 +1097,6 @@ public class EncodingOptions {
 
     public EncodingOptions hardwareDecodingCodecs(
             @org.eclipse.jdt.annotation.Nullable List<String> hardwareDecodingCodecs) {
-
         this.hardwareDecodingCodecs = hardwareDecodingCodecs;
         return this;
     }
@@ -1172,7 +1126,6 @@ public class EncodingOptions {
 
     public EncodingOptions allowOnDemandMetadataBasedKeyframeExtractionForExtensions(
             @org.eclipse.jdt.annotation.Nullable List<String> allowOnDemandMetadataBasedKeyframeExtractionForExtensions) {
-
         this.allowOnDemandMetadataBasedKeyframeExtractionForExtensions = allowOnDemandMetadataBasedKeyframeExtractionForExtensions;
         return this;
     }

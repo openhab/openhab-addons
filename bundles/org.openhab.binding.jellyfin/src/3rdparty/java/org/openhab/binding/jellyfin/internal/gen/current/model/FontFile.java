@@ -41,7 +41,6 @@ public class FontFile {
     }
 
     public FontFile name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -62,7 +61,6 @@ public class FontFile {
     }
 
     public FontFile size(@org.eclipse.jdt.annotation.Nullable Long size) {
-
         this.size = size;
         return this;
     }
@@ -83,7 +81,6 @@ public class FontFile {
     }
 
     public FontFile dateCreated(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateCreated) {
-
         this.dateCreated = dateCreated;
         return this;
     }
@@ -104,7 +101,6 @@ public class FontFile {
     }
 
     public FontFile dateModified(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateModified) {
-
         this.dateModified = dateModified;
         return this;
     }

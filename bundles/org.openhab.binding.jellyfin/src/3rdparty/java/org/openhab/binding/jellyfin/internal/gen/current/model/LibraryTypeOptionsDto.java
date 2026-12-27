@@ -45,7 +45,6 @@ public class LibraryTypeOptionsDto {
     }
 
     public LibraryTypeOptionsDto type(@org.eclipse.jdt.annotation.Nullable String type) {
-
         this.type = type;
         return this;
     }
@@ -67,7 +66,6 @@ public class LibraryTypeOptionsDto {
 
     public LibraryTypeOptionsDto metadataFetchers(
             @org.eclipse.jdt.annotation.Nullable List<LibraryOptionInfoDto> metadataFetchers) {
-
         this.metadataFetchers = metadataFetchers;
         return this;
     }
@@ -97,7 +95,6 @@ public class LibraryTypeOptionsDto {
 
     public LibraryTypeOptionsDto imageFetchers(
             @org.eclipse.jdt.annotation.Nullable List<LibraryOptionInfoDto> imageFetchers) {
-
         this.imageFetchers = imageFetchers;
         return this;
     }
@@ -127,7 +124,6 @@ public class LibraryTypeOptionsDto {
 
     public LibraryTypeOptionsDto supportedImageTypes(
             @org.eclipse.jdt.annotation.Nullable List<ImageType> supportedImageTypes) {
-
         this.supportedImageTypes = supportedImageTypes;
         return this;
     }
@@ -157,7 +153,6 @@ public class LibraryTypeOptionsDto {
 
     public LibraryTypeOptionsDto defaultImageOptions(
             @org.eclipse.jdt.annotation.Nullable List<ImageOption> defaultImageOptions) {
-
         this.defaultImageOptions = defaultImageOptions;
         return this;
     }

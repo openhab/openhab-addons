@@ -70,7 +70,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -91,7 +90,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult providerIds(@org.eclipse.jdt.annotation.Nullable Map<String, String> providerIds) {
-
         this.providerIds = providerIds;
         return this;
     }
@@ -122,7 +120,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult productionYear(@org.eclipse.jdt.annotation.Nullable Integer productionYear) {
-
         this.productionYear = productionYear;
         return this;
     }
@@ -143,7 +140,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult indexNumber(@org.eclipse.jdt.annotation.Nullable Integer indexNumber) {
-
         this.indexNumber = indexNumber;
         return this;
     }
@@ -164,7 +160,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult indexNumberEnd(@org.eclipse.jdt.annotation.Nullable Integer indexNumberEnd) {
-
         this.indexNumberEnd = indexNumberEnd;
         return this;
     }
@@ -185,7 +180,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult parentIndexNumber(@org.eclipse.jdt.annotation.Nullable Integer parentIndexNumber) {
-
         this.parentIndexNumber = parentIndexNumber;
         return this;
     }
@@ -206,7 +200,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult premiereDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime premiereDate) {
-
         this.premiereDate = premiereDate;
         return this;
     }
@@ -227,7 +220,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult imageUrl(@org.eclipse.jdt.annotation.Nullable String imageUrl) {
-
         this.imageUrl = imageUrl;
         return this;
     }
@@ -248,7 +240,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult searchProviderName(@org.eclipse.jdt.annotation.Nullable String searchProviderName) {
-
         this.searchProviderName = searchProviderName;
         return this;
     }
@@ -269,7 +260,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult overview(@org.eclipse.jdt.annotation.Nullable String overview) {
-
         this.overview = overview;
         return this;
     }
@@ -290,7 +280,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult albumArtist(@org.eclipse.jdt.annotation.Nullable RemoteSearchResult albumArtist) {
-
         this.albumArtist = albumArtist;
         return this;
     }
@@ -311,7 +300,6 @@ public class RemoteSearchResult {
     }
 
     public RemoteSearchResult artists(@org.eclipse.jdt.annotation.Nullable List<RemoteSearchResult> artists) {
-
         this.artists = artists;
         return this;
     }

@@ -42,7 +42,6 @@ public class PersonLookupInfoRemoteSearchQuery {
 
     public PersonLookupInfoRemoteSearchQuery searchInfo(
             @org.eclipse.jdt.annotation.Nullable PersonLookupInfo searchInfo) {
-
         this.searchInfo = searchInfo;
         return this;
     }
@@ -63,7 +62,6 @@ public class PersonLookupInfoRemoteSearchQuery {
     }
 
     public PersonLookupInfoRemoteSearchQuery itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -85,7 +83,6 @@ public class PersonLookupInfoRemoteSearchQuery {
 
     public PersonLookupInfoRemoteSearchQuery searchProviderName(
             @org.eclipse.jdt.annotation.Nullable String searchProviderName) {
-
         this.searchProviderName = searchProviderName;
         return this;
     }
@@ -107,7 +104,6 @@ public class PersonLookupInfoRemoteSearchQuery {
 
     public PersonLookupInfoRemoteSearchQuery includeDisabledProviders(
             @org.eclipse.jdt.annotation.Nullable Boolean includeDisabledProviders) {
-
         this.includeDisabledProviders = includeDisabledProviders;
         return this;
     }

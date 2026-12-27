@@ -34,7 +34,6 @@ public class MediaUrl {
     }
 
     public MediaUrl url(@org.eclipse.jdt.annotation.Nullable String url) {
-
         this.url = url;
         return this;
     }
@@ -55,7 +54,6 @@ public class MediaUrl {
     }
 
     public MediaUrl name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }

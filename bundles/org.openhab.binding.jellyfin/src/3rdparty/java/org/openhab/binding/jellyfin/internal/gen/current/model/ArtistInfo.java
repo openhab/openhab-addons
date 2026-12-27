@@ -70,7 +70,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -91,7 +90,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo originalTitle(@org.eclipse.jdt.annotation.Nullable String originalTitle) {
-
         this.originalTitle = originalTitle;
         return this;
     }
@@ -112,7 +110,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -133,7 +130,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo metadataLanguage(@org.eclipse.jdt.annotation.Nullable String metadataLanguage) {
-
         this.metadataLanguage = metadataLanguage;
         return this;
     }
@@ -154,7 +150,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo metadataCountryCode(@org.eclipse.jdt.annotation.Nullable String metadataCountryCode) {
-
         this.metadataCountryCode = metadataCountryCode;
         return this;
     }
@@ -175,7 +170,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo providerIds(@org.eclipse.jdt.annotation.Nullable Map<String, String> providerIds) {
-
         this.providerIds = providerIds;
         return this;
     }
@@ -206,7 +200,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo year(@org.eclipse.jdt.annotation.Nullable Integer year) {
-
         this.year = year;
         return this;
     }
@@ -227,7 +220,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo indexNumber(@org.eclipse.jdt.annotation.Nullable Integer indexNumber) {
-
         this.indexNumber = indexNumber;
         return this;
     }
@@ -248,7 +240,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo parentIndexNumber(@org.eclipse.jdt.annotation.Nullable Integer parentIndexNumber) {
-
         this.parentIndexNumber = parentIndexNumber;
         return this;
     }
@@ -269,7 +260,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo premiereDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime premiereDate) {
-
         this.premiereDate = premiereDate;
         return this;
     }
@@ -290,7 +280,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo isAutomated(@org.eclipse.jdt.annotation.Nullable Boolean isAutomated) {
-
         this.isAutomated = isAutomated;
         return this;
     }
@@ -311,7 +300,6 @@ public class ArtistInfo {
     }
 
     public ArtistInfo songInfos(@org.eclipse.jdt.annotation.Nullable List<SongInfo> songInfos) {
-
         this.songInfos = songInfos;
         return this;
     }

@@ -67,7 +67,6 @@ public class ChannelFeatures {
     }
 
     public ChannelFeatures name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -88,7 +87,6 @@ public class ChannelFeatures {
     }
 
     public ChannelFeatures id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -109,7 +107,6 @@ public class ChannelFeatures {
     }
 
     public ChannelFeatures canSearch(@org.eclipse.jdt.annotation.Nullable Boolean canSearch) {
-
         this.canSearch = canSearch;
         return this;
     }
@@ -130,7 +127,6 @@ public class ChannelFeatures {
     }
 
     public ChannelFeatures mediaTypes(@org.eclipse.jdt.annotation.Nullable List<ChannelMediaType> mediaTypes) {
-
         this.mediaTypes = mediaTypes;
         return this;
     }
@@ -160,7 +156,6 @@ public class ChannelFeatures {
 
     public ChannelFeatures contentTypes(
             @org.eclipse.jdt.annotation.Nullable List<ChannelMediaContentType> contentTypes) {
-
         this.contentTypes = contentTypes;
         return this;
     }
@@ -189,7 +184,6 @@ public class ChannelFeatures {
     }
 
     public ChannelFeatures maxPageSize(@org.eclipse.jdt.annotation.Nullable Integer maxPageSize) {
-
         this.maxPageSize = maxPageSize;
         return this;
     }
@@ -210,7 +204,6 @@ public class ChannelFeatures {
     }
 
     public ChannelFeatures autoRefreshLevels(@org.eclipse.jdt.annotation.Nullable Integer autoRefreshLevels) {
-
         this.autoRefreshLevels = autoRefreshLevels;
         return this;
     }
@@ -232,7 +225,6 @@ public class ChannelFeatures {
 
     public ChannelFeatures defaultSortFields(
             @org.eclipse.jdt.annotation.Nullable List<ChannelItemSortField> defaultSortFields) {
-
         this.defaultSortFields = defaultSortFields;
         return this;
     }
@@ -263,7 +255,6 @@ public class ChannelFeatures {
 
     public ChannelFeatures supportsSortOrderToggle(
             @org.eclipse.jdt.annotation.Nullable Boolean supportsSortOrderToggle) {
-
         this.supportsSortOrderToggle = supportsSortOrderToggle;
         return this;
     }
@@ -284,7 +275,6 @@ public class ChannelFeatures {
     }
 
     public ChannelFeatures supportsLatestMedia(@org.eclipse.jdt.annotation.Nullable Boolean supportsLatestMedia) {
-
         this.supportsLatestMedia = supportsLatestMedia;
         return this;
     }
@@ -305,7 +295,6 @@ public class ChannelFeatures {
     }
 
     public ChannelFeatures canFilter(@org.eclipse.jdt.annotation.Nullable Boolean canFilter) {
-
         this.canFilter = canFilter;
         return this;
     }
@@ -327,7 +316,6 @@ public class ChannelFeatures {
 
     public ChannelFeatures supportsContentDownloading(
             @org.eclipse.jdt.annotation.Nullable Boolean supportsContentDownloading) {
-
         this.supportsContentDownloading = supportsContentDownloading;
         return this;
     }

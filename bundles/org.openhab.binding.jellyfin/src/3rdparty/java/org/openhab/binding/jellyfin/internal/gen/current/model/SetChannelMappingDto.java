@@ -38,7 +38,6 @@ public class SetChannelMappingDto {
     }
 
     public SetChannelMappingDto providerId(@org.eclipse.jdt.annotation.NonNull String providerId) {
-
         this.providerId = providerId;
         return this;
     }
@@ -61,7 +60,6 @@ public class SetChannelMappingDto {
     }
 
     public SetChannelMappingDto tunerChannelId(@org.eclipse.jdt.annotation.NonNull String tunerChannelId) {
-
         this.tunerChannelId = tunerChannelId;
         return this;
     }
@@ -84,7 +82,6 @@ public class SetChannelMappingDto {
     }
 
     public SetChannelMappingDto providerChannelId(@org.eclipse.jdt.annotation.NonNull String providerChannelId) {
-
         this.providerChannelId = providerChannelId;
         return this;
     }

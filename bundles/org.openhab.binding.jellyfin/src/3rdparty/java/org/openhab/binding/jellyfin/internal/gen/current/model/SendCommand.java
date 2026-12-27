@@ -48,7 +48,6 @@ public class SendCommand {
     }
 
     public SendCommand groupId(@org.eclipse.jdt.annotation.Nullable UUID groupId) {
-
         this.groupId = groupId;
         return this;
     }
@@ -69,7 +68,6 @@ public class SendCommand {
     }
 
     public SendCommand playlistItemId(@org.eclipse.jdt.annotation.Nullable UUID playlistItemId) {
-
         this.playlistItemId = playlistItemId;
         return this;
     }
@@ -90,7 +88,6 @@ public class SendCommand {
     }
 
     public SendCommand when(@org.eclipse.jdt.annotation.Nullable OffsetDateTime when) {
-
         this.when = when;
         return this;
     }
@@ -111,7 +108,6 @@ public class SendCommand {
     }
 
     public SendCommand positionTicks(@org.eclipse.jdt.annotation.Nullable Long positionTicks) {
-
         this.positionTicks = positionTicks;
         return this;
     }
@@ -132,7 +128,6 @@ public class SendCommand {
     }
 
     public SendCommand command(@org.eclipse.jdt.annotation.Nullable SendCommandType command) {
-
         this.command = command;
         return this;
     }
@@ -153,7 +148,6 @@ public class SendCommand {
     }
 
     public SendCommand emittedAt(@org.eclipse.jdt.annotation.Nullable OffsetDateTime emittedAt) {
-
         this.emittedAt = emittedAt;
         return this;
     }

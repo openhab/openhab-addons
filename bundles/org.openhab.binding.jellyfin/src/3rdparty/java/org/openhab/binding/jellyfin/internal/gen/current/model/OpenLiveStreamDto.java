@@ -73,7 +73,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto openToken(@org.eclipse.jdt.annotation.Nullable String openToken) {
-
         this.openToken = openToken;
         return this;
     }
@@ -94,7 +93,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -115,7 +113,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto playSessionId(@org.eclipse.jdt.annotation.Nullable String playSessionId) {
-
         this.playSessionId = playSessionId;
         return this;
     }
@@ -136,7 +133,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto maxStreamingBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStreamingBitrate) {
-
         this.maxStreamingBitrate = maxStreamingBitrate;
         return this;
     }
@@ -157,7 +153,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto startTimeTicks(@org.eclipse.jdt.annotation.Nullable Long startTimeTicks) {
-
         this.startTimeTicks = startTimeTicks;
         return this;
     }
@@ -178,7 +173,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto audioStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer audioStreamIndex) {
-
         this.audioStreamIndex = audioStreamIndex;
         return this;
     }
@@ -199,7 +193,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto subtitleStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer subtitleStreamIndex) {
-
         this.subtitleStreamIndex = subtitleStreamIndex;
         return this;
     }
@@ -220,7 +213,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto maxAudioChannels(@org.eclipse.jdt.annotation.Nullable Integer maxAudioChannels) {
-
         this.maxAudioChannels = maxAudioChannels;
         return this;
     }
@@ -241,7 +233,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -262,7 +253,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto enableDirectPlay(@org.eclipse.jdt.annotation.Nullable Boolean enableDirectPlay) {
-
         this.enableDirectPlay = enableDirectPlay;
         return this;
     }
@@ -283,7 +273,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto enableDirectStream(@org.eclipse.jdt.annotation.Nullable Boolean enableDirectStream) {
-
         this.enableDirectStream = enableDirectStream;
         return this;
     }
@@ -305,7 +294,6 @@ public class OpenLiveStreamDto {
 
     public OpenLiveStreamDto alwaysBurnInSubtitleWhenTranscoding(
             @org.eclipse.jdt.annotation.Nullable Boolean alwaysBurnInSubtitleWhenTranscoding) {
-
         this.alwaysBurnInSubtitleWhenTranscoding = alwaysBurnInSubtitleWhenTranscoding;
         return this;
     }
@@ -327,7 +315,6 @@ public class OpenLiveStreamDto {
     }
 
     public OpenLiveStreamDto deviceProfile(@org.eclipse.jdt.annotation.Nullable DeviceProfile deviceProfile) {
-
         this.deviceProfile = deviceProfile;
         return this;
     }
@@ -356,7 +343,6 @@ public class OpenLiveStreamDto {
 
     public OpenLiveStreamDto directPlayProtocols(
             @org.eclipse.jdt.annotation.Nullable List<MediaProtocol> directPlayProtocols) {
-
         this.directPlayProtocols = directPlayProtocols;
         return this;
     }

@@ -39,7 +39,6 @@ public class RemoteImageResult {
     }
 
     public RemoteImageResult images(@org.eclipse.jdt.annotation.Nullable List<RemoteImageInfo> images) {
-
         this.images = images;
         return this;
     }
@@ -68,7 +67,6 @@ public class RemoteImageResult {
     }
 
     public RemoteImageResult totalRecordCount(@org.eclipse.jdt.annotation.Nullable Integer totalRecordCount) {
-
         this.totalRecordCount = totalRecordCount;
         return this;
     }
@@ -89,7 +87,6 @@ public class RemoteImageResult {
     }
 
     public RemoteImageResult providers(@org.eclipse.jdt.annotation.Nullable List<String> providers) {
-
         this.providers = providers;
         return this;
     }

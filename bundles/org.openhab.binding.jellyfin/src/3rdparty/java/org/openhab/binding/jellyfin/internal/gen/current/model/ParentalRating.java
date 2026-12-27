@@ -37,7 +37,6 @@ public class ParentalRating {
     }
 
     public ParentalRating name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -58,7 +57,6 @@ public class ParentalRating {
     }
 
     public ParentalRating value(@org.eclipse.jdt.annotation.Nullable Integer value) {
-
         this.value = value;
         return this;
     }
@@ -79,7 +77,6 @@ public class ParentalRating {
     }
 
     public ParentalRating ratingScore(@org.eclipse.jdt.annotation.Nullable ParentalRatingScore ratingScore) {
-
         this.ratingScore = ratingScore;
         return this;
     }

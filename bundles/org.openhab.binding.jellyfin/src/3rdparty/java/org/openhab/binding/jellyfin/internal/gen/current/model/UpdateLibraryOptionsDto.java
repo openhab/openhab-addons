@@ -35,7 +35,6 @@ public class UpdateLibraryOptionsDto {
     }
 
     public UpdateLibraryOptionsDto id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -56,7 +55,6 @@ public class UpdateLibraryOptionsDto {
     }
 
     public UpdateLibraryOptionsDto libraryOptions(@org.eclipse.jdt.annotation.Nullable LibraryOptions libraryOptions) {
-
         this.libraryOptions = libraryOptions;
         return this;
     }

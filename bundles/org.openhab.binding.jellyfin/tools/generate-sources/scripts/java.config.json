@@ -15,6 +15,5 @@
   "ignoreAnyOfInEnum": true,
   "openApiNullable": false,
   "useJackson3": true,
-  "templateDir": "tools/generate-sources/scripts/templates",
   "outputEncoding": "UTF-8"
 }

@@ -52,7 +52,6 @@ public class ClientCapabilitiesDto {
 
     public ClientCapabilitiesDto playableMediaTypes(
             @org.eclipse.jdt.annotation.Nullable List<MediaType> playableMediaTypes) {
-
         this.playableMediaTypes = playableMediaTypes;
         return this;
     }
@@ -82,7 +81,6 @@ public class ClientCapabilitiesDto {
 
     public ClientCapabilitiesDto supportedCommands(
             @org.eclipse.jdt.annotation.Nullable List<GeneralCommandType> supportedCommands) {
-
         this.supportedCommands = supportedCommands;
         return this;
     }
@@ -112,7 +110,6 @@ public class ClientCapabilitiesDto {
 
     public ClientCapabilitiesDto supportsMediaControl(
             @org.eclipse.jdt.annotation.Nullable Boolean supportsMediaControl) {
-
         this.supportsMediaControl = supportsMediaControl;
         return this;
     }
@@ -134,7 +131,6 @@ public class ClientCapabilitiesDto {
 
     public ClientCapabilitiesDto supportsPersistentIdentifier(
             @org.eclipse.jdt.annotation.Nullable Boolean supportsPersistentIdentifier) {
-
         this.supportsPersistentIdentifier = supportsPersistentIdentifier;
         return this;
     }
@@ -156,7 +152,6 @@ public class ClientCapabilitiesDto {
     }
 
     public ClientCapabilitiesDto deviceProfile(@org.eclipse.jdt.annotation.Nullable DeviceProfile deviceProfile) {
-
         this.deviceProfile = deviceProfile;
         return this;
     }
@@ -177,7 +172,6 @@ public class ClientCapabilitiesDto {
     }
 
     public ClientCapabilitiesDto appStoreUrl(@org.eclipse.jdt.annotation.Nullable String appStoreUrl) {
-
         this.appStoreUrl = appStoreUrl;
         return this;
     }
@@ -198,7 +192,6 @@ public class ClientCapabilitiesDto {
     }
 
     public ClientCapabilitiesDto iconUrl(@org.eclipse.jdt.annotation.Nullable String iconUrl) {
-
         this.iconUrl = iconUrl;
         return this;
     }

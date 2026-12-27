@@ -34,7 +34,6 @@ public class StartupUserDto {
     }
 
     public StartupUserDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -55,7 +54,6 @@ public class StartupUserDto {
     }
 
     public StartupUserDto password(@org.eclipse.jdt.annotation.Nullable String password) {
-
         this.password = password;
         return this;
     }

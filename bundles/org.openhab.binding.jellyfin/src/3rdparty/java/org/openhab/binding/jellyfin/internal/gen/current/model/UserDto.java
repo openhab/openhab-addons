@@ -73,7 +73,6 @@ public class UserDto {
     }
 
     public UserDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -94,7 +93,6 @@ public class UserDto {
     }
 
     public UserDto serverId(@org.eclipse.jdt.annotation.Nullable String serverId) {
-
         this.serverId = serverId;
         return this;
     }
@@ -115,7 +113,6 @@ public class UserDto {
     }
 
     public UserDto serverName(@org.eclipse.jdt.annotation.Nullable String serverName) {
-
         this.serverName = serverName;
         return this;
     }
@@ -136,7 +133,6 @@ public class UserDto {
     }
 
     public UserDto id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -157,7 +153,6 @@ public class UserDto {
     }
 
     public UserDto primaryImageTag(@org.eclipse.jdt.annotation.Nullable String primaryImageTag) {
-
         this.primaryImageTag = primaryImageTag;
         return this;
     }
@@ -178,7 +173,6 @@ public class UserDto {
     }
 
     public UserDto hasPassword(@org.eclipse.jdt.annotation.Nullable Boolean hasPassword) {
-
         this.hasPassword = hasPassword;
         return this;
     }
@@ -199,7 +193,6 @@ public class UserDto {
     }
 
     public UserDto hasConfiguredPassword(@org.eclipse.jdt.annotation.Nullable Boolean hasConfiguredPassword) {
-
         this.hasConfiguredPassword = hasConfiguredPassword;
         return this;
     }
@@ -221,7 +214,6 @@ public class UserDto {
 
     @Deprecated
     public UserDto hasConfiguredEasyPassword(@org.eclipse.jdt.annotation.Nullable Boolean hasConfiguredEasyPassword) {
-
         this.hasConfiguredEasyPassword = hasConfiguredEasyPassword;
         return this;
     }
@@ -245,7 +237,6 @@ public class UserDto {
     }
 
     public UserDto enableAutoLogin(@org.eclipse.jdt.annotation.Nullable Boolean enableAutoLogin) {
-
         this.enableAutoLogin = enableAutoLogin;
         return this;
     }
@@ -266,7 +257,6 @@ public class UserDto {
     }
 
     public UserDto lastLoginDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastLoginDate) {
-
         this.lastLoginDate = lastLoginDate;
         return this;
     }
@@ -287,7 +277,6 @@ public class UserDto {
     }
 
     public UserDto lastActivityDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastActivityDate) {
-
         this.lastActivityDate = lastActivityDate;
         return this;
     }
@@ -308,7 +297,6 @@ public class UserDto {
     }
 
     public UserDto _configuration(@org.eclipse.jdt.annotation.Nullable UserConfiguration _configuration) {
-
         this._configuration = _configuration;
         return this;
     }
@@ -329,7 +317,6 @@ public class UserDto {
     }
 
     public UserDto policy(@org.eclipse.jdt.annotation.Nullable UserPolicy policy) {
-
         this.policy = policy;
         return this;
     }
@@ -350,7 +337,6 @@ public class UserDto {
     }
 
     public UserDto primaryImageAspectRatio(@org.eclipse.jdt.annotation.Nullable Double primaryImageAspectRatio) {
-
         this.primaryImageAspectRatio = primaryImageAspectRatio;
         return this;
     }

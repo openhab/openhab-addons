@@ -94,7 +94,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo canSeek(@org.eclipse.jdt.annotation.Nullable Boolean canSeek) {
-
         this.canSeek = canSeek;
         return this;
     }
@@ -115,7 +114,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo item(@org.eclipse.jdt.annotation.Nullable BaseItemDto item) {
-
         this.item = item;
         return this;
     }
@@ -136,7 +134,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -157,7 +154,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo sessionId(@org.eclipse.jdt.annotation.Nullable String sessionId) {
-
         this.sessionId = sessionId;
         return this;
     }
@@ -178,7 +174,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo mediaSourceId(@org.eclipse.jdt.annotation.Nullable String mediaSourceId) {
-
         this.mediaSourceId = mediaSourceId;
         return this;
     }
@@ -199,7 +194,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo audioStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer audioStreamIndex) {
-
         this.audioStreamIndex = audioStreamIndex;
         return this;
     }
@@ -220,7 +214,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo subtitleStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer subtitleStreamIndex) {
-
         this.subtitleStreamIndex = subtitleStreamIndex;
         return this;
     }
@@ -241,7 +234,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo isPaused(@org.eclipse.jdt.annotation.Nullable Boolean isPaused) {
-
         this.isPaused = isPaused;
         return this;
     }
@@ -262,7 +254,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo isMuted(@org.eclipse.jdt.annotation.Nullable Boolean isMuted) {
-
         this.isMuted = isMuted;
         return this;
     }
@@ -283,7 +274,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo positionTicks(@org.eclipse.jdt.annotation.Nullable Long positionTicks) {
-
         this.positionTicks = positionTicks;
         return this;
     }
@@ -305,7 +295,6 @@ public class PlaybackProgressInfo {
 
     public PlaybackProgressInfo playbackStartTimeTicks(
             @org.eclipse.jdt.annotation.Nullable Long playbackStartTimeTicks) {
-
         this.playbackStartTimeTicks = playbackStartTimeTicks;
         return this;
     }
@@ -326,7 +315,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo volumeLevel(@org.eclipse.jdt.annotation.Nullable Integer volumeLevel) {
-
         this.volumeLevel = volumeLevel;
         return this;
     }
@@ -347,7 +335,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo brightness(@org.eclipse.jdt.annotation.Nullable Integer brightness) {
-
         this.brightness = brightness;
         return this;
     }
@@ -368,7 +355,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo aspectRatio(@org.eclipse.jdt.annotation.Nullable String aspectRatio) {
-
         this.aspectRatio = aspectRatio;
         return this;
     }
@@ -389,7 +375,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo playMethod(@org.eclipse.jdt.annotation.Nullable PlayMethod playMethod) {
-
         this.playMethod = playMethod;
         return this;
     }
@@ -410,7 +395,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo liveStreamId(@org.eclipse.jdt.annotation.Nullable String liveStreamId) {
-
         this.liveStreamId = liveStreamId;
         return this;
     }
@@ -431,7 +415,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo playSessionId(@org.eclipse.jdt.annotation.Nullable String playSessionId) {
-
         this.playSessionId = playSessionId;
         return this;
     }
@@ -452,7 +435,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo repeatMode(@org.eclipse.jdt.annotation.Nullable RepeatMode repeatMode) {
-
         this.repeatMode = repeatMode;
         return this;
     }
@@ -473,7 +455,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo playbackOrder(@org.eclipse.jdt.annotation.Nullable PlaybackOrder playbackOrder) {
-
         this.playbackOrder = playbackOrder;
         return this;
     }
@@ -494,7 +475,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo nowPlayingQueue(@org.eclipse.jdt.annotation.Nullable List<QueueItem> nowPlayingQueue) {
-
         this.nowPlayingQueue = nowPlayingQueue;
         return this;
     }
@@ -523,7 +503,6 @@ public class PlaybackProgressInfo {
     }
 
     public PlaybackProgressInfo playlistItemId(@org.eclipse.jdt.annotation.Nullable String playlistItemId) {
-
         this.playlistItemId = playlistItemId;
         return this;
     }

@@ -48,7 +48,6 @@ public class GeneralCommandMessage {
     }
 
     public GeneralCommandMessage data(@org.eclipse.jdt.annotation.Nullable GeneralCommand data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class GeneralCommandMessage {
     }
 
     public GeneralCommandMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

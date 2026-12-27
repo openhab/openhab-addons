@@ -48,7 +48,6 @@ public class CodecProfile {
     }
 
     public CodecProfile type(@org.eclipse.jdt.annotation.Nullable CodecType type) {
-
         this.type = type;
         return this;
     }
@@ -69,7 +68,6 @@ public class CodecProfile {
     }
 
     public CodecProfile conditions(@org.eclipse.jdt.annotation.Nullable List<ProfileCondition> conditions) {
-
         this.conditions = conditions;
         return this;
     }
@@ -98,7 +96,6 @@ public class CodecProfile {
     }
 
     public CodecProfile applyConditions(@org.eclipse.jdt.annotation.Nullable List<ProfileCondition> applyConditions) {
-
         this.applyConditions = applyConditions;
         return this;
     }
@@ -127,7 +124,6 @@ public class CodecProfile {
     }
 
     public CodecProfile codec(@org.eclipse.jdt.annotation.Nullable String codec) {
-
         this.codec = codec;
         return this;
     }
@@ -148,7 +144,6 @@ public class CodecProfile {
     }
 
     public CodecProfile container(@org.eclipse.jdt.annotation.Nullable String container) {
-
         this.container = container;
         return this;
     }
@@ -169,7 +164,6 @@ public class CodecProfile {
     }
 
     public CodecProfile subContainer(@org.eclipse.jdt.annotation.Nullable String subContainer) {
-
         this.subContainer = subContainer;
         return this;
     }

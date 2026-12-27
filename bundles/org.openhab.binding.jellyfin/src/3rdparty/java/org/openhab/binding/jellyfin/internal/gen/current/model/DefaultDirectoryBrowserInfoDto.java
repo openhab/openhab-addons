@@ -31,7 +31,6 @@ public class DefaultDirectoryBrowserInfoDto {
     }
 
     public DefaultDirectoryBrowserInfoDto path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }

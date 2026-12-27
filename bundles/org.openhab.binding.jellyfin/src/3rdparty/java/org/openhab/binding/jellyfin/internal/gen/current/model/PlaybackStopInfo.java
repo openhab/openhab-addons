@@ -64,7 +64,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo item(@org.eclipse.jdt.annotation.Nullable BaseItemDto item) {
-
         this.item = item;
         return this;
     }
@@ -85,7 +84,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -106,7 +104,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo sessionId(@org.eclipse.jdt.annotation.Nullable String sessionId) {
-
         this.sessionId = sessionId;
         return this;
     }
@@ -127,7 +124,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo mediaSourceId(@org.eclipse.jdt.annotation.Nullable String mediaSourceId) {
-
         this.mediaSourceId = mediaSourceId;
         return this;
     }
@@ -148,7 +144,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo positionTicks(@org.eclipse.jdt.annotation.Nullable Long positionTicks) {
-
         this.positionTicks = positionTicks;
         return this;
     }
@@ -169,7 +164,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo liveStreamId(@org.eclipse.jdt.annotation.Nullable String liveStreamId) {
-
         this.liveStreamId = liveStreamId;
         return this;
     }
@@ -190,7 +184,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo playSessionId(@org.eclipse.jdt.annotation.Nullable String playSessionId) {
-
         this.playSessionId = playSessionId;
         return this;
     }
@@ -211,7 +204,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo failed(@org.eclipse.jdt.annotation.Nullable Boolean failed) {
-
         this.failed = failed;
         return this;
     }
@@ -232,7 +224,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo nextMediaType(@org.eclipse.jdt.annotation.Nullable String nextMediaType) {
-
         this.nextMediaType = nextMediaType;
         return this;
     }
@@ -253,7 +244,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo playlistItemId(@org.eclipse.jdt.annotation.Nullable String playlistItemId) {
-
         this.playlistItemId = playlistItemId;
         return this;
     }
@@ -274,7 +264,6 @@ public class PlaybackStopInfo {
     }
 
     public PlaybackStopInfo nowPlayingQueue(@org.eclipse.jdt.annotation.Nullable List<QueueItem> nowPlayingQueue) {
-
         this.nowPlayingQueue = nowPlayingQueue;
         return this;
     }

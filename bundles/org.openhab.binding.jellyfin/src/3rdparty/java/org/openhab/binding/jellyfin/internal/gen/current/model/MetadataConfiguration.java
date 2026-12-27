@@ -32,7 +32,6 @@ public class MetadataConfiguration {
 
     public MetadataConfiguration useFileCreationTimeForDateAdded(
             @org.eclipse.jdt.annotation.Nullable Boolean useFileCreationTimeForDateAdded) {
-
         this.useFileCreationTimeForDateAdded = useFileCreationTimeForDateAdded;
         return this;
     }

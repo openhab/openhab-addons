@@ -36,7 +36,6 @@ public class QueryFilters {
     }
 
     public QueryFilters genres(@org.eclipse.jdt.annotation.Nullable List<NameGuidPair> genres) {
-
         this.genres = genres;
         return this;
     }
@@ -65,7 +64,6 @@ public class QueryFilters {
     }
 
     public QueryFilters tags(@org.eclipse.jdt.annotation.Nullable List<String> tags) {
-
         this.tags = tags;
         return this;
     }

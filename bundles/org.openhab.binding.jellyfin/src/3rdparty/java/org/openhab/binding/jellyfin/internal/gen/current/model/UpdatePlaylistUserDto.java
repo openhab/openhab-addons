@@ -31,7 +31,6 @@ public class UpdatePlaylistUserDto {
     }
 
     public UpdatePlaylistUserDto canEdit(@org.eclipse.jdt.annotation.Nullable Boolean canEdit) {
-
         this.canEdit = canEdit;
         return this;
     }

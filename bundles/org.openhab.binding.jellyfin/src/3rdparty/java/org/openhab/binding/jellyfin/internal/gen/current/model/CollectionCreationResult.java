@@ -32,7 +32,6 @@ public class CollectionCreationResult {
     }
 
     public CollectionCreationResult id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }

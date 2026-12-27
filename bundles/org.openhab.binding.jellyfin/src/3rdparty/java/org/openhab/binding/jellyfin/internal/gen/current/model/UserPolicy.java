@@ -164,7 +164,6 @@ public class UserPolicy {
     }
 
     public UserPolicy isAdministrator(@org.eclipse.jdt.annotation.Nullable Boolean isAdministrator) {
-
         this.isAdministrator = isAdministrator;
         return this;
     }
@@ -185,7 +184,6 @@ public class UserPolicy {
     }
 
     public UserPolicy isHidden(@org.eclipse.jdt.annotation.Nullable Boolean isHidden) {
-
         this.isHidden = isHidden;
         return this;
     }
@@ -207,7 +205,6 @@ public class UserPolicy {
 
     public UserPolicy enableCollectionManagement(
             @org.eclipse.jdt.annotation.Nullable Boolean enableCollectionManagement) {
-
         this.enableCollectionManagement = enableCollectionManagement;
         return this;
     }
@@ -228,7 +225,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableSubtitleManagement(@org.eclipse.jdt.annotation.Nullable Boolean enableSubtitleManagement) {
-
         this.enableSubtitleManagement = enableSubtitleManagement;
         return this;
     }
@@ -249,7 +245,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableLyricManagement(@org.eclipse.jdt.annotation.Nullable Boolean enableLyricManagement) {
-
         this.enableLyricManagement = enableLyricManagement;
         return this;
     }
@@ -270,7 +265,6 @@ public class UserPolicy {
     }
 
     public UserPolicy isDisabled(@org.eclipse.jdt.annotation.Nullable Boolean isDisabled) {
-
         this.isDisabled = isDisabled;
         return this;
     }
@@ -291,7 +285,6 @@ public class UserPolicy {
     }
 
     public UserPolicy maxParentalRating(@org.eclipse.jdt.annotation.Nullable Integer maxParentalRating) {
-
         this.maxParentalRating = maxParentalRating;
         return this;
     }
@@ -312,7 +305,6 @@ public class UserPolicy {
     }
 
     public UserPolicy maxParentalSubRating(@org.eclipse.jdt.annotation.Nullable Integer maxParentalSubRating) {
-
         this.maxParentalSubRating = maxParentalSubRating;
         return this;
     }
@@ -333,7 +325,6 @@ public class UserPolicy {
     }
 
     public UserPolicy blockedTags(@org.eclipse.jdt.annotation.Nullable List<String> blockedTags) {
-
         this.blockedTags = blockedTags;
         return this;
     }
@@ -362,7 +353,6 @@ public class UserPolicy {
     }
 
     public UserPolicy allowedTags(@org.eclipse.jdt.annotation.Nullable List<String> allowedTags) {
-
         this.allowedTags = allowedTags;
         return this;
     }
@@ -392,7 +382,6 @@ public class UserPolicy {
 
     public UserPolicy enableUserPreferenceAccess(
             @org.eclipse.jdt.annotation.Nullable Boolean enableUserPreferenceAccess) {
-
         this.enableUserPreferenceAccess = enableUserPreferenceAccess;
         return this;
     }
@@ -413,7 +402,6 @@ public class UserPolicy {
     }
 
     public UserPolicy accessSchedules(@org.eclipse.jdt.annotation.Nullable List<AccessSchedule> accessSchedules) {
-
         this.accessSchedules = accessSchedules;
         return this;
     }
@@ -442,7 +430,6 @@ public class UserPolicy {
     }
 
     public UserPolicy blockUnratedItems(@org.eclipse.jdt.annotation.Nullable List<UnratedItem> blockUnratedItems) {
-
         this.blockUnratedItems = blockUnratedItems;
         return this;
     }
@@ -472,7 +459,6 @@ public class UserPolicy {
 
     public UserPolicy enableRemoteControlOfOtherUsers(
             @org.eclipse.jdt.annotation.Nullable Boolean enableRemoteControlOfOtherUsers) {
-
         this.enableRemoteControlOfOtherUsers = enableRemoteControlOfOtherUsers;
         return this;
     }
@@ -495,7 +481,6 @@ public class UserPolicy {
 
     public UserPolicy enableSharedDeviceControl(
             @org.eclipse.jdt.annotation.Nullable Boolean enableSharedDeviceControl) {
-
         this.enableSharedDeviceControl = enableSharedDeviceControl;
         return this;
     }
@@ -516,7 +501,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableRemoteAccess(@org.eclipse.jdt.annotation.Nullable Boolean enableRemoteAccess) {
-
         this.enableRemoteAccess = enableRemoteAccess;
         return this;
     }
@@ -537,7 +521,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableLiveTvManagement(@org.eclipse.jdt.annotation.Nullable Boolean enableLiveTvManagement) {
-
         this.enableLiveTvManagement = enableLiveTvManagement;
         return this;
     }
@@ -558,7 +541,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableLiveTvAccess(@org.eclipse.jdt.annotation.Nullable Boolean enableLiveTvAccess) {
-
         this.enableLiveTvAccess = enableLiveTvAccess;
         return this;
     }
@@ -579,7 +561,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableMediaPlayback(@org.eclipse.jdt.annotation.Nullable Boolean enableMediaPlayback) {
-
         this.enableMediaPlayback = enableMediaPlayback;
         return this;
     }
@@ -601,7 +582,6 @@ public class UserPolicy {
 
     public UserPolicy enableAudioPlaybackTranscoding(
             @org.eclipse.jdt.annotation.Nullable Boolean enableAudioPlaybackTranscoding) {
-
         this.enableAudioPlaybackTranscoding = enableAudioPlaybackTranscoding;
         return this;
     }
@@ -624,7 +604,6 @@ public class UserPolicy {
 
     public UserPolicy enableVideoPlaybackTranscoding(
             @org.eclipse.jdt.annotation.Nullable Boolean enableVideoPlaybackTranscoding) {
-
         this.enableVideoPlaybackTranscoding = enableVideoPlaybackTranscoding;
         return this;
     }
@@ -646,7 +625,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enablePlaybackRemuxing(@org.eclipse.jdt.annotation.Nullable Boolean enablePlaybackRemuxing) {
-
         this.enablePlaybackRemuxing = enablePlaybackRemuxing;
         return this;
     }
@@ -668,7 +646,6 @@ public class UserPolicy {
 
     public UserPolicy forceRemoteSourceTranscoding(
             @org.eclipse.jdt.annotation.Nullable Boolean forceRemoteSourceTranscoding) {
-
         this.forceRemoteSourceTranscoding = forceRemoteSourceTranscoding;
         return this;
     }
@@ -690,7 +667,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableContentDeletion(@org.eclipse.jdt.annotation.Nullable Boolean enableContentDeletion) {
-
         this.enableContentDeletion = enableContentDeletion;
         return this;
     }
@@ -712,7 +688,6 @@ public class UserPolicy {
 
     public UserPolicy enableContentDeletionFromFolders(
             @org.eclipse.jdt.annotation.Nullable List<String> enableContentDeletionFromFolders) {
-
         this.enableContentDeletionFromFolders = enableContentDeletionFromFolders;
         return this;
     }
@@ -742,7 +717,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableContentDownloading(@org.eclipse.jdt.annotation.Nullable Boolean enableContentDownloading) {
-
         this.enableContentDownloading = enableContentDownloading;
         return this;
     }
@@ -763,7 +737,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableSyncTranscoding(@org.eclipse.jdt.annotation.Nullable Boolean enableSyncTranscoding) {
-
         this.enableSyncTranscoding = enableSyncTranscoding;
         return this;
     }
@@ -784,7 +757,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableMediaConversion(@org.eclipse.jdt.annotation.Nullable Boolean enableMediaConversion) {
-
         this.enableMediaConversion = enableMediaConversion;
         return this;
     }
@@ -805,7 +777,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enabledDevices(@org.eclipse.jdt.annotation.Nullable List<String> enabledDevices) {
-
         this.enabledDevices = enabledDevices;
         return this;
     }
@@ -834,7 +805,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableAllDevices(@org.eclipse.jdt.annotation.Nullable Boolean enableAllDevices) {
-
         this.enableAllDevices = enableAllDevices;
         return this;
     }
@@ -855,7 +825,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enabledChannels(@org.eclipse.jdt.annotation.Nullable List<UUID> enabledChannels) {
-
         this.enabledChannels = enabledChannels;
         return this;
     }
@@ -884,7 +853,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableAllChannels(@org.eclipse.jdt.annotation.Nullable Boolean enableAllChannels) {
-
         this.enableAllChannels = enableAllChannels;
         return this;
     }
@@ -905,7 +873,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enabledFolders(@org.eclipse.jdt.annotation.Nullable List<UUID> enabledFolders) {
-
         this.enabledFolders = enabledFolders;
         return this;
     }
@@ -934,7 +901,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enableAllFolders(@org.eclipse.jdt.annotation.Nullable Boolean enableAllFolders) {
-
         this.enableAllFolders = enableAllFolders;
         return this;
     }
@@ -955,7 +921,6 @@ public class UserPolicy {
     }
 
     public UserPolicy invalidLoginAttemptCount(@org.eclipse.jdt.annotation.Nullable Integer invalidLoginAttemptCount) {
-
         this.invalidLoginAttemptCount = invalidLoginAttemptCount;
         return this;
     }
@@ -977,7 +942,6 @@ public class UserPolicy {
 
     public UserPolicy loginAttemptsBeforeLockout(
             @org.eclipse.jdt.annotation.Nullable Integer loginAttemptsBeforeLockout) {
-
         this.loginAttemptsBeforeLockout = loginAttemptsBeforeLockout;
         return this;
     }
@@ -998,7 +962,6 @@ public class UserPolicy {
     }
 
     public UserPolicy maxActiveSessions(@org.eclipse.jdt.annotation.Nullable Integer maxActiveSessions) {
-
         this.maxActiveSessions = maxActiveSessions;
         return this;
     }
@@ -1019,7 +982,6 @@ public class UserPolicy {
     }
 
     public UserPolicy enablePublicSharing(@org.eclipse.jdt.annotation.Nullable Boolean enablePublicSharing) {
-
         this.enablePublicSharing = enablePublicSharing;
         return this;
     }
@@ -1040,7 +1002,6 @@ public class UserPolicy {
     }
 
     public UserPolicy blockedMediaFolders(@org.eclipse.jdt.annotation.Nullable List<UUID> blockedMediaFolders) {
-
         this.blockedMediaFolders = blockedMediaFolders;
         return this;
     }
@@ -1069,7 +1030,6 @@ public class UserPolicy {
     }
 
     public UserPolicy blockedChannels(@org.eclipse.jdt.annotation.Nullable List<UUID> blockedChannels) {
-
         this.blockedChannels = blockedChannels;
         return this;
     }
@@ -1098,7 +1058,6 @@ public class UserPolicy {
     }
 
     public UserPolicy remoteClientBitrateLimit(@org.eclipse.jdt.annotation.Nullable Integer remoteClientBitrateLimit) {
-
         this.remoteClientBitrateLimit = remoteClientBitrateLimit;
         return this;
     }
@@ -1119,7 +1078,6 @@ public class UserPolicy {
     }
 
     public UserPolicy authenticationProviderId(@org.eclipse.jdt.annotation.NonNull String authenticationProviderId) {
-
         this.authenticationProviderId = authenticationProviderId;
         return this;
     }
@@ -1142,7 +1100,6 @@ public class UserPolicy {
     }
 
     public UserPolicy passwordResetProviderId(@org.eclipse.jdt.annotation.NonNull String passwordResetProviderId) {
-
         this.passwordResetProviderId = passwordResetProviderId;
         return this;
     }
@@ -1165,7 +1122,6 @@ public class UserPolicy {
     }
 
     public UserPolicy syncPlayAccess(@org.eclipse.jdt.annotation.Nullable SyncPlayUserAccessType syncPlayAccess) {
-
         this.syncPlayAccess = syncPlayAccess;
         return this;
     }

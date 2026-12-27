@@ -49,7 +49,6 @@ public class ProblemDetails {
     }
 
     public ProblemDetails type(@org.eclipse.jdt.annotation.Nullable String type) {
-
         this.type = type;
         return this;
     }
@@ -70,7 +69,6 @@ public class ProblemDetails {
     }
 
     public ProblemDetails title(@org.eclipse.jdt.annotation.Nullable String title) {
-
         this.title = title;
         return this;
     }
@@ -91,7 +89,6 @@ public class ProblemDetails {
     }
 
     public ProblemDetails status(@org.eclipse.jdt.annotation.Nullable Integer status) {
-
         this.status = status;
         return this;
     }
@@ -112,7 +109,6 @@ public class ProblemDetails {
     }
 
     public ProblemDetails detail(@org.eclipse.jdt.annotation.Nullable String detail) {
-
         this.detail = detail;
         return this;
     }
@@ -133,7 +129,6 @@ public class ProblemDetails {
     }
 
     public ProblemDetails instance(@org.eclipse.jdt.annotation.Nullable String instance) {
-
         this.instance = instance;
         return this;
     }

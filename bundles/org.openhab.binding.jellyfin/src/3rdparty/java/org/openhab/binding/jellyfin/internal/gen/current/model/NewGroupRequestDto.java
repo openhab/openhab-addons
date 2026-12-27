@@ -31,7 +31,6 @@ public class NewGroupRequestDto {
     }
 
     public NewGroupRequestDto groupName(@org.eclipse.jdt.annotation.Nullable String groupName) {
-
         this.groupName = groupName;
         return this;
     }

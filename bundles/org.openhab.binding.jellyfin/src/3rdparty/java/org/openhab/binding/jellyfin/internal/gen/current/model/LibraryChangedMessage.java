@@ -48,7 +48,6 @@ public class LibraryChangedMessage {
     }
 
     public LibraryChangedMessage data(@org.eclipse.jdt.annotation.Nullable LibraryUpdateInfo data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class LibraryChangedMessage {
     }
 
     public LibraryChangedMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

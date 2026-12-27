@@ -45,7 +45,6 @@ public class ServerShuttingDownMessage {
     }
 
     public ServerShuttingDownMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

@@ -54,7 +54,6 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -75,7 +74,6 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo homePageUrl(@org.eclipse.jdt.annotation.Nullable String homePageUrl) {
-
         this.homePageUrl = homePageUrl;
         return this;
     }
@@ -96,7 +94,6 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo status(@org.eclipse.jdt.annotation.Nullable LiveTvServiceStatus status) {
-
         this.status = status;
         return this;
     }
@@ -117,7 +114,6 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo statusMessage(@org.eclipse.jdt.annotation.Nullable String statusMessage) {
-
         this.statusMessage = statusMessage;
         return this;
     }
@@ -138,7 +134,6 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo version(@org.eclipse.jdt.annotation.Nullable String version) {
-
         this.version = version;
         return this;
     }
@@ -159,7 +154,6 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo hasUpdateAvailable(@org.eclipse.jdt.annotation.Nullable Boolean hasUpdateAvailable) {
-
         this.hasUpdateAvailable = hasUpdateAvailable;
         return this;
     }
@@ -180,7 +174,6 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo isVisible(@org.eclipse.jdt.annotation.Nullable Boolean isVisible) {
-
         this.isVisible = isVisible;
         return this;
     }
@@ -201,7 +194,6 @@ public class LiveTvServiceInfo {
     }
 
     public LiveTvServiceInfo tuners(@org.eclipse.jdt.annotation.Nullable List<String> tuners) {
-
         this.tuners = tuners;
         return this;
     }

@@ -35,7 +35,6 @@ public class QueueItem {
     }
 
     public QueueItem id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -56,7 +55,6 @@ public class QueueItem {
     }
 
     public QueueItem playlistItemId(@org.eclipse.jdt.annotation.Nullable String playlistItemId) {
-
         this.playlistItemId = playlistItemId;
         return this;
     }

@@ -48,7 +48,6 @@ public class TypeOptions {
     }
 
     public TypeOptions type(@org.eclipse.jdt.annotation.Nullable String type) {
-
         this.type = type;
         return this;
     }
@@ -69,7 +68,6 @@ public class TypeOptions {
     }
 
     public TypeOptions metadataFetchers(@org.eclipse.jdt.annotation.Nullable List<String> metadataFetchers) {
-
         this.metadataFetchers = metadataFetchers;
         return this;
     }
@@ -98,7 +96,6 @@ public class TypeOptions {
     }
 
     public TypeOptions metadataFetcherOrder(@org.eclipse.jdt.annotation.Nullable List<String> metadataFetcherOrder) {
-
         this.metadataFetcherOrder = metadataFetcherOrder;
         return this;
     }
@@ -127,7 +124,6 @@ public class TypeOptions {
     }
 
     public TypeOptions imageFetchers(@org.eclipse.jdt.annotation.Nullable List<String> imageFetchers) {
-
         this.imageFetchers = imageFetchers;
         return this;
     }
@@ -156,7 +152,6 @@ public class TypeOptions {
     }
 
     public TypeOptions imageFetcherOrder(@org.eclipse.jdt.annotation.Nullable List<String> imageFetcherOrder) {
-
         this.imageFetcherOrder = imageFetcherOrder;
         return this;
     }
@@ -185,7 +180,6 @@ public class TypeOptions {
     }
 
     public TypeOptions imageOptions(@org.eclipse.jdt.annotation.Nullable List<ImageOption> imageOptions) {
-
         this.imageOptions = imageOptions;
         return this;
     }

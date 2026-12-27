@@ -39,7 +39,6 @@ public class LiveTvInfo {
     }
 
     public LiveTvInfo services(@org.eclipse.jdt.annotation.Nullable List<LiveTvServiceInfo> services) {
-
         this.services = services;
         return this;
     }
@@ -68,7 +67,6 @@ public class LiveTvInfo {
     }
 
     public LiveTvInfo isEnabled(@org.eclipse.jdt.annotation.Nullable Boolean isEnabled) {
-
         this.isEnabled = isEnabled;
         return this;
     }
@@ -89,7 +87,6 @@ public class LiveTvInfo {
     }
 
     public LiveTvInfo enabledUsers(@org.eclipse.jdt.annotation.Nullable List<String> enabledUsers) {
-
         this.enabledUsers = enabledUsers;
         return this;
     }

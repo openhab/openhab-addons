@@ -43,7 +43,6 @@ public class SubtitleProfile {
     }
 
     public SubtitleProfile format(@org.eclipse.jdt.annotation.Nullable String format) {
-
         this.format = format;
         return this;
     }
@@ -64,7 +63,6 @@ public class SubtitleProfile {
     }
 
     public SubtitleProfile method(@org.eclipse.jdt.annotation.Nullable SubtitleDeliveryMethod method) {
-
         this.method = method;
         return this;
     }
@@ -85,7 +83,6 @@ public class SubtitleProfile {
     }
 
     public SubtitleProfile didlMode(@org.eclipse.jdt.annotation.Nullable String didlMode) {
-
         this.didlMode = didlMode;
         return this;
     }
@@ -106,7 +103,6 @@ public class SubtitleProfile {
     }
 
     public SubtitleProfile language(@org.eclipse.jdt.annotation.Nullable String language) {
-
         this.language = language;
         return this;
     }
@@ -127,7 +123,6 @@ public class SubtitleProfile {
     }
 
     public SubtitleProfile container(@org.eclipse.jdt.annotation.Nullable String container) {
-
         this.container = container;
         return this;
     }

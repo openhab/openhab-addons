@@ -69,7 +69,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo audioCodec(@org.eclipse.jdt.annotation.Nullable String audioCodec) {
-
         this.audioCodec = audioCodec;
         return this;
     }
@@ -90,7 +89,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo videoCodec(@org.eclipse.jdt.annotation.Nullable String videoCodec) {
-
         this.videoCodec = videoCodec;
         return this;
     }
@@ -111,7 +109,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo container(@org.eclipse.jdt.annotation.Nullable String container) {
-
         this.container = container;
         return this;
     }
@@ -132,7 +129,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo isVideoDirect(@org.eclipse.jdt.annotation.Nullable Boolean isVideoDirect) {
-
         this.isVideoDirect = isVideoDirect;
         return this;
     }
@@ -153,7 +149,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo isAudioDirect(@org.eclipse.jdt.annotation.Nullable Boolean isAudioDirect) {
-
         this.isAudioDirect = isAudioDirect;
         return this;
     }
@@ -174,7 +169,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo bitrate(@org.eclipse.jdt.annotation.Nullable Integer bitrate) {
-
         this.bitrate = bitrate;
         return this;
     }
@@ -195,7 +189,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo framerate(@org.eclipse.jdt.annotation.Nullable Float framerate) {
-
         this.framerate = framerate;
         return this;
     }
@@ -216,7 +209,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo completionPercentage(@org.eclipse.jdt.annotation.Nullable Double completionPercentage) {
-
         this.completionPercentage = completionPercentage;
         return this;
     }
@@ -237,7 +229,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo width(@org.eclipse.jdt.annotation.Nullable Integer width) {
-
         this.width = width;
         return this;
     }
@@ -258,7 +249,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo height(@org.eclipse.jdt.annotation.Nullable Integer height) {
-
         this.height = height;
         return this;
     }
@@ -279,7 +269,6 @@ public class TranscodingInfo {
     }
 
     public TranscodingInfo audioChannels(@org.eclipse.jdt.annotation.Nullable Integer audioChannels) {
-
         this.audioChannels = audioChannels;
         return this;
     }
@@ -301,7 +290,6 @@ public class TranscodingInfo {
 
     public TranscodingInfo hardwareAccelerationType(
             @org.eclipse.jdt.annotation.Nullable HardwareAccelerationType hardwareAccelerationType) {
-
         this.hardwareAccelerationType = hardwareAccelerationType;
         return this;
     }
@@ -324,7 +312,6 @@ public class TranscodingInfo {
 
     public TranscodingInfo transcodeReasons(
             @org.eclipse.jdt.annotation.Nullable List<TranscodeReason> transcodeReasons) {
-
         this.transcodeReasons = transcodeReasons;
         return this;
     }

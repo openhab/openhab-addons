@@ -40,7 +40,6 @@ public class StartupConfigurationDto {
     }
 
     public StartupConfigurationDto serverName(@org.eclipse.jdt.annotation.Nullable String serverName) {
-
         this.serverName = serverName;
         return this;
     }
@@ -61,7 +60,6 @@ public class StartupConfigurationDto {
     }
 
     public StartupConfigurationDto uiCulture(@org.eclipse.jdt.annotation.Nullable String uiCulture) {
-
         this.uiCulture = uiCulture;
         return this;
     }
@@ -83,7 +81,6 @@ public class StartupConfigurationDto {
 
     public StartupConfigurationDto metadataCountryCode(
             @org.eclipse.jdt.annotation.Nullable String metadataCountryCode) {
-
         this.metadataCountryCode = metadataCountryCode;
         return this;
     }
@@ -105,7 +102,6 @@ public class StartupConfigurationDto {
 
     public StartupConfigurationDto preferredMetadataLanguage(
             @org.eclipse.jdt.annotation.Nullable String preferredMetadataLanguage) {
-
         this.preferredMetadataLanguage = preferredMetadataLanguage;
         return this;
     }

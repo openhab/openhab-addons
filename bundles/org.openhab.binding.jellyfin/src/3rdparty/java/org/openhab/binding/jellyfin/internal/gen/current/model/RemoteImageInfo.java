@@ -58,7 +58,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo providerName(@org.eclipse.jdt.annotation.Nullable String providerName) {
-
         this.providerName = providerName;
         return this;
     }
@@ -79,7 +78,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo url(@org.eclipse.jdt.annotation.Nullable String url) {
-
         this.url = url;
         return this;
     }
@@ -100,7 +98,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo thumbnailUrl(@org.eclipse.jdt.annotation.Nullable String thumbnailUrl) {
-
         this.thumbnailUrl = thumbnailUrl;
         return this;
     }
@@ -121,7 +118,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo height(@org.eclipse.jdt.annotation.Nullable Integer height) {
-
         this.height = height;
         return this;
     }
@@ -142,7 +138,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo width(@org.eclipse.jdt.annotation.Nullable Integer width) {
-
         this.width = width;
         return this;
     }
@@ -163,7 +158,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo communityRating(@org.eclipse.jdt.annotation.Nullable Double communityRating) {
-
         this.communityRating = communityRating;
         return this;
     }
@@ -184,7 +178,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo voteCount(@org.eclipse.jdt.annotation.Nullable Integer voteCount) {
-
         this.voteCount = voteCount;
         return this;
     }
@@ -205,7 +198,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo language(@org.eclipse.jdt.annotation.Nullable String language) {
-
         this.language = language;
         return this;
     }
@@ -226,7 +218,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo type(@org.eclipse.jdt.annotation.Nullable ImageType type) {
-
         this.type = type;
         return this;
     }
@@ -247,7 +238,6 @@ public class RemoteImageInfo {
     }
 
     public RemoteImageInfo ratingType(@org.eclipse.jdt.annotation.Nullable RatingType ratingType) {
-
         this.ratingType = ratingType;
         return this;
     }

@@ -39,7 +39,6 @@ public class SeriesTimerInfoDtoQueryResult {
     }
 
     public SeriesTimerInfoDtoQueryResult items(@org.eclipse.jdt.annotation.Nullable List<SeriesTimerInfoDto> items) {
-
         this.items = items;
         return this;
     }
@@ -69,7 +68,6 @@ public class SeriesTimerInfoDtoQueryResult {
 
     public SeriesTimerInfoDtoQueryResult totalRecordCount(
             @org.eclipse.jdt.annotation.Nullable Integer totalRecordCount) {
-
         this.totalRecordCount = totalRecordCount;
         return this;
     }
@@ -90,7 +88,6 @@ public class SeriesTimerInfoDtoQueryResult {
     }
 
     public SeriesTimerInfoDtoQueryResult startIndex(@org.eclipse.jdt.annotation.Nullable Integer startIndex) {
-
         this.startIndex = startIndex;
         return this;
     }

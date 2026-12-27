@@ -37,7 +37,6 @@ public class FileSystemEntryInfo {
     }
 
     public FileSystemEntryInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -58,7 +57,6 @@ public class FileSystemEntryInfo {
     }
 
     public FileSystemEntryInfo path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -79,7 +77,6 @@ public class FileSystemEntryInfo {
     }
 
     public FileSystemEntryInfo type(@org.eclipse.jdt.annotation.Nullable FileSystemEntryType type) {
-
         this.type = type;
         return this;
     }

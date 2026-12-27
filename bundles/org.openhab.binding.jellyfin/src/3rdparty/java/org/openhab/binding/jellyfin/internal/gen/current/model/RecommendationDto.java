@@ -43,7 +43,6 @@ public class RecommendationDto {
     }
 
     public RecommendationDto items(@org.eclipse.jdt.annotation.Nullable List<BaseItemDto> items) {
-
         this.items = items;
         return this;
     }
@@ -73,7 +72,6 @@ public class RecommendationDto {
 
     public RecommendationDto recommendationType(
             @org.eclipse.jdt.annotation.Nullable RecommendationType recommendationType) {
-
         this.recommendationType = recommendationType;
         return this;
     }
@@ -94,7 +92,6 @@ public class RecommendationDto {
     }
 
     public RecommendationDto baselineItemName(@org.eclipse.jdt.annotation.Nullable String baselineItemName) {
-
         this.baselineItemName = baselineItemName;
         return this;
     }
@@ -115,7 +112,6 @@ public class RecommendationDto {
     }
 
     public RecommendationDto categoryId(@org.eclipse.jdt.annotation.Nullable UUID categoryId) {
-
         this.categoryId = categoryId;
         return this;
     }

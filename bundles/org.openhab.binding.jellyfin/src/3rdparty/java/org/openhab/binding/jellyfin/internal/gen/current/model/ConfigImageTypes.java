@@ -51,7 +51,6 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes backdropSizes(@org.eclipse.jdt.annotation.Nullable List<String> backdropSizes) {
-
         this.backdropSizes = backdropSizes;
         return this;
     }
@@ -80,7 +79,6 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes baseUrl(@org.eclipse.jdt.annotation.Nullable String baseUrl) {
-
         this.baseUrl = baseUrl;
         return this;
     }
@@ -101,7 +99,6 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes logoSizes(@org.eclipse.jdt.annotation.Nullable List<String> logoSizes) {
-
         this.logoSizes = logoSizes;
         return this;
     }
@@ -130,7 +127,6 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes posterSizes(@org.eclipse.jdt.annotation.Nullable List<String> posterSizes) {
-
         this.posterSizes = posterSizes;
         return this;
     }
@@ -159,7 +155,6 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes profileSizes(@org.eclipse.jdt.annotation.Nullable List<String> profileSizes) {
-
         this.profileSizes = profileSizes;
         return this;
     }
@@ -188,7 +183,6 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes secureBaseUrl(@org.eclipse.jdt.annotation.Nullable String secureBaseUrl) {
-
         this.secureBaseUrl = secureBaseUrl;
         return this;
     }
@@ -209,7 +203,6 @@ public class ConfigImageTypes {
     }
 
     public ConfigImageTypes stillSizes(@org.eclipse.jdt.annotation.Nullable List<String> stillSizes) {
-
         this.stillSizes = stillSizes;
         return this;
     }

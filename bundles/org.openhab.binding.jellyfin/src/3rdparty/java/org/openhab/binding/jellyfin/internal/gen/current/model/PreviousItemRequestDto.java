@@ -32,7 +32,6 @@ public class PreviousItemRequestDto {
     }
 
     public PreviousItemRequestDto playlistItemId(@org.eclipse.jdt.annotation.Nullable UUID playlistItemId) {
-
         this.playlistItemId = playlistItemId;
         return this;
     }

@@ -61,7 +61,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry id(@org.eclipse.jdt.annotation.Nullable Long id) {
-
         this.id = id;
         return this;
     }
@@ -82,7 +81,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -103,7 +101,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry overview(@org.eclipse.jdt.annotation.Nullable String overview) {
-
         this.overview = overview;
         return this;
     }
@@ -124,7 +121,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry shortOverview(@org.eclipse.jdt.annotation.Nullable String shortOverview) {
-
         this.shortOverview = shortOverview;
         return this;
     }
@@ -145,7 +141,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry type(@org.eclipse.jdt.annotation.Nullable String type) {
-
         this.type = type;
         return this;
     }
@@ -166,7 +161,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry itemId(@org.eclipse.jdt.annotation.Nullable String itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -187,7 +181,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry date(@org.eclipse.jdt.annotation.Nullable OffsetDateTime date) {
-
         this.date = date;
         return this;
     }
@@ -208,7 +201,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -230,7 +222,6 @@ public class ActivityLogEntry {
 
     @Deprecated
     public ActivityLogEntry userPrimaryImageTag(@org.eclipse.jdt.annotation.Nullable String userPrimaryImageTag) {
-
         this.userPrimaryImageTag = userPrimaryImageTag;
         return this;
     }
@@ -254,7 +245,6 @@ public class ActivityLogEntry {
     }
 
     public ActivityLogEntry severity(@org.eclipse.jdt.annotation.Nullable LogLevel severity) {
-
         this.severity = severity;
         return this;
     }

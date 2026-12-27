@@ -84,7 +84,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -105,7 +104,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo type(@org.eclipse.jdt.annotation.Nullable String type) {
-
         this.type = type;
         return this;
     }
@@ -126,7 +124,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo username(@org.eclipse.jdt.annotation.Nullable String username) {
-
         this.username = username;
         return this;
     }
@@ -147,7 +144,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo password(@org.eclipse.jdt.annotation.Nullable String password) {
-
         this.password = password;
         return this;
     }
@@ -168,7 +164,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo listingsId(@org.eclipse.jdt.annotation.Nullable String listingsId) {
-
         this.listingsId = listingsId;
         return this;
     }
@@ -189,7 +184,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo zipCode(@org.eclipse.jdt.annotation.Nullable String zipCode) {
-
         this.zipCode = zipCode;
         return this;
     }
@@ -210,7 +204,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo country(@org.eclipse.jdt.annotation.Nullable String country) {
-
         this.country = country;
         return this;
     }
@@ -231,7 +224,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -252,7 +244,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo enabledTuners(@org.eclipse.jdt.annotation.Nullable List<String> enabledTuners) {
-
         this.enabledTuners = enabledTuners;
         return this;
     }
@@ -281,7 +272,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo enableAllTuners(@org.eclipse.jdt.annotation.Nullable Boolean enableAllTuners) {
-
         this.enableAllTuners = enableAllTuners;
         return this;
     }
@@ -302,7 +292,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo newsCategories(@org.eclipse.jdt.annotation.Nullable List<String> newsCategories) {
-
         this.newsCategories = newsCategories;
         return this;
     }
@@ -331,7 +320,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo sportsCategories(@org.eclipse.jdt.annotation.Nullable List<String> sportsCategories) {
-
         this.sportsCategories = sportsCategories;
         return this;
     }
@@ -360,7 +348,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo kidsCategories(@org.eclipse.jdt.annotation.Nullable List<String> kidsCategories) {
-
         this.kidsCategories = kidsCategories;
         return this;
     }
@@ -389,7 +376,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo movieCategories(@org.eclipse.jdt.annotation.Nullable List<String> movieCategories) {
-
         this.movieCategories = movieCategories;
         return this;
     }
@@ -419,7 +405,6 @@ public class ListingsProviderInfo {
 
     public ListingsProviderInfo channelMappings(
             @org.eclipse.jdt.annotation.Nullable List<NameValuePair> channelMappings) {
-
         this.channelMappings = channelMappings;
         return this;
     }
@@ -448,7 +433,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo moviePrefix(@org.eclipse.jdt.annotation.Nullable String moviePrefix) {
-
         this.moviePrefix = moviePrefix;
         return this;
     }
@@ -469,7 +453,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo preferredLanguage(@org.eclipse.jdt.annotation.Nullable String preferredLanguage) {
-
         this.preferredLanguage = preferredLanguage;
         return this;
     }
@@ -490,7 +473,6 @@ public class ListingsProviderInfo {
     }
 
     public ListingsProviderInfo userAgent(@org.eclipse.jdt.annotation.Nullable String userAgent) {
-
         this.userAgent = userAgent;
         return this;
     }

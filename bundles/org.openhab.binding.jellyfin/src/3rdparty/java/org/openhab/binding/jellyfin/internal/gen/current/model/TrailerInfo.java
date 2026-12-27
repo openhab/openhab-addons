@@ -65,7 +65,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -86,7 +85,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo originalTitle(@org.eclipse.jdt.annotation.Nullable String originalTitle) {
-
         this.originalTitle = originalTitle;
         return this;
     }
@@ -107,7 +105,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -128,7 +125,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo metadataLanguage(@org.eclipse.jdt.annotation.Nullable String metadataLanguage) {
-
         this.metadataLanguage = metadataLanguage;
         return this;
     }
@@ -149,7 +145,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo metadataCountryCode(@org.eclipse.jdt.annotation.Nullable String metadataCountryCode) {
-
         this.metadataCountryCode = metadataCountryCode;
         return this;
     }
@@ -170,7 +165,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo providerIds(@org.eclipse.jdt.annotation.Nullable Map<String, String> providerIds) {
-
         this.providerIds = providerIds;
         return this;
     }
@@ -201,7 +195,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo year(@org.eclipse.jdt.annotation.Nullable Integer year) {
-
         this.year = year;
         return this;
     }
@@ -222,7 +215,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo indexNumber(@org.eclipse.jdt.annotation.Nullable Integer indexNumber) {
-
         this.indexNumber = indexNumber;
         return this;
     }
@@ -243,7 +235,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo parentIndexNumber(@org.eclipse.jdt.annotation.Nullable Integer parentIndexNumber) {
-
         this.parentIndexNumber = parentIndexNumber;
         return this;
     }
@@ -264,7 +255,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo premiereDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime premiereDate) {
-
         this.premiereDate = premiereDate;
         return this;
     }
@@ -285,7 +275,6 @@ public class TrailerInfo {
     }
 
     public TrailerInfo isAutomated(@org.eclipse.jdt.annotation.Nullable Boolean isAutomated) {
-
         this.isAutomated = isAutomated;
         return this;
     }

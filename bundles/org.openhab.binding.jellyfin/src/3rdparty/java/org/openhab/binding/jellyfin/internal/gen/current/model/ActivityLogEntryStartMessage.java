@@ -45,7 +45,6 @@ public class ActivityLogEntryStartMessage {
     }
 
     public ActivityLogEntryStartMessage data(@org.eclipse.jdt.annotation.Nullable String data) {
-
         this.data = data;
         return this;
     }

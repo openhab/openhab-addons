@@ -48,7 +48,6 @@ public class UserDeletedMessage {
     }
 
     public UserDeletedMessage data(@org.eclipse.jdt.annotation.Nullable UUID data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class UserDeletedMessage {
     }
 
     public UserDeletedMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

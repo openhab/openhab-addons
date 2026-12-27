@@ -48,7 +48,6 @@ public class TimerCancelledMessage {
     }
 
     public TimerCancelledMessage data(@org.eclipse.jdt.annotation.Nullable TimerEventInfo data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class TimerCancelledMessage {
     }
 
     public TimerCancelledMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

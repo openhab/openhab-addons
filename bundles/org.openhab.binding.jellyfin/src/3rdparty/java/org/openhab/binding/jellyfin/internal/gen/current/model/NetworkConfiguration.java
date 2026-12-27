@@ -100,7 +100,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration baseUrl(@org.eclipse.jdt.annotation.Nullable String baseUrl) {
-
         this.baseUrl = baseUrl;
         return this;
     }
@@ -121,7 +120,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration enableHttps(@org.eclipse.jdt.annotation.Nullable Boolean enableHttps) {
-
         this.enableHttps = enableHttps;
         return this;
     }
@@ -142,7 +140,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration requireHttps(@org.eclipse.jdt.annotation.Nullable Boolean requireHttps) {
-
         this.requireHttps = requireHttps;
         return this;
     }
@@ -163,7 +160,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration certificatePath(@org.eclipse.jdt.annotation.Nullable String certificatePath) {
-
         this.certificatePath = certificatePath;
         return this;
     }
@@ -184,7 +180,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration certificatePassword(@org.eclipse.jdt.annotation.Nullable String certificatePassword) {
-
         this.certificatePassword = certificatePassword;
         return this;
     }
@@ -206,7 +201,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration internalHttpPort(@org.eclipse.jdt.annotation.Nullable Integer internalHttpPort) {
-
         this.internalHttpPort = internalHttpPort;
         return this;
     }
@@ -227,7 +221,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration internalHttpsPort(@org.eclipse.jdt.annotation.Nullable Integer internalHttpsPort) {
-
         this.internalHttpsPort = internalHttpsPort;
         return this;
     }
@@ -248,7 +241,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration publicHttpPort(@org.eclipse.jdt.annotation.Nullable Integer publicHttpPort) {
-
         this.publicHttpPort = publicHttpPort;
         return this;
     }
@@ -269,7 +261,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration publicHttpsPort(@org.eclipse.jdt.annotation.Nullable Integer publicHttpsPort) {
-
         this.publicHttpsPort = publicHttpsPort;
         return this;
     }
@@ -290,7 +281,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration autoDiscovery(@org.eclipse.jdt.annotation.Nullable Boolean autoDiscovery) {
-
         this.autoDiscovery = autoDiscovery;
         return this;
     }
@@ -312,7 +302,6 @@ public class NetworkConfiguration {
 
     @Deprecated
     public NetworkConfiguration enableUPnP(@org.eclipse.jdt.annotation.Nullable Boolean enableUPnP) {
-
         this.enableUPnP = enableUPnP;
         return this;
     }
@@ -336,7 +325,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration enableIPv4(@org.eclipse.jdt.annotation.Nullable Boolean enableIPv4) {
-
         this.enableIPv4 = enableIPv4;
         return this;
     }
@@ -357,7 +345,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration enableIPv6(@org.eclipse.jdt.annotation.Nullable Boolean enableIPv6) {
-
         this.enableIPv6 = enableIPv6;
         return this;
     }
@@ -378,7 +365,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration enableRemoteAccess(@org.eclipse.jdt.annotation.Nullable Boolean enableRemoteAccess) {
-
         this.enableRemoteAccess = enableRemoteAccess;
         return this;
     }
@@ -400,7 +386,6 @@ public class NetworkConfiguration {
 
     public NetworkConfiguration localNetworkSubnets(
             @org.eclipse.jdt.annotation.Nullable List<String> localNetworkSubnets) {
-
         this.localNetworkSubnets = localNetworkSubnets;
         return this;
     }
@@ -430,7 +415,6 @@ public class NetworkConfiguration {
 
     public NetworkConfiguration localNetworkAddresses(
             @org.eclipse.jdt.annotation.Nullable List<String> localNetworkAddresses) {
-
         this.localNetworkAddresses = localNetworkAddresses;
         return this;
     }
@@ -459,7 +443,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration knownProxies(@org.eclipse.jdt.annotation.Nullable List<String> knownProxies) {
-
         this.knownProxies = knownProxies;
         return this;
     }
@@ -489,7 +472,6 @@ public class NetworkConfiguration {
 
     public NetworkConfiguration ignoreVirtualInterfaces(
             @org.eclipse.jdt.annotation.Nullable Boolean ignoreVirtualInterfaces) {
-
         this.ignoreVirtualInterfaces = ignoreVirtualInterfaces;
         return this;
     }
@@ -512,7 +494,6 @@ public class NetworkConfiguration {
 
     public NetworkConfiguration virtualInterfaceNames(
             @org.eclipse.jdt.annotation.Nullable List<String> virtualInterfaceNames) {
-
         this.virtualInterfaceNames = virtualInterfaceNames;
         return this;
     }
@@ -544,7 +525,6 @@ public class NetworkConfiguration {
 
     public NetworkConfiguration enablePublishedServerUriByRequest(
             @org.eclipse.jdt.annotation.Nullable Boolean enablePublishedServerUriByRequest) {
-
         this.enablePublishedServerUriByRequest = enablePublishedServerUriByRequest;
         return this;
     }
@@ -567,7 +547,6 @@ public class NetworkConfiguration {
 
     public NetworkConfiguration publishedServerUriBySubnet(
             @org.eclipse.jdt.annotation.Nullable List<String> publishedServerUriBySubnet) {
-
         this.publishedServerUriBySubnet = publishedServerUriBySubnet;
         return this;
     }
@@ -597,7 +576,6 @@ public class NetworkConfiguration {
     }
 
     public NetworkConfiguration remoteIPFilter(@org.eclipse.jdt.annotation.Nullable List<String> remoteIPFilter) {
-
         this.remoteIPFilter = remoteIPFilter;
         return this;
     }
@@ -628,7 +606,6 @@ public class NetworkConfiguration {
 
     public NetworkConfiguration isRemoteIPFilterBlacklist(
             @org.eclipse.jdt.annotation.Nullable Boolean isRemoteIPFilterBlacklist) {
-
         this.isRemoteIPFilterBlacklist = isRemoteIPFilterBlacklist;
         return this;
     }

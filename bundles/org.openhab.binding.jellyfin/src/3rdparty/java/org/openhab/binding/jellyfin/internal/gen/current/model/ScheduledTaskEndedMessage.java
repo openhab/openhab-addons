@@ -48,7 +48,6 @@ public class ScheduledTaskEndedMessage {
     }
 
     public ScheduledTaskEndedMessage data(@org.eclipse.jdt.annotation.Nullable TaskResult data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class ScheduledTaskEndedMessage {
     }
 
     public ScheduledTaskEndedMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

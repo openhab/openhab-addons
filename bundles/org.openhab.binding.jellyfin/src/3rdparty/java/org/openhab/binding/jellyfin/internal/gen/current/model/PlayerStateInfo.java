@@ -64,7 +64,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo positionTicks(@org.eclipse.jdt.annotation.Nullable Long positionTicks) {
-
         this.positionTicks = positionTicks;
         return this;
     }
@@ -85,7 +84,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo canSeek(@org.eclipse.jdt.annotation.Nullable Boolean canSeek) {
-
         this.canSeek = canSeek;
         return this;
     }
@@ -106,7 +104,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo isPaused(@org.eclipse.jdt.annotation.Nullable Boolean isPaused) {
-
         this.isPaused = isPaused;
         return this;
     }
@@ -127,7 +124,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo isMuted(@org.eclipse.jdt.annotation.Nullable Boolean isMuted) {
-
         this.isMuted = isMuted;
         return this;
     }
@@ -148,7 +144,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo volumeLevel(@org.eclipse.jdt.annotation.Nullable Integer volumeLevel) {
-
         this.volumeLevel = volumeLevel;
         return this;
     }
@@ -169,7 +164,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo audioStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer audioStreamIndex) {
-
         this.audioStreamIndex = audioStreamIndex;
         return this;
     }
@@ -190,7 +184,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo subtitleStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer subtitleStreamIndex) {
-
         this.subtitleStreamIndex = subtitleStreamIndex;
         return this;
     }
@@ -211,7 +204,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo mediaSourceId(@org.eclipse.jdt.annotation.Nullable String mediaSourceId) {
-
         this.mediaSourceId = mediaSourceId;
         return this;
     }
@@ -232,7 +224,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo playMethod(@org.eclipse.jdt.annotation.Nullable PlayMethod playMethod) {
-
         this.playMethod = playMethod;
         return this;
     }
@@ -253,7 +244,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo repeatMode(@org.eclipse.jdt.annotation.Nullable RepeatMode repeatMode) {
-
         this.repeatMode = repeatMode;
         return this;
     }
@@ -274,7 +264,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo playbackOrder(@org.eclipse.jdt.annotation.Nullable PlaybackOrder playbackOrder) {
-
         this.playbackOrder = playbackOrder;
         return this;
     }
@@ -295,7 +284,6 @@ public class PlayerStateInfo {
     }
 
     public PlayerStateInfo liveStreamId(@org.eclipse.jdt.annotation.Nullable String liveStreamId) {
-
         this.liveStreamId = liveStreamId;
         return this;
     }

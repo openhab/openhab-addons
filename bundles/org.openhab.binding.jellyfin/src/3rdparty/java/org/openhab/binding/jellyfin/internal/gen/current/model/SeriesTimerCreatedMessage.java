@@ -48,7 +48,6 @@ public class SeriesTimerCreatedMessage {
     }
 
     public SeriesTimerCreatedMessage data(@org.eclipse.jdt.annotation.Nullable TimerEventInfo data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class SeriesTimerCreatedMessage {
     }
 
     public SeriesTimerCreatedMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

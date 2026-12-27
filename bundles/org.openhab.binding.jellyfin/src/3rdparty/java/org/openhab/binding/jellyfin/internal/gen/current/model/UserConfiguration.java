@@ -80,7 +80,6 @@ public class UserConfiguration {
 
     public UserConfiguration audioLanguagePreference(
             @org.eclipse.jdt.annotation.Nullable String audioLanguagePreference) {
-
         this.audioLanguagePreference = audioLanguagePreference;
         return this;
     }
@@ -101,7 +100,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration playDefaultAudioTrack(@org.eclipse.jdt.annotation.Nullable Boolean playDefaultAudioTrack) {
-
         this.playDefaultAudioTrack = playDefaultAudioTrack;
         return this;
     }
@@ -123,7 +121,6 @@ public class UserConfiguration {
 
     public UserConfiguration subtitleLanguagePreference(
             @org.eclipse.jdt.annotation.Nullable String subtitleLanguagePreference) {
-
         this.subtitleLanguagePreference = subtitleLanguagePreference;
         return this;
     }
@@ -145,7 +142,6 @@ public class UserConfiguration {
 
     public UserConfiguration displayMissingEpisodes(
             @org.eclipse.jdt.annotation.Nullable Boolean displayMissingEpisodes) {
-
         this.displayMissingEpisodes = displayMissingEpisodes;
         return this;
     }
@@ -166,7 +162,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration groupedFolders(@org.eclipse.jdt.annotation.Nullable List<UUID> groupedFolders) {
-
         this.groupedFolders = groupedFolders;
         return this;
     }
@@ -195,7 +190,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration subtitleMode(@org.eclipse.jdt.annotation.Nullable SubtitlePlaybackMode subtitleMode) {
-
         this.subtitleMode = subtitleMode;
         return this;
     }
@@ -217,7 +211,6 @@ public class UserConfiguration {
 
     public UserConfiguration displayCollectionsView(
             @org.eclipse.jdt.annotation.Nullable Boolean displayCollectionsView) {
-
         this.displayCollectionsView = displayCollectionsView;
         return this;
     }
@@ -238,7 +231,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration enableLocalPassword(@org.eclipse.jdt.annotation.Nullable Boolean enableLocalPassword) {
-
         this.enableLocalPassword = enableLocalPassword;
         return this;
     }
@@ -259,7 +251,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration orderedViews(@org.eclipse.jdt.annotation.Nullable List<UUID> orderedViews) {
-
         this.orderedViews = orderedViews;
         return this;
     }
@@ -288,7 +279,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration latestItemsExcludes(@org.eclipse.jdt.annotation.Nullable List<UUID> latestItemsExcludes) {
-
         this.latestItemsExcludes = latestItemsExcludes;
         return this;
     }
@@ -317,7 +307,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration myMediaExcludes(@org.eclipse.jdt.annotation.Nullable List<UUID> myMediaExcludes) {
-
         this.myMediaExcludes = myMediaExcludes;
         return this;
     }
@@ -346,7 +335,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration hidePlayedInLatest(@org.eclipse.jdt.annotation.Nullable Boolean hidePlayedInLatest) {
-
         this.hidePlayedInLatest = hidePlayedInLatest;
         return this;
     }
@@ -368,7 +356,6 @@ public class UserConfiguration {
 
     public UserConfiguration rememberAudioSelections(
             @org.eclipse.jdt.annotation.Nullable Boolean rememberAudioSelections) {
-
         this.rememberAudioSelections = rememberAudioSelections;
         return this;
     }
@@ -390,7 +377,6 @@ public class UserConfiguration {
 
     public UserConfiguration rememberSubtitleSelections(
             @org.eclipse.jdt.annotation.Nullable Boolean rememberSubtitleSelections) {
-
         this.rememberSubtitleSelections = rememberSubtitleSelections;
         return this;
     }
@@ -412,7 +398,6 @@ public class UserConfiguration {
 
     public UserConfiguration enableNextEpisodeAutoPlay(
             @org.eclipse.jdt.annotation.Nullable Boolean enableNextEpisodeAutoPlay) {
-
         this.enableNextEpisodeAutoPlay = enableNextEpisodeAutoPlay;
         return this;
     }
@@ -433,7 +418,6 @@ public class UserConfiguration {
     }
 
     public UserConfiguration castReceiverId(@org.eclipse.jdt.annotation.Nullable String castReceiverId) {
-
         this.castReceiverId = castReceiverId;
         return this;
     }

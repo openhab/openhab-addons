@@ -66,7 +66,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo id(@org.eclipse.jdt.annotation.Nullable Long id) {
-
         this.id = id;
         return this;
     }
@@ -87,7 +86,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo accessToken(@org.eclipse.jdt.annotation.Nullable String accessToken) {
-
         this.accessToken = accessToken;
         return this;
     }
@@ -108,7 +106,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo deviceId(@org.eclipse.jdt.annotation.Nullable String deviceId) {
-
         this.deviceId = deviceId;
         return this;
     }
@@ -129,7 +126,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo appName(@org.eclipse.jdt.annotation.Nullable String appName) {
-
         this.appName = appName;
         return this;
     }
@@ -150,7 +146,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo appVersion(@org.eclipse.jdt.annotation.Nullable String appVersion) {
-
         this.appVersion = appVersion;
         return this;
     }
@@ -171,7 +166,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo deviceName(@org.eclipse.jdt.annotation.Nullable String deviceName) {
-
         this.deviceName = deviceName;
         return this;
     }
@@ -192,7 +186,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -213,7 +206,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo isActive(@org.eclipse.jdt.annotation.Nullable Boolean isActive) {
-
         this.isActive = isActive;
         return this;
     }
@@ -234,7 +226,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo dateCreated(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateCreated) {
-
         this.dateCreated = dateCreated;
         return this;
     }
@@ -255,7 +246,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo dateRevoked(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateRevoked) {
-
         this.dateRevoked = dateRevoked;
         return this;
     }
@@ -276,7 +266,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo dateLastActivity(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateLastActivity) {
-
         this.dateLastActivity = dateLastActivity;
         return this;
     }
@@ -297,7 +286,6 @@ public class AuthenticationInfo {
     }
 
     public AuthenticationInfo userName(@org.eclipse.jdt.annotation.Nullable String userName) {
-
         this.userName = userName;
         return this;
     }

@@ -58,7 +58,6 @@ public class SubtitleOptions {
 
     public SubtitleOptions skipIfEmbeddedSubtitlesPresent(
             @org.eclipse.jdt.annotation.Nullable Boolean skipIfEmbeddedSubtitlesPresent) {
-
         this.skipIfEmbeddedSubtitlesPresent = skipIfEmbeddedSubtitlesPresent;
         return this;
     }
@@ -81,7 +80,6 @@ public class SubtitleOptions {
 
     public SubtitleOptions skipIfAudioTrackMatches(
             @org.eclipse.jdt.annotation.Nullable Boolean skipIfAudioTrackMatches) {
-
         this.skipIfAudioTrackMatches = skipIfAudioTrackMatches;
         return this;
     }
@@ -102,7 +100,6 @@ public class SubtitleOptions {
     }
 
     public SubtitleOptions downloadLanguages(@org.eclipse.jdt.annotation.Nullable List<String> downloadLanguages) {
-
         this.downloadLanguages = downloadLanguages;
         return this;
     }
@@ -131,7 +128,6 @@ public class SubtitleOptions {
     }
 
     public SubtitleOptions downloadMovieSubtitles(@org.eclipse.jdt.annotation.Nullable Boolean downloadMovieSubtitles) {
-
         this.downloadMovieSubtitles = downloadMovieSubtitles;
         return this;
     }
@@ -153,7 +149,6 @@ public class SubtitleOptions {
 
     public SubtitleOptions downloadEpisodeSubtitles(
             @org.eclipse.jdt.annotation.Nullable Boolean downloadEpisodeSubtitles) {
-
         this.downloadEpisodeSubtitles = downloadEpisodeSubtitles;
         return this;
     }
@@ -174,7 +169,6 @@ public class SubtitleOptions {
     }
 
     public SubtitleOptions openSubtitlesUsername(@org.eclipse.jdt.annotation.Nullable String openSubtitlesUsername) {
-
         this.openSubtitlesUsername = openSubtitlesUsername;
         return this;
     }
@@ -196,7 +190,6 @@ public class SubtitleOptions {
 
     public SubtitleOptions openSubtitlesPasswordHash(
             @org.eclipse.jdt.annotation.Nullable String openSubtitlesPasswordHash) {
-
         this.openSubtitlesPasswordHash = openSubtitlesPasswordHash;
         return this;
     }
@@ -218,7 +211,6 @@ public class SubtitleOptions {
 
     public SubtitleOptions isOpenSubtitleVipAccount(
             @org.eclipse.jdt.annotation.Nullable Boolean isOpenSubtitleVipAccount) {
-
         this.isOpenSubtitleVipAccount = isOpenSubtitleVipAccount;
         return this;
     }
@@ -239,7 +231,6 @@ public class SubtitleOptions {
     }
 
     public SubtitleOptions requirePerfectMatch(@org.eclipse.jdt.annotation.Nullable Boolean requirePerfectMatch) {
-
         this.requirePerfectMatch = requirePerfectMatch;
         return this;
     }

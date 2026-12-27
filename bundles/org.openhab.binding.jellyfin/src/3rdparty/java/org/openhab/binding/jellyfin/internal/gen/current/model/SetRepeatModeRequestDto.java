@@ -31,7 +31,6 @@ public class SetRepeatModeRequestDto {
     }
 
     public SetRepeatModeRequestDto mode(@org.eclipse.jdt.annotation.Nullable GroupRepeatMode mode) {
-
         this.mode = mode;
         return this;
     }

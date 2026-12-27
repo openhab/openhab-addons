@@ -139,7 +139,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -160,7 +159,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto type(@org.eclipse.jdt.annotation.Nullable String type) {
-
         this.type = type;
         return this;
     }
@@ -181,7 +179,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto serverId(@org.eclipse.jdt.annotation.Nullable String serverId) {
-
         this.serverId = serverId;
         return this;
     }
@@ -202,7 +199,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto externalId(@org.eclipse.jdt.annotation.Nullable String externalId) {
-
         this.externalId = externalId;
         return this;
     }
@@ -223,7 +219,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto channelId(@org.eclipse.jdt.annotation.Nullable UUID channelId) {
-
         this.channelId = channelId;
         return this;
     }
@@ -244,7 +239,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto externalChannelId(@org.eclipse.jdt.annotation.Nullable String externalChannelId) {
-
         this.externalChannelId = externalChannelId;
         return this;
     }
@@ -265,7 +259,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto channelName(@org.eclipse.jdt.annotation.Nullable String channelName) {
-
         this.channelName = channelName;
         return this;
     }
@@ -287,7 +280,6 @@ public class SeriesTimerInfoDto {
 
     public SeriesTimerInfoDto channelPrimaryImageTag(
             @org.eclipse.jdt.annotation.Nullable String channelPrimaryImageTag) {
-
         this.channelPrimaryImageTag = channelPrimaryImageTag;
         return this;
     }
@@ -308,7 +300,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto programId(@org.eclipse.jdt.annotation.Nullable String programId) {
-
         this.programId = programId;
         return this;
     }
@@ -329,7 +320,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto externalProgramId(@org.eclipse.jdt.annotation.Nullable String externalProgramId) {
-
         this.externalProgramId = externalProgramId;
         return this;
     }
@@ -350,7 +340,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -371,7 +360,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto overview(@org.eclipse.jdt.annotation.Nullable String overview) {
-
         this.overview = overview;
         return this;
     }
@@ -392,7 +380,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto startDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime startDate) {
-
         this.startDate = startDate;
         return this;
     }
@@ -413,7 +400,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto endDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime endDate) {
-
         this.endDate = endDate;
         return this;
     }
@@ -434,7 +420,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto serviceName(@org.eclipse.jdt.annotation.Nullable String serviceName) {
-
         this.serviceName = serviceName;
         return this;
     }
@@ -455,7 +440,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto priority(@org.eclipse.jdt.annotation.Nullable Integer priority) {
-
         this.priority = priority;
         return this;
     }
@@ -476,7 +460,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto prePaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer prePaddingSeconds) {
-
         this.prePaddingSeconds = prePaddingSeconds;
         return this;
     }
@@ -497,7 +480,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto postPaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer postPaddingSeconds) {
-
         this.postPaddingSeconds = postPaddingSeconds;
         return this;
     }
@@ -518,7 +500,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto isPrePaddingRequired(@org.eclipse.jdt.annotation.Nullable Boolean isPrePaddingRequired) {
-
         this.isPrePaddingRequired = isPrePaddingRequired;
         return this;
     }
@@ -539,7 +520,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto parentBackdropItemId(@org.eclipse.jdt.annotation.Nullable String parentBackdropItemId) {
-
         this.parentBackdropItemId = parentBackdropItemId;
         return this;
     }
@@ -561,7 +541,6 @@ public class SeriesTimerInfoDto {
 
     public SeriesTimerInfoDto parentBackdropImageTags(
             @org.eclipse.jdt.annotation.Nullable List<String> parentBackdropImageTags) {
-
         this.parentBackdropImageTags = parentBackdropImageTags;
         return this;
     }
@@ -591,7 +570,6 @@ public class SeriesTimerInfoDto {
 
     public SeriesTimerInfoDto isPostPaddingRequired(
             @org.eclipse.jdt.annotation.Nullable Boolean isPostPaddingRequired) {
-
         this.isPostPaddingRequired = isPostPaddingRequired;
         return this;
     }
@@ -612,7 +590,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto keepUntil(@org.eclipse.jdt.annotation.Nullable KeepUntil keepUntil) {
-
         this.keepUntil = keepUntil;
         return this;
     }
@@ -633,7 +610,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto recordAnyTime(@org.eclipse.jdt.annotation.Nullable Boolean recordAnyTime) {
-
         this.recordAnyTime = recordAnyTime;
         return this;
     }
@@ -655,7 +631,6 @@ public class SeriesTimerInfoDto {
 
     public SeriesTimerInfoDto skipEpisodesInLibrary(
             @org.eclipse.jdt.annotation.Nullable Boolean skipEpisodesInLibrary) {
-
         this.skipEpisodesInLibrary = skipEpisodesInLibrary;
         return this;
     }
@@ -676,7 +651,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto recordAnyChannel(@org.eclipse.jdt.annotation.Nullable Boolean recordAnyChannel) {
-
         this.recordAnyChannel = recordAnyChannel;
         return this;
     }
@@ -697,7 +671,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto keepUpTo(@org.eclipse.jdt.annotation.Nullable Integer keepUpTo) {
-
         this.keepUpTo = keepUpTo;
         return this;
     }
@@ -718,7 +691,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto recordNewOnly(@org.eclipse.jdt.annotation.Nullable Boolean recordNewOnly) {
-
         this.recordNewOnly = recordNewOnly;
         return this;
     }
@@ -739,7 +711,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto days(@org.eclipse.jdt.annotation.Nullable List<DayOfWeek> days) {
-
         this.days = days;
         return this;
     }
@@ -768,7 +739,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto dayPattern(@org.eclipse.jdt.annotation.Nullable DayPattern dayPattern) {
-
         this.dayPattern = dayPattern;
         return this;
     }
@@ -789,7 +759,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto imageTags(@org.eclipse.jdt.annotation.Nullable Map<String, String> imageTags) {
-
         this.imageTags = imageTags;
         return this;
     }
@@ -818,7 +787,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto parentThumbItemId(@org.eclipse.jdt.annotation.Nullable String parentThumbItemId) {
-
         this.parentThumbItemId = parentThumbItemId;
         return this;
     }
@@ -839,7 +807,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto parentThumbImageTag(@org.eclipse.jdt.annotation.Nullable String parentThumbImageTag) {
-
         this.parentThumbImageTag = parentThumbImageTag;
         return this;
     }
@@ -861,7 +828,6 @@ public class SeriesTimerInfoDto {
 
     public SeriesTimerInfoDto parentPrimaryImageItemId(
             @org.eclipse.jdt.annotation.Nullable UUID parentPrimaryImageItemId) {
-
         this.parentPrimaryImageItemId = parentPrimaryImageItemId;
         return this;
     }
@@ -882,7 +848,6 @@ public class SeriesTimerInfoDto {
     }
 
     public SeriesTimerInfoDto parentPrimaryImageTag(@org.eclipse.jdt.annotation.Nullable String parentPrimaryImageTag) {
-
         this.parentPrimaryImageTag = parentPrimaryImageTag;
         return this;
     }

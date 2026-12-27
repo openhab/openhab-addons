@@ -35,7 +35,6 @@ public class NameGuidPair {
     }
 
     public NameGuidPair name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -56,7 +55,6 @@ public class NameGuidPair {
     }
 
     public NameGuidPair id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }

@@ -34,7 +34,6 @@ public class MediaUpdateInfoPathDto {
     }
 
     public MediaUpdateInfoPathDto path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -55,7 +54,6 @@ public class MediaUpdateInfoPathDto {
     }
 
     public MediaUpdateInfoPathDto updateType(@org.eclipse.jdt.annotation.Nullable String updateType) {
-
         this.updateType = updateType;
         return this;
     }

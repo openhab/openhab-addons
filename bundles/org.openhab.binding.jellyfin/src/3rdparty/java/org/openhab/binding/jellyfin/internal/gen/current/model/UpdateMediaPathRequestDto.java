@@ -35,7 +35,6 @@ public class UpdateMediaPathRequestDto {
     }
 
     public UpdateMediaPathRequestDto name(@org.eclipse.jdt.annotation.NonNull String name) {
-
         this.name = name;
         return this;
     }
@@ -58,7 +57,6 @@ public class UpdateMediaPathRequestDto {
     }
 
     public UpdateMediaPathRequestDto pathInfo(@org.eclipse.jdt.annotation.NonNull MediaPathInfo pathInfo) {
-
         this.pathInfo = pathInfo;
         return this;
     }

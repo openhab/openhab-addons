@@ -44,7 +44,6 @@ public class BackupManifestDto {
     }
 
     public BackupManifestDto serverVersion(@org.eclipse.jdt.annotation.Nullable String serverVersion) {
-
         this.serverVersion = serverVersion;
         return this;
     }
@@ -65,7 +64,6 @@ public class BackupManifestDto {
     }
 
     public BackupManifestDto backupEngineVersion(@org.eclipse.jdt.annotation.Nullable String backupEngineVersion) {
-
         this.backupEngineVersion = backupEngineVersion;
         return this;
     }
@@ -86,7 +84,6 @@ public class BackupManifestDto {
     }
 
     public BackupManifestDto dateCreated(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateCreated) {
-
         this.dateCreated = dateCreated;
         return this;
     }
@@ -107,7 +104,6 @@ public class BackupManifestDto {
     }
 
     public BackupManifestDto path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -128,7 +124,6 @@ public class BackupManifestDto {
     }
 
     public BackupManifestDto options(@org.eclipse.jdt.annotation.Nullable BackupOptionsDto options) {
-
         this.options = options;
         return this;
     }

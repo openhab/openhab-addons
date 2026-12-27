@@ -49,7 +49,6 @@ public class SyncPlayGroupUpdateMessage {
     }
 
     public SyncPlayGroupUpdateMessage data(@org.eclipse.jdt.annotation.Nullable GroupUpdate data) {
-
         this.data = data;
         return this;
     }
@@ -70,7 +69,6 @@ public class SyncPlayGroupUpdateMessage {
     }
 
     public SyncPlayGroupUpdateMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

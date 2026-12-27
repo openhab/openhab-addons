@@ -38,7 +38,6 @@ public class MessageCommand {
     }
 
     public MessageCommand header(@org.eclipse.jdt.annotation.Nullable String header) {
-
         this.header = header;
         return this;
     }
@@ -59,7 +58,6 @@ public class MessageCommand {
     }
 
     public MessageCommand text(@org.eclipse.jdt.annotation.NonNull String text) {
-
         this.text = text;
         return this;
     }
@@ -82,7 +80,6 @@ public class MessageCommand {
     }
 
     public MessageCommand timeoutMs(@org.eclipse.jdt.annotation.Nullable Long timeoutMs) {
-
         this.timeoutMs = timeoutMs;
         return this;
     }

@@ -47,7 +47,6 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto groupId(@org.eclipse.jdt.annotation.Nullable UUID groupId) {
-
         this.groupId = groupId;
         return this;
     }
@@ -68,7 +67,6 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto groupName(@org.eclipse.jdt.annotation.Nullable String groupName) {
-
         this.groupName = groupName;
         return this;
     }
@@ -89,7 +87,6 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto state(@org.eclipse.jdt.annotation.Nullable GroupStateType state) {
-
         this.state = state;
         return this;
     }
@@ -110,7 +107,6 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto participants(@org.eclipse.jdt.annotation.Nullable List<String> participants) {
-
         this.participants = participants;
         return this;
     }
@@ -139,7 +135,6 @@ public class GroupInfoDto {
     }
 
     public GroupInfoDto lastUpdatedAt(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastUpdatedAt) {
-
         this.lastUpdatedAt = lastUpdatedAt;
         return this;
     }

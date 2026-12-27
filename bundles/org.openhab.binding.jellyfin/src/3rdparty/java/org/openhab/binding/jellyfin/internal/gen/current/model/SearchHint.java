@@ -121,7 +121,6 @@ public class SearchHint {
 
     @Deprecated
     public SearchHint itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -145,7 +144,6 @@ public class SearchHint {
     }
 
     public SearchHint id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -166,7 +164,6 @@ public class SearchHint {
     }
 
     public SearchHint name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -187,7 +184,6 @@ public class SearchHint {
     }
 
     public SearchHint matchedTerm(@org.eclipse.jdt.annotation.Nullable String matchedTerm) {
-
         this.matchedTerm = matchedTerm;
         return this;
     }
@@ -208,7 +204,6 @@ public class SearchHint {
     }
 
     public SearchHint indexNumber(@org.eclipse.jdt.annotation.Nullable Integer indexNumber) {
-
         this.indexNumber = indexNumber;
         return this;
     }
@@ -229,7 +224,6 @@ public class SearchHint {
     }
 
     public SearchHint productionYear(@org.eclipse.jdt.annotation.Nullable Integer productionYear) {
-
         this.productionYear = productionYear;
         return this;
     }
@@ -250,7 +244,6 @@ public class SearchHint {
     }
 
     public SearchHint parentIndexNumber(@org.eclipse.jdt.annotation.Nullable Integer parentIndexNumber) {
-
         this.parentIndexNumber = parentIndexNumber;
         return this;
     }
@@ -271,7 +264,6 @@ public class SearchHint {
     }
 
     public SearchHint primaryImageTag(@org.eclipse.jdt.annotation.Nullable String primaryImageTag) {
-
         this.primaryImageTag = primaryImageTag;
         return this;
     }
@@ -292,7 +284,6 @@ public class SearchHint {
     }
 
     public SearchHint thumbImageTag(@org.eclipse.jdt.annotation.Nullable String thumbImageTag) {
-
         this.thumbImageTag = thumbImageTag;
         return this;
     }
@@ -313,7 +304,6 @@ public class SearchHint {
     }
 
     public SearchHint thumbImageItemId(@org.eclipse.jdt.annotation.Nullable String thumbImageItemId) {
-
         this.thumbImageItemId = thumbImageItemId;
         return this;
     }
@@ -334,7 +324,6 @@ public class SearchHint {
     }
 
     public SearchHint backdropImageTag(@org.eclipse.jdt.annotation.Nullable String backdropImageTag) {
-
         this.backdropImageTag = backdropImageTag;
         return this;
     }
@@ -355,7 +344,6 @@ public class SearchHint {
     }
 
     public SearchHint backdropImageItemId(@org.eclipse.jdt.annotation.Nullable String backdropImageItemId) {
-
         this.backdropImageItemId = backdropImageItemId;
         return this;
     }
@@ -376,7 +364,6 @@ public class SearchHint {
     }
 
     public SearchHint type(@org.eclipse.jdt.annotation.Nullable BaseItemKind type) {
-
         this.type = type;
         return this;
     }
@@ -397,7 +384,6 @@ public class SearchHint {
     }
 
     public SearchHint isFolder(@org.eclipse.jdt.annotation.Nullable Boolean isFolder) {
-
         this.isFolder = isFolder;
         return this;
     }
@@ -418,7 +404,6 @@ public class SearchHint {
     }
 
     public SearchHint runTimeTicks(@org.eclipse.jdt.annotation.Nullable Long runTimeTicks) {
-
         this.runTimeTicks = runTimeTicks;
         return this;
     }
@@ -439,7 +424,6 @@ public class SearchHint {
     }
 
     public SearchHint mediaType(@org.eclipse.jdt.annotation.Nullable MediaType mediaType) {
-
         this.mediaType = mediaType;
         return this;
     }
@@ -460,7 +444,6 @@ public class SearchHint {
     }
 
     public SearchHint startDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime startDate) {
-
         this.startDate = startDate;
         return this;
     }
@@ -481,7 +464,6 @@ public class SearchHint {
     }
 
     public SearchHint endDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime endDate) {
-
         this.endDate = endDate;
         return this;
     }
@@ -502,7 +484,6 @@ public class SearchHint {
     }
 
     public SearchHint series(@org.eclipse.jdt.annotation.Nullable String series) {
-
         this.series = series;
         return this;
     }
@@ -523,7 +504,6 @@ public class SearchHint {
     }
 
     public SearchHint status(@org.eclipse.jdt.annotation.Nullable String status) {
-
         this.status = status;
         return this;
     }
@@ -544,7 +524,6 @@ public class SearchHint {
     }
 
     public SearchHint album(@org.eclipse.jdt.annotation.Nullable String album) {
-
         this.album = album;
         return this;
     }
@@ -565,7 +544,6 @@ public class SearchHint {
     }
 
     public SearchHint albumId(@org.eclipse.jdt.annotation.Nullable UUID albumId) {
-
         this.albumId = albumId;
         return this;
     }
@@ -586,7 +564,6 @@ public class SearchHint {
     }
 
     public SearchHint albumArtist(@org.eclipse.jdt.annotation.Nullable String albumArtist) {
-
         this.albumArtist = albumArtist;
         return this;
     }
@@ -607,7 +584,6 @@ public class SearchHint {
     }
 
     public SearchHint artists(@org.eclipse.jdt.annotation.Nullable List<String> artists) {
-
         this.artists = artists;
         return this;
     }
@@ -636,7 +612,6 @@ public class SearchHint {
     }
 
     public SearchHint songCount(@org.eclipse.jdt.annotation.Nullable Integer songCount) {
-
         this.songCount = songCount;
         return this;
     }
@@ -657,7 +632,6 @@ public class SearchHint {
     }
 
     public SearchHint episodeCount(@org.eclipse.jdt.annotation.Nullable Integer episodeCount) {
-
         this.episodeCount = episodeCount;
         return this;
     }
@@ -678,7 +652,6 @@ public class SearchHint {
     }
 
     public SearchHint channelId(@org.eclipse.jdt.annotation.Nullable UUID channelId) {
-
         this.channelId = channelId;
         return this;
     }
@@ -699,7 +672,6 @@ public class SearchHint {
     }
 
     public SearchHint channelName(@org.eclipse.jdt.annotation.Nullable String channelName) {
-
         this.channelName = channelName;
         return this;
     }
@@ -720,7 +692,6 @@ public class SearchHint {
     }
 
     public SearchHint primaryImageAspectRatio(@org.eclipse.jdt.annotation.Nullable Double primaryImageAspectRatio) {
-
         this.primaryImageAspectRatio = primaryImageAspectRatio;
         return this;
     }

@@ -38,7 +38,6 @@ public class BrandingOptionsDto {
     }
 
     public BrandingOptionsDto loginDisclaimer(@org.eclipse.jdt.annotation.Nullable String loginDisclaimer) {
-
         this.loginDisclaimer = loginDisclaimer;
         return this;
     }
@@ -59,7 +58,6 @@ public class BrandingOptionsDto {
     }
 
     public BrandingOptionsDto customCss(@org.eclipse.jdt.annotation.Nullable String customCss) {
-
         this.customCss = customCss;
         return this;
     }
@@ -80,7 +78,6 @@ public class BrandingOptionsDto {
     }
 
     public BrandingOptionsDto splashscreenEnabled(@org.eclipse.jdt.annotation.Nullable Boolean splashscreenEnabled) {
-
         this.splashscreenEnabled = splashscreenEnabled;
         return this;
     }

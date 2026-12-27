@@ -40,7 +40,6 @@ public class AuthenticationResult {
     }
 
     public AuthenticationResult user(@org.eclipse.jdt.annotation.Nullable UserDto user) {
-
         this.user = user;
         return this;
     }
@@ -61,7 +60,6 @@ public class AuthenticationResult {
     }
 
     public AuthenticationResult sessionInfo(@org.eclipse.jdt.annotation.Nullable SessionInfoDto sessionInfo) {
-
         this.sessionInfo = sessionInfo;
         return this;
     }
@@ -82,7 +80,6 @@ public class AuthenticationResult {
     }
 
     public AuthenticationResult accessToken(@org.eclipse.jdt.annotation.Nullable String accessToken) {
-
         this.accessToken = accessToken;
         return this;
     }
@@ -103,7 +100,6 @@ public class AuthenticationResult {
     }
 
     public AuthenticationResult serverId(@org.eclipse.jdt.annotation.Nullable String serverId) {
-
         this.serverId = serverId;
         return this;
     }

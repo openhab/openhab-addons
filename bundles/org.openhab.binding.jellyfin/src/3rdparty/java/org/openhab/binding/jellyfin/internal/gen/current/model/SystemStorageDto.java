@@ -52,7 +52,6 @@ public class SystemStorageDto {
     }
 
     public SystemStorageDto programDataFolder(@org.eclipse.jdt.annotation.Nullable FolderStorageDto programDataFolder) {
-
         this.programDataFolder = programDataFolder;
         return this;
     }
@@ -73,7 +72,6 @@ public class SystemStorageDto {
     }
 
     public SystemStorageDto webFolder(@org.eclipse.jdt.annotation.Nullable FolderStorageDto webFolder) {
-
         this.webFolder = webFolder;
         return this;
     }
@@ -94,7 +92,6 @@ public class SystemStorageDto {
     }
 
     public SystemStorageDto imageCacheFolder(@org.eclipse.jdt.annotation.Nullable FolderStorageDto imageCacheFolder) {
-
         this.imageCacheFolder = imageCacheFolder;
         return this;
     }
@@ -115,7 +112,6 @@ public class SystemStorageDto {
     }
 
     public SystemStorageDto cacheFolder(@org.eclipse.jdt.annotation.Nullable FolderStorageDto cacheFolder) {
-
         this.cacheFolder = cacheFolder;
         return this;
     }
@@ -136,7 +132,6 @@ public class SystemStorageDto {
     }
 
     public SystemStorageDto logFolder(@org.eclipse.jdt.annotation.Nullable FolderStorageDto logFolder) {
-
         this.logFolder = logFolder;
         return this;
     }
@@ -158,7 +153,6 @@ public class SystemStorageDto {
 
     public SystemStorageDto internalMetadataFolder(
             @org.eclipse.jdt.annotation.Nullable FolderStorageDto internalMetadataFolder) {
-
         this.internalMetadataFolder = internalMetadataFolder;
         return this;
     }
@@ -181,7 +175,6 @@ public class SystemStorageDto {
 
     public SystemStorageDto transcodingTempFolder(
             @org.eclipse.jdt.annotation.Nullable FolderStorageDto transcodingTempFolder) {
-
         this.transcodingTempFolder = transcodingTempFolder;
         return this;
     }
@@ -202,7 +195,6 @@ public class SystemStorageDto {
     }
 
     public SystemStorageDto libraries(@org.eclipse.jdt.annotation.Nullable List<LibraryStorageDto> libraries) {
-
         this.libraries = libraries;
         return this;
     }

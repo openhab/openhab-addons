@@ -45,7 +45,6 @@ public class ServerRestartingMessage {
     }
 
     public ServerRestartingMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

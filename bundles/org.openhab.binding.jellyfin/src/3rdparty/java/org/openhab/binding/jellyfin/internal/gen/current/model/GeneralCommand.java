@@ -41,7 +41,6 @@ public class GeneralCommand {
     }
 
     public GeneralCommand name(@org.eclipse.jdt.annotation.Nullable GeneralCommandType name) {
-
         this.name = name;
         return this;
     }
@@ -62,7 +61,6 @@ public class GeneralCommand {
     }
 
     public GeneralCommand controllingUserId(@org.eclipse.jdt.annotation.Nullable UUID controllingUserId) {
-
         this.controllingUserId = controllingUserId;
         return this;
     }
@@ -83,7 +81,6 @@ public class GeneralCommand {
     }
 
     public GeneralCommand arguments(@org.eclipse.jdt.annotation.Nullable Map<String, String> arguments) {
-
         this.arguments = arguments;
         return this;
     }

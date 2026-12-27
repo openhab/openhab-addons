@@ -39,7 +39,6 @@ public class PlaybackInfoResponse {
     }
 
     public PlaybackInfoResponse mediaSources(@org.eclipse.jdt.annotation.Nullable List<MediaSourceInfo> mediaSources) {
-
         this.mediaSources = mediaSources;
         return this;
     }
@@ -68,7 +67,6 @@ public class PlaybackInfoResponse {
     }
 
     public PlaybackInfoResponse playSessionId(@org.eclipse.jdt.annotation.Nullable String playSessionId) {
-
         this.playSessionId = playSessionId;
         return this;
     }
@@ -89,7 +87,6 @@ public class PlaybackInfoResponse {
     }
 
     public PlaybackInfoResponse errorCode(@org.eclipse.jdt.annotation.Nullable PlaybackErrorCode errorCode) {
-
         this.errorCode = errorCode;
         return this;
     }

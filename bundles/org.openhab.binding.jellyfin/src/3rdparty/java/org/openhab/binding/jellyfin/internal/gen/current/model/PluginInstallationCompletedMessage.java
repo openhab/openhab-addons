@@ -49,7 +49,6 @@ public class PluginInstallationCompletedMessage {
     }
 
     public PluginInstallationCompletedMessage data(@org.eclipse.jdt.annotation.Nullable InstallationInfo data) {
-
         this.data = data;
         return this;
     }
@@ -70,7 +69,6 @@ public class PluginInstallationCompletedMessage {
     }
 
     public PluginInstallationCompletedMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

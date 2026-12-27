@@ -39,7 +39,6 @@ public class LyricLine {
     }
 
     public LyricLine text(@org.eclipse.jdt.annotation.Nullable String text) {
-
         this.text = text;
         return this;
     }
@@ -60,7 +59,6 @@ public class LyricLine {
     }
 
     public LyricLine start(@org.eclipse.jdt.annotation.Nullable Long start) {
-
         this.start = start;
         return this;
     }
@@ -81,7 +79,6 @@ public class LyricLine {
     }
 
     public LyricLine cues(@org.eclipse.jdt.annotation.Nullable List<LyricLineCue> cues) {
-
         this.cues = cues;
         return this;
     }

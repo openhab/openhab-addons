@@ -50,7 +50,6 @@ public class ScheduledTasksInfoMessage {
     }
 
     public ScheduledTasksInfoMessage data(@org.eclipse.jdt.annotation.Nullable List<TaskInfo> data) {
-
         this.data = data;
         return this;
     }
@@ -79,7 +78,6 @@ public class ScheduledTasksInfoMessage {
     }
 
     public ScheduledTasksInfoMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

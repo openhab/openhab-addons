@@ -76,7 +76,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -97,7 +96,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo url(@org.eclipse.jdt.annotation.Nullable String url) {
-
         this.url = url;
         return this;
     }
@@ -118,7 +116,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo type(@org.eclipse.jdt.annotation.Nullable String type) {
-
         this.type = type;
         return this;
     }
@@ -139,7 +136,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo deviceId(@org.eclipse.jdt.annotation.Nullable String deviceId) {
-
         this.deviceId = deviceId;
         return this;
     }
@@ -160,7 +156,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo friendlyName(@org.eclipse.jdt.annotation.Nullable String friendlyName) {
-
         this.friendlyName = friendlyName;
         return this;
     }
@@ -181,7 +176,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo importFavoritesOnly(@org.eclipse.jdt.annotation.Nullable Boolean importFavoritesOnly) {
-
         this.importFavoritesOnly = importFavoritesOnly;
         return this;
     }
@@ -202,7 +196,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo allowHWTranscoding(@org.eclipse.jdt.annotation.Nullable Boolean allowHWTranscoding) {
-
         this.allowHWTranscoding = allowHWTranscoding;
         return this;
     }
@@ -224,7 +217,6 @@ public class TunerHostInfo {
 
     public TunerHostInfo allowFmp4TranscodingContainer(
             @org.eclipse.jdt.annotation.Nullable Boolean allowFmp4TranscodingContainer) {
-
         this.allowFmp4TranscodingContainer = allowFmp4TranscodingContainer;
         return this;
     }
@@ -246,7 +238,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo allowStreamSharing(@org.eclipse.jdt.annotation.Nullable Boolean allowStreamSharing) {
-
         this.allowStreamSharing = allowStreamSharing;
         return this;
     }
@@ -268,7 +259,6 @@ public class TunerHostInfo {
 
     public TunerHostInfo fallbackMaxStreamingBitrate(
             @org.eclipse.jdt.annotation.Nullable Integer fallbackMaxStreamingBitrate) {
-
         this.fallbackMaxStreamingBitrate = fallbackMaxStreamingBitrate;
         return this;
     }
@@ -290,7 +280,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo enableStreamLooping(@org.eclipse.jdt.annotation.Nullable Boolean enableStreamLooping) {
-
         this.enableStreamLooping = enableStreamLooping;
         return this;
     }
@@ -311,7 +300,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo source(@org.eclipse.jdt.annotation.Nullable String source) {
-
         this.source = source;
         return this;
     }
@@ -332,7 +320,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo tunerCount(@org.eclipse.jdt.annotation.Nullable Integer tunerCount) {
-
         this.tunerCount = tunerCount;
         return this;
     }
@@ -353,7 +340,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo userAgent(@org.eclipse.jdt.annotation.Nullable String userAgent) {
-
         this.userAgent = userAgent;
         return this;
     }
@@ -374,7 +360,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo ignoreDts(@org.eclipse.jdt.annotation.Nullable Boolean ignoreDts) {
-
         this.ignoreDts = ignoreDts;
         return this;
     }
@@ -395,7 +380,6 @@ public class TunerHostInfo {
     }
 
     public TunerHostInfo readAtNativeFramerate(@org.eclipse.jdt.annotation.Nullable Boolean readAtNativeFramerate) {
-
         this.readAtNativeFramerate = readAtNativeFramerate;
         return this;
     }

@@ -49,7 +49,6 @@ public class CreatePlaylistDto {
     }
 
     public CreatePlaylistDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -70,7 +69,6 @@ public class CreatePlaylistDto {
     }
 
     public CreatePlaylistDto ids(@org.eclipse.jdt.annotation.Nullable List<UUID> ids) {
-
         this.ids = ids;
         return this;
     }
@@ -99,7 +97,6 @@ public class CreatePlaylistDto {
     }
 
     public CreatePlaylistDto userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -120,7 +117,6 @@ public class CreatePlaylistDto {
     }
 
     public CreatePlaylistDto mediaType(@org.eclipse.jdt.annotation.Nullable MediaType mediaType) {
-
         this.mediaType = mediaType;
         return this;
     }
@@ -141,7 +137,6 @@ public class CreatePlaylistDto {
     }
 
     public CreatePlaylistDto users(@org.eclipse.jdt.annotation.Nullable List<PlaylistUserPermissions> users) {
-
         this.users = users;
         return this;
     }
@@ -170,7 +165,6 @@ public class CreatePlaylistDto {
     }
 
     public CreatePlaylistDto isPublic(@org.eclipse.jdt.annotation.Nullable Boolean isPublic) {
-
         this.isPublic = isPublic;
         return this;
     }

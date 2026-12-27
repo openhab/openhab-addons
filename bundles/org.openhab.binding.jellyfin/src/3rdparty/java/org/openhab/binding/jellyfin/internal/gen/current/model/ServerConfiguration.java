@@ -198,7 +198,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration logFileRetentionDays(@org.eclipse.jdt.annotation.Nullable Integer logFileRetentionDays) {
-
         this.logFileRetentionDays = logFileRetentionDays;
         return this;
     }
@@ -220,7 +219,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration isStartupWizardCompleted(
             @org.eclipse.jdt.annotation.Nullable Boolean isStartupWizardCompleted) {
-
         this.isStartupWizardCompleted = isStartupWizardCompleted;
         return this;
     }
@@ -241,7 +239,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration cachePath(@org.eclipse.jdt.annotation.Nullable String cachePath) {
-
         this.cachePath = cachePath;
         return this;
     }
@@ -262,7 +259,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration previousVersion(@org.eclipse.jdt.annotation.Nullable String previousVersion) {
-
         this.previousVersion = previousVersion;
         return this;
     }
@@ -283,7 +279,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration previousVersionStr(@org.eclipse.jdt.annotation.Nullable String previousVersionStr) {
-
         this.previousVersionStr = previousVersionStr;
         return this;
     }
@@ -305,7 +300,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration enableMetrics(@org.eclipse.jdt.annotation.Nullable Boolean enableMetrics) {
-
         this.enableMetrics = enableMetrics;
         return this;
     }
@@ -327,7 +321,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration enableNormalizedItemByNameIds(
             @org.eclipse.jdt.annotation.Nullable Boolean enableNormalizedItemByNameIds) {
-
         this.enableNormalizedItemByNameIds = enableNormalizedItemByNameIds;
         return this;
     }
@@ -349,7 +342,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration isPortAuthorized(@org.eclipse.jdt.annotation.Nullable Boolean isPortAuthorized) {
-
         this.isPortAuthorized = isPortAuthorized;
         return this;
     }
@@ -371,7 +363,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration quickConnectAvailable(
             @org.eclipse.jdt.annotation.Nullable Boolean quickConnectAvailable) {
-
         this.quickConnectAvailable = quickConnectAvailable;
         return this;
     }
@@ -393,7 +384,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration enableCaseSensitiveItemIds(
             @org.eclipse.jdt.annotation.Nullable Boolean enableCaseSensitiveItemIds) {
-
         this.enableCaseSensitiveItemIds = enableCaseSensitiveItemIds;
         return this;
     }
@@ -415,7 +405,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration disableLiveTvChannelUserDataName(
             @org.eclipse.jdt.annotation.Nullable Boolean disableLiveTvChannelUserDataName) {
-
         this.disableLiveTvChannelUserDataName = disableLiveTvChannelUserDataName;
         return this;
     }
@@ -437,7 +426,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration metadataPath(@org.eclipse.jdt.annotation.Nullable String metadataPath) {
-
         this.metadataPath = metadataPath;
         return this;
     }
@@ -459,7 +447,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration preferredMetadataLanguage(
             @org.eclipse.jdt.annotation.Nullable String preferredMetadataLanguage) {
-
         this.preferredMetadataLanguage = preferredMetadataLanguage;
         return this;
     }
@@ -480,7 +467,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration metadataCountryCode(@org.eclipse.jdt.annotation.Nullable String metadataCountryCode) {
-
         this.metadataCountryCode = metadataCountryCode;
         return this;
     }
@@ -502,7 +488,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration sortReplaceCharacters(
             @org.eclipse.jdt.annotation.Nullable List<String> sortReplaceCharacters) {
-
         this.sortReplaceCharacters = sortReplaceCharacters;
         return this;
     }
@@ -532,7 +517,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration sortRemoveCharacters(
             @org.eclipse.jdt.annotation.Nullable List<String> sortRemoveCharacters) {
-
         this.sortRemoveCharacters = sortRemoveCharacters;
         return this;
     }
@@ -561,7 +545,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration sortRemoveWords(@org.eclipse.jdt.annotation.Nullable List<String> sortRemoveWords) {
-
         this.sortRemoveWords = sortRemoveWords;
         return this;
     }
@@ -590,7 +573,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration minResumePct(@org.eclipse.jdt.annotation.Nullable Integer minResumePct) {
-
         this.minResumePct = minResumePct;
         return this;
     }
@@ -611,7 +593,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration maxResumePct(@org.eclipse.jdt.annotation.Nullable Integer maxResumePct) {
-
         this.maxResumePct = maxResumePct;
         return this;
     }
@@ -634,7 +615,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration minResumeDurationSeconds(
             @org.eclipse.jdt.annotation.Nullable Integer minResumeDurationSeconds) {
-
         this.minResumeDurationSeconds = minResumeDurationSeconds;
         return this;
     }
@@ -655,7 +635,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration minAudiobookResume(@org.eclipse.jdt.annotation.Nullable Integer minAudiobookResume) {
-
         this.minAudiobookResume = minAudiobookResume;
         return this;
     }
@@ -676,7 +655,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration maxAudiobookResume(@org.eclipse.jdt.annotation.Nullable Integer maxAudiobookResume) {
-
         this.maxAudiobookResume = maxAudiobookResume;
         return this;
     }
@@ -699,7 +677,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration inactiveSessionThreshold(
             @org.eclipse.jdt.annotation.Nullable Integer inactiveSessionThreshold) {
-
         this.inactiveSessionThreshold = inactiveSessionThreshold;
         return this;
     }
@@ -721,7 +698,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration libraryMonitorDelay(@org.eclipse.jdt.annotation.Nullable Integer libraryMonitorDelay) {
-
         this.libraryMonitorDelay = libraryMonitorDelay;
         return this;
     }
@@ -745,7 +721,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration libraryUpdateDuration(
             @org.eclipse.jdt.annotation.Nullable Integer libraryUpdateDuration) {
-
         this.libraryUpdateDuration = libraryUpdateDuration;
         return this;
     }
@@ -767,7 +742,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration cacheSize(@org.eclipse.jdt.annotation.Nullable Integer cacheSize) {
-
         this.cacheSize = cacheSize;
         return this;
     }
@@ -789,7 +763,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration imageSavingConvention(
             @org.eclipse.jdt.annotation.Nullable ImageSavingConvention imageSavingConvention) {
-
         this.imageSavingConvention = imageSavingConvention;
         return this;
     }
@@ -812,7 +785,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration metadataOptions(
             @org.eclipse.jdt.annotation.Nullable List<MetadataOptions> metadataOptions) {
-
         this.metadataOptions = metadataOptions;
         return this;
     }
@@ -842,7 +814,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration skipDeserializationForBasicTypes(
             @org.eclipse.jdt.annotation.Nullable Boolean skipDeserializationForBasicTypes) {
-
         this.skipDeserializationForBasicTypes = skipDeserializationForBasicTypes;
         return this;
     }
@@ -864,7 +835,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration serverName(@org.eclipse.jdt.annotation.Nullable String serverName) {
-
         this.serverName = serverName;
         return this;
     }
@@ -885,7 +855,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration uiCulture(@org.eclipse.jdt.annotation.Nullable String uiCulture) {
-
         this.uiCulture = uiCulture;
         return this;
     }
@@ -906,7 +875,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration saveMetadataHidden(@org.eclipse.jdt.annotation.Nullable Boolean saveMetadataHidden) {
-
         this.saveMetadataHidden = saveMetadataHidden;
         return this;
     }
@@ -927,7 +895,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration contentTypes(@org.eclipse.jdt.annotation.Nullable List<NameValuePair> contentTypes) {
-
         this.contentTypes = contentTypes;
         return this;
     }
@@ -957,7 +924,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration remoteClientBitrateLimit(
             @org.eclipse.jdt.annotation.Nullable Integer remoteClientBitrateLimit) {
-
         this.remoteClientBitrateLimit = remoteClientBitrateLimit;
         return this;
     }
@@ -978,7 +944,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration enableFolderView(@org.eclipse.jdt.annotation.Nullable Boolean enableFolderView) {
-
         this.enableFolderView = enableFolderView;
         return this;
     }
@@ -1000,7 +965,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration enableGroupingMoviesIntoCollections(
             @org.eclipse.jdt.annotation.Nullable Boolean enableGroupingMoviesIntoCollections) {
-
         this.enableGroupingMoviesIntoCollections = enableGroupingMoviesIntoCollections;
         return this;
     }
@@ -1023,7 +987,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration enableGroupingShowsIntoCollections(
             @org.eclipse.jdt.annotation.Nullable Boolean enableGroupingShowsIntoCollections) {
-
         this.enableGroupingShowsIntoCollections = enableGroupingShowsIntoCollections;
         return this;
     }
@@ -1046,7 +1009,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration displaySpecialsWithinSeasons(
             @org.eclipse.jdt.annotation.Nullable Boolean displaySpecialsWithinSeasons) {
-
         this.displaySpecialsWithinSeasons = displaySpecialsWithinSeasons;
         return this;
     }
@@ -1068,7 +1030,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration codecsUsed(@org.eclipse.jdt.annotation.Nullable List<String> codecsUsed) {
-
         this.codecsUsed = codecsUsed;
         return this;
     }
@@ -1098,7 +1059,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration pluginRepositories(
             @org.eclipse.jdt.annotation.Nullable List<RepositoryInfo> pluginRepositories) {
-
         this.pluginRepositories = pluginRepositories;
         return this;
     }
@@ -1128,7 +1088,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration enableExternalContentInSuggestions(
             @org.eclipse.jdt.annotation.Nullable Boolean enableExternalContentInSuggestions) {
-
         this.enableExternalContentInSuggestions = enableExternalContentInSuggestions;
         return this;
     }
@@ -1151,7 +1110,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration imageExtractionTimeoutMs(
             @org.eclipse.jdt.annotation.Nullable Integer imageExtractionTimeoutMs) {
-
         this.imageExtractionTimeoutMs = imageExtractionTimeoutMs;
         return this;
     }
@@ -1173,7 +1131,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration pathSubstitutions(
             @org.eclipse.jdt.annotation.Nullable List<PathSubstitution> pathSubstitutions) {
-
         this.pathSubstitutions = pathSubstitutions;
         return this;
     }
@@ -1203,7 +1160,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration enableSlowResponseWarning(
             @org.eclipse.jdt.annotation.Nullable Boolean enableSlowResponseWarning) {
-
         this.enableSlowResponseWarning = enableSlowResponseWarning;
         return this;
     }
@@ -1225,7 +1181,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration slowResponseThresholdMs(
             @org.eclipse.jdt.annotation.Nullable Long slowResponseThresholdMs) {
-
         this.slowResponseThresholdMs = slowResponseThresholdMs;
         return this;
     }
@@ -1246,7 +1201,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration corsHosts(@org.eclipse.jdt.annotation.Nullable List<String> corsHosts) {
-
         this.corsHosts = corsHosts;
         return this;
     }
@@ -1276,7 +1230,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration activityLogRetentionDays(
             @org.eclipse.jdt.annotation.Nullable Integer activityLogRetentionDays) {
-
         this.activityLogRetentionDays = activityLogRetentionDays;
         return this;
     }
@@ -1298,7 +1251,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration libraryScanFanoutConcurrency(
             @org.eclipse.jdt.annotation.Nullable Integer libraryScanFanoutConcurrency) {
-
         this.libraryScanFanoutConcurrency = libraryScanFanoutConcurrency;
         return this;
     }
@@ -1321,7 +1273,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration libraryMetadataRefreshConcurrency(
             @org.eclipse.jdt.annotation.Nullable Integer libraryMetadataRefreshConcurrency) {
-
         this.libraryMetadataRefreshConcurrency = libraryMetadataRefreshConcurrency;
         return this;
     }
@@ -1343,7 +1294,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration allowClientLogUpload(@org.eclipse.jdt.annotation.Nullable Boolean allowClientLogUpload) {
-
         this.allowClientLogUpload = allowClientLogUpload;
         return this;
     }
@@ -1364,7 +1314,6 @@ public class ServerConfiguration {
     }
 
     public ServerConfiguration dummyChapterDuration(@org.eclipse.jdt.annotation.Nullable Integer dummyChapterDuration) {
-
         this.dummyChapterDuration = dummyChapterDuration;
         return this;
     }
@@ -1386,7 +1335,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration chapterImageResolution(
             @org.eclipse.jdt.annotation.Nullable ImageResolution chapterImageResolution) {
-
         this.chapterImageResolution = chapterImageResolution;
         return this;
     }
@@ -1408,7 +1356,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration parallelImageEncodingLimit(
             @org.eclipse.jdt.annotation.Nullable Integer parallelImageEncodingLimit) {
-
         this.parallelImageEncodingLimit = parallelImageEncodingLimit;
         return this;
     }
@@ -1430,7 +1377,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration castReceiverApplications(
             @org.eclipse.jdt.annotation.Nullable List<CastReceiverApplication> castReceiverApplications) {
-
         this.castReceiverApplications = castReceiverApplications;
         return this;
     }
@@ -1461,7 +1407,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration trickplayOptions(
             @org.eclipse.jdt.annotation.Nullable TrickplayOptions trickplayOptions) {
-
         this.trickplayOptions = trickplayOptions;
         return this;
     }
@@ -1483,7 +1428,6 @@ public class ServerConfiguration {
 
     public ServerConfiguration enableLegacyAuthorization(
             @org.eclipse.jdt.annotation.Nullable Boolean enableLegacyAuthorization) {
-
         this.enableLegacyAuthorization = enableLegacyAuthorization;
         return this;
     }

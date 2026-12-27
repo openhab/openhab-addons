@@ -78,7 +78,6 @@ public class RemoteSubtitleInfo {
 
     public RemoteSubtitleInfo threeLetterISOLanguageName(
             @org.eclipse.jdt.annotation.Nullable String threeLetterISOLanguageName) {
-
         this.threeLetterISOLanguageName = threeLetterISOLanguageName;
         return this;
     }
@@ -99,7 +98,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -120,7 +118,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo providerName(@org.eclipse.jdt.annotation.Nullable String providerName) {
-
         this.providerName = providerName;
         return this;
     }
@@ -141,7 +138,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -162,7 +158,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo format(@org.eclipse.jdt.annotation.Nullable String format) {
-
         this.format = format;
         return this;
     }
@@ -183,7 +178,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo author(@org.eclipse.jdt.annotation.Nullable String author) {
-
         this.author = author;
         return this;
     }
@@ -204,7 +198,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo comment(@org.eclipse.jdt.annotation.Nullable String comment) {
-
         this.comment = comment;
         return this;
     }
@@ -225,7 +218,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo dateCreated(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateCreated) {
-
         this.dateCreated = dateCreated;
         return this;
     }
@@ -246,7 +238,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo communityRating(@org.eclipse.jdt.annotation.Nullable Float communityRating) {
-
         this.communityRating = communityRating;
         return this;
     }
@@ -267,7 +258,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo frameRate(@org.eclipse.jdt.annotation.Nullable Float frameRate) {
-
         this.frameRate = frameRate;
         return this;
     }
@@ -288,7 +278,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo downloadCount(@org.eclipse.jdt.annotation.Nullable Integer downloadCount) {
-
         this.downloadCount = downloadCount;
         return this;
     }
@@ -309,7 +298,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo isHashMatch(@org.eclipse.jdt.annotation.Nullable Boolean isHashMatch) {
-
         this.isHashMatch = isHashMatch;
         return this;
     }
@@ -330,7 +318,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo aiTranslated(@org.eclipse.jdt.annotation.Nullable Boolean aiTranslated) {
-
         this.aiTranslated = aiTranslated;
         return this;
     }
@@ -351,7 +338,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo machineTranslated(@org.eclipse.jdt.annotation.Nullable Boolean machineTranslated) {
-
         this.machineTranslated = machineTranslated;
         return this;
     }
@@ -372,7 +358,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo forced(@org.eclipse.jdt.annotation.Nullable Boolean forced) {
-
         this.forced = forced;
         return this;
     }
@@ -393,7 +378,6 @@ public class RemoteSubtitleInfo {
     }
 
     public RemoteSubtitleInfo hearingImpaired(@org.eclipse.jdt.annotation.Nullable Boolean hearingImpaired) {
-
         this.hearingImpaired = hearingImpaired;
         return this;
     }

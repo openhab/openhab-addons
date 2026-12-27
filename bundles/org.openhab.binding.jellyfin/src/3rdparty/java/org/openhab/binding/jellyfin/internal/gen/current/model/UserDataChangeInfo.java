@@ -37,7 +37,6 @@ public class UserDataChangeInfo {
     }
 
     public UserDataChangeInfo userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -58,7 +57,6 @@ public class UserDataChangeInfo {
     }
 
     public UserDataChangeInfo userDataList(@org.eclipse.jdt.annotation.Nullable List<UserItemDataDto> userDataList) {
-
         this.userDataList = userDataList;
         return this;
     }

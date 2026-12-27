@@ -40,7 +40,6 @@ public class LyricLineCue {
     }
 
     public LyricLineCue position(@org.eclipse.jdt.annotation.Nullable Integer position) {
-
         this.position = position;
         return this;
     }
@@ -61,7 +60,6 @@ public class LyricLineCue {
     }
 
     public LyricLineCue endPosition(@org.eclipse.jdt.annotation.Nullable Integer endPosition) {
-
         this.endPosition = endPosition;
         return this;
     }
@@ -82,7 +80,6 @@ public class LyricLineCue {
     }
 
     public LyricLineCue start(@org.eclipse.jdt.annotation.Nullable Long start) {
-
         this.start = start;
         return this;
     }
@@ -103,7 +100,6 @@ public class LyricLineCue {
     }
 
     public LyricLineCue end(@org.eclipse.jdt.annotation.Nullable Long end) {
-
         this.end = end;
         return this;
     }

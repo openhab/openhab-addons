@@ -48,7 +48,6 @@ public class UserDataChangedMessage {
     }
 
     public UserDataChangedMessage data(@org.eclipse.jdt.annotation.Nullable UserDataChangeInfo data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class UserDataChangedMessage {
     }
 
     public UserDataChangedMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

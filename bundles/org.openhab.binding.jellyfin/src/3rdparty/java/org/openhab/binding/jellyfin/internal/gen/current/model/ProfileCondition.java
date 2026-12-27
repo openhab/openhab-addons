@@ -40,7 +40,6 @@ public class ProfileCondition {
     }
 
     public ProfileCondition condition(@org.eclipse.jdt.annotation.Nullable ProfileConditionType condition) {
-
         this.condition = condition;
         return this;
     }
@@ -61,7 +60,6 @@ public class ProfileCondition {
     }
 
     public ProfileCondition property(@org.eclipse.jdt.annotation.Nullable ProfileConditionValue property) {
-
         this.property = property;
         return this;
     }
@@ -82,7 +80,6 @@ public class ProfileCondition {
     }
 
     public ProfileCondition value(@org.eclipse.jdt.annotation.Nullable String value) {
-
         this.value = value;
         return this;
     }
@@ -103,7 +100,6 @@ public class ProfileCondition {
     }
 
     public ProfileCondition isRequired(@org.eclipse.jdt.annotation.Nullable Boolean isRequired) {
-
         this.isRequired = isRequired;
         return this;
     }

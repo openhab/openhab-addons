@@ -53,7 +53,6 @@ public class TaskResult {
     }
 
     public TaskResult startTimeUtc(@org.eclipse.jdt.annotation.Nullable OffsetDateTime startTimeUtc) {
-
         this.startTimeUtc = startTimeUtc;
         return this;
     }
@@ -74,7 +73,6 @@ public class TaskResult {
     }
 
     public TaskResult endTimeUtc(@org.eclipse.jdt.annotation.Nullable OffsetDateTime endTimeUtc) {
-
         this.endTimeUtc = endTimeUtc;
         return this;
     }
@@ -95,7 +93,6 @@ public class TaskResult {
     }
 
     public TaskResult status(@org.eclipse.jdt.annotation.Nullable TaskCompletionStatus status) {
-
         this.status = status;
         return this;
     }
@@ -116,7 +113,6 @@ public class TaskResult {
     }
 
     public TaskResult name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -137,7 +133,6 @@ public class TaskResult {
     }
 
     public TaskResult key(@org.eclipse.jdt.annotation.Nullable String key) {
-
         this.key = key;
         return this;
     }
@@ -158,7 +153,6 @@ public class TaskResult {
     }
 
     public TaskResult id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -179,7 +173,6 @@ public class TaskResult {
     }
 
     public TaskResult errorMessage(@org.eclipse.jdt.annotation.Nullable String errorMessage) {
-
         this.errorMessage = errorMessage;
         return this;
     }
@@ -200,7 +193,6 @@ public class TaskResult {
     }
 
     public TaskResult longErrorMessage(@org.eclipse.jdt.annotation.Nullable String longErrorMessage) {
-
         this.longErrorMessage = longErrorMessage;
         return this;
     }

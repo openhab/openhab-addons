@@ -32,7 +32,6 @@ public class JoinGroupRequestDto {
     }
 
     public JoinGroupRequestDto groupId(@org.eclipse.jdt.annotation.Nullable UUID groupId) {
-
         this.groupId = groupId;
         return this;
     }

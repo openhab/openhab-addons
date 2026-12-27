@@ -49,7 +49,6 @@ public class MetadataEditorInfo {
 
     public MetadataEditorInfo parentalRatingOptions(
             @org.eclipse.jdt.annotation.Nullable List<ParentalRating> parentalRatingOptions) {
-
         this.parentalRatingOptions = parentalRatingOptions;
         return this;
     }
@@ -79,7 +78,6 @@ public class MetadataEditorInfo {
     }
 
     public MetadataEditorInfo countries(@org.eclipse.jdt.annotation.Nullable List<CountryInfo> countries) {
-
         this.countries = countries;
         return this;
     }
@@ -108,7 +106,6 @@ public class MetadataEditorInfo {
     }
 
     public MetadataEditorInfo cultures(@org.eclipse.jdt.annotation.Nullable List<CultureDto> cultures) {
-
         this.cultures = cultures;
         return this;
     }
@@ -138,7 +135,6 @@ public class MetadataEditorInfo {
 
     public MetadataEditorInfo externalIdInfos(
             @org.eclipse.jdt.annotation.Nullable List<ExternalIdInfo> externalIdInfos) {
-
         this.externalIdInfos = externalIdInfos;
         return this;
     }
@@ -167,7 +163,6 @@ public class MetadataEditorInfo {
     }
 
     public MetadataEditorInfo contentType(@org.eclipse.jdt.annotation.Nullable CollectionType contentType) {
-
         this.contentType = contentType;
         return this;
     }
@@ -189,7 +184,6 @@ public class MetadataEditorInfo {
 
     public MetadataEditorInfo contentTypeOptions(
             @org.eclipse.jdt.annotation.Nullable List<NameValuePair> contentTypeOptions) {
-
         this.contentTypeOptions = contentTypeOptions;
         return this;
     }

@@ -48,7 +48,6 @@ public class SyncPlayCommandMessage {
     }
 
     public SyncPlayCommandMessage data(@org.eclipse.jdt.annotation.Nullable SendCommand data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class SyncPlayCommandMessage {
     }
 
     public SyncPlayCommandMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

@@ -42,7 +42,6 @@ public class ReadyRequestDto {
     }
 
     public ReadyRequestDto when(@org.eclipse.jdt.annotation.Nullable OffsetDateTime when) {
-
         this.when = when;
         return this;
     }
@@ -63,7 +62,6 @@ public class ReadyRequestDto {
     }
 
     public ReadyRequestDto positionTicks(@org.eclipse.jdt.annotation.Nullable Long positionTicks) {
-
         this.positionTicks = positionTicks;
         return this;
     }
@@ -84,7 +82,6 @@ public class ReadyRequestDto {
     }
 
     public ReadyRequestDto isPlaying(@org.eclipse.jdt.annotation.Nullable Boolean isPlaying) {
-
         this.isPlaying = isPlaying;
         return this;
     }
@@ -105,7 +102,6 @@ public class ReadyRequestDto {
     }
 
     public ReadyRequestDto playlistItemId(@org.eclipse.jdt.annotation.Nullable UUID playlistItemId) {
-
         this.playlistItemId = playlistItemId;
         return this;
     }

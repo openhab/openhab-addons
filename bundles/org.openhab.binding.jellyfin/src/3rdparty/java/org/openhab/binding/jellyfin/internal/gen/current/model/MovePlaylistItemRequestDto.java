@@ -35,7 +35,6 @@ public class MovePlaylistItemRequestDto {
     }
 
     public MovePlaylistItemRequestDto playlistItemId(@org.eclipse.jdt.annotation.Nullable UUID playlistItemId) {
-
         this.playlistItemId = playlistItemId;
         return this;
     }
@@ -56,7 +55,6 @@ public class MovePlaylistItemRequestDto {
     }
 
     public MovePlaylistItemRequestDto newIndex(@org.eclipse.jdt.annotation.Nullable Integer newIndex) {
-
         this.newIndex = newIndex;
         return this;
     }

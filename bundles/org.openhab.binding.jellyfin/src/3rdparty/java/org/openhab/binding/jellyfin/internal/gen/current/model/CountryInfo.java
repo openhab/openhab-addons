@@ -40,7 +40,6 @@ public class CountryInfo {
     }
 
     public CountryInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -61,7 +60,6 @@ public class CountryInfo {
     }
 
     public CountryInfo displayName(@org.eclipse.jdt.annotation.Nullable String displayName) {
-
         this.displayName = displayName;
         return this;
     }
@@ -82,7 +80,6 @@ public class CountryInfo {
     }
 
     public CountryInfo twoLetterISORegionName(@org.eclipse.jdt.annotation.Nullable String twoLetterISORegionName) {
-
         this.twoLetterISORegionName = twoLetterISORegionName;
         return this;
     }
@@ -103,7 +100,6 @@ public class CountryInfo {
     }
 
     public CountryInfo threeLetterISORegionName(@org.eclipse.jdt.annotation.Nullable String threeLetterISORegionName) {
-
         this.threeLetterISORegionName = threeLetterISORegionName;
         return this;
     }

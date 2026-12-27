@@ -34,7 +34,6 @@ public class ParentalRatingScore {
     }
 
     public ParentalRatingScore score(@org.eclipse.jdt.annotation.Nullable Integer score) {
-
         this.score = score;
         return this;
     }
@@ -55,7 +54,6 @@ public class ParentalRatingScore {
     }
 
     public ParentalRatingScore subScore(@org.eclipse.jdt.annotation.Nullable Integer subScore) {
-
         this.subScore = subScore;
         return this;
     }

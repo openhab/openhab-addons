@@ -50,7 +50,6 @@ public class SessionsMessage {
     }
 
     public SessionsMessage data(@org.eclipse.jdt.annotation.Nullable List<SessionInfoDto> data) {
-
         this.data = data;
         return this;
     }
@@ -79,7 +78,6 @@ public class SessionsMessage {
     }
 
     public SessionsMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

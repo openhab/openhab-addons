@@ -242,7 +242,6 @@ public class MediaStream {
     }
 
     public MediaStream codec(@org.eclipse.jdt.annotation.Nullable String codec) {
-
         this.codec = codec;
         return this;
     }
@@ -263,7 +262,6 @@ public class MediaStream {
     }
 
     public MediaStream codecTag(@org.eclipse.jdt.annotation.Nullable String codecTag) {
-
         this.codecTag = codecTag;
         return this;
     }
@@ -284,7 +282,6 @@ public class MediaStream {
     }
 
     public MediaStream language(@org.eclipse.jdt.annotation.Nullable String language) {
-
         this.language = language;
         return this;
     }
@@ -305,7 +302,6 @@ public class MediaStream {
     }
 
     public MediaStream colorRange(@org.eclipse.jdt.annotation.Nullable String colorRange) {
-
         this.colorRange = colorRange;
         return this;
     }
@@ -326,7 +322,6 @@ public class MediaStream {
     }
 
     public MediaStream colorSpace(@org.eclipse.jdt.annotation.Nullable String colorSpace) {
-
         this.colorSpace = colorSpace;
         return this;
     }
@@ -347,7 +342,6 @@ public class MediaStream {
     }
 
     public MediaStream colorTransfer(@org.eclipse.jdt.annotation.Nullable String colorTransfer) {
-
         this.colorTransfer = colorTransfer;
         return this;
     }
@@ -368,7 +362,6 @@ public class MediaStream {
     }
 
     public MediaStream colorPrimaries(@org.eclipse.jdt.annotation.Nullable String colorPrimaries) {
-
         this.colorPrimaries = colorPrimaries;
         return this;
     }
@@ -389,7 +382,6 @@ public class MediaStream {
     }
 
     public MediaStream dvVersionMajor(@org.eclipse.jdt.annotation.Nullable Integer dvVersionMajor) {
-
         this.dvVersionMajor = dvVersionMajor;
         return this;
     }
@@ -410,7 +402,6 @@ public class MediaStream {
     }
 
     public MediaStream dvVersionMinor(@org.eclipse.jdt.annotation.Nullable Integer dvVersionMinor) {
-
         this.dvVersionMinor = dvVersionMinor;
         return this;
     }
@@ -431,7 +422,6 @@ public class MediaStream {
     }
 
     public MediaStream dvProfile(@org.eclipse.jdt.annotation.Nullable Integer dvProfile) {
-
         this.dvProfile = dvProfile;
         return this;
     }
@@ -452,7 +442,6 @@ public class MediaStream {
     }
 
     public MediaStream dvLevel(@org.eclipse.jdt.annotation.Nullable Integer dvLevel) {
-
         this.dvLevel = dvLevel;
         return this;
     }
@@ -473,7 +462,6 @@ public class MediaStream {
     }
 
     public MediaStream rpuPresentFlag(@org.eclipse.jdt.annotation.Nullable Integer rpuPresentFlag) {
-
         this.rpuPresentFlag = rpuPresentFlag;
         return this;
     }
@@ -494,7 +482,6 @@ public class MediaStream {
     }
 
     public MediaStream elPresentFlag(@org.eclipse.jdt.annotation.Nullable Integer elPresentFlag) {
-
         this.elPresentFlag = elPresentFlag;
         return this;
     }
@@ -515,7 +502,6 @@ public class MediaStream {
     }
 
     public MediaStream blPresentFlag(@org.eclipse.jdt.annotation.Nullable Integer blPresentFlag) {
-
         this.blPresentFlag = blPresentFlag;
         return this;
     }
@@ -537,7 +523,6 @@ public class MediaStream {
 
     public MediaStream dvBlSignalCompatibilityId(
             @org.eclipse.jdt.annotation.Nullable Integer dvBlSignalCompatibilityId) {
-
         this.dvBlSignalCompatibilityId = dvBlSignalCompatibilityId;
         return this;
     }
@@ -558,7 +543,6 @@ public class MediaStream {
     }
 
     public MediaStream rotation(@org.eclipse.jdt.annotation.Nullable Integer rotation) {
-
         this.rotation = rotation;
         return this;
     }
@@ -579,7 +563,6 @@ public class MediaStream {
     }
 
     public MediaStream comment(@org.eclipse.jdt.annotation.Nullable String comment) {
-
         this.comment = comment;
         return this;
     }
@@ -600,7 +583,6 @@ public class MediaStream {
     }
 
     public MediaStream timeBase(@org.eclipse.jdt.annotation.Nullable String timeBase) {
-
         this.timeBase = timeBase;
         return this;
     }
@@ -621,7 +603,6 @@ public class MediaStream {
     }
 
     public MediaStream codecTimeBase(@org.eclipse.jdt.annotation.Nullable String codecTimeBase) {
-
         this.codecTimeBase = codecTimeBase;
         return this;
     }
@@ -642,7 +623,6 @@ public class MediaStream {
     }
 
     public MediaStream title(@org.eclipse.jdt.annotation.Nullable String title) {
-
         this.title = title;
         return this;
     }
@@ -663,7 +643,6 @@ public class MediaStream {
     }
 
     public MediaStream hdr10PlusPresentFlag(@org.eclipse.jdt.annotation.Nullable Boolean hdr10PlusPresentFlag) {
-
         this.hdr10PlusPresentFlag = hdr10PlusPresentFlag;
         return this;
     }
@@ -724,7 +703,6 @@ public class MediaStream {
     }
 
     public MediaStream localizedUndefined(@org.eclipse.jdt.annotation.Nullable String localizedUndefined) {
-
         this.localizedUndefined = localizedUndefined;
         return this;
     }
@@ -745,7 +723,6 @@ public class MediaStream {
     }
 
     public MediaStream localizedDefault(@org.eclipse.jdt.annotation.Nullable String localizedDefault) {
-
         this.localizedDefault = localizedDefault;
         return this;
     }
@@ -766,7 +743,6 @@ public class MediaStream {
     }
 
     public MediaStream localizedForced(@org.eclipse.jdt.annotation.Nullable String localizedForced) {
-
         this.localizedForced = localizedForced;
         return this;
     }
@@ -787,7 +763,6 @@ public class MediaStream {
     }
 
     public MediaStream localizedExternal(@org.eclipse.jdt.annotation.Nullable String localizedExternal) {
-
         this.localizedExternal = localizedExternal;
         return this;
     }
@@ -808,7 +783,6 @@ public class MediaStream {
     }
 
     public MediaStream localizedHearingImpaired(@org.eclipse.jdt.annotation.Nullable String localizedHearingImpaired) {
-
         this.localizedHearingImpaired = localizedHearingImpaired;
         return this;
     }
@@ -839,7 +813,6 @@ public class MediaStream {
     }
 
     public MediaStream nalLengthSize(@org.eclipse.jdt.annotation.Nullable String nalLengthSize) {
-
         this.nalLengthSize = nalLengthSize;
         return this;
     }
@@ -860,7 +833,6 @@ public class MediaStream {
     }
 
     public MediaStream isInterlaced(@org.eclipse.jdt.annotation.Nullable Boolean isInterlaced) {
-
         this.isInterlaced = isInterlaced;
         return this;
     }
@@ -881,7 +853,6 @@ public class MediaStream {
     }
 
     public MediaStream isAVC(@org.eclipse.jdt.annotation.Nullable Boolean isAVC) {
-
         this.isAVC = isAVC;
         return this;
     }
@@ -902,7 +873,6 @@ public class MediaStream {
     }
 
     public MediaStream channelLayout(@org.eclipse.jdt.annotation.Nullable String channelLayout) {
-
         this.channelLayout = channelLayout;
         return this;
     }
@@ -923,7 +893,6 @@ public class MediaStream {
     }
 
     public MediaStream bitRate(@org.eclipse.jdt.annotation.Nullable Integer bitRate) {
-
         this.bitRate = bitRate;
         return this;
     }
@@ -944,7 +913,6 @@ public class MediaStream {
     }
 
     public MediaStream bitDepth(@org.eclipse.jdt.annotation.Nullable Integer bitDepth) {
-
         this.bitDepth = bitDepth;
         return this;
     }
@@ -965,7 +933,6 @@ public class MediaStream {
     }
 
     public MediaStream refFrames(@org.eclipse.jdt.annotation.Nullable Integer refFrames) {
-
         this.refFrames = refFrames;
         return this;
     }
@@ -986,7 +953,6 @@ public class MediaStream {
     }
 
     public MediaStream packetLength(@org.eclipse.jdt.annotation.Nullable Integer packetLength) {
-
         this.packetLength = packetLength;
         return this;
     }
@@ -1007,7 +973,6 @@ public class MediaStream {
     }
 
     public MediaStream channels(@org.eclipse.jdt.annotation.Nullable Integer channels) {
-
         this.channels = channels;
         return this;
     }
@@ -1028,7 +993,6 @@ public class MediaStream {
     }
 
     public MediaStream sampleRate(@org.eclipse.jdt.annotation.Nullable Integer sampleRate) {
-
         this.sampleRate = sampleRate;
         return this;
     }
@@ -1049,7 +1013,6 @@ public class MediaStream {
     }
 
     public MediaStream isDefault(@org.eclipse.jdt.annotation.Nullable Boolean isDefault) {
-
         this.isDefault = isDefault;
         return this;
     }
@@ -1070,7 +1033,6 @@ public class MediaStream {
     }
 
     public MediaStream isForced(@org.eclipse.jdt.annotation.Nullable Boolean isForced) {
-
         this.isForced = isForced;
         return this;
     }
@@ -1091,7 +1053,6 @@ public class MediaStream {
     }
 
     public MediaStream isHearingImpaired(@org.eclipse.jdt.annotation.Nullable Boolean isHearingImpaired) {
-
         this.isHearingImpaired = isHearingImpaired;
         return this;
     }
@@ -1112,7 +1073,6 @@ public class MediaStream {
     }
 
     public MediaStream height(@org.eclipse.jdt.annotation.Nullable Integer height) {
-
         this.height = height;
         return this;
     }
@@ -1133,7 +1093,6 @@ public class MediaStream {
     }
 
     public MediaStream width(@org.eclipse.jdt.annotation.Nullable Integer width) {
-
         this.width = width;
         return this;
     }
@@ -1154,7 +1113,6 @@ public class MediaStream {
     }
 
     public MediaStream averageFrameRate(@org.eclipse.jdt.annotation.Nullable Float averageFrameRate) {
-
         this.averageFrameRate = averageFrameRate;
         return this;
     }
@@ -1175,7 +1133,6 @@ public class MediaStream {
     }
 
     public MediaStream realFrameRate(@org.eclipse.jdt.annotation.Nullable Float realFrameRate) {
-
         this.realFrameRate = realFrameRate;
         return this;
     }
@@ -1207,7 +1164,6 @@ public class MediaStream {
     }
 
     public MediaStream profile(@org.eclipse.jdt.annotation.Nullable String profile) {
-
         this.profile = profile;
         return this;
     }
@@ -1228,7 +1184,6 @@ public class MediaStream {
     }
 
     public MediaStream type(@org.eclipse.jdt.annotation.Nullable MediaStreamType type) {
-
         this.type = type;
         return this;
     }
@@ -1249,7 +1204,6 @@ public class MediaStream {
     }
 
     public MediaStream aspectRatio(@org.eclipse.jdt.annotation.Nullable String aspectRatio) {
-
         this.aspectRatio = aspectRatio;
         return this;
     }
@@ -1270,7 +1224,6 @@ public class MediaStream {
     }
 
     public MediaStream index(@org.eclipse.jdt.annotation.Nullable Integer index) {
-
         this.index = index;
         return this;
     }
@@ -1291,7 +1244,6 @@ public class MediaStream {
     }
 
     public MediaStream score(@org.eclipse.jdt.annotation.Nullable Integer score) {
-
         this.score = score;
         return this;
     }
@@ -1312,7 +1264,6 @@ public class MediaStream {
     }
 
     public MediaStream isExternal(@org.eclipse.jdt.annotation.Nullable Boolean isExternal) {
-
         this.isExternal = isExternal;
         return this;
     }
@@ -1333,7 +1284,6 @@ public class MediaStream {
     }
 
     public MediaStream deliveryMethod(@org.eclipse.jdt.annotation.Nullable SubtitleDeliveryMethod deliveryMethod) {
-
         this.deliveryMethod = deliveryMethod;
         return this;
     }
@@ -1354,7 +1304,6 @@ public class MediaStream {
     }
 
     public MediaStream deliveryUrl(@org.eclipse.jdt.annotation.Nullable String deliveryUrl) {
-
         this.deliveryUrl = deliveryUrl;
         return this;
     }
@@ -1375,7 +1324,6 @@ public class MediaStream {
     }
 
     public MediaStream isExternalUrl(@org.eclipse.jdt.annotation.Nullable Boolean isExternalUrl) {
-
         this.isExternalUrl = isExternalUrl;
         return this;
     }
@@ -1406,7 +1354,6 @@ public class MediaStream {
     }
 
     public MediaStream supportsExternalStream(@org.eclipse.jdt.annotation.Nullable Boolean supportsExternalStream) {
-
         this.supportsExternalStream = supportsExternalStream;
         return this;
     }
@@ -1427,7 +1374,6 @@ public class MediaStream {
     }
 
     public MediaStream path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -1448,7 +1394,6 @@ public class MediaStream {
     }
 
     public MediaStream pixelFormat(@org.eclipse.jdt.annotation.Nullable String pixelFormat) {
-
         this.pixelFormat = pixelFormat;
         return this;
     }
@@ -1469,7 +1414,6 @@ public class MediaStream {
     }
 
     public MediaStream level(@org.eclipse.jdt.annotation.Nullable Double level) {
-
         this.level = level;
         return this;
     }
@@ -1490,7 +1434,6 @@ public class MediaStream {
     }
 
     public MediaStream isAnamorphic(@org.eclipse.jdt.annotation.Nullable Boolean isAnamorphic) {
-
         this.isAnamorphic = isAnamorphic;
         return this;
     }

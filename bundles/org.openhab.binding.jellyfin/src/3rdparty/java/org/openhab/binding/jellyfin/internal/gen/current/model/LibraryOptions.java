@@ -157,7 +157,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions enabled(@org.eclipse.jdt.annotation.Nullable Boolean enabled) {
-
         this.enabled = enabled;
         return this;
     }
@@ -178,7 +177,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions enablePhotos(@org.eclipse.jdt.annotation.Nullable Boolean enablePhotos) {
-
         this.enablePhotos = enablePhotos;
         return this;
     }
@@ -199,7 +197,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions enableRealtimeMonitor(@org.eclipse.jdt.annotation.Nullable Boolean enableRealtimeMonitor) {
-
         this.enableRealtimeMonitor = enableRealtimeMonitor;
         return this;
     }
@@ -220,7 +217,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions enableLUFSScan(@org.eclipse.jdt.annotation.Nullable Boolean enableLUFSScan) {
-
         this.enableLUFSScan = enableLUFSScan;
         return this;
     }
@@ -242,7 +238,6 @@ public class LibraryOptions {
 
     public LibraryOptions enableChapterImageExtraction(
             @org.eclipse.jdt.annotation.Nullable Boolean enableChapterImageExtraction) {
-
         this.enableChapterImageExtraction = enableChapterImageExtraction;
         return this;
     }
@@ -265,7 +260,6 @@ public class LibraryOptions {
 
     public LibraryOptions extractChapterImagesDuringLibraryScan(
             @org.eclipse.jdt.annotation.Nullable Boolean extractChapterImagesDuringLibraryScan) {
-
         this.extractChapterImagesDuringLibraryScan = extractChapterImagesDuringLibraryScan;
         return this;
     }
@@ -288,7 +282,6 @@ public class LibraryOptions {
 
     public LibraryOptions enableTrickplayImageExtraction(
             @org.eclipse.jdt.annotation.Nullable Boolean enableTrickplayImageExtraction) {
-
         this.enableTrickplayImageExtraction = enableTrickplayImageExtraction;
         return this;
     }
@@ -311,7 +304,6 @@ public class LibraryOptions {
 
     public LibraryOptions extractTrickplayImagesDuringLibraryScan(
             @org.eclipse.jdt.annotation.Nullable Boolean extractTrickplayImagesDuringLibraryScan) {
-
         this.extractTrickplayImagesDuringLibraryScan = extractTrickplayImagesDuringLibraryScan;
         return this;
     }
@@ -333,7 +325,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions pathInfos(@org.eclipse.jdt.annotation.Nullable List<MediaPathInfo> pathInfos) {
-
         this.pathInfos = pathInfos;
         return this;
     }
@@ -362,7 +353,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions saveLocalMetadata(@org.eclipse.jdt.annotation.Nullable Boolean saveLocalMetadata) {
-
         this.saveLocalMetadata = saveLocalMetadata;
         return this;
     }
@@ -385,7 +375,6 @@ public class LibraryOptions {
     @Deprecated
     public LibraryOptions enableInternetProviders(
             @org.eclipse.jdt.annotation.Nullable Boolean enableInternetProviders) {
-
         this.enableInternetProviders = enableInternetProviders;
         return this;
     }
@@ -410,7 +399,6 @@ public class LibraryOptions {
 
     public LibraryOptions enableAutomaticSeriesGrouping(
             @org.eclipse.jdt.annotation.Nullable Boolean enableAutomaticSeriesGrouping) {
-
         this.enableAutomaticSeriesGrouping = enableAutomaticSeriesGrouping;
         return this;
     }
@@ -432,7 +420,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions enableEmbeddedTitles(@org.eclipse.jdt.annotation.Nullable Boolean enableEmbeddedTitles) {
-
         this.enableEmbeddedTitles = enableEmbeddedTitles;
         return this;
     }
@@ -454,7 +441,6 @@ public class LibraryOptions {
 
     public LibraryOptions enableEmbeddedExtrasTitles(
             @org.eclipse.jdt.annotation.Nullable Boolean enableEmbeddedExtrasTitles) {
-
         this.enableEmbeddedExtrasTitles = enableEmbeddedExtrasTitles;
         return this;
     }
@@ -476,7 +462,6 @@ public class LibraryOptions {
 
     public LibraryOptions enableEmbeddedEpisodeInfos(
             @org.eclipse.jdt.annotation.Nullable Boolean enableEmbeddedEpisodeInfos) {
-
         this.enableEmbeddedEpisodeInfos = enableEmbeddedEpisodeInfos;
         return this;
     }
@@ -498,7 +483,6 @@ public class LibraryOptions {
 
     public LibraryOptions automaticRefreshIntervalDays(
             @org.eclipse.jdt.annotation.Nullable Integer automaticRefreshIntervalDays) {
-
         this.automaticRefreshIntervalDays = automaticRefreshIntervalDays;
         return this;
     }
@@ -521,7 +505,6 @@ public class LibraryOptions {
 
     public LibraryOptions preferredMetadataLanguage(
             @org.eclipse.jdt.annotation.Nullable String preferredMetadataLanguage) {
-
         this.preferredMetadataLanguage = preferredMetadataLanguage;
         return this;
     }
@@ -542,7 +525,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions metadataCountryCode(@org.eclipse.jdt.annotation.Nullable String metadataCountryCode) {
-
         this.metadataCountryCode = metadataCountryCode;
         return this;
     }
@@ -563,7 +545,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions seasonZeroDisplayName(@org.eclipse.jdt.annotation.Nullable String seasonZeroDisplayName) {
-
         this.seasonZeroDisplayName = seasonZeroDisplayName;
         return this;
     }
@@ -584,7 +565,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions metadataSavers(@org.eclipse.jdt.annotation.Nullable List<String> metadataSavers) {
-
         this.metadataSavers = metadataSavers;
         return this;
     }
@@ -614,7 +594,6 @@ public class LibraryOptions {
 
     public LibraryOptions disabledLocalMetadataReaders(
             @org.eclipse.jdt.annotation.Nullable List<String> disabledLocalMetadataReaders) {
-
         this.disabledLocalMetadataReaders = disabledLocalMetadataReaders;
         return this;
     }
@@ -645,7 +624,6 @@ public class LibraryOptions {
 
     public LibraryOptions localMetadataReaderOrder(
             @org.eclipse.jdt.annotation.Nullable List<String> localMetadataReaderOrder) {
-
         this.localMetadataReaderOrder = localMetadataReaderOrder;
         return this;
     }
@@ -676,7 +654,6 @@ public class LibraryOptions {
 
     public LibraryOptions disabledSubtitleFetchers(
             @org.eclipse.jdt.annotation.Nullable List<String> disabledSubtitleFetchers) {
-
         this.disabledSubtitleFetchers = disabledSubtitleFetchers;
         return this;
     }
@@ -706,7 +683,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions subtitleFetcherOrder(@org.eclipse.jdt.annotation.Nullable List<String> subtitleFetcherOrder) {
-
         this.subtitleFetcherOrder = subtitleFetcherOrder;
         return this;
     }
@@ -736,7 +712,6 @@ public class LibraryOptions {
 
     public LibraryOptions disabledMediaSegmentProviders(
             @org.eclipse.jdt.annotation.Nullable List<String> disabledMediaSegmentProviders) {
-
         this.disabledMediaSegmentProviders = disabledMediaSegmentProviders;
         return this;
     }
@@ -767,7 +742,6 @@ public class LibraryOptions {
 
     public LibraryOptions mediaSegmentProviderOrder(
             @org.eclipse.jdt.annotation.Nullable List<String> mediaSegmentProviderOrder) {
-
         this.mediaSegmentProviderOrder = mediaSegmentProviderOrder;
         return this;
     }
@@ -798,7 +772,6 @@ public class LibraryOptions {
 
     public LibraryOptions skipSubtitlesIfEmbeddedSubtitlesPresent(
             @org.eclipse.jdt.annotation.Nullable Boolean skipSubtitlesIfEmbeddedSubtitlesPresent) {
-
         this.skipSubtitlesIfEmbeddedSubtitlesPresent = skipSubtitlesIfEmbeddedSubtitlesPresent;
         return this;
     }
@@ -821,7 +794,6 @@ public class LibraryOptions {
 
     public LibraryOptions skipSubtitlesIfAudioTrackMatches(
             @org.eclipse.jdt.annotation.Nullable Boolean skipSubtitlesIfAudioTrackMatches) {
-
         this.skipSubtitlesIfAudioTrackMatches = skipSubtitlesIfAudioTrackMatches;
         return this;
     }
@@ -844,7 +816,6 @@ public class LibraryOptions {
 
     public LibraryOptions subtitleDownloadLanguages(
             @org.eclipse.jdt.annotation.Nullable List<String> subtitleDownloadLanguages) {
-
         this.subtitleDownloadLanguages = subtitleDownloadLanguages;
         return this;
     }
@@ -875,7 +846,6 @@ public class LibraryOptions {
 
     public LibraryOptions requirePerfectSubtitleMatch(
             @org.eclipse.jdt.annotation.Nullable Boolean requirePerfectSubtitleMatch) {
-
         this.requirePerfectSubtitleMatch = requirePerfectSubtitleMatch;
         return this;
     }
@@ -897,7 +867,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions saveSubtitlesWithMedia(@org.eclipse.jdt.annotation.Nullable Boolean saveSubtitlesWithMedia) {
-
         this.saveSubtitlesWithMedia = saveSubtitlesWithMedia;
         return this;
     }
@@ -918,7 +887,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions saveLyricsWithMedia(@org.eclipse.jdt.annotation.Nullable Boolean saveLyricsWithMedia) {
-
         this.saveLyricsWithMedia = saveLyricsWithMedia;
         return this;
     }
@@ -939,7 +907,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions saveTrickplayWithMedia(@org.eclipse.jdt.annotation.Nullable Boolean saveTrickplayWithMedia) {
-
         this.saveTrickplayWithMedia = saveTrickplayWithMedia;
         return this;
     }
@@ -961,7 +928,6 @@ public class LibraryOptions {
 
     public LibraryOptions disabledLyricFetchers(
             @org.eclipse.jdt.annotation.Nullable List<String> disabledLyricFetchers) {
-
         this.disabledLyricFetchers = disabledLyricFetchers;
         return this;
     }
@@ -990,7 +956,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions lyricFetcherOrder(@org.eclipse.jdt.annotation.Nullable List<String> lyricFetcherOrder) {
-
         this.lyricFetcherOrder = lyricFetcherOrder;
         return this;
     }
@@ -1020,7 +985,6 @@ public class LibraryOptions {
 
     public LibraryOptions preferNonstandardArtistsTag(
             @org.eclipse.jdt.annotation.Nullable Boolean preferNonstandardArtistsTag) {
-
         this.preferNonstandardArtistsTag = preferNonstandardArtistsTag;
         return this;
     }
@@ -1042,7 +1006,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions useCustomTagDelimiters(@org.eclipse.jdt.annotation.Nullable Boolean useCustomTagDelimiters) {
-
         this.useCustomTagDelimiters = useCustomTagDelimiters;
         return this;
     }
@@ -1063,7 +1026,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions customTagDelimiters(@org.eclipse.jdt.annotation.Nullable List<String> customTagDelimiters) {
-
         this.customTagDelimiters = customTagDelimiters;
         return this;
     }
@@ -1092,7 +1054,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions delimiterWhitelist(@org.eclipse.jdt.annotation.Nullable List<String> delimiterWhitelist) {
-
         this.delimiterWhitelist = delimiterWhitelist;
         return this;
     }
@@ -1122,7 +1083,6 @@ public class LibraryOptions {
 
     public LibraryOptions automaticallyAddToCollection(
             @org.eclipse.jdt.annotation.Nullable Boolean automaticallyAddToCollection) {
-
         this.automaticallyAddToCollection = automaticallyAddToCollection;
         return this;
     }
@@ -1145,7 +1105,6 @@ public class LibraryOptions {
 
     public LibraryOptions allowEmbeddedSubtitles(
             @org.eclipse.jdt.annotation.Nullable EmbeddedSubtitleOptions allowEmbeddedSubtitles) {
-
         this.allowEmbeddedSubtitles = allowEmbeddedSubtitles;
         return this;
     }
@@ -1167,7 +1126,6 @@ public class LibraryOptions {
     }
 
     public LibraryOptions typeOptions(@org.eclipse.jdt.annotation.Nullable List<TypeOptions> typeOptions) {
-
         this.typeOptions = typeOptions;
         return this;
     }

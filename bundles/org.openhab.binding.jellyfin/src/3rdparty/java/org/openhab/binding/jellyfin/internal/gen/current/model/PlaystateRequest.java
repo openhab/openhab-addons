@@ -37,7 +37,6 @@ public class PlaystateRequest {
     }
 
     public PlaystateRequest command(@org.eclipse.jdt.annotation.Nullable PlaystateCommand command) {
-
         this.command = command;
         return this;
     }
@@ -58,7 +57,6 @@ public class PlaystateRequest {
     }
 
     public PlaystateRequest seekPositionTicks(@org.eclipse.jdt.annotation.Nullable Long seekPositionTicks) {
-
         this.seekPositionTicks = seekPositionTicks;
         return this;
     }
@@ -79,7 +77,6 @@ public class PlaystateRequest {
     }
 
     public PlaystateRequest controllingUserId(@org.eclipse.jdt.annotation.Nullable String controllingUserId) {
-
         this.controllingUserId = controllingUserId;
         return this;
     }

@@ -37,7 +37,6 @@ public class ValidatePathDto {
     }
 
     public ValidatePathDto validateWritable(@org.eclipse.jdt.annotation.Nullable Boolean validateWritable) {
-
         this.validateWritable = validateWritable;
         return this;
     }
@@ -58,7 +57,6 @@ public class ValidatePathDto {
     }
 
     public ValidatePathDto path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -79,7 +77,6 @@ public class ValidatePathDto {
     }
 
     public ValidatePathDto isFile(@org.eclipse.jdt.annotation.Nullable Boolean isFile) {
-
         this.isFile = isFile;
         return this;
     }

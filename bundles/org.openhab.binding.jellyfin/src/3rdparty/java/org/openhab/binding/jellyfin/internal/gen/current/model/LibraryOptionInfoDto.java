@@ -34,7 +34,6 @@ public class LibraryOptionInfoDto {
     }
 
     public LibraryOptionInfoDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -55,7 +54,6 @@ public class LibraryOptionInfoDto {
     }
 
     public LibraryOptionInfoDto defaultEnabled(@org.eclipse.jdt.annotation.Nullable Boolean defaultEnabled) {
-
         this.defaultEnabled = defaultEnabled;
         return this;
     }

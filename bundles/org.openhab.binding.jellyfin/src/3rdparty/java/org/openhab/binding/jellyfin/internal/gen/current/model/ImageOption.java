@@ -37,7 +37,6 @@ public class ImageOption {
     }
 
     public ImageOption type(@org.eclipse.jdt.annotation.Nullable ImageType type) {
-
         this.type = type;
         return this;
     }
@@ -58,7 +57,6 @@ public class ImageOption {
     }
 
     public ImageOption limit(@org.eclipse.jdt.annotation.Nullable Integer limit) {
-
         this.limit = limit;
         return this;
     }
@@ -79,7 +77,6 @@ public class ImageOption {
     }
 
     public ImageOption minWidth(@org.eclipse.jdt.annotation.Nullable Integer minWidth) {
-
         this.minWidth = minWidth;
         return this;
     }

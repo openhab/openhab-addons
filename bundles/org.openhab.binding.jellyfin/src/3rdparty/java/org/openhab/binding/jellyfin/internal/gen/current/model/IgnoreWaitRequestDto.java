@@ -31,7 +31,6 @@ public class IgnoreWaitRequestDto {
     }
 
     public IgnoreWaitRequestDto ignoreWait(@org.eclipse.jdt.annotation.Nullable Boolean ignoreWait) {
-
         this.ignoreWait = ignoreWait;
         return this;
     }

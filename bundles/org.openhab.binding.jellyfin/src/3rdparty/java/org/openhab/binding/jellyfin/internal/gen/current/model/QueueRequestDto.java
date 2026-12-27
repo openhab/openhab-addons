@@ -37,7 +37,6 @@ public class QueueRequestDto {
     }
 
     public QueueRequestDto itemIds(@org.eclipse.jdt.annotation.Nullable List<UUID> itemIds) {
-
         this.itemIds = itemIds;
         return this;
     }
@@ -66,7 +65,6 @@ public class QueueRequestDto {
     }
 
     public QueueRequestDto mode(@org.eclipse.jdt.annotation.Nullable GroupQueueMode mode) {
-
         this.mode = mode;
         return this;
     }

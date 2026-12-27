@@ -42,7 +42,6 @@ public class BufferRequestDto {
     }
 
     public BufferRequestDto when(@org.eclipse.jdt.annotation.Nullable OffsetDateTime when) {
-
         this.when = when;
         return this;
     }
@@ -63,7 +62,6 @@ public class BufferRequestDto {
     }
 
     public BufferRequestDto positionTicks(@org.eclipse.jdt.annotation.Nullable Long positionTicks) {
-
         this.positionTicks = positionTicks;
         return this;
     }
@@ -84,7 +82,6 @@ public class BufferRequestDto {
     }
 
     public BufferRequestDto isPlaying(@org.eclipse.jdt.annotation.Nullable Boolean isPlaying) {
-
         this.isPlaying = isPlaying;
         return this;
     }
@@ -105,7 +102,6 @@ public class BufferRequestDto {
     }
 
     public BufferRequestDto playlistItemId(@org.eclipse.jdt.annotation.Nullable UUID playlistItemId) {
-
         this.playlistItemId = playlistItemId;
         return this;
     }

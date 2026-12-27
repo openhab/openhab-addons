@@ -31,7 +31,6 @@ public class PingRequestDto {
     }
 
     public PingRequestDto ping(@org.eclipse.jdt.annotation.Nullable Long ping) {
-
         this.ping = ping;
         return this;
     }

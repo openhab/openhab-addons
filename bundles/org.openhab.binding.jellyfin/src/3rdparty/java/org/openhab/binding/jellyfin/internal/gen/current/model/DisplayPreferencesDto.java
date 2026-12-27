@@ -73,7 +73,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -94,7 +93,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto viewType(@org.eclipse.jdt.annotation.Nullable String viewType) {
-
         this.viewType = viewType;
         return this;
     }
@@ -115,7 +113,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto sortBy(@org.eclipse.jdt.annotation.Nullable String sortBy) {
-
         this.sortBy = sortBy;
         return this;
     }
@@ -136,7 +133,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto indexBy(@org.eclipse.jdt.annotation.Nullable String indexBy) {
-
         this.indexBy = indexBy;
         return this;
     }
@@ -157,7 +153,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto rememberIndexing(@org.eclipse.jdt.annotation.Nullable Boolean rememberIndexing) {
-
         this.rememberIndexing = rememberIndexing;
         return this;
     }
@@ -178,7 +173,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto primaryImageHeight(@org.eclipse.jdt.annotation.Nullable Integer primaryImageHeight) {
-
         this.primaryImageHeight = primaryImageHeight;
         return this;
     }
@@ -199,7 +193,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto primaryImageWidth(@org.eclipse.jdt.annotation.Nullable Integer primaryImageWidth) {
-
         this.primaryImageWidth = primaryImageWidth;
         return this;
     }
@@ -220,7 +213,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto customPrefs(@org.eclipse.jdt.annotation.Nullable Map<String, String> customPrefs) {
-
         this.customPrefs = customPrefs;
         return this;
     }
@@ -251,7 +243,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto scrollDirection(@org.eclipse.jdt.annotation.Nullable ScrollDirection scrollDirection) {
-
         this.scrollDirection = scrollDirection;
         return this;
     }
@@ -272,7 +263,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto showBackdrop(@org.eclipse.jdt.annotation.Nullable Boolean showBackdrop) {
-
         this.showBackdrop = showBackdrop;
         return this;
     }
@@ -293,7 +283,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto rememberSorting(@org.eclipse.jdt.annotation.Nullable Boolean rememberSorting) {
-
         this.rememberSorting = rememberSorting;
         return this;
     }
@@ -314,7 +303,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto sortOrder(@org.eclipse.jdt.annotation.Nullable SortOrder sortOrder) {
-
         this.sortOrder = sortOrder;
         return this;
     }
@@ -335,7 +323,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto showSidebar(@org.eclipse.jdt.annotation.Nullable Boolean showSidebar) {
-
         this.showSidebar = showSidebar;
         return this;
     }
@@ -356,7 +343,6 @@ public class DisplayPreferencesDto {
     }
 
     public DisplayPreferencesDto client(@org.eclipse.jdt.annotation.Nullable String client) {
-
         this.client = client;
         return this;
     }

@@ -40,7 +40,6 @@ public class UpdateUserPassword {
     }
 
     public UpdateUserPassword currentPassword(@org.eclipse.jdt.annotation.Nullable String currentPassword) {
-
         this.currentPassword = currentPassword;
         return this;
     }
@@ -61,7 +60,6 @@ public class UpdateUserPassword {
     }
 
     public UpdateUserPassword currentPw(@org.eclipse.jdt.annotation.Nullable String currentPw) {
-
         this.currentPw = currentPw;
         return this;
     }
@@ -82,7 +80,6 @@ public class UpdateUserPassword {
     }
 
     public UpdateUserPassword newPw(@org.eclipse.jdt.annotation.Nullable String newPw) {
-
         this.newPw = newPw;
         return this;
     }
@@ -103,7 +100,6 @@ public class UpdateUserPassword {
     }
 
     public UpdateUserPassword resetPassword(@org.eclipse.jdt.annotation.Nullable Boolean resetPassword) {
-
         this.resetPassword = resetPassword;
         return this;
     }

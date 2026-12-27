@@ -63,7 +63,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -84,7 +83,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto customName(@org.eclipse.jdt.annotation.Nullable String customName) {
-
         this.customName = customName;
         return this;
     }
@@ -105,7 +103,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto accessToken(@org.eclipse.jdt.annotation.Nullable String accessToken) {
-
         this.accessToken = accessToken;
         return this;
     }
@@ -126,7 +123,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -147,7 +143,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto lastUserName(@org.eclipse.jdt.annotation.Nullable String lastUserName) {
-
         this.lastUserName = lastUserName;
         return this;
     }
@@ -168,7 +163,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto appName(@org.eclipse.jdt.annotation.Nullable String appName) {
-
         this.appName = appName;
         return this;
     }
@@ -189,7 +183,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto appVersion(@org.eclipse.jdt.annotation.Nullable String appVersion) {
-
         this.appVersion = appVersion;
         return this;
     }
@@ -210,7 +203,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto lastUserId(@org.eclipse.jdt.annotation.Nullable UUID lastUserId) {
-
         this.lastUserId = lastUserId;
         return this;
     }
@@ -231,7 +223,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto dateLastActivity(@org.eclipse.jdt.annotation.Nullable OffsetDateTime dateLastActivity) {
-
         this.dateLastActivity = dateLastActivity;
         return this;
     }
@@ -252,7 +243,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto capabilities(@org.eclipse.jdt.annotation.Nullable ClientCapabilitiesDto capabilities) {
-
         this.capabilities = capabilities;
         return this;
     }
@@ -273,7 +263,6 @@ public class DeviceInfoDto {
     }
 
     public DeviceInfoDto iconUrl(@org.eclipse.jdt.annotation.Nullable String iconUrl) {
-
         this.iconUrl = iconUrl;
         return this;
     }

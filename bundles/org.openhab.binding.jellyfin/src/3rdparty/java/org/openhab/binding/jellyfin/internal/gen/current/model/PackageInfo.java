@@ -55,7 +55,6 @@ public class PackageInfo {
     }
 
     public PackageInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -76,7 +75,6 @@ public class PackageInfo {
     }
 
     public PackageInfo description(@org.eclipse.jdt.annotation.Nullable String description) {
-
         this.description = description;
         return this;
     }
@@ -97,7 +95,6 @@ public class PackageInfo {
     }
 
     public PackageInfo overview(@org.eclipse.jdt.annotation.Nullable String overview) {
-
         this.overview = overview;
         return this;
     }
@@ -118,7 +115,6 @@ public class PackageInfo {
     }
 
     public PackageInfo owner(@org.eclipse.jdt.annotation.Nullable String owner) {
-
         this.owner = owner;
         return this;
     }
@@ -139,7 +135,6 @@ public class PackageInfo {
     }
 
     public PackageInfo category(@org.eclipse.jdt.annotation.Nullable String category) {
-
         this.category = category;
         return this;
     }
@@ -160,7 +155,6 @@ public class PackageInfo {
     }
 
     public PackageInfo guid(@org.eclipse.jdt.annotation.Nullable UUID guid) {
-
         this.guid = guid;
         return this;
     }
@@ -182,7 +176,6 @@ public class PackageInfo {
     }
 
     public PackageInfo versions(@org.eclipse.jdt.annotation.Nullable List<VersionInfo> versions) {
-
         this.versions = versions;
         return this;
     }
@@ -211,7 +204,6 @@ public class PackageInfo {
     }
 
     public PackageInfo imageUrl(@org.eclipse.jdt.annotation.Nullable String imageUrl) {
-
         this.imageUrl = imageUrl;
         return this;
     }

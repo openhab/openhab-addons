@@ -42,7 +42,6 @@ public class QueryFiltersLegacy {
     }
 
     public QueryFiltersLegacy genres(@org.eclipse.jdt.annotation.Nullable List<String> genres) {
-
         this.genres = genres;
         return this;
     }
@@ -71,7 +70,6 @@ public class QueryFiltersLegacy {
     }
 
     public QueryFiltersLegacy tags(@org.eclipse.jdt.annotation.Nullable List<String> tags) {
-
         this.tags = tags;
         return this;
     }
@@ -100,7 +98,6 @@ public class QueryFiltersLegacy {
     }
 
     public QueryFiltersLegacy officialRatings(@org.eclipse.jdt.annotation.Nullable List<String> officialRatings) {
-
         this.officialRatings = officialRatings;
         return this;
     }
@@ -129,7 +126,6 @@ public class QueryFiltersLegacy {
     }
 
     public QueryFiltersLegacy years(@org.eclipse.jdt.annotation.Nullable List<Integer> years) {
-
         this.years = years;
         return this;
     }

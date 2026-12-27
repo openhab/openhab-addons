@@ -31,7 +31,6 @@ public class PlaylistCreationResult {
     }
 
     public PlaylistCreationResult id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }

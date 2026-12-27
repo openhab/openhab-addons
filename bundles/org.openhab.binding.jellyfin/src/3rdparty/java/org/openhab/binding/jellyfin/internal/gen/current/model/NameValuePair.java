@@ -34,7 +34,6 @@ public class NameValuePair {
     }
 
     public NameValuePair name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -55,7 +54,6 @@ public class NameValuePair {
     }
 
     public NameValuePair value(@org.eclipse.jdt.annotation.Nullable String value) {
-
         this.value = value;
         return this;
     }

@@ -34,7 +34,6 @@ public class GroupStateUpdate {
     }
 
     public GroupStateUpdate state(@org.eclipse.jdt.annotation.Nullable GroupStateType state) {
-
         this.state = state;
         return this;
     }
@@ -55,7 +54,6 @@ public class GroupStateUpdate {
     }
 
     public GroupStateUpdate reason(@org.eclipse.jdt.annotation.Nullable PlaybackRequestType reason) {
-
         this.reason = reason;
         return this;
     }

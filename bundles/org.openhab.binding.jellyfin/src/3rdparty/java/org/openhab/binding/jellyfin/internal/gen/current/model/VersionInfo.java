@@ -65,7 +65,6 @@ public class VersionInfo {
     }
 
     public VersionInfo version(@org.eclipse.jdt.annotation.Nullable String version) {
-
         this.version = version;
         return this;
     }
@@ -96,7 +95,6 @@ public class VersionInfo {
     }
 
     public VersionInfo changelog(@org.eclipse.jdt.annotation.Nullable String changelog) {
-
         this.changelog = changelog;
         return this;
     }
@@ -117,7 +115,6 @@ public class VersionInfo {
     }
 
     public VersionInfo targetAbi(@org.eclipse.jdt.annotation.Nullable String targetAbi) {
-
         this.targetAbi = targetAbi;
         return this;
     }
@@ -138,7 +135,6 @@ public class VersionInfo {
     }
 
     public VersionInfo sourceUrl(@org.eclipse.jdt.annotation.Nullable String sourceUrl) {
-
         this.sourceUrl = sourceUrl;
         return this;
     }
@@ -159,7 +155,6 @@ public class VersionInfo {
     }
 
     public VersionInfo checksum(@org.eclipse.jdt.annotation.Nullable String checksum) {
-
         this.checksum = checksum;
         return this;
     }
@@ -180,7 +175,6 @@ public class VersionInfo {
     }
 
     public VersionInfo timestamp(@org.eclipse.jdt.annotation.Nullable String timestamp) {
-
         this.timestamp = timestamp;
         return this;
     }
@@ -201,7 +195,6 @@ public class VersionInfo {
     }
 
     public VersionInfo repositoryName(@org.eclipse.jdt.annotation.Nullable String repositoryName) {
-
         this.repositoryName = repositoryName;
         return this;
     }
@@ -222,7 +215,6 @@ public class VersionInfo {
     }
 
     public VersionInfo repositoryUrl(@org.eclipse.jdt.annotation.Nullable String repositoryUrl) {
-
         this.repositoryUrl = repositoryUrl;
         return this;
     }

@@ -82,7 +82,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile container(@org.eclipse.jdt.annotation.Nullable String container) {
-
         this.container = container;
         return this;
     }
@@ -103,7 +102,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile type(@org.eclipse.jdt.annotation.Nullable DlnaProfileType type) {
-
         this.type = type;
         return this;
     }
@@ -124,7 +122,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile videoCodec(@org.eclipse.jdt.annotation.Nullable String videoCodec) {
-
         this.videoCodec = videoCodec;
         return this;
     }
@@ -145,7 +142,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile audioCodec(@org.eclipse.jdt.annotation.Nullable String audioCodec) {
-
         this.audioCodec = audioCodec;
         return this;
     }
@@ -166,7 +162,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile protocol(@org.eclipse.jdt.annotation.Nullable MediaStreamProtocol protocol) {
-
         this.protocol = protocol;
         return this;
     }
@@ -188,7 +183,6 @@ public class TranscodingProfile {
 
     public TranscodingProfile estimateContentLength(
             @org.eclipse.jdt.annotation.Nullable Boolean estimateContentLength) {
-
         this.estimateContentLength = estimateContentLength;
         return this;
     }
@@ -209,7 +203,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile enableMpegtsM2TsMode(@org.eclipse.jdt.annotation.Nullable Boolean enableMpegtsM2TsMode) {
-
         this.enableMpegtsM2TsMode = enableMpegtsM2TsMode;
         return this;
     }
@@ -231,7 +224,6 @@ public class TranscodingProfile {
 
     public TranscodingProfile transcodeSeekInfo(
             @org.eclipse.jdt.annotation.Nullable TranscodeSeekInfo transcodeSeekInfo) {
-
         this.transcodeSeekInfo = transcodeSeekInfo;
         return this;
     }
@@ -252,7 +244,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile copyTimestamps(@org.eclipse.jdt.annotation.Nullable Boolean copyTimestamps) {
-
         this.copyTimestamps = copyTimestamps;
         return this;
     }
@@ -273,7 +264,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile context(@org.eclipse.jdt.annotation.Nullable EncodingContext context) {
-
         this.context = context;
         return this;
     }
@@ -295,7 +285,6 @@ public class TranscodingProfile {
 
     public TranscodingProfile enableSubtitlesInManifest(
             @org.eclipse.jdt.annotation.Nullable Boolean enableSubtitlesInManifest) {
-
         this.enableSubtitlesInManifest = enableSubtitlesInManifest;
         return this;
     }
@@ -316,7 +305,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile maxAudioChannels(@org.eclipse.jdt.annotation.Nullable String maxAudioChannels) {
-
         this.maxAudioChannels = maxAudioChannels;
         return this;
     }
@@ -337,7 +325,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile minSegments(@org.eclipse.jdt.annotation.Nullable Integer minSegments) {
-
         this.minSegments = minSegments;
         return this;
     }
@@ -358,7 +345,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile segmentLength(@org.eclipse.jdt.annotation.Nullable Integer segmentLength) {
-
         this.segmentLength = segmentLength;
         return this;
     }
@@ -379,7 +365,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile breakOnNonKeyFrames(@org.eclipse.jdt.annotation.Nullable Boolean breakOnNonKeyFrames) {
-
         this.breakOnNonKeyFrames = breakOnNonKeyFrames;
         return this;
     }
@@ -400,7 +385,6 @@ public class TranscodingProfile {
     }
 
     public TranscodingProfile conditions(@org.eclipse.jdt.annotation.Nullable List<ProfileCondition> conditions) {
-
         this.conditions = conditions;
         return this;
     }
@@ -430,7 +414,6 @@ public class TranscodingProfile {
 
     public TranscodingProfile enableAudioVbrEncoding(
             @org.eclipse.jdt.annotation.Nullable Boolean enableAudioVbrEncoding) {
-
         this.enableAudioVbrEncoding = enableAudioVbrEncoding;
         return this;
     }

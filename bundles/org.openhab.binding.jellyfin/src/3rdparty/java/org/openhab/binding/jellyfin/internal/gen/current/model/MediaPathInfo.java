@@ -31,7 +31,6 @@ public class MediaPathInfo {
     }
 
     public MediaPathInfo path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }

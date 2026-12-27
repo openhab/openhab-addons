@@ -44,7 +44,6 @@ public class UploadSubtitleDto {
     }
 
     public UploadSubtitleDto language(@org.eclipse.jdt.annotation.NonNull String language) {
-
         this.language = language;
         return this;
     }
@@ -67,7 +66,6 @@ public class UploadSubtitleDto {
     }
 
     public UploadSubtitleDto format(@org.eclipse.jdt.annotation.NonNull String format) {
-
         this.format = format;
         return this;
     }
@@ -90,7 +88,6 @@ public class UploadSubtitleDto {
     }
 
     public UploadSubtitleDto isForced(@org.eclipse.jdt.annotation.NonNull Boolean isForced) {
-
         this.isForced = isForced;
         return this;
     }
@@ -113,7 +110,6 @@ public class UploadSubtitleDto {
     }
 
     public UploadSubtitleDto isHearingImpaired(@org.eclipse.jdt.annotation.NonNull Boolean isHearingImpaired) {
-
         this.isHearingImpaired = isHearingImpaired;
         return this;
     }
@@ -136,7 +132,6 @@ public class UploadSubtitleDto {
     }
 
     public UploadSubtitleDto data(@org.eclipse.jdt.annotation.NonNull String data) {
-
         this.data = data;
         return this;
     }

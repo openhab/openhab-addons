@@ -42,7 +42,6 @@ public class ContainerProfile {
     }
 
     public ContainerProfile type(@org.eclipse.jdt.annotation.Nullable DlnaProfileType type) {
-
         this.type = type;
         return this;
     }
@@ -63,7 +62,6 @@ public class ContainerProfile {
     }
 
     public ContainerProfile conditions(@org.eclipse.jdt.annotation.Nullable List<ProfileCondition> conditions) {
-
         this.conditions = conditions;
         return this;
     }
@@ -92,7 +90,6 @@ public class ContainerProfile {
     }
 
     public ContainerProfile container(@org.eclipse.jdt.annotation.Nullable String container) {
-
         this.container = container;
         return this;
     }
@@ -113,7 +110,6 @@ public class ContainerProfile {
     }
 
     public ContainerProfile subContainer(@org.eclipse.jdt.annotation.Nullable String subContainer) {
-
         this.subContainer = subContainer;
         return this;
     }

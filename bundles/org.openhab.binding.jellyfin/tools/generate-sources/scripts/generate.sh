@@ -111,6 +111,8 @@ VERSIONS=("10.11.6")
 VERSION_ALIAS=("current")
 
 DOCKER_VOLUME_WORK="/work"
+DOCKER_CONFIG="${DOCKER_VOLUME_WORK}/$(realpath --relative-to="${ROOT}" "${ROOT}/${OPENAPI_JAVA_CONFIG}")"
+DOCKER_TEMPLATE_DIR="${DOCKER_VOLUME_WORK}/$(realpath --relative-to="${ROOT}" "${ROOT}/${TEMPLATE_DIR}")"
 
 OPENAPI_SPECIFICATION_DIR="tools/generate-sources/scripts/specifications"
 
@@ -208,7 +210,8 @@ for i in "${VERSIONS[@]}"; do
         --global-property apiDocs=false,modelDocs=false,apiTests=false,modelTests=false \
         --api-package ${PACKAGE_API} \
         --model-package ${PACKAGE_MODEL} \
-        --config ${OPENAPI_JAVA_CONFIG} \
+        --config "${DOCKER_CONFIG}" \
+        --template-dir "${DOCKER_TEMPLATE_DIR}" \
         --input-spec ${OPENAPI_SPECIFICATION_DIR}/yaml/$(basename ${FILENAME_YAML_INPUT}) -o ${DOCKER_VOLUME_WORK}/$(realpath --relative-to=${ROOT} ${OUTPUT}) \
         >/dev/null
 

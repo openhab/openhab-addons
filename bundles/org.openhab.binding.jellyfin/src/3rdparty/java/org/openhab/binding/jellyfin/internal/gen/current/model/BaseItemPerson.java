@@ -47,7 +47,6 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -68,7 +67,6 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -89,7 +87,6 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson role(@org.eclipse.jdt.annotation.Nullable String role) {
-
         this.role = role;
         return this;
     }
@@ -110,7 +107,6 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson type(@org.eclipse.jdt.annotation.Nullable PersonKind type) {
-
         this.type = type;
         return this;
     }
@@ -131,7 +127,6 @@ public class BaseItemPerson {
     }
 
     public BaseItemPerson primaryImageTag(@org.eclipse.jdt.annotation.Nullable String primaryImageTag) {
-
         this.primaryImageTag = primaryImageTag;
         return this;
     }
@@ -153,7 +148,6 @@ public class BaseItemPerson {
 
     public BaseItemPerson imageBlurHashes(
             @org.eclipse.jdt.annotation.Nullable BaseItemPersonImageBlurHashes imageBlurHashes) {
-
         this.imageBlurHashes = imageBlurHashes;
         return this;
     }

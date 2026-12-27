@@ -71,7 +71,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes primary(@org.eclipse.jdt.annotation.Nullable Map<String, String> primary) {
-
         this.primary = primary;
         return this;
     }
@@ -100,7 +99,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes art(@org.eclipse.jdt.annotation.Nullable Map<String, String> art) {
-
         this.art = art;
         return this;
     }
@@ -129,7 +127,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes backdrop(@org.eclipse.jdt.annotation.Nullable Map<String, String> backdrop) {
-
         this.backdrop = backdrop;
         return this;
     }
@@ -158,7 +155,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes banner(@org.eclipse.jdt.annotation.Nullable Map<String, String> banner) {
-
         this.banner = banner;
         return this;
     }
@@ -187,7 +183,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes logo(@org.eclipse.jdt.annotation.Nullable Map<String, String> logo) {
-
         this.logo = logo;
         return this;
     }
@@ -216,7 +211,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes thumb(@org.eclipse.jdt.annotation.Nullable Map<String, String> thumb) {
-
         this.thumb = thumb;
         return this;
     }
@@ -245,7 +239,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes disc(@org.eclipse.jdt.annotation.Nullable Map<String, String> disc) {
-
         this.disc = disc;
         return this;
     }
@@ -274,7 +267,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes box(@org.eclipse.jdt.annotation.Nullable Map<String, String> box) {
-
         this.box = box;
         return this;
     }
@@ -304,7 +296,6 @@ public class BaseItemPersonImageBlurHashes {
 
     public BaseItemPersonImageBlurHashes screenshot(
             @org.eclipse.jdt.annotation.Nullable Map<String, String> screenshot) {
-
         this.screenshot = screenshot;
         return this;
     }
@@ -333,7 +324,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes menu(@org.eclipse.jdt.annotation.Nullable Map<String, String> menu) {
-
         this.menu = menu;
         return this;
     }
@@ -362,7 +352,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes chapter(@org.eclipse.jdt.annotation.Nullable Map<String, String> chapter) {
-
         this.chapter = chapter;
         return this;
     }
@@ -391,7 +380,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes boxRear(@org.eclipse.jdt.annotation.Nullable Map<String, String> boxRear) {
-
         this.boxRear = boxRear;
         return this;
     }
@@ -420,7 +408,6 @@ public class BaseItemPersonImageBlurHashes {
     }
 
     public BaseItemPersonImageBlurHashes profile(@org.eclipse.jdt.annotation.Nullable Map<String, String> profile) {
-
         this.profile = profile;
         return this;
     }

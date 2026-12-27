@@ -44,7 +44,6 @@ public class MediaSegmentDto {
     }
 
     public MediaSegmentDto id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -65,7 +64,6 @@ public class MediaSegmentDto {
     }
 
     public MediaSegmentDto itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -86,7 +84,6 @@ public class MediaSegmentDto {
     }
 
     public MediaSegmentDto type(@org.eclipse.jdt.annotation.Nullable MediaSegmentType type) {
-
         this.type = type;
         return this;
     }
@@ -107,7 +104,6 @@ public class MediaSegmentDto {
     }
 
     public MediaSegmentDto startTicks(@org.eclipse.jdt.annotation.Nullable Long startTicks) {
-
         this.startTicks = startTicks;
         return this;
     }
@@ -128,7 +124,6 @@ public class MediaSegmentDto {
     }
 
     public MediaSegmentDto endTicks(@org.eclipse.jdt.annotation.Nullable Long endTicks) {
-
         this.endTicks = endTicks;
         return this;
     }

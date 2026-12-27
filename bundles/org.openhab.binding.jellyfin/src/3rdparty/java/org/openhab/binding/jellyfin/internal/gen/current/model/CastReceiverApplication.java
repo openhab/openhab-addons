@@ -34,7 +34,6 @@ public class CastReceiverApplication {
     }
 
     public CastReceiverApplication id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -55,7 +54,6 @@ public class CastReceiverApplication {
     }
 
     public CastReceiverApplication name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }

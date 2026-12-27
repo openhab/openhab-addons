@@ -37,7 +37,6 @@ public class RepositoryInfo {
     }
 
     public RepositoryInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -58,7 +57,6 @@ public class RepositoryInfo {
     }
 
     public RepositoryInfo url(@org.eclipse.jdt.annotation.Nullable String url) {
-
         this.url = url;
         return this;
     }
@@ -79,7 +77,6 @@ public class RepositoryInfo {
     }
 
     public RepositoryInfo enabled(@org.eclipse.jdt.annotation.Nullable Boolean enabled) {
-
         this.enabled = enabled;
         return this;
     }

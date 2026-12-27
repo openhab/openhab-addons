@@ -55,7 +55,6 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate reason(@org.eclipse.jdt.annotation.Nullable PlayQueueUpdateReason reason) {
-
         this.reason = reason;
         return this;
     }
@@ -76,7 +75,6 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate lastUpdate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastUpdate) {
-
         this.lastUpdate = lastUpdate;
         return this;
     }
@@ -97,7 +95,6 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate playlist(@org.eclipse.jdt.annotation.Nullable List<SyncPlayQueueItem> playlist) {
-
         this.playlist = playlist;
         return this;
     }
@@ -126,7 +123,6 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate playingItemIndex(@org.eclipse.jdt.annotation.Nullable Integer playingItemIndex) {
-
         this.playingItemIndex = playingItemIndex;
         return this;
     }
@@ -147,7 +143,6 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate startPositionTicks(@org.eclipse.jdt.annotation.Nullable Long startPositionTicks) {
-
         this.startPositionTicks = startPositionTicks;
         return this;
     }
@@ -168,7 +163,6 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate isPlaying(@org.eclipse.jdt.annotation.Nullable Boolean isPlaying) {
-
         this.isPlaying = isPlaying;
         return this;
     }
@@ -189,7 +183,6 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate shuffleMode(@org.eclipse.jdt.annotation.Nullable GroupShuffleMode shuffleMode) {
-
         this.shuffleMode = shuffleMode;
         return this;
     }
@@ -210,7 +203,6 @@ public class PlayQueueUpdate {
     }
 
     public PlayQueueUpdate repeatMode(@org.eclipse.jdt.annotation.Nullable GroupRepeatMode repeatMode) {
-
         this.repeatMode = repeatMode;
         return this;
     }

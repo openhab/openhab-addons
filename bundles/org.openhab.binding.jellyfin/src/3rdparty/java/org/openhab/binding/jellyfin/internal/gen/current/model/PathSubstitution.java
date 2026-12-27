@@ -34,7 +34,6 @@ public class PathSubstitution {
     }
 
     public PathSubstitution from(@org.eclipse.jdt.annotation.Nullable String from) {
-
         this.from = from;
         return this;
     }
@@ -55,7 +54,6 @@ public class PathSubstitution {
     }
 
     public PathSubstitution to(@org.eclipse.jdt.annotation.Nullable String to) {
-
         this.to = to;
         return this;
     }

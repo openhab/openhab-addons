@@ -43,7 +43,6 @@ public class FolderStorageDto {
     }
 
     public FolderStorageDto path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -64,7 +63,6 @@ public class FolderStorageDto {
     }
 
     public FolderStorageDto freeSpace(@org.eclipse.jdt.annotation.Nullable Long freeSpace) {
-
         this.freeSpace = freeSpace;
         return this;
     }
@@ -86,7 +84,6 @@ public class FolderStorageDto {
     }
 
     public FolderStorageDto usedSpace(@org.eclipse.jdt.annotation.Nullable Long usedSpace) {
-
         this.usedSpace = usedSpace;
         return this;
     }
@@ -108,7 +105,6 @@ public class FolderStorageDto {
     }
 
     public FolderStorageDto storageType(@org.eclipse.jdt.annotation.Nullable String storageType) {
-
         this.storageType = storageType;
         return this;
     }
@@ -129,7 +125,6 @@ public class FolderStorageDto {
     }
 
     public FolderStorageDto deviceId(@org.eclipse.jdt.annotation.Nullable String deviceId) {
-
         this.deviceId = deviceId;
         return this;
     }

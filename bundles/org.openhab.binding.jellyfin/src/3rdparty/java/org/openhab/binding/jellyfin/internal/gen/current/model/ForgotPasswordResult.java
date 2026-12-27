@@ -38,7 +38,6 @@ public class ForgotPasswordResult {
     }
 
     public ForgotPasswordResult action(@org.eclipse.jdt.annotation.Nullable ForgotPasswordAction action) {
-
         this.action = action;
         return this;
     }
@@ -59,7 +58,6 @@ public class ForgotPasswordResult {
     }
 
     public ForgotPasswordResult pinFile(@org.eclipse.jdt.annotation.Nullable String pinFile) {
-
         this.pinFile = pinFile;
         return this;
     }
@@ -81,7 +79,6 @@ public class ForgotPasswordResult {
 
     public ForgotPasswordResult pinExpirationDate(
             @org.eclipse.jdt.annotation.Nullable OffsetDateTime pinExpirationDate) {
-
         this.pinExpirationDate = pinExpirationDate;
         return this;
     }

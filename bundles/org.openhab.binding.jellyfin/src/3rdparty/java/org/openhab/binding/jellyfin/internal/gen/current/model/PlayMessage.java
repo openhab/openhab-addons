@@ -48,7 +48,6 @@ public class PlayMessage {
     }
 
     public PlayMessage data(@org.eclipse.jdt.annotation.Nullable PlayRequest data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class PlayMessage {
     }
 
     public PlayMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

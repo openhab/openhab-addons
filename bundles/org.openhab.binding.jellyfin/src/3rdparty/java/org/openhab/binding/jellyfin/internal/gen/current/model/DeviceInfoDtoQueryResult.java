@@ -39,7 +39,6 @@ public class DeviceInfoDtoQueryResult {
     }
 
     public DeviceInfoDtoQueryResult items(@org.eclipse.jdt.annotation.Nullable List<DeviceInfoDto> items) {
-
         this.items = items;
         return this;
     }
@@ -68,7 +67,6 @@ public class DeviceInfoDtoQueryResult {
     }
 
     public DeviceInfoDtoQueryResult totalRecordCount(@org.eclipse.jdt.annotation.Nullable Integer totalRecordCount) {
-
         this.totalRecordCount = totalRecordCount;
         return this;
     }
@@ -89,7 +87,6 @@ public class DeviceInfoDtoQueryResult {
     }
 
     public DeviceInfoDtoQueryResult startIndex(@org.eclipse.jdt.annotation.Nullable Integer startIndex) {
-
         this.startIndex = startIndex;
         return this;
     }

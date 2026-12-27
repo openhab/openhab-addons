@@ -36,7 +36,6 @@ public class ImageProviderInfo {
     }
 
     public ImageProviderInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -57,7 +56,6 @@ public class ImageProviderInfo {
     }
 
     public ImageProviderInfo supportedImages(@org.eclipse.jdt.annotation.Nullable List<ImageType> supportedImages) {
-
         this.supportedImages = supportedImages;
         return this;
     }

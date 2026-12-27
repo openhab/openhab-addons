@@ -125,7 +125,6 @@ public class SystemInfo {
     }
 
     public SystemInfo localAddress(@org.eclipse.jdt.annotation.Nullable String localAddress) {
-
         this.localAddress = localAddress;
         return this;
     }
@@ -146,7 +145,6 @@ public class SystemInfo {
     }
 
     public SystemInfo serverName(@org.eclipse.jdt.annotation.Nullable String serverName) {
-
         this.serverName = serverName;
         return this;
     }
@@ -167,7 +165,6 @@ public class SystemInfo {
     }
 
     public SystemInfo version(@org.eclipse.jdt.annotation.Nullable String version) {
-
         this.version = version;
         return this;
     }
@@ -188,7 +185,6 @@ public class SystemInfo {
     }
 
     public SystemInfo productName(@org.eclipse.jdt.annotation.Nullable String productName) {
-
         this.productName = productName;
         return this;
     }
@@ -210,7 +206,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo operatingSystem(@org.eclipse.jdt.annotation.Nullable String operatingSystem) {
-
         this.operatingSystem = operatingSystem;
         return this;
     }
@@ -234,7 +229,6 @@ public class SystemInfo {
     }
 
     public SystemInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -255,7 +249,6 @@ public class SystemInfo {
     }
 
     public SystemInfo startupWizardCompleted(@org.eclipse.jdt.annotation.Nullable Boolean startupWizardCompleted) {
-
         this.startupWizardCompleted = startupWizardCompleted;
         return this;
     }
@@ -278,7 +271,6 @@ public class SystemInfo {
     @Deprecated
     public SystemInfo operatingSystemDisplayName(
             @org.eclipse.jdt.annotation.Nullable String operatingSystemDisplayName) {
-
         this.operatingSystemDisplayName = operatingSystemDisplayName;
         return this;
     }
@@ -302,7 +294,6 @@ public class SystemInfo {
     }
 
     public SystemInfo packageName(@org.eclipse.jdt.annotation.Nullable String packageName) {
-
         this.packageName = packageName;
         return this;
     }
@@ -323,7 +314,6 @@ public class SystemInfo {
     }
 
     public SystemInfo hasPendingRestart(@org.eclipse.jdt.annotation.Nullable Boolean hasPendingRestart) {
-
         this.hasPendingRestart = hasPendingRestart;
         return this;
     }
@@ -344,7 +334,6 @@ public class SystemInfo {
     }
 
     public SystemInfo isShuttingDown(@org.eclipse.jdt.annotation.Nullable Boolean isShuttingDown) {
-
         this.isShuttingDown = isShuttingDown;
         return this;
     }
@@ -365,7 +354,6 @@ public class SystemInfo {
     }
 
     public SystemInfo supportsLibraryMonitor(@org.eclipse.jdt.annotation.Nullable Boolean supportsLibraryMonitor) {
-
         this.supportsLibraryMonitor = supportsLibraryMonitor;
         return this;
     }
@@ -386,7 +374,6 @@ public class SystemInfo {
     }
 
     public SystemInfo webSocketPortNumber(@org.eclipse.jdt.annotation.Nullable Integer webSocketPortNumber) {
-
         this.webSocketPortNumber = webSocketPortNumber;
         return this;
     }
@@ -408,7 +395,6 @@ public class SystemInfo {
 
     public SystemInfo completedInstallations(
             @org.eclipse.jdt.annotation.Nullable List<InstallationInfo> completedInstallations) {
-
         this.completedInstallations = completedInstallations;
         return this;
     }
@@ -439,7 +425,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo canSelfRestart(@org.eclipse.jdt.annotation.Nullable Boolean canSelfRestart) {
-
         this.canSelfRestart = canSelfRestart;
         return this;
     }
@@ -464,7 +449,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo canLaunchWebBrowser(@org.eclipse.jdt.annotation.Nullable Boolean canLaunchWebBrowser) {
-
         this.canLaunchWebBrowser = canLaunchWebBrowser;
         return this;
     }
@@ -489,7 +473,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo programDataPath(@org.eclipse.jdt.annotation.Nullable String programDataPath) {
-
         this.programDataPath = programDataPath;
         return this;
     }
@@ -514,7 +497,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo webPath(@org.eclipse.jdt.annotation.Nullable String webPath) {
-
         this.webPath = webPath;
         return this;
     }
@@ -539,7 +521,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo itemsByNamePath(@org.eclipse.jdt.annotation.Nullable String itemsByNamePath) {
-
         this.itemsByNamePath = itemsByNamePath;
         return this;
     }
@@ -564,7 +545,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo cachePath(@org.eclipse.jdt.annotation.Nullable String cachePath) {
-
         this.cachePath = cachePath;
         return this;
     }
@@ -589,7 +569,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo logPath(@org.eclipse.jdt.annotation.Nullable String logPath) {
-
         this.logPath = logPath;
         return this;
     }
@@ -614,7 +593,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo internalMetadataPath(@org.eclipse.jdt.annotation.Nullable String internalMetadataPath) {
-
         this.internalMetadataPath = internalMetadataPath;
         return this;
     }
@@ -639,7 +617,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo transcodingTempPath(@org.eclipse.jdt.annotation.Nullable String transcodingTempPath) {
-
         this.transcodingTempPath = transcodingTempPath;
         return this;
     }
@@ -664,7 +641,6 @@ public class SystemInfo {
 
     public SystemInfo castReceiverApplications(
             @org.eclipse.jdt.annotation.Nullable List<CastReceiverApplication> castReceiverApplications) {
-
         this.castReceiverApplications = castReceiverApplications;
         return this;
     }
@@ -695,7 +671,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo hasUpdateAvailable(@org.eclipse.jdt.annotation.Nullable Boolean hasUpdateAvailable) {
-
         this.hasUpdateAvailable = hasUpdateAvailable;
         return this;
     }
@@ -720,7 +695,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo encoderLocation(@org.eclipse.jdt.annotation.Nullable String encoderLocation) {
-
         this.encoderLocation = encoderLocation;
         return this;
     }
@@ -745,7 +719,6 @@ public class SystemInfo {
 
     @Deprecated
     public SystemInfo systemArchitecture(@org.eclipse.jdt.annotation.Nullable String systemArchitecture) {
-
         this.systemArchitecture = systemArchitecture;
         return this;
     }

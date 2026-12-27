@@ -34,7 +34,6 @@ public class CustomDatabaseOption {
     }
 
     public CustomDatabaseOption key(@org.eclipse.jdt.annotation.Nullable String key) {
-
         this.key = key;
         return this;
     }
@@ -55,7 +54,6 @@ public class CustomDatabaseOption {
     }
 
     public CustomDatabaseOption value(@org.eclipse.jdt.annotation.Nullable String value) {
-
         this.value = value;
         return this;
     }

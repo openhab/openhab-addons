@@ -40,7 +40,6 @@ public class DirectPlayProfile {
     }
 
     public DirectPlayProfile container(@org.eclipse.jdt.annotation.Nullable String container) {
-
         this.container = container;
         return this;
     }
@@ -61,7 +60,6 @@ public class DirectPlayProfile {
     }
 
     public DirectPlayProfile audioCodec(@org.eclipse.jdt.annotation.Nullable String audioCodec) {
-
         this.audioCodec = audioCodec;
         return this;
     }
@@ -82,7 +80,6 @@ public class DirectPlayProfile {
     }
 
     public DirectPlayProfile videoCodec(@org.eclipse.jdt.annotation.Nullable String videoCodec) {
-
         this.videoCodec = videoCodec;
         return this;
     }
@@ -103,7 +100,6 @@ public class DirectPlayProfile {
     }
 
     public DirectPlayProfile type(@org.eclipse.jdt.annotation.Nullable DlnaProfileType type) {
-
         this.type = type;
         return this;
     }

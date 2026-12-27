@@ -36,7 +36,6 @@ public class SearchHintResult {
     }
 
     public SearchHintResult searchHints(@org.eclipse.jdt.annotation.Nullable List<SearchHint> searchHints) {
-
         this.searchHints = searchHints;
         return this;
     }
@@ -65,7 +64,6 @@ public class SearchHintResult {
     }
 
     public SearchHintResult totalRecordCount(@org.eclipse.jdt.annotation.Nullable Integer totalRecordCount) {
-
         this.totalRecordCount = totalRecordCount;
         return this;
     }

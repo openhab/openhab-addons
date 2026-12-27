@@ -49,7 +49,6 @@ public class MediaAttachment {
     }
 
     public MediaAttachment codec(@org.eclipse.jdt.annotation.Nullable String codec) {
-
         this.codec = codec;
         return this;
     }
@@ -70,7 +69,6 @@ public class MediaAttachment {
     }
 
     public MediaAttachment codecTag(@org.eclipse.jdt.annotation.Nullable String codecTag) {
-
         this.codecTag = codecTag;
         return this;
     }
@@ -91,7 +89,6 @@ public class MediaAttachment {
     }
 
     public MediaAttachment comment(@org.eclipse.jdt.annotation.Nullable String comment) {
-
         this.comment = comment;
         return this;
     }
@@ -112,7 +109,6 @@ public class MediaAttachment {
     }
 
     public MediaAttachment index(@org.eclipse.jdt.annotation.Nullable Integer index) {
-
         this.index = index;
         return this;
     }
@@ -133,7 +129,6 @@ public class MediaAttachment {
     }
 
     public MediaAttachment fileName(@org.eclipse.jdt.annotation.Nullable String fileName) {
-
         this.fileName = fileName;
         return this;
     }
@@ -154,7 +149,6 @@ public class MediaAttachment {
     }
 
     public MediaAttachment mimeType(@org.eclipse.jdt.annotation.Nullable String mimeType) {
-
         this.mimeType = mimeType;
         return this;
     }
@@ -175,7 +169,6 @@ public class MediaAttachment {
     }
 
     public MediaAttachment deliveryUrl(@org.eclipse.jdt.annotation.Nullable String deliveryUrl) {
-
         this.deliveryUrl = deliveryUrl;
         return this;
     }

@@ -45,7 +45,6 @@ public class OutboundKeepAliveMessage {
     }
 
     public OutboundKeepAliveMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

@@ -37,7 +37,6 @@ public class RemoteLyricInfoDto {
     }
 
     public RemoteLyricInfoDto id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -58,7 +57,6 @@ public class RemoteLyricInfoDto {
     }
 
     public RemoteLyricInfoDto providerName(@org.eclipse.jdt.annotation.Nullable String providerName) {
-
         this.providerName = providerName;
         return this;
     }
@@ -79,7 +77,6 @@ public class RemoteLyricInfoDto {
     }
 
     public RemoteLyricInfoDto lyrics(@org.eclipse.jdt.annotation.Nullable LyricDto lyrics) {
-
         this.lyrics = lyrics;
         return this;
     }

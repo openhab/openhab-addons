@@ -64,7 +64,6 @@ public class AccessSchedule {
     }
 
     public AccessSchedule userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -85,7 +84,6 @@ public class AccessSchedule {
     }
 
     public AccessSchedule dayOfWeek(@org.eclipse.jdt.annotation.Nullable DynamicDayOfWeek dayOfWeek) {
-
         this.dayOfWeek = dayOfWeek;
         return this;
     }
@@ -106,7 +104,6 @@ public class AccessSchedule {
     }
 
     public AccessSchedule startHour(@org.eclipse.jdt.annotation.Nullable Double startHour) {
-
         this.startHour = startHour;
         return this;
     }
@@ -127,7 +124,6 @@ public class AccessSchedule {
     }
 
     public AccessSchedule endHour(@org.eclipse.jdt.annotation.Nullable Double endHour) {
-
         this.endHour = endHour;
         return this;
     }

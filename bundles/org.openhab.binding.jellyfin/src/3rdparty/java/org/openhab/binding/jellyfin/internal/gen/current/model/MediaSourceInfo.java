@@ -168,7 +168,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo protocol(@org.eclipse.jdt.annotation.Nullable MediaProtocol protocol) {
-
         this.protocol = protocol;
         return this;
     }
@@ -189,7 +188,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -210,7 +208,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -231,7 +228,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo encoderPath(@org.eclipse.jdt.annotation.Nullable String encoderPath) {
-
         this.encoderPath = encoderPath;
         return this;
     }
@@ -252,7 +248,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo encoderProtocol(@org.eclipse.jdt.annotation.Nullable MediaProtocol encoderProtocol) {
-
         this.encoderProtocol = encoderProtocol;
         return this;
     }
@@ -273,7 +268,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo type(@org.eclipse.jdt.annotation.Nullable MediaSourceType type) {
-
         this.type = type;
         return this;
     }
@@ -294,7 +288,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo container(@org.eclipse.jdt.annotation.Nullable String container) {
-
         this.container = container;
         return this;
     }
@@ -315,7 +308,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo size(@org.eclipse.jdt.annotation.Nullable Long size) {
-
         this.size = size;
         return this;
     }
@@ -336,7 +328,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -357,7 +348,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo isRemote(@org.eclipse.jdt.annotation.Nullable Boolean isRemote) {
-
         this.isRemote = isRemote;
         return this;
     }
@@ -378,7 +368,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo etag(@org.eclipse.jdt.annotation.Nullable String etag) {
-
         this.etag = etag;
         return this;
     }
@@ -399,7 +388,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo runTimeTicks(@org.eclipse.jdt.annotation.Nullable Long runTimeTicks) {
-
         this.runTimeTicks = runTimeTicks;
         return this;
     }
@@ -420,7 +408,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo readAtNativeFramerate(@org.eclipse.jdt.annotation.Nullable Boolean readAtNativeFramerate) {
-
         this.readAtNativeFramerate = readAtNativeFramerate;
         return this;
     }
@@ -441,7 +428,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo ignoreDts(@org.eclipse.jdt.annotation.Nullable Boolean ignoreDts) {
-
         this.ignoreDts = ignoreDts;
         return this;
     }
@@ -462,7 +448,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo ignoreIndex(@org.eclipse.jdt.annotation.Nullable Boolean ignoreIndex) {
-
         this.ignoreIndex = ignoreIndex;
         return this;
     }
@@ -483,7 +468,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo genPtsInput(@org.eclipse.jdt.annotation.Nullable Boolean genPtsInput) {
-
         this.genPtsInput = genPtsInput;
         return this;
     }
@@ -504,7 +488,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo supportsTranscoding(@org.eclipse.jdt.annotation.Nullable Boolean supportsTranscoding) {
-
         this.supportsTranscoding = supportsTranscoding;
         return this;
     }
@@ -525,7 +508,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo supportsDirectStream(@org.eclipse.jdt.annotation.Nullable Boolean supportsDirectStream) {
-
         this.supportsDirectStream = supportsDirectStream;
         return this;
     }
@@ -546,7 +528,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo supportsDirectPlay(@org.eclipse.jdt.annotation.Nullable Boolean supportsDirectPlay) {
-
         this.supportsDirectPlay = supportsDirectPlay;
         return this;
     }
@@ -567,7 +548,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo isInfiniteStream(@org.eclipse.jdt.annotation.Nullable Boolean isInfiniteStream) {
-
         this.isInfiniteStream = isInfiniteStream;
         return this;
     }
@@ -589,7 +569,6 @@ public class MediaSourceInfo {
 
     public MediaSourceInfo useMostCompatibleTranscodingProfile(
             @org.eclipse.jdt.annotation.Nullable Boolean useMostCompatibleTranscodingProfile) {
-
         this.useMostCompatibleTranscodingProfile = useMostCompatibleTranscodingProfile;
         return this;
     }
@@ -611,7 +590,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo requiresOpening(@org.eclipse.jdt.annotation.Nullable Boolean requiresOpening) {
-
         this.requiresOpening = requiresOpening;
         return this;
     }
@@ -632,7 +610,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo openToken(@org.eclipse.jdt.annotation.Nullable String openToken) {
-
         this.openToken = openToken;
         return this;
     }
@@ -653,7 +630,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo requiresClosing(@org.eclipse.jdt.annotation.Nullable Boolean requiresClosing) {
-
         this.requiresClosing = requiresClosing;
         return this;
     }
@@ -674,7 +650,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo liveStreamId(@org.eclipse.jdt.annotation.Nullable String liveStreamId) {
-
         this.liveStreamId = liveStreamId;
         return this;
     }
@@ -695,7 +670,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo bufferMs(@org.eclipse.jdt.annotation.Nullable Integer bufferMs) {
-
         this.bufferMs = bufferMs;
         return this;
     }
@@ -716,7 +690,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo requiresLooping(@org.eclipse.jdt.annotation.Nullable Boolean requiresLooping) {
-
         this.requiresLooping = requiresLooping;
         return this;
     }
@@ -737,7 +710,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo supportsProbing(@org.eclipse.jdt.annotation.Nullable Boolean supportsProbing) {
-
         this.supportsProbing = supportsProbing;
         return this;
     }
@@ -758,7 +730,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo videoType(@org.eclipse.jdt.annotation.Nullable VideoType videoType) {
-
         this.videoType = videoType;
         return this;
     }
@@ -779,7 +750,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo isoType(@org.eclipse.jdt.annotation.Nullable IsoType isoType) {
-
         this.isoType = isoType;
         return this;
     }
@@ -800,7 +770,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo video3DFormat(@org.eclipse.jdt.annotation.Nullable Video3DFormat video3DFormat) {
-
         this.video3DFormat = video3DFormat;
         return this;
     }
@@ -821,7 +790,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo mediaStreams(@org.eclipse.jdt.annotation.Nullable List<MediaStream> mediaStreams) {
-
         this.mediaStreams = mediaStreams;
         return this;
     }
@@ -851,7 +819,6 @@ public class MediaSourceInfo {
 
     public MediaSourceInfo mediaAttachments(
             @org.eclipse.jdt.annotation.Nullable List<MediaAttachment> mediaAttachments) {
-
         this.mediaAttachments = mediaAttachments;
         return this;
     }
@@ -880,7 +847,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo formats(@org.eclipse.jdt.annotation.Nullable List<String> formats) {
-
         this.formats = formats;
         return this;
     }
@@ -909,7 +875,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo bitrate(@org.eclipse.jdt.annotation.Nullable Integer bitrate) {
-
         this.bitrate = bitrate;
         return this;
     }
@@ -931,7 +896,6 @@ public class MediaSourceInfo {
 
     public MediaSourceInfo fallbackMaxStreamingBitrate(
             @org.eclipse.jdt.annotation.Nullable Integer fallbackMaxStreamingBitrate) {
-
         this.fallbackMaxStreamingBitrate = fallbackMaxStreamingBitrate;
         return this;
     }
@@ -953,7 +917,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo timestamp(@org.eclipse.jdt.annotation.Nullable TransportStreamTimestamp timestamp) {
-
         this.timestamp = timestamp;
         return this;
     }
@@ -975,7 +938,6 @@ public class MediaSourceInfo {
 
     public MediaSourceInfo requiredHttpHeaders(
             @org.eclipse.jdt.annotation.Nullable Map<String, String> requiredHttpHeaders) {
-
         this.requiredHttpHeaders = requiredHttpHeaders;
         return this;
     }
@@ -1006,7 +968,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo transcodingUrl(@org.eclipse.jdt.annotation.Nullable String transcodingUrl) {
-
         this.transcodingUrl = transcodingUrl;
         return this;
     }
@@ -1028,7 +989,6 @@ public class MediaSourceInfo {
 
     public MediaSourceInfo transcodingSubProtocol(
             @org.eclipse.jdt.annotation.Nullable MediaStreamProtocol transcodingSubProtocol) {
-
         this.transcodingSubProtocol = transcodingSubProtocol;
         return this;
     }
@@ -1050,7 +1010,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo transcodingContainer(@org.eclipse.jdt.annotation.Nullable String transcodingContainer) {
-
         this.transcodingContainer = transcodingContainer;
         return this;
     }
@@ -1071,7 +1030,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo analyzeDurationMs(@org.eclipse.jdt.annotation.Nullable Integer analyzeDurationMs) {
-
         this.analyzeDurationMs = analyzeDurationMs;
         return this;
     }
@@ -1093,7 +1051,6 @@ public class MediaSourceInfo {
 
     public MediaSourceInfo defaultAudioStreamIndex(
             @org.eclipse.jdt.annotation.Nullable Integer defaultAudioStreamIndex) {
-
         this.defaultAudioStreamIndex = defaultAudioStreamIndex;
         return this;
     }
@@ -1115,7 +1072,6 @@ public class MediaSourceInfo {
 
     public MediaSourceInfo defaultSubtitleStreamIndex(
             @org.eclipse.jdt.annotation.Nullable Integer defaultSubtitleStreamIndex) {
-
         this.defaultSubtitleStreamIndex = defaultSubtitleStreamIndex;
         return this;
     }
@@ -1136,7 +1092,6 @@ public class MediaSourceInfo {
     }
 
     public MediaSourceInfo hasSegments(@org.eclipse.jdt.annotation.Nullable Boolean hasSegments) {
-
         this.hasSegments = hasSegments;
         return this;
     }

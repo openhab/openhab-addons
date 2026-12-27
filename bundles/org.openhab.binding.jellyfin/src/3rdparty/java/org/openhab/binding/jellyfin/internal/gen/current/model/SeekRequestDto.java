@@ -31,7 +31,6 @@ public class SeekRequestDto {
     }
 
     public SeekRequestDto positionTicks(@org.eclipse.jdt.annotation.Nullable Long positionTicks) {
-
         this.positionTicks = positionTicks;
         return this;
     }

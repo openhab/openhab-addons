@@ -48,7 +48,6 @@ public class ForceKeepAliveMessage {
     }
 
     public ForceKeepAliveMessage data(@org.eclipse.jdt.annotation.Nullable Integer data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class ForceKeepAliveMessage {
     }
 
     public ForceKeepAliveMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

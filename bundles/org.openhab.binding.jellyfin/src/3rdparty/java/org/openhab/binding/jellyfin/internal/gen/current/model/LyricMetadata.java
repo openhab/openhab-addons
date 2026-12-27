@@ -58,7 +58,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata artist(@org.eclipse.jdt.annotation.Nullable String artist) {
-
         this.artist = artist;
         return this;
     }
@@ -79,7 +78,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata album(@org.eclipse.jdt.annotation.Nullable String album) {
-
         this.album = album;
         return this;
     }
@@ -100,7 +98,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata title(@org.eclipse.jdt.annotation.Nullable String title) {
-
         this.title = title;
         return this;
     }
@@ -121,7 +118,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata author(@org.eclipse.jdt.annotation.Nullable String author) {
-
         this.author = author;
         return this;
     }
@@ -142,7 +138,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata length(@org.eclipse.jdt.annotation.Nullable Long length) {
-
         this.length = length;
         return this;
     }
@@ -163,7 +158,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata by(@org.eclipse.jdt.annotation.Nullable String by) {
-
         this.by = by;
         return this;
     }
@@ -184,7 +178,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata offset(@org.eclipse.jdt.annotation.Nullable Long offset) {
-
         this.offset = offset;
         return this;
     }
@@ -205,7 +198,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata creator(@org.eclipse.jdt.annotation.Nullable String creator) {
-
         this.creator = creator;
         return this;
     }
@@ -226,7 +218,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata version(@org.eclipse.jdt.annotation.Nullable String version) {
-
         this.version = version;
         return this;
     }
@@ -247,7 +238,6 @@ public class LyricMetadata {
     }
 
     public LyricMetadata isSynced(@org.eclipse.jdt.annotation.Nullable Boolean isSynced) {
-
         this.isSynced = isSynced;
         return this;
     }

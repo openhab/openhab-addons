@@ -64,7 +64,6 @@ public class ItemCounts {
     }
 
     public ItemCounts movieCount(@org.eclipse.jdt.annotation.Nullable Integer movieCount) {
-
         this.movieCount = movieCount;
         return this;
     }
@@ -85,7 +84,6 @@ public class ItemCounts {
     }
 
     public ItemCounts seriesCount(@org.eclipse.jdt.annotation.Nullable Integer seriesCount) {
-
         this.seriesCount = seriesCount;
         return this;
     }
@@ -106,7 +104,6 @@ public class ItemCounts {
     }
 
     public ItemCounts episodeCount(@org.eclipse.jdt.annotation.Nullable Integer episodeCount) {
-
         this.episodeCount = episodeCount;
         return this;
     }
@@ -127,7 +124,6 @@ public class ItemCounts {
     }
 
     public ItemCounts artistCount(@org.eclipse.jdt.annotation.Nullable Integer artistCount) {
-
         this.artistCount = artistCount;
         return this;
     }
@@ -148,7 +144,6 @@ public class ItemCounts {
     }
 
     public ItemCounts programCount(@org.eclipse.jdt.annotation.Nullable Integer programCount) {
-
         this.programCount = programCount;
         return this;
     }
@@ -169,7 +164,6 @@ public class ItemCounts {
     }
 
     public ItemCounts trailerCount(@org.eclipse.jdt.annotation.Nullable Integer trailerCount) {
-
         this.trailerCount = trailerCount;
         return this;
     }
@@ -190,7 +184,6 @@ public class ItemCounts {
     }
 
     public ItemCounts songCount(@org.eclipse.jdt.annotation.Nullable Integer songCount) {
-
         this.songCount = songCount;
         return this;
     }
@@ -211,7 +204,6 @@ public class ItemCounts {
     }
 
     public ItemCounts albumCount(@org.eclipse.jdt.annotation.Nullable Integer albumCount) {
-
         this.albumCount = albumCount;
         return this;
     }
@@ -232,7 +224,6 @@ public class ItemCounts {
     }
 
     public ItemCounts musicVideoCount(@org.eclipse.jdt.annotation.Nullable Integer musicVideoCount) {
-
         this.musicVideoCount = musicVideoCount;
         return this;
     }
@@ -253,7 +244,6 @@ public class ItemCounts {
     }
 
     public ItemCounts boxSetCount(@org.eclipse.jdt.annotation.Nullable Integer boxSetCount) {
-
         this.boxSetCount = boxSetCount;
         return this;
     }
@@ -274,7 +264,6 @@ public class ItemCounts {
     }
 
     public ItemCounts bookCount(@org.eclipse.jdt.annotation.Nullable Integer bookCount) {
-
         this.bookCount = bookCount;
         return this;
     }
@@ -295,7 +284,6 @@ public class ItemCounts {
     }
 
     public ItemCounts itemCount(@org.eclipse.jdt.annotation.Nullable Integer itemCount) {
-
         this.itemCount = itemCount;
         return this;
     }

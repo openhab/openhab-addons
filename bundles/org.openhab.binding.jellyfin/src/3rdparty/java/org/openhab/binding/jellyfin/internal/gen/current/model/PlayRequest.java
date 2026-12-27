@@ -55,7 +55,6 @@ public class PlayRequest {
     }
 
     public PlayRequest itemIds(@org.eclipse.jdt.annotation.Nullable List<UUID> itemIds) {
-
         this.itemIds = itemIds;
         return this;
     }
@@ -84,7 +83,6 @@ public class PlayRequest {
     }
 
     public PlayRequest startPositionTicks(@org.eclipse.jdt.annotation.Nullable Long startPositionTicks) {
-
         this.startPositionTicks = startPositionTicks;
         return this;
     }
@@ -105,7 +103,6 @@ public class PlayRequest {
     }
 
     public PlayRequest playCommand(@org.eclipse.jdt.annotation.Nullable PlayCommand playCommand) {
-
         this.playCommand = playCommand;
         return this;
     }
@@ -126,7 +123,6 @@ public class PlayRequest {
     }
 
     public PlayRequest controllingUserId(@org.eclipse.jdt.annotation.Nullable UUID controllingUserId) {
-
         this.controllingUserId = controllingUserId;
         return this;
     }
@@ -147,7 +143,6 @@ public class PlayRequest {
     }
 
     public PlayRequest subtitleStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer subtitleStreamIndex) {
-
         this.subtitleStreamIndex = subtitleStreamIndex;
         return this;
     }
@@ -168,7 +163,6 @@ public class PlayRequest {
     }
 
     public PlayRequest audioStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer audioStreamIndex) {
-
         this.audioStreamIndex = audioStreamIndex;
         return this;
     }
@@ -189,7 +183,6 @@ public class PlayRequest {
     }
 
     public PlayRequest mediaSourceId(@org.eclipse.jdt.annotation.Nullable String mediaSourceId) {
-
         this.mediaSourceId = mediaSourceId;
         return this;
     }
@@ -210,7 +203,6 @@ public class PlayRequest {
     }
 
     public PlayRequest startIndex(@org.eclipse.jdt.annotation.Nullable Integer startIndex) {
-
         this.startIndex = startIndex;
         return this;
     }

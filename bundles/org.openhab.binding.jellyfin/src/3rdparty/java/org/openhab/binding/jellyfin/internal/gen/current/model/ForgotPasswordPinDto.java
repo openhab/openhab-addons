@@ -32,7 +32,6 @@ public class ForgotPasswordPinDto {
     }
 
     public ForgotPasswordPinDto pin(@org.eclipse.jdt.annotation.NonNull String pin) {
-
         this.pin = pin;
         return this;
     }

@@ -41,7 +41,6 @@ public class BoxSetInfoRemoteSearchQuery {
     }
 
     public BoxSetInfoRemoteSearchQuery searchInfo(@org.eclipse.jdt.annotation.Nullable BoxSetInfo searchInfo) {
-
         this.searchInfo = searchInfo;
         return this;
     }
@@ -62,7 +61,6 @@ public class BoxSetInfoRemoteSearchQuery {
     }
 
     public BoxSetInfoRemoteSearchQuery itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -84,7 +82,6 @@ public class BoxSetInfoRemoteSearchQuery {
 
     public BoxSetInfoRemoteSearchQuery searchProviderName(
             @org.eclipse.jdt.annotation.Nullable String searchProviderName) {
-
         this.searchProviderName = searchProviderName;
         return this;
     }
@@ -106,7 +103,6 @@ public class BoxSetInfoRemoteSearchQuery {
 
     public BoxSetInfoRemoteSearchQuery includeDisabledProviders(
             @org.eclipse.jdt.annotation.Nullable Boolean includeDisabledProviders) {
-
         this.includeDisabledProviders = includeDisabledProviders;
         return this;
     }

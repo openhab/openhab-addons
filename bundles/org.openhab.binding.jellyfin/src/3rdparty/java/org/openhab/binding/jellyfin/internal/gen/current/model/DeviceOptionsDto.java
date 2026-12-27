@@ -37,7 +37,6 @@ public class DeviceOptionsDto {
     }
 
     public DeviceOptionsDto id(@org.eclipse.jdt.annotation.Nullable Integer id) {
-
         this.id = id;
         return this;
     }
@@ -58,7 +57,6 @@ public class DeviceOptionsDto {
     }
 
     public DeviceOptionsDto deviceId(@org.eclipse.jdt.annotation.Nullable String deviceId) {
-
         this.deviceId = deviceId;
         return this;
     }
@@ -79,7 +77,6 @@ public class DeviceOptionsDto {
     }
 
     public DeviceOptionsDto customName(@org.eclipse.jdt.annotation.Nullable String customName) {
-
         this.customName = customName;
         return this;
     }

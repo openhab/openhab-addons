@@ -34,7 +34,6 @@ public class SpecialViewOptionDto {
     }
 
     public SpecialViewOptionDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -55,7 +54,6 @@ public class SpecialViewOptionDto {
     }
 
     public SpecialViewOptionDto id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }

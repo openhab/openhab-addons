@@ -52,7 +52,6 @@ public class ImageInfo {
     }
 
     public ImageInfo imageType(@org.eclipse.jdt.annotation.Nullable ImageType imageType) {
-
         this.imageType = imageType;
         return this;
     }
@@ -73,7 +72,6 @@ public class ImageInfo {
     }
 
     public ImageInfo imageIndex(@org.eclipse.jdt.annotation.Nullable Integer imageIndex) {
-
         this.imageIndex = imageIndex;
         return this;
     }
@@ -94,7 +92,6 @@ public class ImageInfo {
     }
 
     public ImageInfo imageTag(@org.eclipse.jdt.annotation.Nullable String imageTag) {
-
         this.imageTag = imageTag;
         return this;
     }
@@ -115,7 +112,6 @@ public class ImageInfo {
     }
 
     public ImageInfo path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -136,7 +132,6 @@ public class ImageInfo {
     }
 
     public ImageInfo blurHash(@org.eclipse.jdt.annotation.Nullable String blurHash) {
-
         this.blurHash = blurHash;
         return this;
     }
@@ -157,7 +152,6 @@ public class ImageInfo {
     }
 
     public ImageInfo height(@org.eclipse.jdt.annotation.Nullable Integer height) {
-
         this.height = height;
         return this;
     }
@@ -178,7 +172,6 @@ public class ImageInfo {
     }
 
     public ImageInfo width(@org.eclipse.jdt.annotation.Nullable Integer width) {
-
         this.width = width;
         return this;
     }
@@ -199,7 +192,6 @@ public class ImageInfo {
     }
 
     public ImageInfo size(@org.eclipse.jdt.annotation.Nullable Long size) {
-
         this.size = size;
         return this;
     }

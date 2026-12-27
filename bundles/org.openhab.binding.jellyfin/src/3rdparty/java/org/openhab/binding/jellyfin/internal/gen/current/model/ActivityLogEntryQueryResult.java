@@ -39,7 +39,6 @@ public class ActivityLogEntryQueryResult {
     }
 
     public ActivityLogEntryQueryResult items(@org.eclipse.jdt.annotation.Nullable List<ActivityLogEntry> items) {
-
         this.items = items;
         return this;
     }
@@ -68,7 +67,6 @@ public class ActivityLogEntryQueryResult {
     }
 
     public ActivityLogEntryQueryResult totalRecordCount(@org.eclipse.jdt.annotation.Nullable Integer totalRecordCount) {
-
         this.totalRecordCount = totalRecordCount;
         return this;
     }
@@ -89,7 +87,6 @@ public class ActivityLogEntryQueryResult {
     }
 
     public ActivityLogEntryQueryResult startIndex(@org.eclipse.jdt.annotation.Nullable Integer startIndex) {
-
         this.startIndex = startIndex;
         return this;
     }

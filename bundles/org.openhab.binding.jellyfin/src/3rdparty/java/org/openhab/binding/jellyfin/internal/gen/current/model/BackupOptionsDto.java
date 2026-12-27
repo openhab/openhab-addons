@@ -40,7 +40,6 @@ public class BackupOptionsDto {
     }
 
     public BackupOptionsDto metadata(@org.eclipse.jdt.annotation.Nullable Boolean metadata) {
-
         this.metadata = metadata;
         return this;
     }
@@ -61,7 +60,6 @@ public class BackupOptionsDto {
     }
 
     public BackupOptionsDto trickplay(@org.eclipse.jdt.annotation.Nullable Boolean trickplay) {
-
         this.trickplay = trickplay;
         return this;
     }
@@ -82,7 +80,6 @@ public class BackupOptionsDto {
     }
 
     public BackupOptionsDto subtitles(@org.eclipse.jdt.annotation.Nullable Boolean subtitles) {
-
         this.subtitles = subtitles;
         return this;
     }
@@ -103,7 +100,6 @@ public class BackupOptionsDto {
     }
 
     public BackupOptionsDto database(@org.eclipse.jdt.annotation.Nullable Boolean database) {
-
         this.database = database;
         return this;
     }

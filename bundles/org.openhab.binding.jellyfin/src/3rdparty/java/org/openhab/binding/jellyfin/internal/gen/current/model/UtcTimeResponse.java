@@ -36,7 +36,6 @@ public class UtcTimeResponse {
 
     public UtcTimeResponse requestReceptionTime(
             @org.eclipse.jdt.annotation.Nullable OffsetDateTime requestReceptionTime) {
-
         this.requestReceptionTime = requestReceptionTime;
         return this;
     }
@@ -58,7 +57,6 @@ public class UtcTimeResponse {
 
     public UtcTimeResponse responseTransmissionTime(
             @org.eclipse.jdt.annotation.Nullable OffsetDateTime responseTransmissionTime) {
-
         this.responseTransmissionTime = responseTransmissionTime;
         return this;
     }

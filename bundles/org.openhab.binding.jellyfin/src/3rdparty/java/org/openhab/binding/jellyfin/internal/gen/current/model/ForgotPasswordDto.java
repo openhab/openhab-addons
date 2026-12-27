@@ -32,7 +32,6 @@ public class ForgotPasswordDto {
     }
 
     public ForgotPasswordDto enteredUsername(@org.eclipse.jdt.annotation.NonNull String enteredUsername) {
-
         this.enteredUsername = enteredUsername;
         return this;
     }

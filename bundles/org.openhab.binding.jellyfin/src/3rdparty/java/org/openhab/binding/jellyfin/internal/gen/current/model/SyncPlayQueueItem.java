@@ -45,7 +45,6 @@ public class SyncPlayQueueItem {
     }
 
     public SyncPlayQueueItem itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }

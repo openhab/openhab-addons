@@ -31,7 +31,6 @@ public class BackupRestoreRequestDto {
     }
 
     public BackupRestoreRequestDto archiveFileName(@org.eclipse.jdt.annotation.Nullable String archiveFileName) {
-
         this.archiveFileName = archiveFileName;
         return this;
     }

@@ -41,7 +41,6 @@ public class RemoveFromPlaylistRequestDto {
 
     public RemoveFromPlaylistRequestDto playlistItemIds(
             @org.eclipse.jdt.annotation.Nullable List<UUID> playlistItemIds) {
-
         this.playlistItemIds = playlistItemIds;
         return this;
     }
@@ -70,7 +69,6 @@ public class RemoveFromPlaylistRequestDto {
     }
 
     public RemoveFromPlaylistRequestDto clearPlaylist(@org.eclipse.jdt.annotation.Nullable Boolean clearPlaylist) {
-
         this.clearPlaylist = clearPlaylist;
         return this;
     }
@@ -92,7 +90,6 @@ public class RemoveFromPlaylistRequestDto {
 
     public RemoveFromPlaylistRequestDto clearPlayingItem(
             @org.eclipse.jdt.annotation.Nullable Boolean clearPlayingItem) {
-
         this.clearPlayingItem = clearPlayingItem;
         return this;
     }

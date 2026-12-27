@@ -113,7 +113,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto channelIds(@org.eclipse.jdt.annotation.Nullable List<UUID> channelIds) {
-
         this.channelIds = channelIds;
         return this;
     }
@@ -142,7 +141,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -163,7 +161,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto minStartDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime minStartDate) {
-
         this.minStartDate = minStartDate;
         return this;
     }
@@ -184,7 +181,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto hasAired(@org.eclipse.jdt.annotation.Nullable Boolean hasAired) {
-
         this.hasAired = hasAired;
         return this;
     }
@@ -205,7 +201,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto isAiring(@org.eclipse.jdt.annotation.Nullable Boolean isAiring) {
-
         this.isAiring = isAiring;
         return this;
     }
@@ -226,7 +221,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto maxStartDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime maxStartDate) {
-
         this.maxStartDate = maxStartDate;
         return this;
     }
@@ -247,7 +241,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto minEndDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime minEndDate) {
-
         this.minEndDate = minEndDate;
         return this;
     }
@@ -268,7 +261,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto maxEndDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime maxEndDate) {
-
         this.maxEndDate = maxEndDate;
         return this;
     }
@@ -289,7 +281,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto isMovie(@org.eclipse.jdt.annotation.Nullable Boolean isMovie) {
-
         this.isMovie = isMovie;
         return this;
     }
@@ -310,7 +301,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto isSeries(@org.eclipse.jdt.annotation.Nullable Boolean isSeries) {
-
         this.isSeries = isSeries;
         return this;
     }
@@ -331,7 +321,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto isNews(@org.eclipse.jdt.annotation.Nullable Boolean isNews) {
-
         this.isNews = isNews;
         return this;
     }
@@ -352,7 +341,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto isKids(@org.eclipse.jdt.annotation.Nullable Boolean isKids) {
-
         this.isKids = isKids;
         return this;
     }
@@ -373,7 +361,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto isSports(@org.eclipse.jdt.annotation.Nullable Boolean isSports) {
-
         this.isSports = isSports;
         return this;
     }
@@ -394,7 +381,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto startIndex(@org.eclipse.jdt.annotation.Nullable Integer startIndex) {
-
         this.startIndex = startIndex;
         return this;
     }
@@ -415,7 +401,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto limit(@org.eclipse.jdt.annotation.Nullable Integer limit) {
-
         this.limit = limit;
         return this;
     }
@@ -436,7 +421,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto sortBy(@org.eclipse.jdt.annotation.Nullable List<ItemSortBy> sortBy) {
-
         this.sortBy = sortBy;
         return this;
     }
@@ -465,7 +449,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto sortOrder(@org.eclipse.jdt.annotation.Nullable List<SortOrder> sortOrder) {
-
         this.sortOrder = sortOrder;
         return this;
     }
@@ -494,7 +477,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto genres(@org.eclipse.jdt.annotation.Nullable List<String> genres) {
-
         this.genres = genres;
         return this;
     }
@@ -523,7 +505,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto genreIds(@org.eclipse.jdt.annotation.Nullable List<UUID> genreIds) {
-
         this.genreIds = genreIds;
         return this;
     }
@@ -552,7 +533,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto enableImages(@org.eclipse.jdt.annotation.Nullable Boolean enableImages) {
-
         this.enableImages = enableImages;
         return this;
     }
@@ -573,7 +553,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto enableTotalRecordCount(@org.eclipse.jdt.annotation.Nullable Boolean enableTotalRecordCount) {
-
         this.enableTotalRecordCount = enableTotalRecordCount;
         return this;
     }
@@ -594,7 +573,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto imageTypeLimit(@org.eclipse.jdt.annotation.Nullable Integer imageTypeLimit) {
-
         this.imageTypeLimit = imageTypeLimit;
         return this;
     }
@@ -615,7 +593,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto enableImageTypes(@org.eclipse.jdt.annotation.Nullable List<ImageType> enableImageTypes) {
-
         this.enableImageTypes = enableImageTypes;
         return this;
     }
@@ -644,7 +621,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto enableUserData(@org.eclipse.jdt.annotation.Nullable Boolean enableUserData) {
-
         this.enableUserData = enableUserData;
         return this;
     }
@@ -665,7 +641,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto seriesTimerId(@org.eclipse.jdt.annotation.Nullable String seriesTimerId) {
-
         this.seriesTimerId = seriesTimerId;
         return this;
     }
@@ -686,7 +661,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto librarySeriesId(@org.eclipse.jdt.annotation.Nullable UUID librarySeriesId) {
-
         this.librarySeriesId = librarySeriesId;
         return this;
     }
@@ -707,7 +681,6 @@ public class GetProgramsDto {
     }
 
     public GetProgramsDto fields(@org.eclipse.jdt.annotation.Nullable List<ItemFields> fields) {
-
         this.fields = fields;
         return this;
     }

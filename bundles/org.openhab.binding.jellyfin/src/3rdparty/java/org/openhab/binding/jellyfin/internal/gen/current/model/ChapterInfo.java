@@ -44,7 +44,6 @@ public class ChapterInfo {
     }
 
     public ChapterInfo startPositionTicks(@org.eclipse.jdt.annotation.Nullable Long startPositionTicks) {
-
         this.startPositionTicks = startPositionTicks;
         return this;
     }
@@ -65,7 +64,6 @@ public class ChapterInfo {
     }
 
     public ChapterInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -86,7 +84,6 @@ public class ChapterInfo {
     }
 
     public ChapterInfo imagePath(@org.eclipse.jdt.annotation.Nullable String imagePath) {
-
         this.imagePath = imagePath;
         return this;
     }
@@ -107,7 +104,6 @@ public class ChapterInfo {
     }
 
     public ChapterInfo imageDateModified(@org.eclipse.jdt.annotation.Nullable OffsetDateTime imageDateModified) {
-
         this.imageDateModified = imageDateModified;
         return this;
     }
@@ -128,7 +124,6 @@ public class ChapterInfo {
     }
 
     public ChapterInfo imageTag(@org.eclipse.jdt.annotation.Nullable String imageTag) {
-
         this.imageTag = imageTag;
         return this;
     }

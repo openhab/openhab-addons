@@ -61,7 +61,6 @@ public class LibraryUpdateInfo {
     }
 
     public LibraryUpdateInfo foldersAddedTo(@org.eclipse.jdt.annotation.Nullable List<String> foldersAddedTo) {
-
         this.foldersAddedTo = foldersAddedTo;
         return this;
     }
@@ -90,7 +89,6 @@ public class LibraryUpdateInfo {
     }
 
     public LibraryUpdateInfo foldersRemovedFrom(@org.eclipse.jdt.annotation.Nullable List<String> foldersRemovedFrom) {
-
         this.foldersRemovedFrom = foldersRemovedFrom;
         return this;
     }
@@ -119,7 +117,6 @@ public class LibraryUpdateInfo {
     }
 
     public LibraryUpdateInfo itemsAdded(@org.eclipse.jdt.annotation.Nullable List<String> itemsAdded) {
-
         this.itemsAdded = itemsAdded;
         return this;
     }
@@ -148,7 +145,6 @@ public class LibraryUpdateInfo {
     }
 
     public LibraryUpdateInfo itemsRemoved(@org.eclipse.jdt.annotation.Nullable List<String> itemsRemoved) {
-
         this.itemsRemoved = itemsRemoved;
         return this;
     }
@@ -177,7 +173,6 @@ public class LibraryUpdateInfo {
     }
 
     public LibraryUpdateInfo itemsUpdated(@org.eclipse.jdt.annotation.Nullable List<String> itemsUpdated) {
-
         this.itemsUpdated = itemsUpdated;
         return this;
     }
@@ -206,7 +201,6 @@ public class LibraryUpdateInfo {
     }
 
     public LibraryUpdateInfo collectionFolders(@org.eclipse.jdt.annotation.Nullable List<String> collectionFolders) {
-
         this.collectionFolders = collectionFolders;
         return this;
     }

@@ -54,7 +54,6 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -75,7 +74,6 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo locations(@org.eclipse.jdt.annotation.Nullable List<String> locations) {
-
         this.locations = locations;
         return this;
     }
@@ -104,7 +102,6 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo collectionType(@org.eclipse.jdt.annotation.Nullable CollectionTypeOptions collectionType) {
-
         this.collectionType = collectionType;
         return this;
     }
@@ -125,7 +122,6 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo libraryOptions(@org.eclipse.jdt.annotation.Nullable LibraryOptions libraryOptions) {
-
         this.libraryOptions = libraryOptions;
         return this;
     }
@@ -146,7 +142,6 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo itemId(@org.eclipse.jdt.annotation.Nullable String itemId) {
-
         this.itemId = itemId;
         return this;
     }
@@ -167,7 +162,6 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo primaryImageItemId(@org.eclipse.jdt.annotation.Nullable String primaryImageItemId) {
-
         this.primaryImageItemId = primaryImageItemId;
         return this;
     }
@@ -188,7 +182,6 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo refreshProgress(@org.eclipse.jdt.annotation.Nullable Double refreshProgress) {
-
         this.refreshProgress = refreshProgress;
         return this;
     }
@@ -209,7 +202,6 @@ public class VirtualFolderInfo {
     }
 
     public VirtualFolderInfo refreshStatus(@org.eclipse.jdt.annotation.Nullable String refreshStatus) {
-
         this.refreshStatus = refreshStatus;
         return this;
     }

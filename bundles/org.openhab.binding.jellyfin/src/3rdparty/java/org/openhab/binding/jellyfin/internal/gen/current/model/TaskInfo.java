@@ -60,7 +60,6 @@ public class TaskInfo {
     }
 
     public TaskInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -81,7 +80,6 @@ public class TaskInfo {
     }
 
     public TaskInfo state(@org.eclipse.jdt.annotation.Nullable TaskState state) {
-
         this.state = state;
         return this;
     }
@@ -102,7 +100,6 @@ public class TaskInfo {
     }
 
     public TaskInfo currentProgressPercentage(@org.eclipse.jdt.annotation.Nullable Double currentProgressPercentage) {
-
         this.currentProgressPercentage = currentProgressPercentage;
         return this;
     }
@@ -123,7 +120,6 @@ public class TaskInfo {
     }
 
     public TaskInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -144,7 +140,6 @@ public class TaskInfo {
     }
 
     public TaskInfo lastExecutionResult(@org.eclipse.jdt.annotation.Nullable TaskResult lastExecutionResult) {
-
         this.lastExecutionResult = lastExecutionResult;
         return this;
     }
@@ -165,7 +160,6 @@ public class TaskInfo {
     }
 
     public TaskInfo triggers(@org.eclipse.jdt.annotation.Nullable List<TaskTriggerInfo> triggers) {
-
         this.triggers = triggers;
         return this;
     }
@@ -194,7 +188,6 @@ public class TaskInfo {
     }
 
     public TaskInfo description(@org.eclipse.jdt.annotation.Nullable String description) {
-
         this.description = description;
         return this;
     }
@@ -215,7 +208,6 @@ public class TaskInfo {
     }
 
     public TaskInfo category(@org.eclipse.jdt.annotation.Nullable String category) {
-
         this.category = category;
         return this;
     }
@@ -236,7 +228,6 @@ public class TaskInfo {
     }
 
     public TaskInfo isHidden(@org.eclipse.jdt.annotation.Nullable Boolean isHidden) {
-
         this.isHidden = isHidden;
         return this;
     }
@@ -257,7 +248,6 @@ public class TaskInfo {
     }
 
     public TaskInfo key(@org.eclipse.jdt.annotation.Nullable String key) {
-
         this.key = key;
         return this;
     }

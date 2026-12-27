@@ -35,7 +35,6 @@ public class TimerEventInfo {
     }
 
     public TimerEventInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -56,7 +55,6 @@ public class TimerEventInfo {
     }
 
     public TimerEventInfo programId(@org.eclipse.jdt.annotation.Nullable UUID programId) {
-
         this.programId = programId;
         return this;
     }

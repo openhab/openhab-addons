@@ -44,7 +44,6 @@ public class SessionsStartMessage {
     }
 
     public SessionsStartMessage data(@org.eclipse.jdt.annotation.Nullable String data) {
-
         this.data = data;
         return this;
     }

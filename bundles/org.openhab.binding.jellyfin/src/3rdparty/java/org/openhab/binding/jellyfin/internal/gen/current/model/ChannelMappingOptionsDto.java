@@ -43,7 +43,6 @@ public class ChannelMappingOptionsDto {
 
     public ChannelMappingOptionsDto tunerChannels(
             @org.eclipse.jdt.annotation.Nullable List<TunerChannelMapping> tunerChannels) {
-
         this.tunerChannels = tunerChannels;
         return this;
     }
@@ -73,7 +72,6 @@ public class ChannelMappingOptionsDto {
 
     public ChannelMappingOptionsDto providerChannels(
             @org.eclipse.jdt.annotation.Nullable List<NameIdPair> providerChannels) {
-
         this.providerChannels = providerChannels;
         return this;
     }
@@ -102,7 +100,6 @@ public class ChannelMappingOptionsDto {
     }
 
     public ChannelMappingOptionsDto mappings(@org.eclipse.jdt.annotation.Nullable List<NameValuePair> mappings) {
-
         this.mappings = mappings;
         return this;
     }
@@ -131,7 +128,6 @@ public class ChannelMappingOptionsDto {
     }
 
     public ChannelMappingOptionsDto providerName(@org.eclipse.jdt.annotation.Nullable String providerName) {
-
         this.providerName = providerName;
         return this;
     }

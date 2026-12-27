@@ -77,7 +77,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -98,7 +97,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto maxStreamingBitrate(@org.eclipse.jdt.annotation.Nullable Integer maxStreamingBitrate) {
-
         this.maxStreamingBitrate = maxStreamingBitrate;
         return this;
     }
@@ -119,7 +117,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto startTimeTicks(@org.eclipse.jdt.annotation.Nullable Long startTimeTicks) {
-
         this.startTimeTicks = startTimeTicks;
         return this;
     }
@@ -140,7 +137,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto audioStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer audioStreamIndex) {
-
         this.audioStreamIndex = audioStreamIndex;
         return this;
     }
@@ -161,7 +157,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto subtitleStreamIndex(@org.eclipse.jdt.annotation.Nullable Integer subtitleStreamIndex) {
-
         this.subtitleStreamIndex = subtitleStreamIndex;
         return this;
     }
@@ -182,7 +177,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto maxAudioChannels(@org.eclipse.jdt.annotation.Nullable Integer maxAudioChannels) {
-
         this.maxAudioChannels = maxAudioChannels;
         return this;
     }
@@ -203,7 +197,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto mediaSourceId(@org.eclipse.jdt.annotation.Nullable String mediaSourceId) {
-
         this.mediaSourceId = mediaSourceId;
         return this;
     }
@@ -224,7 +217,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto liveStreamId(@org.eclipse.jdt.annotation.Nullable String liveStreamId) {
-
         this.liveStreamId = liveStreamId;
         return this;
     }
@@ -245,7 +237,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto deviceProfile(@org.eclipse.jdt.annotation.Nullable DeviceProfile deviceProfile) {
-
         this.deviceProfile = deviceProfile;
         return this;
     }
@@ -273,7 +264,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto enableDirectPlay(@org.eclipse.jdt.annotation.Nullable Boolean enableDirectPlay) {
-
         this.enableDirectPlay = enableDirectPlay;
         return this;
     }
@@ -294,7 +284,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto enableDirectStream(@org.eclipse.jdt.annotation.Nullable Boolean enableDirectStream) {
-
         this.enableDirectStream = enableDirectStream;
         return this;
     }
@@ -315,7 +304,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto enableTranscoding(@org.eclipse.jdt.annotation.Nullable Boolean enableTranscoding) {
-
         this.enableTranscoding = enableTranscoding;
         return this;
     }
@@ -336,7 +324,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto allowVideoStreamCopy(@org.eclipse.jdt.annotation.Nullable Boolean allowVideoStreamCopy) {
-
         this.allowVideoStreamCopy = allowVideoStreamCopy;
         return this;
     }
@@ -357,7 +344,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto allowAudioStreamCopy(@org.eclipse.jdt.annotation.Nullable Boolean allowAudioStreamCopy) {
-
         this.allowAudioStreamCopy = allowAudioStreamCopy;
         return this;
     }
@@ -378,7 +364,6 @@ public class PlaybackInfoDto {
     }
 
     public PlaybackInfoDto autoOpenLiveStream(@org.eclipse.jdt.annotation.Nullable Boolean autoOpenLiveStream) {
-
         this.autoOpenLiveStream = autoOpenLiveStream;
         return this;
     }
@@ -400,7 +385,6 @@ public class PlaybackInfoDto {
 
     public PlaybackInfoDto alwaysBurnInSubtitleWhenTranscoding(
             @org.eclipse.jdt.annotation.Nullable Boolean alwaysBurnInSubtitleWhenTranscoding) {
-
         this.alwaysBurnInSubtitleWhenTranscoding = alwaysBurnInSubtitleWhenTranscoding;
         return this;
     }

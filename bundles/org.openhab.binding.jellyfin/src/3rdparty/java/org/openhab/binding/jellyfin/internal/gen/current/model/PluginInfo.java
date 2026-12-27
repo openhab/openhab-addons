@@ -53,7 +53,6 @@ public class PluginInfo {
     }
 
     public PluginInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -74,7 +73,6 @@ public class PluginInfo {
     }
 
     public PluginInfo version(@org.eclipse.jdt.annotation.Nullable String version) {
-
         this.version = version;
         return this;
     }
@@ -95,7 +93,6 @@ public class PluginInfo {
     }
 
     public PluginInfo configurationFileName(@org.eclipse.jdt.annotation.Nullable String configurationFileName) {
-
         this.configurationFileName = configurationFileName;
         return this;
     }
@@ -116,7 +113,6 @@ public class PluginInfo {
     }
 
     public PluginInfo description(@org.eclipse.jdt.annotation.Nullable String description) {
-
         this.description = description;
         return this;
     }
@@ -137,7 +133,6 @@ public class PluginInfo {
     }
 
     public PluginInfo id(@org.eclipse.jdt.annotation.Nullable UUID id) {
-
         this.id = id;
         return this;
     }
@@ -158,7 +153,6 @@ public class PluginInfo {
     }
 
     public PluginInfo canUninstall(@org.eclipse.jdt.annotation.Nullable Boolean canUninstall) {
-
         this.canUninstall = canUninstall;
         return this;
     }
@@ -179,7 +173,6 @@ public class PluginInfo {
     }
 
     public PluginInfo hasImage(@org.eclipse.jdt.annotation.Nullable Boolean hasImage) {
-
         this.hasImage = hasImage;
         return this;
     }
@@ -200,7 +193,6 @@ public class PluginInfo {
     }
 
     public PluginInfo status(@org.eclipse.jdt.annotation.Nullable PluginStatus status) {
-
         this.status = status;
         return this;
     }

@@ -43,7 +43,6 @@ public class ThemeMediaResult {
     }
 
     public ThemeMediaResult items(@org.eclipse.jdt.annotation.Nullable List<BaseItemDto> items) {
-
         this.items = items;
         return this;
     }
@@ -72,7 +71,6 @@ public class ThemeMediaResult {
     }
 
     public ThemeMediaResult totalRecordCount(@org.eclipse.jdt.annotation.Nullable Integer totalRecordCount) {
-
         this.totalRecordCount = totalRecordCount;
         return this;
     }
@@ -93,7 +91,6 @@ public class ThemeMediaResult {
     }
 
     public ThemeMediaResult startIndex(@org.eclipse.jdt.annotation.Nullable Integer startIndex) {
-
         this.startIndex = startIndex;
         return this;
     }
@@ -114,7 +111,6 @@ public class ThemeMediaResult {
     }
 
     public ThemeMediaResult ownerId(@org.eclipse.jdt.annotation.Nullable UUID ownerId) {
-
         this.ownerId = ownerId;
         return this;
     }

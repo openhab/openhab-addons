@@ -38,7 +38,6 @@ public class MediaPathDto {
     }
 
     public MediaPathDto name(@org.eclipse.jdt.annotation.NonNull String name) {
-
         this.name = name;
         return this;
     }
@@ -61,7 +60,6 @@ public class MediaPathDto {
     }
 
     public MediaPathDto path(@org.eclipse.jdt.annotation.Nullable String path) {
-
         this.path = path;
         return this;
     }
@@ -82,7 +80,6 @@ public class MediaPathDto {
     }
 
     public MediaPathDto pathInfo(@org.eclipse.jdt.annotation.Nullable MediaPathInfo pathInfo) {
-
         this.pathInfo = pathInfo;
         return this;
     }

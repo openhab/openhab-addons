@@ -35,7 +35,6 @@ public class PlaylistUserPermissions {
     }
 
     public PlaylistUserPermissions userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -56,7 +55,6 @@ public class PlaylistUserPermissions {
     }
 
     public PlaylistUserPermissions canEdit(@org.eclipse.jdt.annotation.Nullable Boolean canEdit) {
-
         this.canEdit = canEdit;
         return this;
     }

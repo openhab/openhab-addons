@@ -40,7 +40,6 @@ public class PlaylistDto {
     }
 
     public PlaylistDto openAccess(@org.eclipse.jdt.annotation.Nullable Boolean openAccess) {
-
         this.openAccess = openAccess;
         return this;
     }
@@ -61,7 +60,6 @@ public class PlaylistDto {
     }
 
     public PlaylistDto shares(@org.eclipse.jdt.annotation.Nullable List<PlaylistUserPermissions> shares) {
-
         this.shares = shares;
         return this;
     }
@@ -90,7 +88,6 @@ public class PlaylistDto {
     }
 
     public PlaylistDto itemIds(@org.eclipse.jdt.annotation.Nullable List<UUID> itemIds) {
-
         this.itemIds = itemIds;
         return this;
     }

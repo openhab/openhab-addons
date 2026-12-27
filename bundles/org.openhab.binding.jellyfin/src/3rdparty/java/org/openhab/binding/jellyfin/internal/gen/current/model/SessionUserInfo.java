@@ -35,7 +35,6 @@ public class SessionUserInfo {
     }
 
     public SessionUserInfo userId(@org.eclipse.jdt.annotation.Nullable UUID userId) {
-
         this.userId = userId;
         return this;
     }
@@ -56,7 +55,6 @@ public class SessionUserInfo {
     }
 
     public SessionUserInfo userName(@org.eclipse.jdt.annotation.Nullable String userName) {
-
         this.userName = userName;
         return this;
     }

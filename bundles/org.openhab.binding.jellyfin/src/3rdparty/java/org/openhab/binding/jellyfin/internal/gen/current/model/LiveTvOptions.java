@@ -75,7 +75,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions guideDays(@org.eclipse.jdt.annotation.Nullable Integer guideDays) {
-
         this.guideDays = guideDays;
         return this;
     }
@@ -96,7 +95,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions recordingPath(@org.eclipse.jdt.annotation.Nullable String recordingPath) {
-
         this.recordingPath = recordingPath;
         return this;
     }
@@ -117,7 +115,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions movieRecordingPath(@org.eclipse.jdt.annotation.Nullable String movieRecordingPath) {
-
         this.movieRecordingPath = movieRecordingPath;
         return this;
     }
@@ -138,7 +135,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions seriesRecordingPath(@org.eclipse.jdt.annotation.Nullable String seriesRecordingPath) {
-
         this.seriesRecordingPath = seriesRecordingPath;
         return this;
     }
@@ -160,7 +156,6 @@ public class LiveTvOptions {
 
     public LiveTvOptions enableRecordingSubfolders(
             @org.eclipse.jdt.annotation.Nullable Boolean enableRecordingSubfolders) {
-
         this.enableRecordingSubfolders = enableRecordingSubfolders;
         return this;
     }
@@ -182,7 +177,6 @@ public class LiveTvOptions {
 
     public LiveTvOptions enableOriginalAudioWithEncodedRecordings(
             @org.eclipse.jdt.annotation.Nullable Boolean enableOriginalAudioWithEncodedRecordings) {
-
         this.enableOriginalAudioWithEncodedRecordings = enableOriginalAudioWithEncodedRecordings;
         return this;
     }
@@ -204,7 +198,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions tunerHosts(@org.eclipse.jdt.annotation.Nullable List<TunerHostInfo> tunerHosts) {
-
         this.tunerHosts = tunerHosts;
         return this;
     }
@@ -234,7 +227,6 @@ public class LiveTvOptions {
 
     public LiveTvOptions listingProviders(
             @org.eclipse.jdt.annotation.Nullable List<ListingsProviderInfo> listingProviders) {
-
         this.listingProviders = listingProviders;
         return this;
     }
@@ -263,7 +255,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions prePaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer prePaddingSeconds) {
-
         this.prePaddingSeconds = prePaddingSeconds;
         return this;
     }
@@ -284,7 +275,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions postPaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer postPaddingSeconds) {
-
         this.postPaddingSeconds = postPaddingSeconds;
         return this;
     }
@@ -306,7 +296,6 @@ public class LiveTvOptions {
 
     public LiveTvOptions mediaLocationsCreated(
             @org.eclipse.jdt.annotation.Nullable List<String> mediaLocationsCreated) {
-
         this.mediaLocationsCreated = mediaLocationsCreated;
         return this;
     }
@@ -335,7 +324,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions recordingPostProcessor(@org.eclipse.jdt.annotation.Nullable String recordingPostProcessor) {
-
         this.recordingPostProcessor = recordingPostProcessor;
         return this;
     }
@@ -357,7 +345,6 @@ public class LiveTvOptions {
 
     public LiveTvOptions recordingPostProcessorArguments(
             @org.eclipse.jdt.annotation.Nullable String recordingPostProcessorArguments) {
-
         this.recordingPostProcessorArguments = recordingPostProcessorArguments;
         return this;
     }
@@ -379,7 +366,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions saveRecordingNFO(@org.eclipse.jdt.annotation.Nullable Boolean saveRecordingNFO) {
-
         this.saveRecordingNFO = saveRecordingNFO;
         return this;
     }
@@ -400,7 +386,6 @@ public class LiveTvOptions {
     }
 
     public LiveTvOptions saveRecordingImages(@org.eclipse.jdt.annotation.Nullable Boolean saveRecordingImages) {
-
         this.saveRecordingImages = saveRecordingImages;
         return this;
     }

@@ -35,7 +35,6 @@ public class CreateUserByName {
     }
 
     public CreateUserByName name(@org.eclipse.jdt.annotation.NonNull String name) {
-
         this.name = name;
         return this;
     }
@@ -58,7 +57,6 @@ public class CreateUserByName {
     }
 
     public CreateUserByName password(@org.eclipse.jdt.annotation.Nullable String password) {
-
         this.password = password;
         return this;
     }

@@ -43,7 +43,6 @@ public class XbmcMetadataOptions {
     }
 
     public XbmcMetadataOptions userId(@org.eclipse.jdt.annotation.Nullable String userId) {
-
         this.userId = userId;
         return this;
     }
@@ -64,7 +63,6 @@ public class XbmcMetadataOptions {
     }
 
     public XbmcMetadataOptions releaseDateFormat(@org.eclipse.jdt.annotation.Nullable String releaseDateFormat) {
-
         this.releaseDateFormat = releaseDateFormat;
         return this;
     }
@@ -85,7 +83,6 @@ public class XbmcMetadataOptions {
     }
 
     public XbmcMetadataOptions saveImagePathsInNfo(@org.eclipse.jdt.annotation.Nullable Boolean saveImagePathsInNfo) {
-
         this.saveImagePathsInNfo = saveImagePathsInNfo;
         return this;
     }
@@ -107,7 +104,6 @@ public class XbmcMetadataOptions {
 
     public XbmcMetadataOptions enablePathSubstitution(
             @org.eclipse.jdt.annotation.Nullable Boolean enablePathSubstitution) {
-
         this.enablePathSubstitution = enablePathSubstitution;
         return this;
     }
@@ -129,7 +125,6 @@ public class XbmcMetadataOptions {
 
     public XbmcMetadataOptions enableExtraThumbsDuplication(
             @org.eclipse.jdt.annotation.Nullable Boolean enableExtraThumbsDuplication) {
-
         this.enableExtraThumbsDuplication = enableExtraThumbsDuplication;
         return this;
     }

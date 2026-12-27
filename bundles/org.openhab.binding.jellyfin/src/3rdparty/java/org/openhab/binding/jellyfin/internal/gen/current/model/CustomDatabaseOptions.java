@@ -42,7 +42,6 @@ public class CustomDatabaseOptions {
     }
 
     public CustomDatabaseOptions pluginName(@org.eclipse.jdt.annotation.Nullable String pluginName) {
-
         this.pluginName = pluginName;
         return this;
     }
@@ -63,7 +62,6 @@ public class CustomDatabaseOptions {
     }
 
     public CustomDatabaseOptions pluginAssembly(@org.eclipse.jdt.annotation.Nullable String pluginAssembly) {
-
         this.pluginAssembly = pluginAssembly;
         return this;
     }
@@ -84,7 +82,6 @@ public class CustomDatabaseOptions {
     }
 
     public CustomDatabaseOptions connectionString(@org.eclipse.jdt.annotation.Nullable String connectionString) {
-
         this.connectionString = connectionString;
         return this;
     }
@@ -105,7 +102,6 @@ public class CustomDatabaseOptions {
     }
 
     public CustomDatabaseOptions options(@org.eclipse.jdt.annotation.Nullable List<CustomDatabaseOption> options) {
-
         this.options = options;
         return this;
     }

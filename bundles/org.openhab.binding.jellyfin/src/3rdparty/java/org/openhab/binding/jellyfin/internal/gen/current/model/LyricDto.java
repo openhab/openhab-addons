@@ -34,7 +34,6 @@ public class LyricDto {
     }
 
     public LyricDto metadata(@org.eclipse.jdt.annotation.Nullable LyricMetadata metadata) {
-
         this.metadata = metadata;
         return this;
     }
@@ -55,7 +54,6 @@ public class LyricDto {
     }
 
     public LyricDto lyrics(@org.eclipse.jdt.annotation.Nullable List<LyricLine> lyrics) {
-
         this.lyrics = lyrics;
         return this;
     }

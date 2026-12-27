@@ -50,7 +50,6 @@ public class InstallationInfo {
     }
 
     public InstallationInfo guid(@org.eclipse.jdt.annotation.Nullable UUID guid) {
-
         this.guid = guid;
         return this;
     }
@@ -71,7 +70,6 @@ public class InstallationInfo {
     }
 
     public InstallationInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -92,7 +90,6 @@ public class InstallationInfo {
     }
 
     public InstallationInfo version(@org.eclipse.jdt.annotation.Nullable String version) {
-
         this.version = version;
         return this;
     }
@@ -113,7 +110,6 @@ public class InstallationInfo {
     }
 
     public InstallationInfo changelog(@org.eclipse.jdt.annotation.Nullable String changelog) {
-
         this.changelog = changelog;
         return this;
     }
@@ -134,7 +130,6 @@ public class InstallationInfo {
     }
 
     public InstallationInfo sourceUrl(@org.eclipse.jdt.annotation.Nullable String sourceUrl) {
-
         this.sourceUrl = sourceUrl;
         return this;
     }
@@ -155,7 +150,6 @@ public class InstallationInfo {
     }
 
     public InstallationInfo checksum(@org.eclipse.jdt.annotation.Nullable String checksum) {
-
         this.checksum = checksum;
         return this;
     }
@@ -176,7 +170,6 @@ public class InstallationInfo {
     }
 
     public InstallationInfo packageInfo(@org.eclipse.jdt.annotation.Nullable PackageInfo packageInfo) {
-
         this.packageInfo = packageInfo;
         return this;
     }

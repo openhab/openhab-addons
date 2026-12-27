@@ -37,7 +37,6 @@ public class ExternalIdInfo {
     }
 
     public ExternalIdInfo name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -58,7 +57,6 @@ public class ExternalIdInfo {
     }
 
     public ExternalIdInfo key(@org.eclipse.jdt.annotation.Nullable String key) {
-
         this.key = key;
         return this;
     }
@@ -79,7 +77,6 @@ public class ExternalIdInfo {
     }
 
     public ExternalIdInfo type(@org.eclipse.jdt.annotation.Nullable ExternalIdMediaType type) {
-
         this.type = type;
         return this;
     }

@@ -56,7 +56,6 @@ public class CultureDto {
     }
 
     public CultureDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -77,7 +76,6 @@ public class CultureDto {
     }
 
     public CultureDto displayName(@org.eclipse.jdt.annotation.Nullable String displayName) {
-
         this.displayName = displayName;
         return this;
     }
@@ -98,7 +96,6 @@ public class CultureDto {
     }
 
     public CultureDto twoLetterISOLanguageName(@org.eclipse.jdt.annotation.Nullable String twoLetterISOLanguageName) {
-
         this.twoLetterISOLanguageName = twoLetterISOLanguageName;
         return this;
     }
@@ -130,7 +127,6 @@ public class CultureDto {
 
     public CultureDto threeLetterISOLanguageNames(
             @org.eclipse.jdt.annotation.Nullable List<String> threeLetterISOLanguageNames) {
-
         this.threeLetterISOLanguageNames = threeLetterISOLanguageNames;
         return this;
     }

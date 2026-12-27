@@ -36,7 +36,6 @@ public class StartupRemoteAccessDto {
     }
 
     public StartupRemoteAccessDto enableRemoteAccess(@org.eclipse.jdt.annotation.NonNull Boolean enableRemoteAccess) {
-
         this.enableRemoteAccess = enableRemoteAccess;
         return this;
     }
@@ -61,7 +60,6 @@ public class StartupRemoteAccessDto {
     @Deprecated
     public StartupRemoteAccessDto enableAutomaticPortMapping(
             @org.eclipse.jdt.annotation.NonNull Boolean enableAutomaticPortMapping) {
-
         this.enableAutomaticPortMapping = enableAutomaticPortMapping;
         return this;
     }

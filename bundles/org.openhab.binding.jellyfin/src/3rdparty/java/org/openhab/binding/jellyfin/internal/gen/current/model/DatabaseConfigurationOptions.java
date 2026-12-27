@@ -37,7 +37,6 @@ public class DatabaseConfigurationOptions {
     }
 
     public DatabaseConfigurationOptions databaseType(@org.eclipse.jdt.annotation.Nullable String databaseType) {
-
         this.databaseType = databaseType;
         return this;
     }
@@ -59,7 +58,6 @@ public class DatabaseConfigurationOptions {
 
     public DatabaseConfigurationOptions customProviderOptions(
             @org.eclipse.jdt.annotation.Nullable CustomDatabaseOptions customProviderOptions) {
-
         this.customProviderOptions = customProviderOptions;
         return this;
     }
@@ -82,7 +80,6 @@ public class DatabaseConfigurationOptions {
 
     public DatabaseConfigurationOptions lockingBehavior(
             @org.eclipse.jdt.annotation.Nullable DatabaseLockingBehaviorTypes lockingBehavior) {
-
         this.lockingBehavior = lockingBehavior;
         return this;
     }

@@ -116,7 +116,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -137,7 +136,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto type(@org.eclipse.jdt.annotation.Nullable String type) {
-
         this.type = type;
         return this;
     }
@@ -158,7 +156,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto serverId(@org.eclipse.jdt.annotation.Nullable String serverId) {
-
         this.serverId = serverId;
         return this;
     }
@@ -179,7 +176,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto externalId(@org.eclipse.jdt.annotation.Nullable String externalId) {
-
         this.externalId = externalId;
         return this;
     }
@@ -200,7 +196,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto channelId(@org.eclipse.jdt.annotation.Nullable UUID channelId) {
-
         this.channelId = channelId;
         return this;
     }
@@ -221,7 +216,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto externalChannelId(@org.eclipse.jdt.annotation.Nullable String externalChannelId) {
-
         this.externalChannelId = externalChannelId;
         return this;
     }
@@ -242,7 +236,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto channelName(@org.eclipse.jdt.annotation.Nullable String channelName) {
-
         this.channelName = channelName;
         return this;
     }
@@ -263,7 +256,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto channelPrimaryImageTag(@org.eclipse.jdt.annotation.Nullable String channelPrimaryImageTag) {
-
         this.channelPrimaryImageTag = channelPrimaryImageTag;
         return this;
     }
@@ -284,7 +276,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto programId(@org.eclipse.jdt.annotation.Nullable String programId) {
-
         this.programId = programId;
         return this;
     }
@@ -305,7 +296,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto externalProgramId(@org.eclipse.jdt.annotation.Nullable String externalProgramId) {
-
         this.externalProgramId = externalProgramId;
         return this;
     }
@@ -326,7 +316,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -347,7 +336,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto overview(@org.eclipse.jdt.annotation.Nullable String overview) {
-
         this.overview = overview;
         return this;
     }
@@ -368,7 +356,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto startDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime startDate) {
-
         this.startDate = startDate;
         return this;
     }
@@ -389,7 +376,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto endDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime endDate) {
-
         this.endDate = endDate;
         return this;
     }
@@ -410,7 +396,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto serviceName(@org.eclipse.jdt.annotation.Nullable String serviceName) {
-
         this.serviceName = serviceName;
         return this;
     }
@@ -431,7 +416,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto priority(@org.eclipse.jdt.annotation.Nullable Integer priority) {
-
         this.priority = priority;
         return this;
     }
@@ -452,7 +436,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto prePaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer prePaddingSeconds) {
-
         this.prePaddingSeconds = prePaddingSeconds;
         return this;
     }
@@ -473,7 +456,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto postPaddingSeconds(@org.eclipse.jdt.annotation.Nullable Integer postPaddingSeconds) {
-
         this.postPaddingSeconds = postPaddingSeconds;
         return this;
     }
@@ -494,7 +476,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto isPrePaddingRequired(@org.eclipse.jdt.annotation.Nullable Boolean isPrePaddingRequired) {
-
         this.isPrePaddingRequired = isPrePaddingRequired;
         return this;
     }
@@ -515,7 +496,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto parentBackdropItemId(@org.eclipse.jdt.annotation.Nullable String parentBackdropItemId) {
-
         this.parentBackdropItemId = parentBackdropItemId;
         return this;
     }
@@ -537,7 +517,6 @@ public class TimerInfoDto {
 
     public TimerInfoDto parentBackdropImageTags(
             @org.eclipse.jdt.annotation.Nullable List<String> parentBackdropImageTags) {
-
         this.parentBackdropImageTags = parentBackdropImageTags;
         return this;
     }
@@ -566,7 +545,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto isPostPaddingRequired(@org.eclipse.jdt.annotation.Nullable Boolean isPostPaddingRequired) {
-
         this.isPostPaddingRequired = isPostPaddingRequired;
         return this;
     }
@@ -587,7 +565,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto keepUntil(@org.eclipse.jdt.annotation.Nullable KeepUntil keepUntil) {
-
         this.keepUntil = keepUntil;
         return this;
     }
@@ -608,7 +585,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto status(@org.eclipse.jdt.annotation.Nullable RecordingStatus status) {
-
         this.status = status;
         return this;
     }
@@ -629,7 +605,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto seriesTimerId(@org.eclipse.jdt.annotation.Nullable String seriesTimerId) {
-
         this.seriesTimerId = seriesTimerId;
         return this;
     }
@@ -650,7 +625,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto externalSeriesTimerId(@org.eclipse.jdt.annotation.Nullable String externalSeriesTimerId) {
-
         this.externalSeriesTimerId = externalSeriesTimerId;
         return this;
     }
@@ -671,7 +645,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto runTimeTicks(@org.eclipse.jdt.annotation.Nullable Long runTimeTicks) {
-
         this.runTimeTicks = runTimeTicks;
         return this;
     }
@@ -692,7 +665,6 @@ public class TimerInfoDto {
     }
 
     public TimerInfoDto programInfo(@org.eclipse.jdt.annotation.Nullable BaseItemDto programInfo) {
-
         this.programInfo = programInfo;
         return this;
     }

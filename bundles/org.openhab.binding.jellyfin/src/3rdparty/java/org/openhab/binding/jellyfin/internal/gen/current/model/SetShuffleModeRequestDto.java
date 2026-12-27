@@ -31,7 +31,6 @@ public class SetShuffleModeRequestDto {
     }
 
     public SetShuffleModeRequestDto mode(@org.eclipse.jdt.annotation.Nullable GroupShuffleMode mode) {
-
         this.mode = mode;
         return this;
     }

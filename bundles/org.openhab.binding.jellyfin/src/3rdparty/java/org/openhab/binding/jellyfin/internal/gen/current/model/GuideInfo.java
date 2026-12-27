@@ -35,7 +35,6 @@ public class GuideInfo {
     }
 
     public GuideInfo startDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime startDate) {
-
         this.startDate = startDate;
         return this;
     }
@@ -56,7 +55,6 @@ public class GuideInfo {
     }
 
     public GuideInfo endDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime endDate) {
-
         this.endDate = endDate;
         return this;
     }

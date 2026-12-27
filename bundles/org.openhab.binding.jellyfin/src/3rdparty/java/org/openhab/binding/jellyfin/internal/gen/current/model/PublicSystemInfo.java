@@ -50,7 +50,6 @@ public class PublicSystemInfo {
     }
 
     public PublicSystemInfo localAddress(@org.eclipse.jdt.annotation.Nullable String localAddress) {
-
         this.localAddress = localAddress;
         return this;
     }
@@ -71,7 +70,6 @@ public class PublicSystemInfo {
     }
 
     public PublicSystemInfo serverName(@org.eclipse.jdt.annotation.Nullable String serverName) {
-
         this.serverName = serverName;
         return this;
     }
@@ -92,7 +90,6 @@ public class PublicSystemInfo {
     }
 
     public PublicSystemInfo version(@org.eclipse.jdt.annotation.Nullable String version) {
-
         this.version = version;
         return this;
     }
@@ -113,7 +110,6 @@ public class PublicSystemInfo {
     }
 
     public PublicSystemInfo productName(@org.eclipse.jdt.annotation.Nullable String productName) {
-
         this.productName = productName;
         return this;
     }
@@ -135,7 +131,6 @@ public class PublicSystemInfo {
 
     @Deprecated
     public PublicSystemInfo operatingSystem(@org.eclipse.jdt.annotation.Nullable String operatingSystem) {
-
         this.operatingSystem = operatingSystem;
         return this;
     }
@@ -159,7 +154,6 @@ public class PublicSystemInfo {
     }
 
     public PublicSystemInfo id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }
@@ -181,7 +175,6 @@ public class PublicSystemInfo {
 
     public PublicSystemInfo startupWizardCompleted(
             @org.eclipse.jdt.annotation.Nullable Boolean startupWizardCompleted) {
-
         this.startupWizardCompleted = startupWizardCompleted;
         return this;
     }

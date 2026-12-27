@@ -43,7 +43,6 @@ public class UpdatePlaylistDto {
     }
 
     public UpdatePlaylistDto name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -64,7 +63,6 @@ public class UpdatePlaylistDto {
     }
 
     public UpdatePlaylistDto ids(@org.eclipse.jdt.annotation.Nullable List<UUID> ids) {
-
         this.ids = ids;
         return this;
     }
@@ -93,7 +91,6 @@ public class UpdatePlaylistDto {
     }
 
     public UpdatePlaylistDto users(@org.eclipse.jdt.annotation.Nullable List<PlaylistUserPermissions> users) {
-
         this.users = users;
         return this;
     }
@@ -122,7 +119,6 @@ public class UpdatePlaylistDto {
     }
 
     public UpdatePlaylistDto isPublic(@org.eclipse.jdt.annotation.Nullable Boolean isPublic) {
-
         this.isPublic = isPublic;
         return this;
     }

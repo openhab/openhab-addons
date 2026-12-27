@@ -63,7 +63,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto rating(@org.eclipse.jdt.annotation.Nullable Double rating) {
-
         this.rating = rating;
         return this;
     }
@@ -84,7 +83,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto playedPercentage(@org.eclipse.jdt.annotation.Nullable Double playedPercentage) {
-
         this.playedPercentage = playedPercentage;
         return this;
     }
@@ -105,7 +103,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto unplayedItemCount(@org.eclipse.jdt.annotation.Nullable Integer unplayedItemCount) {
-
         this.unplayedItemCount = unplayedItemCount;
         return this;
     }
@@ -126,7 +123,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto playbackPositionTicks(@org.eclipse.jdt.annotation.Nullable Long playbackPositionTicks) {
-
         this.playbackPositionTicks = playbackPositionTicks;
         return this;
     }
@@ -147,7 +143,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto playCount(@org.eclipse.jdt.annotation.Nullable Integer playCount) {
-
         this.playCount = playCount;
         return this;
     }
@@ -168,7 +163,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto isFavorite(@org.eclipse.jdt.annotation.Nullable Boolean isFavorite) {
-
         this.isFavorite = isFavorite;
         return this;
     }
@@ -189,7 +183,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto likes(@org.eclipse.jdt.annotation.Nullable Boolean likes) {
-
         this.likes = likes;
         return this;
     }
@@ -210,7 +203,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto lastPlayedDate(@org.eclipse.jdt.annotation.Nullable OffsetDateTime lastPlayedDate) {
-
         this.lastPlayedDate = lastPlayedDate;
         return this;
     }
@@ -231,7 +223,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto played(@org.eclipse.jdt.annotation.Nullable Boolean played) {
-
         this.played = played;
         return this;
     }
@@ -252,7 +243,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto key(@org.eclipse.jdt.annotation.Nullable String key) {
-
         this.key = key;
         return this;
     }
@@ -273,7 +263,6 @@ public class UserItemDataDto {
     }
 
     public UserItemDataDto itemId(@org.eclipse.jdt.annotation.Nullable UUID itemId) {
-
         this.itemId = itemId;
         return this;
     }

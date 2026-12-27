@@ -48,7 +48,6 @@ public class PluginInstallingMessage {
     }
 
     public PluginInstallingMessage data(@org.eclipse.jdt.annotation.Nullable InstallationInfo data) {
-
         this.data = data;
         return this;
     }
@@ -69,7 +68,6 @@ public class PluginInstallingMessage {
     }
 
     public PluginInstallingMessage messageId(@org.eclipse.jdt.annotation.Nullable UUID messageId) {
-
         this.messageId = messageId;
         return this;
     }

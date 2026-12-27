@@ -43,7 +43,6 @@ public class TaskTriggerInfo {
     }
 
     public TaskTriggerInfo type(@org.eclipse.jdt.annotation.Nullable TaskTriggerInfoType type) {
-
         this.type = type;
         return this;
     }
@@ -64,7 +63,6 @@ public class TaskTriggerInfo {
     }
 
     public TaskTriggerInfo timeOfDayTicks(@org.eclipse.jdt.annotation.Nullable Long timeOfDayTicks) {
-
         this.timeOfDayTicks = timeOfDayTicks;
         return this;
     }
@@ -85,7 +83,6 @@ public class TaskTriggerInfo {
     }
 
     public TaskTriggerInfo intervalTicks(@org.eclipse.jdt.annotation.Nullable Long intervalTicks) {
-
         this.intervalTicks = intervalTicks;
         return this;
     }
@@ -106,7 +103,6 @@ public class TaskTriggerInfo {
     }
 
     public TaskTriggerInfo dayOfWeek(@org.eclipse.jdt.annotation.Nullable DayOfWeek dayOfWeek) {
-
         this.dayOfWeek = dayOfWeek;
         return this;
     }
@@ -127,7 +123,6 @@ public class TaskTriggerInfo {
     }
 
     public TaskTriggerInfo maxRuntimeTicks(@org.eclipse.jdt.annotation.Nullable Long maxRuntimeTicks) {
-
         this.maxRuntimeTicks = maxRuntimeTicks;
         return this;
     }

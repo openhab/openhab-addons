@@ -40,7 +40,6 @@ public class TunerChannelMapping {
     }
 
     public TunerChannelMapping name(@org.eclipse.jdt.annotation.Nullable String name) {
-
         this.name = name;
         return this;
     }
@@ -61,7 +60,6 @@ public class TunerChannelMapping {
     }
 
     public TunerChannelMapping providerChannelName(@org.eclipse.jdt.annotation.Nullable String providerChannelName) {
-
         this.providerChannelName = providerChannelName;
         return this;
     }
@@ -82,7 +80,6 @@ public class TunerChannelMapping {
     }
 
     public TunerChannelMapping providerChannelId(@org.eclipse.jdt.annotation.Nullable String providerChannelId) {
-
         this.providerChannelId = providerChannelId;
         return this;
     }
@@ -103,7 +100,6 @@ public class TunerChannelMapping {
     }
 
     public TunerChannelMapping id(@org.eclipse.jdt.annotation.Nullable String id) {
-
         this.id = id;
         return this;
     }

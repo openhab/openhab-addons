@@ -49,7 +49,6 @@ public class TrickplayInfoDto {
     }
 
     public TrickplayInfoDto width(@org.eclipse.jdt.annotation.Nullable Integer width) {
-
         this.width = width;
         return this;
     }
@@ -70,7 +69,6 @@ public class TrickplayInfoDto {
     }
 
     public TrickplayInfoDto height(@org.eclipse.jdt.annotation.Nullable Integer height) {
-
         this.height = height;
         return this;
     }
@@ -91,7 +89,6 @@ public class TrickplayInfoDto {
     }
 
     public TrickplayInfoDto tileWidth(@org.eclipse.jdt.annotation.Nullable Integer tileWidth) {
-
         this.tileWidth = tileWidth;
         return this;
     }
@@ -112,7 +109,6 @@ public class TrickplayInfoDto {
     }
 
     public TrickplayInfoDto tileHeight(@org.eclipse.jdt.annotation.Nullable Integer tileHeight) {
-
         this.tileHeight = tileHeight;
         return this;
     }
@@ -133,7 +129,6 @@ public class TrickplayInfoDto {
     }
 
     public TrickplayInfoDto thumbnailCount(@org.eclipse.jdt.annotation.Nullable Integer thumbnailCount) {
-
         this.thumbnailCount = thumbnailCount;
         return this;
     }
@@ -154,7 +149,6 @@ public class TrickplayInfoDto {
     }
 
     public TrickplayInfoDto interval(@org.eclipse.jdt.annotation.Nullable Integer interval) {
-
         this.interval = interval;
         return this;
     }
@@ -175,7 +169,6 @@ public class TrickplayInfoDto {
     }
 
     public TrickplayInfoDto bandwidth(@org.eclipse.jdt.annotation.Nullable Integer bandwidth) {
-
         this.bandwidth = bandwidth;
         return this;
     }
