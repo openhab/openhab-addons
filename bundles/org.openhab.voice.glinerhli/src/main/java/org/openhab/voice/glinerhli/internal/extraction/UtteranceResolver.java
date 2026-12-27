@@ -15,6 +15,7 @@ package org.openhab.voice.glinerhli.internal.extraction;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -100,11 +101,28 @@ class UtteranceResolver {
         if (language.asksForState(text)) {
             intent = Intent.QUERY_STATE;
             intentScore = Math.max(intentScore, confidenceThreshold);
-        } else if (intent != null && intent != Intent.QUERY_STATE && language.excludesCommand(text)) {
+        } else if (intent != null && intent != Intent.QUERY_STATE
+                && excludesCommand(language, text, intent, target.value())) {
             logger.debug("Ignoring intent '{}' as the utterance is not a command to execute right away", intent);
             intent = null;
         }
         return new ParsedUtterance(intent, intentScore, target.device(), location, target.value(), isAllScope);
+    }
+
+    /**
+     * Checks for words that keep the utterance from being executed. A duration that is the value to set does not defer
+     * or limit the command, e.g. in "set the timer for 30 minutes".
+     */
+    private static boolean excludesCommand(LanguageSupport language, String text, Intent intent,
+            @Nullable String value) {
+        if (intent == Intent.SET_VALUE && value != null && !language.excludesCommand(value)) {
+            String masked = text.replaceAll("(?U)\\b" + Pattern.quote(value) + "\\b", "x");
+            // Not if the text names another action, e.g. "turn on the heater for 30 minutes"
+            if (language.resolveFallbackIntent(null, "x", masked) == Intent.SET_VALUE) {
+                return language.excludesCommand(masked);
+            }
+        }
+        return language.excludesCommand(text);
     }
 
     /**

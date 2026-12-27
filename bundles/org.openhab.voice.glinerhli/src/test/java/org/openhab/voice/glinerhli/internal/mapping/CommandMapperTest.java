@@ -464,6 +464,8 @@ class CommandMapperTest {
                 mapper.mapCommand(set("70 fahrenheit"), thermostat, Locale.ENGLISH));
         assertThrows(InterpretationException.class,
                 () -> mapper.mapCommand(set("21 notches"), thermostat, Locale.ENGLISH));
+        assertThrows(InterpretationException.class,
+                () -> mapper.mapCommand(set("30 minutes"), thermostat, Locale.ENGLISH));
         thermostat.setState(QuantityType.valueOf("20 °C"));
         assertThrows(InterpretationException.class,
                 () -> mapper.mapCommand(new ParsedUtterance(Intent.INCREASE, 0.9f, "heating", null, "2 notches", false),

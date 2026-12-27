@@ -385,6 +385,29 @@ class UtteranceResolverTest {
     }
 
     @Test
+    void setsDurationsButDeclinesTimeLimits() {
+        ClassificationScore setValue = new ClassificationScore(Intent.SET_VALUE, 0.95f);
+        Map<EntityType, String> minutes = Map.of(EntityType.COMMAND_VALUE, "30 minutes");
+        for (String text : List.of("Set the timer for 30 minutes", "Set the timer in here to 30 minutes",
+                "Set timer in kitchen to 30 minutes")) {
+            assertEquals(Intent.SET_VALUE, resolve(text, minutes, setValue, true).intent(), text);
+            assertEquals(Intent.SET_VALUE, resolve(text, minutes, null, false).intent(), text);
+        }
+
+        assertNull(resolve("Don't set the timer for 30 minutes", minutes, setValue, true).intent());
+        assertNull(resolve("Set the timer for 30 minutes tomorrow", minutes, setValue, true).intent());
+        assertNull(resolve("Turn on the heater for 30 minutes", minutes, null, false).intent());
+        assertNull(resolve("Turn on the heater for 30 minutes", minutes, new ClassificationScore(Intent.TURN_ON, 0.95f),
+                true).intent());
+        assertNull(
+                resolve("Set the light blue for 30 minutes", Map.of(EntityType.COMMAND_VALUE, "blue"), setValue, true)
+                        .intent());
+        assertNull(resolve("Set the volume to 5 in 5 minutes", Map.of(EntityType.COMMAND_VALUE, "5"), setValue, true)
+                .intent());
+        assertNull(resolve("Set the input to TV in ten minutes", Map.of(), setValue, true).intent());
+    }
+
+    @Test
     void ignoresActionsOfStatementsButAnswersIndirectQuestions() {
         assertNull(resolve("The garage door is open", Map.of(), null, false).intent());
         assertNull(resolve("The garage door is open", Map.of(), new ClassificationScore(Intent.OPEN, 0.95f), true)

@@ -314,6 +314,14 @@ public class CommandMapper {
 
         QuantityType<?> quantity = parseQuantity(normalized);
         if (quantity != null) {
+            Unit<? extends Quantity<?>> unit = effectiveItem instanceof NumberItem numberItem ? numberItem.getUnit()
+                    : null;
+            // Invertible units are accepted, e.g. a color temperature in K for an item in mired
+            if (unit != null && quantity.toInvertibleUnit(unit) == null) {
+                throw new InterpretationException(i18n.getText(locale, "glinerhli.error.incompatible_unit",
+                        "{0} cannot be set to {1}, the unit does not fit.", spokenNames.nameOf(effectiveItem),
+                        rawValue));
+            }
             return quantity;
         }
         // Not taken in the item's unit: "30 minutes" are not 30 seconds
