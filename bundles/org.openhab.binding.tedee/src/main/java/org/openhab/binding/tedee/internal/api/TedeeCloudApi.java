@@ -145,9 +145,14 @@ public class TedeeCloudApi implements TedeeClient {
         List<TedeeKeypad> keypads = new ArrayList<>();
         try {
             for (JsonElement element : result.getAsJsonArray()) {
-                if (element.isJsonObject()) {
-                    keypads.add(toTedeeKeypad(element.getAsJsonObject()));
+                if (!element.isJsonObject()) {
+                    throw new IllegalArgumentException("Expected a keypad object");
                 }
+                TedeeKeypad keypad = toTedeeKeypad(element.getAsJsonObject());
+                if (keypad.id <= 0) {
+                    throw new IllegalArgumentException("Missing or invalid keypad ID");
+                }
+                keypads.add(keypad);
             }
         } catch (RuntimeException e) {
             throw new TedeeApiException("Invalid Tedee Cloud keypad data", HttpStatus.INTERNAL_SERVER_ERROR_500, e);
