@@ -76,6 +76,7 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
     private volatile long openedNanos;
     private volatile long endedNanos;
     private volatile Duration reconnectPause = Duration.ZERO;
+    private volatile @Nullable String failure;
 
     public PushConnection(HTTP2Client http2Client, Gson gson, Listener listener, ScheduledExecutorService scheduler) {
         this(http2Client, gson, listener, scheduler, System::nanoTime);
@@ -92,6 +93,11 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
 
     public State getState() {
         return state;
+    }
+
+    /** Returns why the last connection failed, or null if it did not or a new one is established. */
+    public @Nullable String getFailure() {
+        return state == CONNECTED ? null : failure;
     }
 
     private void setState(State newState) {
@@ -163,15 +169,15 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
         // we need to be connected, have a non-closes session and no running ping-pong
         if (state == CONNECTED && session != null && !session.isClosed() && waitForPing == null) {
             logger.trace("Sending ping in session {}", session.hashCode());
-            waitForPing = scheduler.schedule(this::close, PING_TIMEOUT, TimeUnit.SECONDS);
+            waitForPing = scheduler.schedule(() -> onStreamEnded(session.hashCode(), "ping timeout"), PING_TIMEOUT,
+                    TimeUnit.SECONDS);
             session.ping(new PingFrame(false), Callback.NOOP);
-        } else if (state != CLOSED && session != null && session.isClosed()) {
-            close();
         }
     }
 
     public synchronized void close() {
         reconnectPause = Duration.ZERO;
+        failure = null;
         closeCurrentSession();
     }
 
@@ -242,6 +248,7 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
     private void pauseReconnect(Duration pause, String reason) {
         boolean firstFailure = reconnectPause.isZero() && !pause.isZero();
         reconnectPause = pause;
+        failure = pause.isZero() ? null : reason;
         endedNanos = nanoClock.getAsLong();
         if (firstFailure) {
             logger.warn("Push connection failed ({}), next attempt after {} s at the earliest", reason,
@@ -299,15 +306,8 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
     }
 
     @Override
-    public synchronized void onSessionFailed(int sessionHashCode) {
-        cancelWaitForPing();
-        Session currentSession = session;
-        if (currentSession != null && currentSession.hashCode() == sessionHashCode) {
-            setState(FAILED);
-        } else {
-            logger.debug("Received a session failed for session {}, but the current session is {}", sessionHashCode,
-                    currentSession != null ? currentSession.hashCode() : "<not set>");
-        }
+    public synchronized void onSessionFailed(int sessionHashCode, String reason) {
+        onStreamEnded(sessionHashCode, reason);
     }
 
     @Override

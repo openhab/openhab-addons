@@ -52,7 +52,7 @@ public class PushSessionHandler implements Session.Listener {
     public void onFailure(@NonNullByDefault({}) Session session, @NonNullByDefault({}) Throwable failure,
             @NonNullByDefault({}) Callback callback) {
         logger.debug("Session {} failed: {}", session.hashCode(), failure.toString());
-        listener.onSessionFailed(session.hashCode());
+        listener.onSessionFailed(session.hashCode(), failure.toString());
         callback.succeeded();
     }
 
@@ -72,7 +72,7 @@ public class PushSessionHandler implements Session.Listener {
 
         void onSessionClosed(int sessionHashCode);
 
-        void onSessionFailed(int sessionHashCode);
+        void onSessionFailed(int sessionHashCode, String reason);
 
         void onSessionPingReceived();
     }
