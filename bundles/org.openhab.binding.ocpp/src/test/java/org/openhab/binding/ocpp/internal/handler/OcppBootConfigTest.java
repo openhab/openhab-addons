@@ -39,6 +39,7 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.ocpp.internal.config.OcppServerConfiguration;
@@ -184,9 +185,9 @@ class OcppBootConfigTest {
         when(transport.send(any(), any())).thenReturn(firstProbe);
 
         handler.sendNow(new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
-                eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification));
+                eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification), null);
         handler.sendNow(new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
-                eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification));
+                eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification), null);
 
         verify(transport, timeout(1000).times(1)).send(any(), any());
         verify(transport, org.mockito.Mockito.after(400).times(1)).send(any(), any());
@@ -257,7 +258,7 @@ class OcppBootConfigTest {
     void aReplyFromTheChargerCountsAsActivity() {
         clearInvocations(callback);
 
-        handler.sendNow(new GetConfigurationRequest());
+        handler.sendNow(new GetConfigurationRequest(), null);
 
         verify(callback, timeout(2000)).stateUpdated(eq(new ChannelUID(CP_UID, CHANNEL_LAST_SEEN)), any());
     }
@@ -279,7 +280,7 @@ class OcppBootConfigTest {
     void aReplyOnAReplacedSessionDoesNotCountAsActivity() {
         CompletableFuture<eu.chargetime.ocpp.model.Confirmation> pending = new CompletableFuture<>();
         when(transport.send(any(), any())).thenReturn(pending);
-        handler.sendNow(new GetConfigurationRequest());
+        handler.sendNow(new GetConfigurationRequest(), null);
         handler.onConnected(UUID.randomUUID());
         org.mockito.Mockito.clearInvocations(callback);
 
@@ -628,6 +629,104 @@ class OcppBootConfigTest {
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
 
         assertTrue(firstAnswer.isDone());
+    }
+
+    @Test
+    void aBootArrivingAsTheReconnectFallbackMakesTheChargerReadyKeepsTheQueueShut() {
+        AtomicBoolean booted = new AtomicBoolean();
+        handler = new OcppChargePointHandler(handler.getThing()) {
+            @Override
+            boolean becomeReady(UUID expectedSession, @Nullable BootConfigRun run) {
+                if (run != null && booted.compareAndSet(false, true)) {
+                    onBootNotification(new BootNotificationRequest("vendor", "model"));
+                }
+                return super.becomeReady(expectedSession, run);
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        handler.onConnected(session);
+        realConnector(1);
+        handler.send(new ChangeConfigurationRequest("Key", "1"));
+
+        handler.reconnectedWithoutBoot(session);
+
+        assertTrue(booted.get());
+        assertFalse(handler.isReady());
+        verify(transport, after(300).never()).send(any(), any());
+
+        handler.onBootConfirmationSent(session);
+        verify(transport, timeout(3000)).send(any(), eq(new ChangeConfigurationRequest("Key", "1")));
+        verify(transport, timeout(3000)).send(any(), any(GetConfigurationRequest.class));
+        verify(transport, after(300).times(1)).send(any(), any(GetConfigurationRequest.class));
+    }
+
+    @Test
+    void aBootArrivingWhileTheQueueIsFlushedHoldsBackTheRest() {
+        ChangeConfigurationRequest first = new ChangeConfigurationRequest("First", "1");
+        ChangeConfigurationRequest second = new ChangeConfigurationRequest("Second", "1");
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+        handler.send(first);
+        handler.send(second);
+        when(transport.send(any(), eq(first))).thenAnswer(invocation -> {
+            handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+            return CompletableFuture.completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+        });
+
+        handler.reconnectedWithoutBoot(session);
+
+        assertFalse(handler.isReady());
+        verify(transport, after(300).never()).send(any(), eq(second));
+        verify(connector, never()).onChargePointReady();
+
+        handler.onBootConfirmationSent(session);
+        verify(transport, timeout(3000)).send(any(), eq(second));
+        verify(connector, timeout(3000)).onChargePointReady();
+    }
+
+    @Test
+    void theStatusRequestsOfTheReconnectFallbackEndWithANewerBoot() {
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> read = new CompletableFuture<>();
+        when(transport.send(any(), any(GetConfigurationRequest.class))).thenReturn(read);
+        realConnector(1);
+        handler.reconnectedWithoutBoot(session);
+        verify(transport, timeout(3000)).send(any(), any(GetConfigurationRequest.class));
+
+        // Overtakes the fallback and stays busy, so nothing the newer boot sends itself is seen here.
+        OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
+        doAnswer(invocation -> {
+            read.complete(configurationAnswer(Map.of()));
+            verify(transport, after(300).never()).send(any(), argThat(OcppBootConfigTest::isStatusTrigger));
+            return null;
+        }).when(busy).onChargerBooted();
+        handler.registerConnector(2, busy);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        verify(busy).onChargerBooted();
+    }
+
+    @Test
+    void anOlderBootStillBeingTakenInLeavesTheTasksOfItsReplacementAlone() {
+        UUID replacement = UUID.randomUUID();
+        AtomicBoolean replaced = new AtomicBoolean();
+        OcppConnectorHandler slow = mock(OcppConnectorHandler.class);
+        doAnswer(invocation -> {
+            if (replaced.compareAndSet(false, true)) {
+                handler.onConnected(replacement);
+                handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+            }
+            return null;
+        }).when(slow).onChargerBooted();
+        handler.registerConnector(1, slow);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        // No boot confirmation is reported, so this also needs the replacement's readiness backstop.
+        verify(transport, timeout(4000)).send(eq(replacement), any(GetConfigurationRequest.class));
+        verify(transport, timeout(3000)).send(eq(replacement),
+                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
     }
 
     @Test

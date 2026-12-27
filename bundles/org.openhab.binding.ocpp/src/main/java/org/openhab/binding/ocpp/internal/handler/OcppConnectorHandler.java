@@ -1009,21 +1009,22 @@ public class OcppConnectorHandler extends BaseThingHandler {
     }
 
     public void requestStatus() {
-        sendStatusRequest(false);
+        sendStatusRequest(null);
     }
 
-    public void requestStatusNow() {
-        sendStatusRequest(true);
+    void requestStatusNow(OcppChargePointHandler.BootConfigRun run) {
+        sendStatusRequest(run);
     }
 
-    private void sendStatusRequest(boolean bypassReadiness) {
+    private void sendStatusRequest(OcppChargePointHandler.@Nullable BootConfigRun beforeReady) {
         OcppChargePointHandler cp = chargePoint;
         if (cp == null) {
             return;
         }
         TriggerMessageRequest request = new TriggerMessageRequest(TriggerMessageRequestType.StatusNotification);
         request.setConnectorId(connectorId);
-        CompletionStage<eu.chargetime.ocpp.model.Confirmation> result = bypassReadiness ? cp.sendNow(request)
+        CompletionStage<eu.chargetime.ocpp.model.Confirmation> result = beforeReady != null
+                ? cp.sendNow(request, beforeReady)
                 : cp.send(request);
         result.whenComplete((confirmation, ex) -> {
             if (ex != null) {
