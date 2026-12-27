@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="ambeo"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<thing-type id="soundbar">
+		<label>AMBEO Soundbar</label>
+		<description>Sennheiser AMBEO Soundbar Max, Plus or Mini</description>
+		<semantic-equipment-tag>Speaker</semantic-equipment-tag>
+
+		<channels>
+			<channel id="power" typeId="system.power">
+				<description>Wakes the soundbar up or puts it into network standby (AMBEO Soundbar Max and Plus only)</description>
+			</channel>
+			<channel id="volume" typeId="system.volume"/>
+			<channel id="mute" typeId="system.mute"/>
+			<channel id="source" typeId="source"/>
+			<channel id="control" typeId="system.media-control">
+				<description>Controls playback; pause also stops playback, as the soundbar offers no stop control</description>
+			</channel>
+		</channels>
+
+		<properties>
+			<property name="vendor">Sennheiser</property>
+		</properties>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description>
+			<parameter name="hostname" type="text" required="true">
+				<context>network-address</context>
+				<label>Hostname</label>
+				<description>Hostname or IP address of the soundbar</description>
+			</parameter>
+			<parameter name="port" type="integer" min="1" max="65535">
+				<label>Port</label>
+				<description>Port of the soundbar's HTTP API</description>
+				<default>80</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="refreshInterval" type="integer" unit="s" min="5">
+				<label>Refresh Interval</label>
+				<description>Interval in seconds at which the whole state is polled, in addition to the changes the soundbar pushes</description>
+				<default>30</default>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<channel-type id="source">
+		<item-type>String</item-type>
+		<label>Input Source</label>
+		<description>Input of the soundbar; the options are read from the device</description>
+		<tags>
+			<point>Control</point>
+		</tags>
+	</channel-type>
+</thing:thing-descriptions>
