@@ -30,6 +30,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -49,6 +50,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.BridgeHandler;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
@@ -170,6 +172,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private volatile double startLimit = -1;
 
     private volatile @Nullable OcppChargePointHandler chargePoint;
+    private volatile @Nullable Outlet outlet;
     private volatile @Nullable Integer transactionId;
     private final AtomicReference<@Nullable PendingStop> pendingStop = new AtomicReference<>();
     private volatile @Nullable Integer meterStart;
@@ -217,8 +220,21 @@ public class OcppConnectorHandler extends BaseThingHandler {
     private final AtomicInteger remoteStartRun = new AtomicInteger();
     private @Nullable CompletableFuture<eu.chargetime.ocpp.model.Confirmation> pendingPoll;
 
-    /** {@code sentAt} is 0 until the stop was sent once. */
-    private record PendingStop(int transactionId, long sentAt) {
+    /** The physical outlet the Thing stands for, which an edit can change under the same handler. */
+    private record Outlet(@Nullable ThingUID server, String chargePointId, int connectorId) {
+    }
+
+    /** Compared by identity: a stop given again after a start is another one. */
+    private static final class PendingStop {
+        private final @Nullable Outlet outlet;
+        private final int transactionId;
+        /** 0 until the stop first left the queue for the charger. */
+        private volatile long sentAt;
+
+        PendingStop(@Nullable Outlet outlet, int transactionId) {
+            this.outlet = outlet;
+            this.transactionId = transactionId;
+        }
     }
 
     private record ProfileClaim(long generation, ChargingRateUnitType wireUnit, double wireValue, double limitAmps,
@@ -259,7 +275,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             return;
         }
-        this.chargePoint = parent;
+        attachTo(parent);
         if (!hardwareMaxCurrentKey.isBlank()) {
             ensureDynamicChannels(Set.of(CHANNEL_HARDWARE_MAX_CURRENT));
         }
@@ -277,6 +293,11 @@ public class OcppConnectorHandler extends BaseThingHandler {
             requestStatus();
             onChargePointReady();
         }
+    }
+
+    private void attachTo(OcppChargePointHandler parent) {
+        outlet = new Outlet(parent.getServerUID(), parent.getChargePointId(), connectorId);
+        chargePoint = parent;
     }
 
     private void recoverTransaction(OcppChargePointHandler parent) {
@@ -308,7 +329,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
             OcppChargePointHandler parent = chargePointHandler();
             if (parent != null) {
-                this.chargePoint = parent;
+                attachTo(parent);
                 if (getThing().getStatus() != ThingStatus.ONLINE) {
                     updateStatus(ThingStatus.UNKNOWN);
                 }
@@ -963,19 +984,17 @@ public class OcppConnectorHandler extends BaseThingHandler {
             logger.debug("No active transaction to stop on connector {}", connectorId);
             return;
         }
-        pendingStop.set(new PendingStop(transaction, 0));
+        pendingStop.set(new PendingStop(outlet, transaction));
         sendPendingStop();
     }
 
     /** Only ever stops the transaction the stop was asked for, however late the charger comes back. */
     private void sendPendingStop() {
         PendingStop wanted = pendingStop.get();
-        Integer transaction = transactionId;
-        if (wanted == null || transaction == null || wanted.transactionId() != transaction) {
+        if (wanted == null || !isForOpenTransaction(wanted)) {
             return;
         }
-        long now = System.currentTimeMillis();
-        if (wanted.sentAt() != 0 && now - wanted.sentAt() > unansweredStopMillis) {
+        if (isGivenUp(wanted)) {
             logger.debug("RemoteStop on connector {} was never accepted and is given up", connectorId);
             pendingStop.compareAndSet(wanted, null);
             return;
@@ -984,16 +1003,33 @@ public class OcppConnectorHandler extends BaseThingHandler {
             logger.debug("RemoteStop on connector {} waits for the charge point", connectorId);
             return;
         }
-        PendingStop sent = wanted.sentAt() == 0 ? new PendingStop(transaction, now) : wanted;
-        if (!pendingStop.compareAndSet(wanted, sent)) {
-            return;
+        dispatch(new RemoteStopTransactionRequest(wanted.transactionId), "RemoteStop", () -> takeOffQueue(wanted))
+                .whenComplete((confirmation, ex) -> {
+                    if (ex == null && confirmation instanceof RemoteStopTransactionConfirmation stop
+                            && stop.getStatus() == RemoteStartStopStatus.Accepted) {
+                        pendingStop.compareAndSet(wanted, null);
+                    }
+                });
+    }
+
+    /** @return whether the stop is still to be sent now that its turn has come */
+    private boolean takeOffQueue(PendingStop stop) {
+        if (!stop.equals(pendingStop.get()) || !isForOpenTransaction(stop) || isGivenUp(stop)) {
+            return false;
         }
-        dispatch(new RemoteStopTransactionRequest(transaction), "RemoteStop").whenComplete((confirmation, ex) -> {
-            if (ex == null && confirmation instanceof RemoteStopTransactionConfirmation stop
-                    && stop.getStatus() == RemoteStartStopStatus.Accepted) {
-                pendingStop.compareAndSet(sent, null);
-            }
-        });
+        if (stop.sentAt == 0) {
+            stop.sentAt = System.currentTimeMillis();
+        }
+        return true;
+    }
+
+    private boolean isForOpenTransaction(PendingStop stop) {
+        Integer transaction = transactionId;
+        return transaction != null && stop.transactionId == transaction && Objects.equals(stop.outlet, outlet);
+    }
+
+    private boolean isGivenUp(PendingStop stop) {
+        return stop.sentAt != 0 && System.currentTimeMillis() - stop.sentAt > unansweredStopMillis;
     }
 
     private void changeAvailability(boolean operative) {
@@ -1085,12 +1121,17 @@ public class OcppConnectorHandler extends BaseThingHandler {
 
     private CompletionStage<eu.chargetime.ocpp.model.Confirmation> dispatch(eu.chargetime.ocpp.model.Request request,
             String name) {
+        return dispatch(request, name, null);
+    }
+
+    private CompletionStage<eu.chargetime.ocpp.model.Confirmation> dispatch(eu.chargetime.ocpp.model.Request request,
+            String name, @Nullable BooleanSupplier wanted) {
         OcppChargePointHandler cp = chargePoint;
         if (cp == null) {
             logger.debug("Cannot send {} — connector {} has no charge point", name, connectorId);
             return CompletableFuture.failedFuture(new IllegalStateException("no charge point"));
         }
-        return cp.send(request).whenComplete((confirmation, ex) -> {
+        return (wanted == null ? cp.send(request) : cp.send(request, wanted)).whenComplete((confirmation, ex) -> {
             if (ex != null) {
                 Throwable unwrapped = ex.getCause();
                 Throwable cause = ex instanceof CompletionException && unwrapped != null ? unwrapped : ex;

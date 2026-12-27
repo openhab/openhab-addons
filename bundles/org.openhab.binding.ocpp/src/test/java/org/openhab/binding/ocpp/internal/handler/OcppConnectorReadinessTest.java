@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -32,6 +33,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,6 +107,13 @@ class OcppConnectorReadinessTest {
         when(parent.recoverTransactionId(anyInt())).thenReturn(null);
         when(parent.send(any())).thenReturn(
                 CompletableFuture.completedFuture(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted)));
+
+        when(parent.send(any(), any())).thenAnswer(invocation -> {
+            BooleanSupplier wanted = invocation.getArgument(1);
+            return wanted.getAsBoolean() ? parent.send((Request) invocation.getArgument(0))
+                    : CompletableFuture.failedFuture(new IllegalStateException("withdrawn"));
+        });
+        when(parent.getServerUID()).thenReturn(new ThingUID(THING_TYPE_SERVER, "server"));
 
         Bridge parentThing = mock(Bridge.class);
         when(parentThing.getHandler()).thenReturn(parent);
@@ -998,6 +1007,37 @@ class OcppConnectorReadinessTest {
         handler.onChargePointReady();
 
         verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatNeverLeftTheQueueDoesNotExpire() {
+        handler.unansweredStopMillis = -1;
+        doReturn(CompletableFuture.failedFuture(new IllegalStateException("Charger charger disconnected")))
+                .doAnswer(invocation -> parent.send((Request) invocation.getArgument(0))).when(parent)
+                .send(argThat(RemoteStopTransactionRequest.class::isInstance), any());
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(0, 7);
+
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWaitsDoesNotFollowTheThingToAnotherServer() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        // Every server counts its own transactions, so the same number is another charge there.
+        when(parent.getServerUID()).thenReturn(new ThingUID(THING_TYPE_SERVER, "other"));
+        when(parent.recoverTransactionId(1)).thenReturn(7);
+        handler.thingUpdated(handler.getThing());
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(0, 7);
     }
 
     private void failStops() {
