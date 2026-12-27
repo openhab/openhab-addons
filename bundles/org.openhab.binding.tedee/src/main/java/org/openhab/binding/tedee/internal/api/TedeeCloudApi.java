@@ -47,6 +47,8 @@ import com.google.gson.JsonParser;
 @NonNullByDefault
 public class TedeeCloudApi implements TedeeClient {
 
+    /** The longest rate limit window of the Tedee Cloud API. */
+    private static final long MAX_RETRY_AFTER_SECONDS = 3600;
     private static final String BASE = "https://api.tedee.com/api/v37";
     private static final String LOCKS_PATH = "/my/lock/";
     private static final String LOCK_OPERATION_PATH = "/operation/";
@@ -379,6 +381,18 @@ public class TedeeCloudApi implements TedeeClient {
 
     private TedeeApiException error(ContentResponse response) {
         return new TedeeApiException("Tedee Cloud HTTP " + response.getStatus() + " " + response.getReason(),
-                response.getStatus());
+                response.getStatus(), retryAfterSeconds(response));
+    }
+
+    private static long retryAfterSeconds(ContentResponse response) {
+        if (response.getStatus() != HttpStatus.TOO_MANY_REQUESTS_429) {
+            return 0;
+        }
+        String value = response.getHeaders().get(HttpHeader.RETRY_AFTER);
+        try {
+            return value == null ? 0 : Math.clamp(Long.parseLong(value.trim()), 0, MAX_RETRY_AFTER_SECONDS);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
     }
 }

@@ -38,6 +38,10 @@ Tedee allows 10 requests of the lock list in 10 minutes for a personal access ke
 Every poll of the bridge uses at least one of them, and so does the discovery, which runs every 10 minutes.
 A `pollInterval` of `120` or more is therefore recommended; with a shorter interval, the limit can be exceeded and the bridge goes offline until a later poll succeeds.
 
+After a failed poll, the bridge is polled again after 120 seconds, or after `pollInterval` if that is shorter.
+If Tedee reports that the limit was exceeded, the binding waits at least as long as Tedee requests.
+If Tedee rejects the Personal Access Key, the next poll follows after the normal `pollInterval`.
+
 The Personal Access Key should be treated as a secret and must not be published in repositories, screenshots or logs.
 
 ### Tedee Lock

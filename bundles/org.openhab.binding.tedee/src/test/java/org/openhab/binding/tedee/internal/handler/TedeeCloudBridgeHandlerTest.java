@@ -13,34 +13,46 @@
 
 package org.openhab.binding.tedee.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.openhab.binding.tedee.internal.configuration.TedeeCloudConfiguration;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -284,7 +296,7 @@ class TedeeCloudBridgeHandlerTest {
     void shouldNotRefreshKeypadsAfterFailedBridgeCheck() throws Exception {
         HttpClient client = mock(HttpClient.class);
         Request request = mock(Request.class, RETURNS_SELF);
-        ContentResponse tooManyRequests = response(HttpStatus.TOO_MANY_REQUESTS_429, "");
+        ContentResponse tooManyRequests = tooManyRequests(null);
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(tooManyRequests);
 
@@ -373,6 +385,139 @@ class TedeeCloudBridgeHandlerTest {
         } finally {
             releaseFirstKeypadRequest.countDown();
             handler.dispose();
+        }
+    }
+
+    @Test
+    void shouldRetryFailedBridgeCheckEarlierAndThenRefreshKeypads() throws Exception {
+        TedeeKeypadHandler keypad = mock(TedeeKeypadHandler.class);
+        ManualScheduler scheduler = new ManualScheduler();
+        TestableTedeeCloudBridgeHandler handler = handler(
+                clientReturningLocks(response(HttpStatus.INTERNAL_SERVER_ERROR_500, ""),
+                        response(HttpStatus.OK_200, "{\"result\":[{\"id\":123,\"name\":\"Front door\"}]}")),
+                scheduler);
+        handler.registerKeypadHandler(456, keypad);
+
+        handler.initialize();
+        assertEquals(120, scheduler.runNextAndGetDelay());
+        verify(keypad, never()).updateKeypadData(any(), any());
+
+        assertEquals(300, scheduler.runNextAndGetDelay());
+        assertEquals(ThingStatus.ONLINE, handler.lastStatus);
+        verify(keypad).updateKeypadData(any(), any());
+    }
+
+    @Test
+    void shouldNotRetryLaterThanTheNextRegularCheck() throws Exception {
+        assertEquals(60, delayAfterFailedCheck(response(HttpStatus.INTERNAL_SERVER_ERROR_500, ""), 60));
+    }
+
+    @Test
+    void shouldNotRetryEarlierWhenAccessIsDenied() throws Exception {
+        assertEquals(300, delayAfterFailedCheck(response(HttpStatus.UNAUTHORIZED_401, ""), 300));
+        assertEquals(300, delayAfterFailedCheck(response(HttpStatus.FORBIDDEN_403, ""), 300));
+    }
+
+    @Test
+    void shouldWaitAsLongAsRequestedWhenRateLimitIsExceeded() throws Exception {
+        assertEquals(400, delayAfterFailedCheck(tooManyRequests("400"), 300));
+        assertEquals(120, delayAfterFailedCheck(tooManyRequests("5"), 300));
+        assertEquals(3600, delayAfterFailedCheck(tooManyRequests("999999"), 300));
+        assertEquals(120, delayAfterFailedCheck(tooManyRequests("soon"), 300));
+        assertEquals(120, delayAfterFailedCheck(tooManyRequests(null), 300));
+    }
+
+    @Test
+    void shouldNotScheduleAnotherCheckAfterDispose() throws Exception {
+        ManualScheduler scheduler = new ManualScheduler();
+        HttpClient client = mock(HttpClient.class);
+        Request request = mock(Request.class, RETURNS_SELF);
+        ContentResponse failure = response(HttpStatus.INTERNAL_SERVER_ERROR_500, "");
+        when(client.newRequest(anyString())).thenReturn(request);
+        TestableTedeeCloudBridgeHandler handler = handler(client, scheduler);
+        when(request.send()).thenAnswer(invocation -> {
+            handler.dispose();
+            return failure;
+        });
+
+        handler.initialize();
+        scheduler.runNext();
+
+        assertTrue(scheduler.tasks.isEmpty());
+    }
+
+    @Test
+    void shouldCancelPendingCheckOnDispose() throws Exception {
+        ManualScheduler scheduler = new ManualScheduler();
+        TestableTedeeCloudBridgeHandler handler = handler(
+                clientReturningLocks(response(HttpStatus.INTERNAL_SERVER_ERROR_500, "")), scheduler);
+        handler.initialize();
+        scheduler.runNext();
+
+        handler.dispose();
+
+        verify(scheduler.pendingCheck).cancel(true);
+    }
+
+    private static long delayAfterFailedCheck(ContentResponse failure, int pollInterval) throws Exception {
+        ManualScheduler scheduler = new ManualScheduler();
+        TestableTedeeCloudBridgeHandler handler = handler(clientReturningLocks(failure), scheduler);
+        handler.configuration.pollInterval = pollInterval;
+        handler.initialize();
+        return scheduler.runNextAndGetDelay();
+    }
+
+    private static ContentResponse tooManyRequests(@Nullable String retryAfter) {
+        ContentResponse response = response(HttpStatus.TOO_MANY_REQUESTS_429, "");
+        HttpFields.Mutable headers = HttpFields.build();
+        if (retryAfter != null) {
+            headers.put(HttpHeader.RETRY_AFTER, retryAfter);
+        }
+        when(response.getHeaders()).thenReturn(headers);
+        return response;
+    }
+
+    private static HttpClient clientReturningLocks(ContentResponse first, ContentResponse... next) throws Exception {
+        HttpClient client = clientReturning("{\"result\":[{\"id\":456,\"isConnected\":true}]}");
+        Request locksRequest = mock(Request.class, RETURNS_SELF);
+        when(client.newRequest(LOCKS_URL)).thenReturn(locksRequest);
+        when(locksRequest.send()).thenReturn(first, next);
+        return client;
+    }
+
+    private static TestableTedeeCloudBridgeHandler handler(HttpClient client, ManualScheduler scheduler) {
+        try (MockedStatic<ThreadPoolManager> pools = mockStatic(ThreadPoolManager.class)) {
+            pools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler.service);
+            return handler(client);
+        }
+    }
+
+    /**
+     * Runs scheduled tasks only when a test asks for it, so that the tests do not have to wait for a delay.
+     */
+    private static final class ManualScheduler {
+        private final ScheduledExecutorService service = mock(ScheduledExecutorService.class);
+        private final ScheduledFuture<?> pendingCheck = mock(ScheduledFuture.class);
+        private final List<Runnable> tasks = new ArrayList<>();
+        private long lastDelay = -1;
+
+        ManualScheduler() {
+            doAnswer(invocation -> tasks.add(invocation.getArgument(0))).when(service).execute(any(Runnable.class));
+            doAnswer(invocation -> {
+                tasks.add(invocation.getArgument(0));
+                lastDelay = invocation.getArgument(1);
+                return pendingCheck;
+            }).when(service).schedule(any(Runnable.class), anyLong(), eq(TimeUnit.SECONDS));
+        }
+
+        void runNext() {
+            tasks.removeFirst().run();
+        }
+
+        long runNextAndGetDelay() {
+            runNext();
+            assertEquals(1, tasks.size(), "Exactly one check must be pending");
+            return lastDelay;
         }
     }
 

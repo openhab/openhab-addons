@@ -59,18 +59,21 @@ import com.google.gson.JsonObject;
 public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeTransportProvider {
 
     private static final long DEVICE_REFRESH_DELAY_MILLIS = 500;
+    /** Tedee allows 10 lock list requests in 10 minutes, some of which are needed for discovery. */
+    private static final long BRIDGE_RETRY_DELAY_SECONDS = 120;
 
     private final HttpClient client;
     private final Logger logger = LoggerFactory.getLogger(TedeeCloudBridgeHandler.class);
 
     private volatile @Nullable TedeeCloudApi api;
-    private @Nullable ScheduledFuture<?> job;
     private TedeeCloudConfiguration cfg = new TedeeCloudConfiguration();
     private final Map<Integer, TedeeKeypadHandler> registeredKeypads = new ConcurrentHashMap<>();
     private volatile boolean disposed;
     private final AtomicBoolean deviceRefreshQueued = new AtomicBoolean();
     private volatile @Nullable ScheduledFuture<?> deviceRefreshJob;
     private final Object refreshLock = new Object();
+    /** The next bridge check; guarded by {@link #refreshLock}. */
+    private @Nullable ScheduledFuture<?> job;
     private boolean refreshRunning;
     private boolean bridgeRefreshRequested;
     private boolean keypadRefreshRequested;
@@ -107,7 +110,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
 
     /**
      * Initializes the cloud bridge, validates its configuration, creates the
-     * API client, and schedules periodic connectivity checks.
+     * API client, and starts the connectivity checks, each of which schedules the next one.
      */
     @Override
     public void initialize() {
@@ -124,9 +127,6 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
         registerChildKeypads();
 
         scheduler.execute(this::runBridgeRefresh);
-
-        job = scheduler.scheduleWithFixedDelay(this::runBridgeRefresh, cfg.pollInterval, cfg.pollInterval,
-                TimeUnit.SECONDS);
     }
 
     private TedeeCloudApi apiOrThrow() {
@@ -324,6 +324,7 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
             return;
         }
 
+        long nextCheckDelay = cfg.pollInterval;
         try {
             List<TedeeLock> locks = currentApi.getLocks();
             if (!isCurrentApi(currentApi)) {
@@ -343,17 +344,35 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
             knownLocks = null;
             logger.warn("Tedee Cloud check failed: {}", e.getMessage());
 
-            ThingStatusDetail detail = e.getStatus() == HttpStatus.UNAUTHORIZED_401
-                    || e.getStatus() == HttpStatus.FORBIDDEN_403 ? ThingStatusDetail.CONFIGURATION_ERROR
-                            : ThingStatusDetail.COMMUNICATION_ERROR;
+            boolean accessDenied = e.getStatus() == HttpStatus.UNAUTHORIZED_401
+                    || e.getStatus() == HttpStatus.FORBIDDEN_403;
+            if (!accessDenied) {
+                nextCheckDelay = Math.max(retryDelay(), e.getRetryAfterSeconds());
+            }
 
-            updateStatus(detail, localizedStatusDescription("status.api-communication-error", e.getMessage()));
+            updateStatus(accessDenied ? ThingStatusDetail.CONFIGURATION_ERROR : ThingStatusDetail.COMMUNICATION_ERROR,
+                    localizedStatusDescription("status.api-communication-error", e.getMessage()));
         } catch (RuntimeException e) {
             knownLocks = null;
+            nextCheckDelay = retryDelay();
             logger.error("Unexpected error while checking Tedee Cloud", e);
 
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                     localizedStatusDescription("status.cloud-bridge.unexpected-error", e.getMessage()));
+        } finally {
+            scheduleNextCheck(currentApi, nextCheckDelay);
+        }
+    }
+
+    private long retryDelay() {
+        return Math.min(cfg.pollInterval, BRIDGE_RETRY_DELAY_SECONDS);
+    }
+
+    private void scheduleNextCheck(TedeeCloudApi currentApi, long delay) {
+        synchronized (refreshLock) {
+            if (isCurrentApi(currentApi)) {
+                job = scheduler.schedule(this::runBridgeRefresh, delay, TimeUnit.SECONDS);
+            }
         }
     }
 
@@ -388,7 +407,11 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     @Override
     public void dispose() {
         disposed = true;
-        ScheduledFuture<?> currentJob = job;
+        ScheduledFuture<?> currentJob;
+        synchronized (refreshLock) {
+            currentJob = job;
+            job = null;
+        }
         if (currentJob != null) {
             currentJob.cancel(true);
         }
