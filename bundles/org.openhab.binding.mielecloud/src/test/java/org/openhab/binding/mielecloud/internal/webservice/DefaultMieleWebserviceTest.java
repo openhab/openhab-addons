@@ -17,8 +17,14 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.mielecloud.internal.util.ReflectionUtil.getPrivate;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -32,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.mielecloud.internal.MieleCloudBindingTestConstants;
 import org.openhab.binding.mielecloud.internal.auth.OAuthTokenRefresher;
 import org.openhab.binding.mielecloud.internal.util.MockUtil;
+import org.openhab.binding.mielecloud.internal.webservice.api.json.ActionsCollection;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.ProcessAction;
 import org.openhab.binding.mielecloud.internal.webservice.exception.AuthorizationFailedException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceException;
@@ -48,6 +55,7 @@ import org.openhab.core.io.net.http.HttpClientFactory;
 
 /**
  * @author Björn Lange - Initial contribution
+ * @author Lukas Brinias - Add tests for request budget and action fetching
  */
 @NonNullByDefault
 public class DefaultMieleWebserviceTest {
@@ -162,7 +170,7 @@ public class DefaultMieleWebserviceTest {
         when(request.send()).thenReturn(contentResponse);
 
         // when:
-        assertThrows(MieleWebserviceTransientException.class, () -> {
+        assertThrows(MieleWebserviceException.class, () -> {
             performFetchActionsExpectingFailure(ConnectionError.SERVICE_UNAVAILABLE);
         });
     }
@@ -768,14 +776,10 @@ public class DefaultMieleWebserviceTest {
     }
 
     @Test
-    public void receivingSseActionsEventFetchesActionsForADevice() throws Exception {
+    public void receivingSseActionsEventUsesThePayloadByDefaultAndSendsNoRequest() throws Exception {
         // given:
+        var payload = "{\"" + DEVICE_IDENTIFIER + "\": {\"processAction\": [1, 2], \"powerOn\": true}}";
         var requestFactory = mock(RequestFactory.class);
-        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
-
-        var response = createContentResponseMock(200, "{}");
-        when(request.send()).thenReturn(response);
-
         var dispatcher = mock(DeviceStateDispatcher.class);
         var scheduler = mock(ScheduledExecutorService.class);
 
@@ -783,150 +787,400 @@ public class DefaultMieleWebserviceTest {
                 scheduler)) {
             webservice.setAccessToken(ACCESS_TOKEN);
 
-            var actionsEvent = new ServerSentEvent(DefaultMieleWebservice.SSE_EVENT_TYPE_ACTIONS,
-                    "{\"" + DEVICE_IDENTIFIER + "\": {}}");
+            var actionsEvent = new ServerSentEvent(DefaultMieleWebservice.SSE_EVENT_TYPE_ACTIONS, payload);
 
             // when:
             webservice.onServerSentEvent(actionsEvent);
 
             // then:
-            verify(dispatcher).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
+            verify(dispatcher).dispatchActionStateUpdates(DEVICE_IDENTIFIER,
+                    ActionsCollection.fromJson(payload).getActions(DEVICE_IDENTIFIER));
             verifyNoMoreInteractions(dispatcher);
+            verifyNoInteractions(requestFactory);
         }
     }
 
     @Test
-    public void receivingSseActionsEventFetchesActionsForMultipleDevices() throws Exception {
+    public void aServiceUnavailableAnswerIsNotRetriedAtOnceAndPausesFurtherRequests() throws Exception {
         // given:
-        var otherRequest = mock(Request.class);
-        var otherDeviceIdentifier = "000124430017";
-
         var requestFactory = mock(RequestFactory.class);
         when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
-        when(requestFactory.createGetRequest(ENDPOINT_DEVICES + otherDeviceIdentifier + ENDPOINT_EXTENSION_ACTIONS,
-                ACCESS_TOKEN)).thenReturn(otherRequest);
+        var response = createContentResponseMock(503, MESSAGE_SERVICE_UNAVAILABLE);
+        when(request.send()).thenReturn(response);
+        var scheduler = mock(ScheduledExecutorService.class);
 
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(1),
+                new DeviceStateDispatcher(), scheduler, new RequestBudget(5))) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+
+            // when:
+            assertThrows(MieleWebserviceException.class, () -> webservice.fetchActions(DEVICE_IDENTIFIER));
+
+            // then: the default retry would have sent a second request
+            verify(request, times(1)).send();
+
+            // and: while the pause runs, further fetches are dropped without a request
+            webservice.fetchActions(DEVICE_IDENTIFIER);
+            verify(request, times(1)).send();
+        }
+    }
+
+    @Test
+    public void fetchesBeyondTheBudgetAreDroppedWithoutRequestOrError() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
         var response = createContentResponseMock(200, "{}");
         when(request.send()).thenReturn(response);
-        when(otherRequest.send()).thenReturn(response);
-
         var dispatcher = mock(DeviceStateDispatcher.class);
         var scheduler = mock(ScheduledExecutorService.class);
 
-        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
-                scheduler)) {
+        try (var webservice = new DefaultMieleWebservice(requestFactory, retryStrategy, dispatcher, scheduler,
+                new RequestBudget(3))) {
             webservice.setAccessToken(ACCESS_TOKEN);
 
-            var actionsEvent = new ServerSentEvent(DefaultMieleWebservice.SSE_EVENT_TYPE_ACTIONS,
-                    "{\"" + DEVICE_IDENTIFIER + "\": {}, \"" + otherDeviceIdentifier + "\": {}}");
-
             // when:
-            webservice.onServerSentEvent(actionsEvent);
+            webservice.fetchActions(DEVICE_IDENTIFIER);
+            webservice.fetchActions(DEVICE_IDENTIFIER);
+            webservice.fetchActions(DEVICE_IDENTIFIER);
 
             // then:
-            verify(dispatcher).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
-            verify(dispatcher).dispatchActionStateUpdates(eq(otherDeviceIdentifier), any());
-            verifyNoMoreInteractions(dispatcher);
+            verify(request, times(2)).send();
+            verify(dispatcher, times(2)).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
         }
     }
 
     @Test
-    public void whenFetchingActionsAfterReceivingSseActionsEventFailsForADeviceThenNothingHappensForThisDevice()
-            throws Exception {
+    public void aCommandWaitsForAFreeSlotInTheBudget() throws Exception {
         // given:
-        var otherRequest = mock(Request.class);
-        var otherDeviceIdentifier = "000124430017";
+        var putRequest = mock(Request.class);
+        var response = createContentResponseMock(204, "");
+        when(putRequest.send()).thenReturn(response);
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createPutRequest(eq(ENDPOINT_ACTIONS), eq(ACCESS_TOKEN), anyString()))
+                .thenReturn(putRequest);
+        var scheduler = mock(ScheduledExecutorService.class);
+        var budget = new RequestBudget(Clock.systemUTC(), 1, Duration.ofMillis(400));
 
+        try (var webservice = new DefaultMieleWebservice(requestFactory, retryStrategy, new DeviceStateDispatcher(),
+                scheduler, budget)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+
+            // when:
+            long start = System.nanoTime();
+            webservice.putLight(DEVICE_IDENTIFIER, true);
+            webservice.putLight(DEVICE_IDENTIFIER, false);
+            long waitedMillis = (System.nanoTime() - start) / 1_000_000;
+
+            // then:
+            verify(putRequest, times(2)).send();
+            assertTrue(waitedMillis >= 300, "The second command did not wait for the budget: " + waitedMillis + " ms");
+        }
+    }
+
+    @Test
+    public void aCommandFailsWithTooManyRequestsWhileTheBudgetIsPausedAndSendsNothing() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = mock(ScheduledExecutorService.class);
+        var budget = new RequestBudget(5);
+        budget.rateLimited();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, retryStrategy, new DeviceStateDispatcher(),
+                scheduler, budget)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+
+            // when:
+            assertThrows(TooManyRequestsException.class, () -> webservice.putLight(DEVICE_IDENTIFIER, true));
+
+            // then:
+            verify(requestFactory, never()).createPutRequest(anyString(), anyString(), anyString());
+        }
+    }
+
+    private static String devicesJson(String deviceIdentifier, int status, int temperature, int remainingMinutes) {
+        return "{\"" + deviceIdentifier + "\": {\"ident\": {}, \"state\": {\"status\": {\"value_raw\": " + status
+                + "}, \"remainingTime\": [0, " + remainingMinutes + "], \"temperature\": [{\"value_raw\": "
+                + temperature + ", \"unit\": \"Celsius\"}]}}}";
+    }
+
+    /**
+     * Records what the webservice schedules instead of running it.
+     */
+    private static class RecordingScheduler {
+        final List<Runnable> tasks = new ArrayList<>();
+        final List<Long> delays = new ArrayList<>();
+        final List<ScheduledFuture<?>> futures = new ArrayList<>();
+        final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+
+        RecordingScheduler() {
+            when(scheduler.schedule(any(Runnable.class), anyLong(), any(TimeUnit.class))).thenAnswer(invocation -> {
+                tasks.add(invocation.getArgument(0));
+                delays.add(invocation.getArgument(1));
+                ScheduledFuture<?> future = mock(ScheduledFuture.class);
+                futures.add(future);
+                return future;
+            });
+        }
+    }
+
+    private ServerSentEvent devicesEvent(int status, int temperature, int remainingMinutes) {
+        return new ServerSentEvent("devices", devicesJson(DEVICE_IDENTIFIER, status, temperature, remainingMinutes));
+    }
+
+    @Test
+    public void aDeviceThatIsFetchedIgnoresTheActionsAnnouncement() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var dispatcher = mock(DeviceStateDispatcher.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
+                scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+
+            var actionsEvent = new ServerSentEvent(DefaultMieleWebservice.SSE_EVENT_TYPE_ACTIONS,
+                    "{\"" + DEVICE_IDENTIFIER + "\": {\"processAction\": [1, 2]}}");
+
+            // when:
+            webservice.onServerSentEvent(actionsEvent);
+
+            // then: neither the stale payload is used nor a request sent nor a fetch scheduled
+            verifyNoInteractions(requestFactory);
+            verifyNoInteractions(dispatcher);
+            assertTrue(scheduler.tasks.isEmpty());
+        }
+    }
+
+    @Test
+    public void aDeviceSeenForTheFirstTimeIsFetchedAfterTheDelayAndTheFetchDispatchesItsActions() throws Exception {
+        // given:
         var requestFactory = mock(RequestFactory.class);
         when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
-        when(requestFactory.createGetRequest(ENDPOINT_DEVICES + otherDeviceIdentifier + ENDPOINT_EXTENSION_ACTIONS,
-                ACCESS_TOKEN)).thenReturn(otherRequest);
-
         var response = createContentResponseMock(200, "{}");
         when(request.send()).thenReturn(response);
-        var otherResponse = createContentResponseMock(405, "{\"message\": \"HTTP 405 Method Not Allowed\"}");
-        when(otherRequest.send()).thenReturn(otherResponse);
-
         var dispatcher = mock(DeviceStateDispatcher.class);
-        var scheduler = mock(ScheduledExecutorService.class);
+        var scheduler = new RecordingScheduler();
 
         try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
-                scheduler)) {
+                scheduler.scheduler)) {
             webservice.setAccessToken(ACCESS_TOKEN);
-
-            var actionsEvent = new ServerSentEvent(DefaultMieleWebservice.SSE_EVENT_TYPE_ACTIONS,
-                    "{\"" + DEVICE_IDENTIFIER + "\": {}, \"" + otherDeviceIdentifier + "\": {}}");
+            webservice.setFetchActionsPolicy(deviceId -> true);
 
             // when:
-            webservice.onServerSentEvent(actionsEvent);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // then: nothing is sent before the delay has passed
+            assertEquals(List.of(2L), scheduler.delays);
+            verifyNoInteractions(requestFactory);
+
+            // and when the delay has passed:
+            scheduler.tasks.get(0).run();
 
             // then:
+            verify(request, times(1)).send();
             verify(dispatcher).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
-            verifyNoMoreInteractions(dispatcher);
         }
     }
 
     @Test
-    public void whenFetchingActionsAfterReceivingSseActionsEventFailsBecauseOfTooManyRequestsThenNothingHappens()
-            throws Exception {
+    public void aDeviceWithoutTheOptInIsNotFetchedAfterAStateChange() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            // when:
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            webservice.onServerSentEvent(devicesEvent(7, 100, 20));
+
+            // then:
+            assertTrue(scheduler.tasks.isEmpty());
+        }
+    }
+
+    @Test
+    public void aChangeOfOnlyTheTemperatureAndTheRemainingTimeDoesNotScheduleAFetch() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            assertEquals(1, scheduler.tasks.size());
+
+            // when:
+            webservice.onServerSentEvent(devicesEvent(5, 101, 19));
+            webservice.onServerSentEvent(devicesEvent(5, 102, 19));
+
+            // then:
+            assertEquals(1, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aChangeOfTheStatusSchedulesAFetchAndANewerChangeReplacesAPendingOne() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            webservice.onServerSentEvent(devicesEvent(7, 100, 20));
+
+            // then:
+            assertEquals(2, scheduler.tasks.size());
+            verify(scheduler.futures.get(0)).cancel(false);
+            verify(scheduler.futures.get(1), never()).cancel(anyBoolean());
+        }
+    }
+
+    @Test
+    public void aFetchTheBudgetRefusesIsTriedAgainWhenASlotFreesAndGivenUpAfterThreeAttempts() throws Exception {
+        // given: the only slot of the budget is taken
+        var requestFactory = mock(RequestFactory.class);
+        var dispatcher = mock(DeviceStateDispatcher.class);
+        var scheduler = new RecordingScheduler();
+        var budget = new RequestBudget(1);
+        assertTrue(budget.tryAcquire());
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
+                scheduler.scheduler, budget)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            scheduler.tasks.get(0).run();
+
+            // then: tried again once a slot frees up (a minute after the grant), not at once
+            assertEquals(2, scheduler.tasks.size());
+            assertTrue(scheduler.delays.get(1) >= 50, "The retry came too early: " + scheduler.delays.get(1) + " s");
+
+            // and when it is refused again twice more:
+            scheduler.tasks.get(1).run();
+            scheduler.tasks.get(2).run();
+
+            // then: three attempts in all, nothing sent, nothing dispatched
+            assertEquals(3, scheduler.tasks.size());
+            verifyNoInteractions(requestFactory);
+            verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
+        }
+    }
+
+    @Test
+    public void whenTheFetchAfterAStateChangeFailsThenNothingIsDispatched() throws Exception {
         // given:
         var requestFactory = mock(RequestFactory.class);
         when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var response = createContentResponseMock(405, "{\"message\": \"HTTP 405 Method Not Allowed\"}");
+        when(request.send()).thenReturn(response);
+        var dispatcher = mock(DeviceStateDispatcher.class);
+        var scheduler = new RecordingScheduler();
 
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
+                scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            scheduler.tasks.get(0).run();
+
+            // then:
+            verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
+        }
+    }
+
+    @Test
+    public void whenTheFetchAfterAStateChangeFailsBecauseOfTooManyRequestsThenNothingHappens() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
         var response = createContentResponseMock(429, "{\"message\": \"Too Many Requests\"}");
         when(request.send()).thenReturn(response);
-
         var headerFields = mock(HttpFields.class);
         when(headerFields.contains(anyString())).thenReturn(false);
         when(response.getHeaders()).thenReturn(headerFields);
-
         var dispatcher = mock(DeviceStateDispatcher.class);
-        var scheduler = mock(ScheduledExecutorService.class);
+        var scheduler = new RecordingScheduler();
 
         try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
-                scheduler)) {
+                scheduler.scheduler)) {
             webservice.setAccessToken(ACCESS_TOKEN);
-
-            var actionsEvent = new ServerSentEvent(DefaultMieleWebservice.SSE_EVENT_TYPE_ACTIONS,
-                    "{\"" + DEVICE_IDENTIFIER + "\": {}}");
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
 
             // when:
-            webservice.onServerSentEvent(actionsEvent);
+            scheduler.tasks.get(0).run();
 
             // then:
-            verifyNoMoreInteractions(dispatcher);
+            verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
         }
     }
 
     @Test
-    public void whenFetchingActionsAfterReceivingSseActionsEventFailsBecauseOfAuthorizationFailedThenThisIsNotifiedToListeners()
+    public void whenTheFetchAfterAStateChangeFailsBecauseOfAuthorizationFailedThenThisIsNotifiedToListeners()
             throws Exception {
         // given:
         var requestFactory = mock(RequestFactory.class);
         when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
-
         var response = createContentResponseMock(401, "{\"message\": \"Unauthorized\"}");
         when(request.send()).thenReturn(response);
-
         var dispatcher = mock(DeviceStateDispatcher.class);
-        var scheduler = mock(ScheduledExecutorService.class);
-
+        var scheduler = new RecordingScheduler();
         var connectionStatusListener = mock(ConnectionStatusListener.class);
 
         try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
-                scheduler)) {
+                scheduler.scheduler)) {
             webservice.addConnectionStatusListener(connectionStatusListener);
             webservice.setAccessToken(ACCESS_TOKEN);
-
-            var actionsEvent = new ServerSentEvent(DefaultMieleWebservice.SSE_EVENT_TYPE_ACTIONS,
-                    "{\"" + DEVICE_IDENTIFIER + "\": {}}");
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
 
             // when:
-            webservice.onServerSentEvent(actionsEvent);
+            scheduler.tasks.get(0).run();
 
             // then:
-            verifyNoMoreInteractions(dispatcher);
+            verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
             verify(connectionStatusListener).onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
+        }
+    }
+
+    @Test
+    public void aFetchLeavesTheLastSlotOfTheBudgetForACommand() throws Exception {
+        // given:
+        var putRequest = mock(Request.class);
+        var putResponse = createContentResponseMock(204, "");
+        when(putRequest.send()).thenReturn(putResponse);
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        when(requestFactory.createPutRequest(eq(ENDPOINT_ACTIONS), eq(ACCESS_TOKEN), anyString()))
+                .thenReturn(putRequest);
+        var getResponse = createContentResponseMock(200, "{}");
+        when(request.send()).thenReturn(getResponse);
+        var scheduler = mock(ScheduledExecutorService.class);
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, retryStrategy, new DeviceStateDispatcher(),
+                scheduler, new RequestBudget(2))) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+
+            // when: the budget would allow two requests
+            webservice.fetchActions(DEVICE_IDENTIFIER);
+            webservice.fetchActions(DEVICE_IDENTIFIER);
+            webservice.putLight(DEVICE_IDENTIFIER, true);
+
+            // then: the second fetch was dropped, the command went out at once
+            verify(request, times(1)).send();
+            verify(putRequest, times(1)).send();
         }
     }
 

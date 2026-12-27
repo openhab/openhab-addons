@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.mielecloud.internal.webservice;
 
+import java.util.function.Predicate;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.ProcessAction;
 import org.openhab.binding.mielecloud.internal.webservice.exception.AuthorizationFailedException;
@@ -54,6 +56,17 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
      */
     void fetchActions(String deviceId);
+
+    /**
+     * Sets the policy that decides per device where its actions come from. If the policy returns {@code true} for a
+     * device, the actions announced via SSE are ignored for it and its actions are fetched from the REST endpoint (see
+     * {@link #fetchActions(String)}) a moment after each state change of the device and when it is seen for the first
+     * time, which costs a request from the budget. Otherwise (the default) the payload of the announcement is used
+     * directly.
+     *
+     * @param policy Takes a device ID and returns whether to fetch the actions of that device.
+     */
+    void setFetchActionsPolicy(Predicate<String> policy);
 
     /**
      * Performs a PUT operation with the given {@code processAction}.

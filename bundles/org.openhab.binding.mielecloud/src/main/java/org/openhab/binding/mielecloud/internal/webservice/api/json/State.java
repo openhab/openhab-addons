@@ -199,6 +199,26 @@ public class State {
         return Optional.ofNullable(batteryLevel);
     }
 
+    /**
+     * Gets whether {@code other} equals this state in everything that can change what a device is able to do. The
+     * values that only tick while a device works are ignored: the remaining and elapsed time, the current
+     * temperature, the eco feedback and the battery level.
+     *
+     * @param other The state to compare with.
+     * @return {@code true} if both states differ at most in the ticking values.
+     */
+    public boolean hasSameDiscreteStateAs(State other) {
+        return Objects.equals(status, other.status) && Objects.equals(ProgramID, other.ProgramID)
+                && Objects.equals(programId, other.programId) && Objects.equals(programType, other.programType)
+                && Objects.equals(programPhase, other.programPhase) && Objects.equals(startTime, other.startTime)
+                && Objects.equals(targetTemperature, other.targetTemperature)
+                && Objects.equals(signalInfo, other.signalInfo) && Objects.equals(signalFailure, other.signalFailure)
+                && Objects.equals(signalDoor, other.signalDoor) && Objects.equals(remoteEnable, other.remoteEnable)
+                && Objects.equals(light, other.light) && Objects.equals(spinningSpeed, other.spinningSpeed)
+                && Objects.equals(dryingStep, other.dryingStep)
+                && Objects.equals(ventilationStep, other.ventilationStep) && Objects.equals(plateStep, other.plateStep);
+    }
+
     @Override
     public int hashCode() {
         return Objects.hash(dryingStep, elapsedTime, light, programPhase, ProgramID, programId, programType,

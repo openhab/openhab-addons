@@ -139,6 +139,18 @@ public final class MieleCloudBindingConstants {
     public static final String CONFIG_PARAM_DEVICE_IDENTIFIER = "deviceIdentifier";
 
     /**
+     * Name of the configuration parameter of a device that makes the binding fetch its actions from the REST endpoint
+     * after each actions announcement instead of using the announcement's payload.
+     */
+    public static final String CONFIG_PARAM_FETCH_ACTIONS = "fetchActions";
+
+    /**
+     * Name of the binding configuration parameter for the number of REST requests per minute the binding may send to
+     * the Miele cloud.
+     */
+    public static final String CONFIG_PARAM_REQUESTS_PER_MINUTE = "requestsPerMinute";
+
+    /**
      * Name of the configuration parameter for the locale. The locale is stored as a 2-letter language code.
      */
     public static final String CONFIG_PARAM_LOCALE = "locale";
