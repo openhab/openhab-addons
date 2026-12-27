@@ -77,6 +77,7 @@ public class FroniusConfigAuthUtil {
         try {
             latch.await();
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             throw new FroniusCommunicationException("Failed to sent authentication challenge request", e);
         }
 
@@ -175,7 +176,10 @@ public class FroniusConfigAuthUtil {
             if (status == null) {
                 throw new FroniusCommunicationException("Failed to send login request: No status code received.");
             }
-        } catch (IOException | InterruptedException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new FroniusCommunicationException("Failed to send login request", e);
+        } catch (IOException e) {
             throw new FroniusCommunicationException("Failed to send login request", e);
         }
 
@@ -221,6 +225,7 @@ public class FroniusConfigAuthUtil {
                 try {
                     Thread.sleep(500 * attemptCount);
                 } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
                     throw new FroniusCommunicationException("Failed to request authentication challenge", ie);
                 }
                 attemptCount++;
