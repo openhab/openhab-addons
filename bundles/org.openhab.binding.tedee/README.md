@@ -32,7 +32,11 @@ Cloud and local bridge can operate on the same locks simultaneously.
 | Parameter           | Type     | Required | Default | Description                                                 |
 |---------------------|----------|---------:|--------:|-------------------------------------------------------------|
 | `personalAccessKey` | password | Yes      | —       | Tedee Personal Access Key used for Cloud API authentication |
-| `pollInterval`      | integer  | No       | `300`   | Cloud status and discovery polling interval in seconds      |
+| `pollInterval`      | integer  | No       | `300`   | Cloud status polling interval in seconds, at least `60`     |
+
+Tedee allows 10 requests of the lock list in 10 minutes for a personal access key.
+Every poll of the bridge uses at least one of them, and so does the discovery, which runs every 10 minutes.
+A `pollInterval` of `120` or more is therefore recommended; with a shorter interval, the limit can be exceeded and the bridge goes offline until a later poll succeeds.
 
 The Personal Access Key should be treated as a secret and must not be published in repositories, screenshots or logs.
 
