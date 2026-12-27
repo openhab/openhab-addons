@@ -25,6 +25,7 @@ import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,6 +43,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -605,6 +607,39 @@ public class TailwindHandlerTest {
         handler.handleCommand(channel("door1", "control"), new StringType("open"));
 
         verify(callback, after(500).never()).stateUpdated(any(), any());
+        assertTrue(controller.requestsNamed("door_op").isEmpty());
+    }
+
+    @Test
+    public void statusOfAnEarlierConfigurationDoesNotVerifyTheNewController() {
+        Thing thing = spy(handler.getThing());
+        handler = new TailwindHandler(thing, controller.httpClient, networkAddressService, udpReceiver);
+        handler.setCallback(callback);
+        controller.setUnreachable(true);
+        handler.initialize();
+        verifyStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+        clearInvocations(callback);
+        controller.setUnreachable(false);
+
+        // The Thing is edited while the status request compares the MAC address of its answer
+        AtomicBoolean edited = new AtomicBoolean();
+        doAnswer(invocation -> {
+            if (edited.compareAndSet(false, true)) {
+                handler.dispose();
+                controller.setUnreachable(true);
+                handler.initialize();
+                verifyStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+                controller.setUnreachable(false);
+            }
+            return invocation.callRealMethod();
+        }).when(thing).getProperties();
+        handler.poll();
+        assertTrue(edited.get());
+
+        handler.handleCommand(channel("door1", "control"), new StringType("open"));
+
+        verify(callback, after(500).never()).statusUpdated(any(),
+                argThat(info -> info.getStatus() == ThingStatus.ONLINE));
         assertTrue(controller.requestsNamed("door_op").isEmpty());
     }
 

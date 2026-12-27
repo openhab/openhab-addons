@@ -234,7 +234,7 @@ public class TailwindHandler extends BaseThingHandler {
             }
         } catch (TailwindUnauthorizedException | TailwindCommunicationException e) {
             if (isCurrent(currentApi)) {
-                setOffline(e);
+                setOffline(currentApi, e);
                 pollSoon();
             }
         } catch (InterruptedException e) {
@@ -311,23 +311,27 @@ public class TailwindHandler extends BaseThingHandler {
         try {
             ResolvedHost resolved = resolveHost();
             TailwindStatus status = currentApi.getStatus(resolved.host());
-            if (!isCurrent(currentApi)) {
-                return;
-            }
             String reportedMac = TailwindDeviceId.toMacAddress(status.deviceId);
             String mac = thing.getProperties().get(Thing.PROPERTY_MAC_ADDRESS);
-            if (mac != null && !mac.equals(reportedMac)) {
-                // For example after the router gave the last known address of the controller to another one
-                identityVerified = false;
-                reachable = false;
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                        reportedMac == null ? "@text/offline.comm-error.no-device-id"
-                                : "@text/offline.comm-error.other-controller [\"" + reportedMac + "\"]");
-            } else {
-                currentApi.setHost(resolved.host());
-                identityVerified = true;
-                reachable = true;
-                updateStatus(ThingStatus.ONLINE);
+            boolean verified = mac == null || mac.equals(reportedMac);
+            synchronized (this) {
+                // An edit of the Thing can point it to another controller, which this answer does not verify
+                if (!isCurrent(currentApi)) {
+                    return;
+                }
+                identityVerified = verified;
+                reachable = verified;
+                if (verified) {
+                    currentApi.setHost(resolved.host());
+                    updateStatus(ThingStatus.ONLINE);
+                } else {
+                    // For example after the router gave the last known address of the controller to another one
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                            reportedMac == null ? "@text/offline.comm-error.no-device-id"
+                                    : "@text/offline.comm-error.other-controller [\"" + reportedMac + "\"]");
+                }
+            }
+            if (verified) {
                 handleStatus(status);
                 online = true;
                 // After publishing the status, so that it cannot replace a newer report
@@ -345,9 +349,7 @@ public class TailwindHandler extends BaseThingHandler {
                 }
             }
         } catch (TailwindException e) {
-            if (isCurrent(currentApi)) {
-                setOffline(e);
-            }
+            setOffline(currentApi, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return;
@@ -357,7 +359,10 @@ public class TailwindHandler extends BaseThingHandler {
         scheduleNextPoll(generation, online);
     }
 
-    private void setOffline(TailwindException e) {
+    private synchronized void setOffline(TailwindApi currentApi, TailwindException e) {
+        if (!isCurrent(currentApi)) {
+            return;
+        }
         reachable = false;
         if (e instanceof TailwindUnauthorizedException) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.token-rejected");
