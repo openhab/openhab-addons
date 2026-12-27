@@ -305,14 +305,16 @@ class OcppBootConfigTest {
 
     @Test
     void anAcceptedConfigurationIsNotSentAgainOnTheNextBoot() {
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
         verify(transport, timeout(2000)).send(any(),
                 eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        awaitBootConfigRounds(connector, 1);
 
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
-
-        verify(transport, timeout(1000).times(1)).send(any(),
-                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        awaitBootConfigRounds(connector, 2);
+        verify(transport).send(any(), eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
     }
 
     @Test
@@ -441,13 +443,15 @@ class OcppBootConfigTest {
         serverConfig.extraConfig = List.of("DynamicCircuitCurrent=16");
         reportConfiguration(Map.of("DynamicCircuitCurrent", "16", "AuthorizeRemoteTxRequests", "false"));
 
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
         verify(transport, timeout(3000)).send(any(), eq(new ChangeConfigurationRequest("DynamicCircuitCurrent", "16")));
+        awaitBootConfigRounds(connector, 1);
 
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
-
-        verify(transport, org.mockito.Mockito.after(1500).times(1)).send(any(),
-                eq(new ChangeConfigurationRequest("DynamicCircuitCurrent", "16")));
+        awaitBootConfigRounds(connector, 2);
+        verify(transport).send(any(), eq(new ChangeConfigurationRequest("DynamicCircuitCurrent", "16")));
     }
 
     @Test
@@ -748,7 +752,7 @@ class OcppBootConfigTest {
         OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
         java.util.concurrent.atomic.AtomicInteger readyDuringBoot = new java.util.concurrent.atomic.AtomicInteger();
         doAnswer(invocation -> {
-            Thread.sleep(700);
+            Thread.sleep(600);
             readyDuringBoot.set(handler.isReady() ? 1 : 0);
             return null;
         }).when(busy).onChargerBooted();
@@ -963,13 +967,16 @@ class OcppBootConfigTest {
 
     @Test
     void aChangedConfigurationIsSentAgainOnTheNextBoot() {
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
         verify(transport, timeout(3000)).send(any(),
                 eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        awaitBootConfigRounds(connector, 1);
 
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
-        verify(transport, org.mockito.Mockito.after(1500).times(1)).send(any(),
-                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        awaitBootConfigRounds(connector, 2);
+        verify(transport).send(any(), eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
 
         serverConfig.extraConfig = List.of("VendorKey=42");
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
@@ -1302,6 +1309,11 @@ class OcppBootConfigTest {
         String[] sentTags = data == null ? new String[0]
                 : java.util.Arrays.stream(data).map(d -> d.getIdTag()).toArray(String[]::new);
         return java.util.Arrays.equals(sentTags, tags);
+    }
+
+    /** A round has asked for the connector statuses once its settings are recorded as applied. */
+    private static void awaitBootConfigRounds(OcppConnectorHandler connector, int rounds) {
+        verify(connector, timeout(3000).times(rounds)).requestStatus();
     }
 
     private OcppChargePointHandler.BootConfigRun unbooted() {
