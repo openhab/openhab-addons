@@ -14,14 +14,14 @@ It handles the common smart home requests quickly and locally, and when it is no
   Requests are understood in that language only; for other system languages, English is used.
 - About 400 MB of free disk space for the AI models, and enough free memory to load them.
   The models are downloaded automatically from Hugging Face when the add-on starts for the first time, which needs an internet connection once.
-- A 64-bit system supported by ONNX Runtime.
+- A 64-bit system supported by [ONNX Runtime](https://onnxruntime.ai/).
 
 ## Getting Started
 
 1. Install the add-on.
 1. Wait until the models have been downloaded; the openHAB log reports when it is done.
 1. Open _Settings → Voice_ and set the **Default Human Language Interpreter** to `glinerhli,<llm>` (see [Combining Interpreters](#combining-interpreters)).
-1. Try it, for example in the chat of the openHAB Android or iOS app, or with the console command:
+1. Try it, for example in the Main UI chat, or with the console command:
 
    ```shell
    openhab> openhab:voice interpret Turn on the kitchen light
@@ -71,7 +71,7 @@ Some examples:
 | Ask for a value          | "How warm is it in the living room?"          | "Wie hoch ist die Luftfeuchtigkeit?"               |
 | Ask about media          | "What song is playing in the kitchen?"        | "Wer ist der Interpret im Büro?"                   |
 
-Questions are answered with the current state of the Item, e.g. "Office Window is open", and never change anything.
+Questions are answered with the current state of the Item, e.g. "Office Window is open", and never control any Item.
 With `shortResponse` set, e.g. to "OK.", simple commands such as switching a light or closing the blinds are answered with this response instead of a full sentence.
 Numbers can also be written out, e.g. "twenty one point five degrees" or "thirty percent", as speech-to-text services often do.
 
@@ -89,7 +89,7 @@ A request is not executed when:
 - several Items match equally well, e.g. "Turn off the heating" with heating in several rooms;
 - it is not about your home, e.g. "How warm is the sun?" or "Tell me a joke";
 - it names something to play that is not an option of the player's equipment, e.g. "Play Taylor Swift in the kitchen";
-- the value does not fit the Item, e.g. "150 %", or "30 minutes" for a temperature;
+- the value does not fit the Item, e.g. "150 %", or "30 minutes" for a `Number:Temperature` Item;
 - the value has a unit that is not known, e.g. "30 rounds", or a word that changes it, e.g. "below 18 degrees";
 - the value is not one number, e.g. "twenty one point" when speech-to-text stopped early, or "twenty two and a half".
 
@@ -191,7 +191,7 @@ openHAB tries the interpreters of the **Default Human Language Interpreter** set
 The recommended setup is:
 
 - `glinerhli`: this add-on handles all requests.
-- `glinerhli,<llm>`: requests this add-on declines are passed on to an LLM-based interpreter, e.g. the [ChatGPT binding](/addons/bindings/chatgpt/index.html), which only needs to handle the rare complex requests.
+- `glinerhli,<llm>`: requests this add-on declines are passed on to an LLM-based interpreter, e.g. the [ChatGPT binding](/addons/bindings/chatgpt/), which only needs to handle the rare complex requests.
   The LLM also sees which Items this add-on read or controlled earlier in the conversation, so it can handle follow-up requests about them.
 
 In a file-based setup, set it in `services/runtime.cfg`:
@@ -243,27 +243,6 @@ In a file-based setup, create `services/glinerhli.cfg`:
 org.openhab.voice.glinerhli:confidenceThreshold=0.45
 org.openhab.voice.glinerhli:similarityThreshold=0.55
 ```
-
-### Using the Full-Precision Model
-
-By default, a compressed version of the language understanding model is used, which needs about a fifth of the disk space and memory (233 MB instead of 1.1 GB) without noticeable loss in quality.
-If you have enough resources and want to use the full-precision model, set:
-
-- `glinerRepoId`: `DanKau/gliner2.5-multi-v1-onnx`
-- `glinerRepoRevision`: `main`, or a specific commit hash
-- `glinerVariant`: `fp32`
-
-### Using EmbeddingGemma 2 to Find Items
-
-Instead of the default Granite Embedding model, Google's EmbeddingGemma 2 can be used to find Items:
-
-- `embeddingRepoId`: `onnx-community/embeddinggemma-2-ONNX`
-- `embeddingRepoRevision`: `main`, or a specific commit hash
-- `embeddingModelRelPath`: `onnx/model_q4.onnx`
-- `embeddingPooling`: `MEAN`
-- `embeddingDimension`: `256`
-- `embeddingDocPrefix`: `title: {title} | text:` followed by a space
-- `embeddingQueryPrefix`: `task: search result | query:` followed by a space
 
 ### Providing Models Manually
 
