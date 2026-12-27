@@ -878,6 +878,12 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             @Nullable String legacyOwnerRecord, Map<String, Channel> channels) {
         Map<String, Channel> channelsByIid = mapChannelsByIid(channels);
         Long legacyOwner = legacyHsbOwner(legacyOwnerRecord, lightModelsByService);
+        // like the characteristic channels of repeated services, the combined HSB channels of several lights can
+        // only be told apart by the name of their service
+        String colorLabel = lightModelsByService.size() > 1 && channelTypeRegistry.getChannelType(
+                DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR) instanceof ChannelType colorType
+                        ? colorType.getLabel()
+                        : null;
         List<LightModelInstance> instances = new ArrayList<>();
         for (Service service : accessory.services) {
             if (!(service.iid instanceof Long serviceIid)
@@ -895,9 +901,14 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             String hsbChannelId = serviceIid.equals(legacyOwner) ? LEGACY_HSB_CHANNEL_ID
                     : LEGACY_HSB_CHANNEL_ID + "-" + serviceIid;
             ChannelUID uid = new ChannelUID(thing.getUID(), hsbChannelId);
-            Channel hsbChannel = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
+            ChannelBuilder hsbBuilder = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
                     .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR)
-                    .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR).build();
+                    .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR);
+            String serviceName = service.getChannelGroupInstanceLabel();
+            if (colorLabel != null && !serviceName.equals(String.valueOf(service.getServiceType()))) {
+                hsbBuilder.withLabel(serviceName + " " + colorLabel);
+            }
+            Channel hsbChannel = hsbBuilder.build();
             channels.put(uid.getId(), hsbChannel); // add to channels map
             logChannelInformation(hsbChannel);
             instances.add(new LightModelInstance(lightModel, uid, List.copyOf(links)));

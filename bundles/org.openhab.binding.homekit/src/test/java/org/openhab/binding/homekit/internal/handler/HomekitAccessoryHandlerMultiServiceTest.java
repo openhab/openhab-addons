@@ -43,6 +43,7 @@ import org.openhab.core.library.CoreItemFactory;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.ManagedThingProvider;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
@@ -155,9 +156,13 @@ class HomekitAccessoryHandlerMultiServiceTest {
         final List<String> writes = new ArrayList<>();
 
         TestHandler(Thing thing, Go2RtcCameraServlet servlet) {
-            super(thing, mock(HomekitTypeProvider.class), mock(ChannelTypeRegistry.class),
-                    mock(ChannelGroupTypeRegistry.class), mock(HomekitKeyStore.class), mock(TranslationProvider.class),
-                    mock(Bundle.class), mock(ManagedThingProvider.class), mock(HomekitMdnsDiscoveryParticipant.class),
+            this(thing, servlet, mock(ChannelTypeRegistry.class));
+        }
+
+        TestHandler(Thing thing, Go2RtcCameraServlet servlet, ChannelTypeRegistry channelTypeRegistry) {
+            super(thing, mock(HomekitTypeProvider.class), channelTypeRegistry, mock(ChannelGroupTypeRegistry.class),
+                    mock(HomekitKeyStore.class), mock(TranslationProvider.class), mock(Bundle.class),
+                    mock(ManagedThingProvider.class), mock(HomekitMdnsDiscoveryParticipant.class),
                     mock(MacResolver.class), servlet);
         }
 
@@ -331,6 +336,50 @@ class HomekitAccessoryHandlerMultiServiceTest {
                 }
             }).toList();
             assertEquals(List.of(21L, 22L, 23L), secondIids);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void hsbChannelsOfSeveralLightsAreLabelledWithTheirServiceName() throws Exception {
+        ChannelTypeRegistry channelTypeRegistry = mock(ChannelTypeRegistry.class);
+        when(channelTypeRegistry.getChannelType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR))
+                .thenReturn(DefaultSystemChannelTypeProvider.SYSTEM_COLOR);
+        Thing thing = mock(Thing.class);
+        Configuration config = new Configuration();
+        config.put(CONFIG_UNIQUE_ID, "AA:BB:CC:DD:EE");
+        when(thing.getConfiguration()).thenReturn(config);
+        when(thing.getUID()).thenReturn(THING_UID);
+        TestHandler handler = new TestHandler(thing, mock(Go2RtcCameraServlet.class), channelTypeRegistry);
+        handler.setCallback(mock(ThingHandlerCallback.class));
+        try {
+            Accessory accessory = parseAccessory(TWO_LIGHTS_JSON);
+            accessory.services.get(0).name = "Ceiling";
+            accessory.services.get(1).name = "Desk";
+            Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23, 31, 32);
+            finalizeLights(handler, accessory, channels);
+
+            String color = DefaultSystemChannelTypeProvider.SYSTEM_COLOR.getLabel();
+            assertEquals("Ceiling " + color, channels.get("hsb-combined-channel").getLabel());
+            assertEquals("Desk " + color, channels.get("hsb-combined-channel-20").getLabel());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void hsbChannelsOfLightsWithoutServiceNameKeepTheDefaultLabel() throws Exception {
+        TestHandler handler = newHandler();
+        when(((ChannelTypeRegistry) field(handler, "channelTypeRegistry"))
+                .getChannelType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR))
+                .thenReturn(DefaultSystemChannelTypeProvider.SYSTEM_COLOR);
+        try {
+            Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23, 31, 32);
+            finalizeLights(handler, parseAccessory(TWO_LIGHTS_JSON), channels);
+
+            assertNull(channels.get("hsb-combined-channel").getLabel());
+            assertNull(channels.get("hsb-combined-channel-20").getLabel());
         } finally {
             handler.dispose();
         }

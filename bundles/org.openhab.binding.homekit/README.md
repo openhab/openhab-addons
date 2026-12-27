@@ -162,6 +162,7 @@ Such values appear in openHAB as properties of the respective Thing.
 In openHAB the norm is that lighting objects shall be represented by a single `HSBType` Channel which manages hue, saturation, brightness, and on-off states.
 By contrast a HomeKit accessory has four separate characteristics for hue, saturation, brightness, and on-off.
 So the Thing creates one additional `HSBType` Channel that amalgamates hue, saturation, brightness, and on-off characteristics, according to the openHAB norm.
+If the accessory has several light services, there is one such Channel per light, and its label starts with the name of its service, like the Channels of other repeated services.
 
 ### Special Extra Image Type Channel
 
