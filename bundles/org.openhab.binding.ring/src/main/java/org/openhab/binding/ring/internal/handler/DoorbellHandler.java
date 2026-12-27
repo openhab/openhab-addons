@@ -141,6 +141,7 @@ public class DoorbellHandler extends RingDeviceHandler {
     @Override
     protected void minuteTick() {
         logger.debug("DoorbellHandler - minuteTick - device {}", getThing().getUID().getId());
+        linkMissingDevice();
         if (device == null) {
             logger.debug("Device data is not yet available for {}. Skipping tick.", getThing().getUID().getId());
             return;

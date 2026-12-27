@@ -65,6 +65,7 @@ public abstract class RingDeviceHandler extends AbstractRingHandler {
             Configuration cfg = getConfig();
             cfg.put("id", getThing().getUID().getId());
             updateConfiguration(cfg);
+            config = getConfigAs(RingThingConfig.class);
         }
 
         try {
@@ -76,6 +77,17 @@ public abstract class RingDeviceHandler extends AbstractRingHandler {
 
         if (this.refreshJob == null) {
             startAutomaticRefresh(config.refreshInterval);
+        }
+    }
+
+    /**
+     * Initialize again if the device list arrived after this handler was initialized.
+     */
+    protected void linkMissingDevice() {
+        // refreshJob is null once disposed
+        if (refreshJob != null && device == null && getDevice() != null) {
+            logger.debug("Device data is now available for {}. Initializing again.", getThing().getUID().getId());
+            initialize();
         }
     }
 
