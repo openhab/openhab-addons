@@ -172,6 +172,7 @@ Note: The column WPM is for WPMsystem.
 
 Channel 'reset': The binding only accepts commands 2 and 3 - command 1 (system reset) is ignored to prevent factory reset by accident.
 Channel 'restart-isg': The binding only accepts command 1 - command 2 (service key) is ignored as impact of command is not known to developer.
+Channel 'fixed-value-operation': 0 °C means off; a value between 20 °C and 70 °C switches the fixed value operation on.
 
 ### System Information Group
 
@@ -250,7 +251,7 @@ Note: The column WPM is for WPMsystem.
 
 #### Note
 
-The last block can be available for up to 6 heat pumps. The number of available heat pumps shall be set with the configuration parameter _nrOfHps_.
+The last block can be available for up to 6 heat pumps. The number of available heat pumps shall be set with the configuration parameter _heatpumpCount_.
 
 ### Energy Information Group
 
@@ -312,10 +313,14 @@ Note: The column WPM is for WPMsystem.
 | hp1-cp2-hotwater-runtime           | Number:Time   | true      | Heat Pump 1 compressor 2 runtime for heating in total                |  x  |  x   |       |
 | hp1-cp12-hotwater-runtime          | Number:Time   | true      | Heat Pump 1 compressor 1/2 runtime for heating in total              |  x  |  x   |       |
 | hp1-cooling-runtime                | Number:Time   | true      | Heat Pump 1 compressor runtime for cooling in total                  |  x  |  x   |       |
+| hp1-nhz1-runtime                   | Number:Time   | true      | Heat Pump 1 electric reheating stage 1 runtime in total              |  x  |  x   |       |
+| hp1-nhz2-runtime                   | Number:Time   | true      | Heat Pump 1 electric reheating stage 2 runtime in total              |  x  |  x   |       |
+| hp1-nhz12-runtime                  | Number:Time   | true      | Heat Pump 1 electric reheating stages 1+2 runtime in total           |  x  |  x   |       |
 
 #### Note
 
-The last block can be available for up to 6 heat pumps. The number of available heat pumps shall be set with the configuration parameter _nrOfHps_.
+The last block can be available for up to 6 heat pumps. The number of available heat pumps shall be set with the configuration parameter _heatpumpCount_.
+The electric reheating (nhz) values are only available for heat pump 1.
 
 ### SG Ready - Energy Management Settings
 

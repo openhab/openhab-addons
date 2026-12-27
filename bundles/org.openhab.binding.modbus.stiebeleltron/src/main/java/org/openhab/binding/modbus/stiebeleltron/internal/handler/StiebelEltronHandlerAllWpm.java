@@ -19,6 +19,7 @@ import static org.openhab.core.library.unit.Units.*;
 import java.util.Optional;
 
 import javax.measure.Unit;
+import javax.measure.quantity.Temperature;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -26,6 +27,7 @@ import org.openhab.binding.modbus.handler.EndpointNotInitializedException;
 import org.openhab.binding.modbus.handler.ModbusEndpointThingHandler;
 import org.openhab.binding.modbus.stiebeleltron.internal.StiebelEltronHpV2Configuration;
 import org.openhab.binding.modbus.stiebeleltron.internal.dto.EnergyRuntimeBlockAllWpm;
+import org.openhab.binding.modbus.stiebeleltron.internal.dto.EnergyRuntimeBlockAllWpm.HeatPumpEnergyRuntimeInfo;
 import org.openhab.binding.modbus.stiebeleltron.internal.dto.EnergyRuntimeControlAllWpm;
 import org.openhab.binding.modbus.stiebeleltron.internal.dto.EnergyRuntimeControlAllWpm.EnergyRuntimeFeatureKeys;
 import org.openhab.binding.modbus.stiebeleltron.internal.dto.EnergyRuntimeControlAllWpm.EnergyRuntimeHpFeature;
@@ -85,6 +87,7 @@ import org.slf4j.LoggerFactory;
  * @author Paul Frank - Initial contribution of first handler implementation
  * @author Thomas Burri - Extended the thing handler for a WPM compatible heat pump with more channels.
  * @author Gerd Zanker - Fixed 'hotwater-*-temperature' handleCommands, improved comments and a nullable check.
+ * @author Andreas Berger - Fixed energy and runtime values per heat pump and commands for system parameters
  */
 @NonNullByDefault
 public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
@@ -142,6 +145,9 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
 
         protected abstract void handlePolledData(ModbusRegisterArray registers);
     }
+
+    /** Switches the fixed value operation off, published as 0 °C */
+    private static final short FIXED_VALUE_OPERATION_OFF = (short) 0x9000;
 
     /**
      * Logger instance
@@ -204,6 +210,10 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
      * This is the task used to poll the device for energy & runtime
      */
     private volatile @Nullable AbstractBasePoller energyRuntimePoller = null;
+    /**
+     * This is the task used to poll the device for energy & runtime of heat pumps 2 to 6
+     */
+    private volatile @Nullable AbstractBasePoller additionalHeatPumpsEnergyRuntimePoller = null;
     /**
      * This is the control object for the energy & runtime block
      */
@@ -294,6 +304,25 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
     }
 
     /**
+     * Unlike {@link #getScaledInt16Value}, 2 K and 2 °C are the same difference here
+     */
+    private short getScaledTemperatureDifference(Command command, int scaleFactor) throws StiebelEltronException {
+        if (command instanceof QuantityType<?> quantityCommand) {
+            if (!quantityCommand.getUnit().isCompatible(KELVIN)) {
+                throw new StiebelEltronException("Unsupported unit");
+            }
+            @SuppressWarnings("unchecked") // ensured by the unit check
+            QuantityType<Temperature> temperature = (QuantityType<Temperature>) quantityCommand;
+            QuantityType<Temperature> difference = temperature.toUnitRelative(KELVIN);
+            if (difference == null) {
+                throw new StiebelEltronException("Unsupported unit");
+            }
+            return (short) (difference.doubleValue() * scaleFactor);
+        }
+        return getScaledInt16Value(command, scaleFactor);
+    }
+
+    /**
      * @param command get the value of this command.
      * @return short the value of the command as short
      */
@@ -325,6 +354,10 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
                         poller = systemStatePoller;
                         break;
                     case GROUP_ENERGY_RUNTIME_INFO_ALLWPM:
+                        AbstractBasePoller additionalPoller = additionalHeatPumpsEnergyRuntimePoller;
+                        if (additionalPoller != null) {
+                            additionalPoller.poll();
+                        }
                         poller = energyRuntimePoller;
                         break;
                     case GROUP_SG_READY_ENERGY_MANAGEMENT_SETTINGS:
@@ -366,8 +399,12 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
                         case CHANNEL_HC2_HEATING_CURVE_RISE:
                             writeInt16(1506, getScaledInt16Value(command, 100));
                             break;
-                        case CHANNEL_FIXED_TEMPERATURE_SETPOINT:
-                            writeInt16(1507, getScaledInt16Value(command, 10));
+                        case CHANNEL_FIXED_VALUE_OPERATION:
+                            short fixedValue = getScaledInt16Value(command, 10);
+                            writeInt16(1507, fixedValue == 0 ? FIXED_VALUE_OPERATION_OFF : fixedValue);
+                            break;
+                        case CHANNEL_HEATING_DUAL_MODE_TEMPERATURE:
+                            writeInt16(1508, getScaledInt16Value(command, 10));
                             break;
                         case CHANNEL_HOTWATER_COMFORT_TEMPERATURE:
                             writeInt16(1509, getScaledInt16Value(command, 10));
@@ -384,6 +421,9 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
                         case CHANNEL_AREA_COOLING_FLOW_TEMPERATURE_SETPOINT:
                             writeInt16(1513, getScaledInt16Value(command, 10));
                             break;
+                        case CHANNEL_AREA_COOLING_FLOW_TEMPERATURE_HYSTERESIS:
+                            writeInt16(1514, getScaledTemperatureDifference(command, 10));
+                            break;
                         case CHANNEL_AREA_COOLING_ROOM_TEMPERATURE_SETPOINT:
                             writeInt16(1515, getScaledInt16Value(command, 10));
                             break;
@@ -391,7 +431,7 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
                             writeInt16(1516, getScaledInt16Value(command, 10));
                             break;
                         case CHANNEL_FAN_COOLING_FLOW_TEMPERATURE_HYSTERESIS:
-                            writeInt16(1517, getScaledInt16Value(command, 10));
+                            writeInt16(1517, getScaledTemperatureDifference(command, 10));
                             break;
                         case CHANNEL_FAN_COOLING_ROOM_TEMPERATURE_SETPOINT:
                             writeInt16(1518, getScaledInt16Value(command, 10));
@@ -585,9 +625,23 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
                     handlePolledEnergyRuntimeData(registers);
                 }
             };
-            int nrOfRegistersToRead = 22 + myconfig.getHeatpumpCount() * 26;
+            int nrOfRegistersToRead = EnergyRuntimeBlockAllWpmParser.COMMON_LENGTH
+                    + (myconfig.getHeatpumpCount() > 0 ? EnergyRuntimeBlockAllWpmParser.FIRST_HEAT_PUMP_LENGTH : 0);
             poller.registerPollTask(3500, nrOfRegistersToRead, ModbusReadFunctionCode.READ_INPUT_REGISTERS);
             energyRuntimePoller = poller;
+        }
+        // Separate request, as all heat pumps together exceed the Modbus limit of 125 registers per read
+        if (additionalHeatPumpsEnergyRuntimePoller == null && myconfig.getHeatpumpCount() > 1) {
+            AbstractBasePoller poller = new AbstractBasePoller() {
+                @Override
+                protected void handlePolledData(ModbusRegisterArray registers) {
+                    handlePolledAdditionalHeatPumpsEnergyRuntimeData(registers);
+                }
+            };
+            int nrOfRegistersToRead = (myconfig.getHeatpumpCount() - 1)
+                    * EnergyRuntimeBlockAllWpmParser.ADDITIONAL_HEAT_PUMP_LENGTH;
+            poller.registerPollTask(3548, nrOfRegistersToRead, ModbusReadFunctionCode.READ_INPUT_REGISTERS);
+            additionalHeatPumpsEnergyRuntimePoller = poller;
         }
         if (myconfig.getPollSgReadyFlag()) {
             if (sgReadyEnergyManagementSettingsPoller == null) {
@@ -656,6 +710,14 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
             poller.unregisterPollTask();
 
             energyRuntimePoller = null;
+        }
+
+        poller = additionalHeatPumpsEnergyRuntimePoller;
+        if (poller != null) {
+            logger.debug("Unregistering additionalHeatPumpsEnergyRuntimePoller from ModbusManager");
+            poller.unregisterPollTask();
+
+            additionalHeatPumpsEnergyRuntimePoller = null;
         }
 
         poller = sgReadyEnergyManagementSettingsPoller;
@@ -1111,7 +1173,7 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
             updateState(channelUID(GROUP_SYSTEM_PARAMETER_ALLWPM, CHANNEL_AREA_COOLING_FLOW_TEMPERATURE_SETPOINT),
                     getScaled(block.flowTemperatureAreaCooling, 10, CELSIUS));
             updateState(channelUID(GROUP_SYSTEM_PARAMETER_ALLWPM, CHANNEL_AREA_COOLING_FLOW_TEMPERATURE_HYSTERESIS),
-                    getScaled(block.roomTemperatureAreaCooling, 10, CELSIUS));
+                    getScaled(block.flowTemperatureHysteresisAreaCooling, 10, KELVIN));
             updateState(channelUID(GROUP_SYSTEM_PARAMETER_ALLWPM, CHANNEL_AREA_COOLING_ROOM_TEMPERATURE_SETPOINT),
                     getScaled(block.roomTemperatureAreaCooling, 10, CELSIUS));
         } else if (!systemParameterControl.featureReported(SysParamFeatureKeys.AREA_COOLING)) {
@@ -1283,10 +1345,6 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
      */
     protected void handlePolledEnergyRuntimeData(ModbusRegisterArray registers) {
         logger.trace("Energy block received, size: {}", registers.size());
-        StiebelEltronHpV2Configuration myconfig = StiebelEltronHandlerAllWpm.this.config;
-        if (myconfig == null) {
-            throw new IllegalStateException("handlePolledEnergyRuntimeData called without proper configuration");
-        }
 
         @Nullable
         EnergyRuntimeControlAllWpm localErRtCtr = energyRuntimeControl;
@@ -1294,8 +1352,7 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
             logger.error("handlePolledEnergyRuntimeData - energyRuntimeControl not set; should not happen!");
             return;
         }
-        EnergyRuntimeBlockAllWpm energyRuntimeBlock = energyRuntimeBlockParser.parse(registers, localErRtCtr,
-                myconfig.getHeatpumpCount());
+        EnergyRuntimeBlockAllWpm energyRuntimeBlock = energyRuntimeBlockParser.parse(registers, localErRtCtr);
 
         logger.trace("\n {}", energyRuntimeBlock);
         logger.trace("\n {}", localErRtCtr);
@@ -1327,20 +1384,20 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
         if (localErRtCtr.featureAvailable(EnergyRuntimeFeatureKeys.COMMON_RUNTIMES)) {
             logger.trace("runtimeCompressorHeating = {}", energyRuntimeBlock.runtimeCompressorHeating);
             updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM, CHANNEL_HEATING_RUNTIME),
-                    new QuantityType<>(energyRuntimeBlock.runtimeCompressorHeating, HOUR));
+                    getRuntime(energyRuntimeBlock.runtimeCompressorHeating));
             logger.trace("runtimeCompressorHotwater = {}", energyRuntimeBlock.runtimeCompressorHotwater);
             updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM, CHANNEL_HOTWATER_RUNTIME),
-                    new QuantityType<>(energyRuntimeBlock.runtimeCompressorHotwater, HOUR));
+                    getRuntime(energyRuntimeBlock.runtimeCompressorHotwater));
 
             logger.trace("runtimeNhz1 = {}", energyRuntimeBlock.runtimeNhz1);
             updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM, CHANNEL_NHZ1_RUNTIME),
-                    new QuantityType<>(energyRuntimeBlock.runtimeNhz1, HOUR));
+                    getRuntime(energyRuntimeBlock.runtimeNhz1));
             logger.trace("runtimeNhz2 = {}", energyRuntimeBlock.runtimeNhz2);
             updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM, CHANNEL_NHZ2_RUNTIME),
-                    new QuantityType<>(energyRuntimeBlock.runtimeNhz2, HOUR));
+                    getRuntime(energyRuntimeBlock.runtimeNhz2));
             logger.trace("runtimeNhz12 = {}", energyRuntimeBlock.runtimeNhz12);
             updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM, CHANNEL_NHZ12_RUNTIME),
-                    new QuantityType<>(energyRuntimeBlock.runtimeNhz12, HOUR));
+                    getRuntime(energyRuntimeBlock.runtimeNhz12));
         } else if (!localErRtCtr.featureReported(EnergyRuntimeFeatureKeys.COMMON_RUNTIMES)) {
             logger.trace("Common compressor runtimes not available");
             updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM, CHANNEL_HEATING_RUNTIME), UnDefType.NULL);
@@ -1354,118 +1411,172 @@ public class StiebelEltronHandlerAllWpm extends BaseThingHandler {
         if (localErRtCtr.featureAvailable(EnergyRuntimeFeatureKeys.COMMON_COOLING_RUNTIME)) {
             logger.trace("runtimeCooling = {}", energyRuntimeBlock.runtimeCompressorCooling);
             updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM, CHANNEL_COOLING_RUNTIME),
-                    new QuantityType<>(energyRuntimeBlock.runtimeCompressorCooling, HOUR));
+                    getRuntime(energyRuntimeBlock.runtimeCompressorCooling));
         } else if (!localErRtCtr.featureReported(EnergyRuntimeFeatureKeys.COMMON_COOLING_RUNTIME)) {
             logger.trace("Common cooling runtime not available");
             updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM, CHANNEL_COOLING_RUNTIME), UnDefType.NULL);
             localErRtCtr.setFeatureReported(EnergyRuntimeFeatureKeys.COMMON_COOLING_RUNTIME, true);
         }
 
-        for (int idx = 0; idx < myconfig.getHeatpumpCount(); idx++) {
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_PRODUCTION_HEAT_TODAY_FORMAT, idx + 1)),
-                    new QuantityType<>(energyRuntimeBlock.heatPumps[idx].productionHeatToday, KILOWATT_HOUR));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_PRODUCTION_HEAT_TOTAL_FORMAT, idx + 1)),
-                    getEnergyQuantity(energyRuntimeBlock.heatPumps[idx].productionHeatTotalHigh,
-                            energyRuntimeBlock.heatPumps[idx].productionHeatTotalLow));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_PRODUCTION_WATER_TODAY_FORMAT, idx + 1)),
-                    new QuantityType<>(energyRuntimeBlock.heatPumps[idx].productionWaterToday, KILOWATT_HOUR));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_PRODUCTION_WATER_TOTAL_FORMAT, idx + 1)),
-                    getEnergyQuantity(energyRuntimeBlock.heatPumps[idx].productionWaterTotalHigh,
-                            energyRuntimeBlock.heatPumps[idx].productionWaterTotalLow));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_PRODUCTION_NHZ_HEAT_TOTAL_FORMAT, idx + 1)),
-                    getEnergyQuantity(energyRuntimeBlock.heatPumps[idx].productionNhzHeatingTotalHigh,
-                            energyRuntimeBlock.heatPumps[idx].productionNhzHeatingTotalLow));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_PRODUCTION_NHZ_WATER_TOTAL_FORMAT, idx + 1)),
-                    getEnergyQuantity(energyRuntimeBlock.heatPumps[idx].productionNhzHotwaterTotalHigh,
-                            energyRuntimeBlock.heatPumps[idx].productionNhzHotwaterTotalLow));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_CONSUMPTION_HEAT_TODAY_FORMAT, idx + 1)),
-                    new QuantityType<>(energyRuntimeBlock.heatPumps[idx].consumptionHeatToday, KILOWATT_HOUR));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_CONSUMPTION_HEAT_TOTAL_FORMAT, idx + 1)),
-                    getEnergyQuantity(energyRuntimeBlock.heatPumps[idx].consumptionHeatTotalHigh,
-                            energyRuntimeBlock.heatPumps[idx].consumptionHeatTotalLow));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_CONSUMPTION_WATER_TODAY_FORMAT, idx + 1)),
-                    new QuantityType<>(energyRuntimeBlock.heatPumps[idx].consumptionWaterToday, KILOWATT_HOUR));
-            updateState(
-                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                            String.format(CHANNEL_HP_CONSUMPTION_WATER_TOTAL_FORMAT, idx + 1)),
-                    getEnergyQuantity(energyRuntimeBlock.heatPumps[idx].consumptionWaterTotalHigh,
-                            energyRuntimeBlock.heatPumps[idx].consumptionWaterTotalLow));
-
-            EnergyRuntimeHpFeature hpFeaturesObj = localErRtCtr.hpEgRtList[idx];
-            if (hpFeaturesObj.featureAvailable(EnergyRuntimeHpFeatureKeys.RUNTIMES)) {
-                updateState(
-                        channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                                String.format(CHANNEL_HP_CP1_HEATING_RUNTIME_FORMAT, idx + 1)),
-                        new QuantityType<>(energyRuntimeBlock.heatPumps[idx].runtimeCompressor1Heating, HOUR));
-                updateState(
-                        channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                                String.format(CHANNEL_HP_CP2_HEATING_RUNTIME_FORMAT, idx + 1)),
-                        new QuantityType<>(energyRuntimeBlock.heatPumps[idx].runtimeCompressor2Heating, HOUR));
-                updateState(
-                        channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                                String.format(CHANNEL_HP_CP12_HEATING_RUNTIME_FORMAT, idx + 1)),
-                        new QuantityType<>(energyRuntimeBlock.heatPumps[idx].runtimeCompressor12Heating, HOUR));
-                updateState(
-                        channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                                String.format(CHANNEL_HP_CP1_HOTWATER_RUNTIME_FORMAT, idx + 1)),
-                        new QuantityType<>(energyRuntimeBlock.heatPumps[idx].runtimeCompressor1Hotwater, HOUR));
-                updateState(
-                        channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                                String.format(CHANNEL_HP_CP2_HOTWATER_RUNTIME_FORMAT, idx + 1)),
-                        new QuantityType<>(energyRuntimeBlock.heatPumps[idx].runtimeCompressor2Hotwater, HOUR));
-                updateState(
-                        channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                                String.format(CHANNEL_HP_CP12_HOTWATER_RUNTIME_FORMAT, idx + 1)),
-                        new QuantityType<>(energyRuntimeBlock.heatPumps[idx].runtimeCompressor12Hotwater, HOUR));
-            } else if (!hpFeaturesObj.featureReported(EnergyRuntimeHpFeatureKeys.RUNTIMES)) {
-                logger.trace("HP{} compressor runtimes not available", idx + 1);
-                updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                        String.format(CHANNEL_HP_CP1_HEATING_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
-                updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                        String.format(CHANNEL_HP_CP2_HEATING_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
-                updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                        String.format(CHANNEL_HP_CP12_HEATING_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
-                updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                        String.format(CHANNEL_HP_CP1_HOTWATER_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
-                updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                        String.format(CHANNEL_HP_CP2_HOTWATER_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
-                updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                        String.format(CHANNEL_HP_CP12_HOTWATER_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
-                hpFeaturesObj.setFeatureReported(EnergyRuntimeHpFeatureKeys.RUNTIMES, true);
-            }
-
-            if (hpFeaturesObj.featureAvailable(EnergyRuntimeHpFeatureKeys.COOLING_RUNTIME)) {
-                updateState(
-                        channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                                String.format(CHANNEL_HP_COOLING_RUNTIME_FORMAT, idx + 1)),
-                        new QuantityType<>(energyRuntimeBlock.heatPumps[idx].runtimeCompressorCooling, HOUR));
-            } else if (!hpFeaturesObj.featureReported(EnergyRuntimeHpFeatureKeys.COOLING_RUNTIME)) {
-                logger.trace("HP{} cooling runtime not available", idx + 1);
-                updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
-                        String.format(CHANNEL_HP_COOLING_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
-                hpFeaturesObj.setFeatureReported(EnergyRuntimeHpFeatureKeys.COOLING_RUNTIME, true);
-            }
+        if (energyRuntimeBlock.heatPumps.length > 0) {
+            updateHeatPumpEnergyRuntime(0, energyRuntimeBlock.heatPumps[0], localErRtCtr.hpEgRtList[0]);
         }
 
         resetCommunicationError();
+    }
+
+    /**
+     * This method is called each time new energy and runtime data of heat pumps 2 to 6 has been polled from the modbus
+     * slave
+     *
+     * @param registers byte array read from the modbus slave
+     */
+    protected void handlePolledAdditionalHeatPumpsEnergyRuntimeData(ModbusRegisterArray registers) {
+        logger.trace("Energy block of additional heat pumps received, size: {}", registers.size());
+
+        EnergyRuntimeControlAllWpm localErRtCtr = energyRuntimeControl;
+        if (localErRtCtr == null) {
+            return;
+        }
+        HeatPumpEnergyRuntimeInfo[] heatPumps = energyRuntimeBlockParser.parseAdditionalHeatPumps(registers,
+                localErRtCtr);
+        for (int idx = 0; idx < heatPumps.length; idx++) {
+            updateHeatPumpEnergyRuntime(idx + 1, heatPumps[idx], localErRtCtr.hpEgRtList[idx + 1]);
+        }
+
+        resetCommunicationError();
+    }
+
+    /** Runtimes can be unavailable individually, e.g. those of a missing second compressor */
+    private State getRuntime(int hours) {
+        return hours == 32768 ? UnDefType.NULL : new QuantityType<>(hours, HOUR);
+    }
+
+    private void updateHeatPumpEnergyRuntime(int idx, HeatPumpEnergyRuntimeInfo heatPump,
+            EnergyRuntimeHpFeature hpFeaturesObj) {
+        updateState(
+                channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                        String.format(CHANNEL_HP_PRODUCTION_HEAT_TODAY_FORMAT, idx + 1)),
+                new QuantityType<>(heatPump.productionHeatToday, KILOWATT_HOUR));
+        updateState(
+                channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                        String.format(CHANNEL_HP_PRODUCTION_HEAT_TOTAL_FORMAT, idx + 1)),
+                getEnergyQuantity(heatPump.productionHeatTotalHigh, heatPump.productionHeatTotalLow));
+        updateState(
+                channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                        String.format(CHANNEL_HP_PRODUCTION_WATER_TODAY_FORMAT, idx + 1)),
+                new QuantityType<>(heatPump.productionWaterToday, KILOWATT_HOUR));
+        updateState(
+                channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                        String.format(CHANNEL_HP_PRODUCTION_WATER_TOTAL_FORMAT, idx + 1)),
+                getEnergyQuantity(heatPump.productionWaterTotalHigh, heatPump.productionWaterTotalLow));
+        if (hpFeaturesObj.featureAvailable(EnergyRuntimeHpFeatureKeys.NHZ_ENERGY)) {
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_PRODUCTION_NHZ_HEAT_TOTAL_FORMAT, idx + 1)),
+                    getEnergyQuantity(heatPump.productionNhzHeatingTotalHigh, heatPump.productionNhzHeatingTotalLow));
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_PRODUCTION_NHZ_WATER_TOTAL_FORMAT, idx + 1)),
+                    getEnergyQuantity(heatPump.productionNhzHotwaterTotalHigh, heatPump.productionNhzHotwaterTotalLow));
+        } else if (!hpFeaturesObj.featureReported(EnergyRuntimeHpFeatureKeys.NHZ_ENERGY)) {
+            logger.trace("HP{} electric reheating energy not available", idx + 1);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_PRODUCTION_NHZ_HEAT_TOTAL_FORMAT, idx + 1)), UnDefType.NULL);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_PRODUCTION_NHZ_WATER_TOTAL_FORMAT, idx + 1)), UnDefType.NULL);
+            hpFeaturesObj.setFeatureReported(EnergyRuntimeHpFeatureKeys.NHZ_ENERGY, true);
+        }
+        updateState(
+                channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                        String.format(CHANNEL_HP_CONSUMPTION_HEAT_TODAY_FORMAT, idx + 1)),
+                new QuantityType<>(heatPump.consumptionHeatToday, KILOWATT_HOUR));
+        updateState(
+                channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                        String.format(CHANNEL_HP_CONSUMPTION_HEAT_TOTAL_FORMAT, idx + 1)),
+                getEnergyQuantity(heatPump.consumptionHeatTotalHigh, heatPump.consumptionHeatTotalLow));
+        updateState(
+                channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                        String.format(CHANNEL_HP_CONSUMPTION_WATER_TODAY_FORMAT, idx + 1)),
+                new QuantityType<>(heatPump.consumptionWaterToday, KILOWATT_HOUR));
+        updateState(
+                channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                        String.format(CHANNEL_HP_CONSUMPTION_WATER_TOTAL_FORMAT, idx + 1)),
+                getEnergyQuantity(heatPump.consumptionWaterTotalHigh, heatPump.consumptionWaterTotalLow));
+
+        if (hpFeaturesObj.featureAvailable(EnergyRuntimeHpFeatureKeys.RUNTIMES)) {
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_CP1_HEATING_RUNTIME_FORMAT, idx + 1)),
+                    getRuntime(heatPump.runtimeCompressor1Heating));
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_CP2_HEATING_RUNTIME_FORMAT, idx + 1)),
+                    getRuntime(heatPump.runtimeCompressor2Heating));
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_CP12_HEATING_RUNTIME_FORMAT, idx + 1)),
+                    getRuntime(heatPump.runtimeCompressor12Heating));
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_CP1_HOTWATER_RUNTIME_FORMAT, idx + 1)),
+                    getRuntime(heatPump.runtimeCompressor1Hotwater));
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_CP2_HOTWATER_RUNTIME_FORMAT, idx + 1)),
+                    getRuntime(heatPump.runtimeCompressor2Hotwater));
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_CP12_HOTWATER_RUNTIME_FORMAT, idx + 1)),
+                    getRuntime(heatPump.runtimeCompressor12Hotwater));
+        } else if (!hpFeaturesObj.featureReported(EnergyRuntimeHpFeatureKeys.RUNTIMES)) {
+            logger.trace("HP{} compressor runtimes not available", idx + 1);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_CP1_HEATING_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_CP2_HEATING_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_CP12_HEATING_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_CP1_HOTWATER_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_CP2_HOTWATER_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_CP12_HOTWATER_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            hpFeaturesObj.setFeatureReported(EnergyRuntimeHpFeatureKeys.RUNTIMES, true);
+        }
+
+        if (hpFeaturesObj.featureAvailable(EnergyRuntimeHpFeatureKeys.COOLING_RUNTIME)) {
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_COOLING_RUNTIME_FORMAT, idx + 1)),
+                    getRuntime(heatPump.runtimeCompressorCooling));
+        } else if (!hpFeaturesObj.featureReported(EnergyRuntimeHpFeatureKeys.COOLING_RUNTIME)) {
+            logger.trace("HP{} cooling runtime not available", idx + 1);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_COOLING_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            hpFeaturesObj.setFeatureReported(EnergyRuntimeHpFeatureKeys.COOLING_RUNTIME, true);
+        }
+
+        if (hpFeaturesObj.featureAvailable(EnergyRuntimeHpFeatureKeys.NHZ_RUNTIMES)) {
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_NHZ1_RUNTIME_FORMAT, idx + 1)), getRuntime(heatPump.runtimeNhz1));
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_NHZ2_RUNTIME_FORMAT, idx + 1)), getRuntime(heatPump.runtimeNhz2));
+            updateState(
+                    channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                            String.format(CHANNEL_HP_NHZ12_RUNTIME_FORMAT, idx + 1)),
+                    getRuntime(heatPump.runtimeNhz12));
+        } else if (!hpFeaturesObj.featureReported(EnergyRuntimeHpFeatureKeys.NHZ_RUNTIMES)) {
+            logger.trace("HP{} electric reheating runtimes not available", idx + 1);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_NHZ1_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_NHZ2_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            updateState(channelUID(GROUP_ENERGY_RUNTIME_INFO_ALLWPM,
+                    String.format(CHANNEL_HP_NHZ12_RUNTIME_FORMAT, idx + 1)), UnDefType.NULL);
+            hpFeaturesObj.setFeatureReported(EnergyRuntimeHpFeatureKeys.NHZ_RUNTIMES, true);
+        }
     }
 
     /**

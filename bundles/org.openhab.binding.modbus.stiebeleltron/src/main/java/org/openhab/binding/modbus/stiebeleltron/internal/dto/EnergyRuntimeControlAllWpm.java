@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.modbus.stiebeleltron.internal.dto;
 
+import java.util.Arrays;
+
 /**
  * This class holds controls for availability and reporting of Energy and Runtime data of a WPM compatible heat pump
  *
@@ -27,6 +29,7 @@ public class EnergyRuntimeControlAllWpm {
     public enum EnergyRuntimeHpFeatureKeys {
         RUNTIMES,
         COOLING_RUNTIME,
+        NHZ_ENERGY,
         NHZ_RUNTIMES
     }
 
@@ -54,6 +57,10 @@ public class EnergyRuntimeControlAllWpm {
     public class EnergyRuntimeHpFeature {
         public boolean featureAvailable[] = new boolean[EnergyRuntimeHpFeatureKeys.values().length];
         public boolean featureReported[] = new boolean[EnergyRuntimeHpFeatureKeys.values().length];
+
+        public EnergyRuntimeHpFeature() {
+            Arrays.fill(featureAvailable, true);
+        }
 
         public boolean featureAvailable(EnergyRuntimeHpFeatureKeys key) {
             return featureAvailable[key.ordinal()];
