@@ -14,6 +14,9 @@ Native binaries for the following platforms are included in the add-on:
 - macOS `x86_64` and `arm64` (Apple Silicon)
 - Windows `x86_64`
 
+On `x86_64`, a CPU with AVX2, FMA, F16C and BMI2 (Intel Haswell / AMD Zen or newer) is recommended.
+On Linux and Windows, the add-on falls back to a considerably slower library for older CPUs, which requires SSE4.2.
+
 ### Java Runtime Requirements
 
 This add-on requires **Java 25** or newer, as the bundled [parakeet-ffm](https://github.com/jvoice-project/parakeet-ffm) library is built for Java 25.
@@ -36,6 +39,14 @@ Pre-converted GGUF models (including Parakeet TDT, CTC, RNNT, Realtime EOU, Nemo
   - If your `modelName` is a standalone ASR `.gguf` file, also place a Silero VAD `.gguf` file (for example `silero-vad-f16.gguf`) in `$OPENHAB_USERDATA/parakeet/` and select it in `vadModelName`.
 - **Streaming Mode (`STREAMING`)** feeds audio chunks directly to the streaming ASR model and can stop on End-of-Utterance (`<EOU>`) events, or on silence detected by VAD if a VAD model is configured or bundled.
 - **Automatic Mode (`AUTO`, default)** uses streaming transcription if the configured ASR model supports it and automatically falls back to offline VAD-segmented batch transcription otherwise.
+
+### Language
+
+Multilingual models that accept a target language (such as Nemotron 3.5 ASR) always transcribe in the locale requested for the recognition instead of detecting the spoken language.
+If the model has no entry for the region of the locale, its entry for the language is used, for example `de` for `de-AT`.
+Recognition fails if the model declares its supported languages and the requested language is not among them.
+
+Models without target language support (such as Parakeet TDT v3) detect the language on their own, which cannot be overridden.
 
 ## Configuration
 
@@ -73,7 +84,7 @@ With `preloadModel` enabled, the models are only reloaded when `modelName`, `vad
 | `vadModelName`     | text    |         | Standalone Silero VAD `.gguf` filename in `$OPENHAB_USERDATA/parakeet/`. Optional if `modelName` is a bundle GGUF with a `vad` component. |
 | `vadThreshold`     | decimal | `0.5`   | Speech probability threshold (`0.05` - `0.95`) for Silero VAD.                                                                            |
 | `minSpeechSeconds` | decimal | `0.25`  | Minimum speech duration in seconds required to trigger a VAD speech start event.                                                          |
-| `speechPadSeconds` | decimal | `0.03`  | Padding in seconds added around speech segments detected by VAD.                                                                          |
+| `speechPadSeconds` | decimal | `1.0`   | Padding in seconds added around speech segments detected by VAD.                                                                          |
 
 ### CPU Performance (Advanced)
 
@@ -106,7 +117,7 @@ org.openhab.voice.parakeetstt:maxSilenceSeconds=1.0
 org.openhab.voice.parakeetstt:vadModelName=silero-vad-f16.gguf
 org.openhab.voice.parakeetstt:vadThreshold=0.5
 org.openhab.voice.parakeetstt:minSpeechSeconds=0.25
-org.openhab.voice.parakeetstt:speechPadSeconds=0.03
+org.openhab.voice.parakeetstt:speechPadSeconds=1.0
 
 # CPU Performance
 org.openhab.voice.parakeetstt:threads=0

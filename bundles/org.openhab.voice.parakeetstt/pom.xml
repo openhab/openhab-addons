@@ -17,13 +17,21 @@
   <properties>
     <!-- parakeet-ffm requires Java 25 -->
     <oh.java.version>25</oh.java.version>
+    <bnd.importpackage>com.sun.management;resolution:=optional</bnd.importpackage>
+    <parakeet-ffm.version>0.6.1.7</parakeet-ffm.version>
   </properties>
 
   <dependencies>
     <dependency>
       <groupId>io.github.jvoice-project</groupId>
       <artifactId>parakeet-ffm</artifactId>
-      <version>0.6.1.6</version>
+      <version>${parakeet-ffm.version}</version>
+    </dependency>
+    <!-- fallback library for x86_64 CPUs without AVX2, only loaded if the CPU requires it -->
+    <dependency>
+      <groupId>io.github.jvoice-project</groupId>
+      <artifactId>parakeet-ffm-cpu-baseline</artifactId>
+      <version>${parakeet-ffm.version}</version>
     </dependency>
   </dependencies>
 

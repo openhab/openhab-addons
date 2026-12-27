@@ -37,6 +37,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.openhab.core.audio.AudioFormat;
 import org.openhab.core.audio.AudioStream;
 import org.openhab.core.audio.ByteArrayAudioStream;
@@ -270,7 +272,7 @@ class ParakeetSTTServiceTest {
         assertThat(fakeBinding.modelFreeCount.get(), is(0));
 
         service.deactivate();
-        assertThat(fakeBinding.modelFreeCount.get(), is(1));
+        waitFor(() -> fakeBinding.modelFreeCount.get() == 1);
     }
 
     @Test
@@ -286,7 +288,7 @@ class ParakeetSTTServiceTest {
         service.modified(Map.of( //
                 "modelName", "second.gguf", //
                 "preloadModel", true));
-        assertThat(fakeBinding.modelFreeCount.get(), is(1));
+        waitFor(() -> fakeBinding.modelFreeCount.get() == 1);
         waitFor(() -> fakeBinding.modelInitCount.get() == 2);
     }
 
@@ -501,6 +503,61 @@ class ParakeetSTTServiceTest {
         service.activate(Map.of("modelName", "canary-multilingual.gguf"));
         assertEquals(Set.of(Locale.ENGLISH, Locale.GERMAN, Locale.forLanguageTag("es"), Locale.FRENCH),
                 service.getSupportedLocales());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "de-DE,de-DE", "de-AT,de", "de,de", "pt-BR,pt-BR", "th,th-TH" })
+    void streamingModeForcesLanguageOfRecognitionLocale(String locale, String expectedLanguage) throws Exception {
+        createGgufModelFile("multilingual.gguf", null, "parakeet",
+                List.of("en-US", "en", "de-DE", "de", "pt-BR", "pt-PT", "th-TH"));
+        fakeBinding.streamFinishJson = "{\"text\":\"Hallo\",\"eou\":true,\"eob\":false,\"frame_sec\":0.1}";
+
+        service.activate(Map.of("modelName", "multilingual.gguf", "mode", "STREAMING"));
+
+        RecordingListener listener = new RecordingListener();
+        try (AudioStream audioStream = createAudioStream(SAMPLE_RATE / 10)) {
+            service.recognize(listener, audioStream, Locale.forLanguageTag(locale));
+            assertTrue(listener.awaitTerminalEvent());
+        }
+
+        assertThat(listener.events.getLast(), instanceOf(SpeechRecognitionEvent.class));
+        assertThat(fakeBinding.lastTargetLang, is(expectedLanguage));
+    }
+
+    @Test
+    void autoModeForcesLanguageOfRecognitionLocaleInOfflineFallback() throws Exception {
+        createGgufModelFile("multilingual.gguf", null, "parakeet", List.of("en-US", "en", "de-DE", "de"));
+        createGgufModelFile("silero-vad.gguf", null, "silero_vad", null);
+        fakeBinding.streamingSupported = false;
+        fakeBinding.vadFinalFeedJson = "{\"frame_sec\":0.032,\"first_frame\":0,\"events\":[{\"type\":\"start\",\"time\":0.0},{\"type\":\"end\",\"time\":0.1}],\"probabilities\":[]}";
+        fakeBinding.batchTranscript = "Licht an";
+
+        service.activate(Map.of("modelName", "multilingual.gguf", "vadModelName", "silero-vad.gguf"));
+
+        RecordingListener listener = new RecordingListener();
+        try (AudioStream audioStream = createAudioStream(SAMPLE_RATE / 10)) {
+            service.recognize(listener, audioStream, Locale.GERMANY);
+            assertTrue(listener.awaitTerminalEvent());
+        }
+
+        assertThat(fakeBinding.batchTranscribeCalls.get(), is(1));
+        assertThat(fakeBinding.lastTargetLang, is("de-DE"));
+    }
+
+    @Test
+    void localeNotSupportedByModelEmitsErrorEventWithoutLoadingModel() throws Exception {
+        createGgufModelFile("multilingual.gguf", null, "parakeet", List.of("en", "de"));
+
+        service.activate(Map.of("modelName", "multilingual.gguf"));
+
+        RecordingListener listener = new RecordingListener();
+        try (AudioStream audioStream = createAudioStream(SAMPLE_RATE / 10)) {
+            service.recognize(listener, audioStream, Locale.FRENCH);
+            assertTrue(listener.awaitTerminalEvent());
+        }
+
+        assertThat(listener.events.getLast(), instanceOf(SpeechRecognitionErrorEvent.class));
+        assertThat(fakeBinding.modelInitCount.get(), is(0));
     }
 
     @Test

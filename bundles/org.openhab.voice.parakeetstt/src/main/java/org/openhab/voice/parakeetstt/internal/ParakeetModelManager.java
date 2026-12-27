@@ -346,6 +346,7 @@ class ParakeetModelManager {
             if (asrModel.kind() != ModelKind.ASR) {
                 throw new IOException("Expected ASR model but '" + asrPath + "' has kind " + asrModel.kind());
             }
+            Parakeet.setThreads(config.threads);
             if (config.backends >= 0 && config.threads >= 0) {
                 asrModel.setConcurrency(config.backends, config.threads);
             }

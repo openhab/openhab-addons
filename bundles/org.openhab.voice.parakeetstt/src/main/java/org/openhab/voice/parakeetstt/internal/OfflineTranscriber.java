@@ -19,6 +19,7 @@ import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.audio.AudioStream;
 import org.openhab.core.voice.stt.STTException;
 import org.slf4j.Logger;
@@ -43,19 +44,22 @@ class OfflineTranscriber {
     private final ParakeetSTTConfiguration config;
     private final LoadedModels models;
     private final AudioStream audioStream;
+    private final @Nullable String language;
     private final AtomicBoolean aborted;
 
     /**
      * @param config configuration snapshot of the recognition
      * @param models loaded ASR and VAD models
      * @param audioStream incoming audio stream
+     * @param language language tag to transcribe in, or null for the default of the model
      * @param aborted cancellation flag of the recognition
      */
     OfflineTranscriber(ParakeetSTTConfiguration config, LoadedModels models, AudioStream audioStream,
-            AtomicBoolean aborted) {
+            @Nullable String language, AtomicBoolean aborted) {
         this.config = config;
         this.models = models;
         this.audioStream = audioStream;
+        this.language = language;
         this.aborted = aborted;
     }
 
@@ -72,7 +76,7 @@ class OfflineTranscriber {
                     "Offline transcription mode requires a VAD model (configure vadModelName or use a bundle GGUF with a 'vad' component)");
         }
         StoppingLimits limits = StoppingLimits.from(config);
-        TranscribeOptions transcribeOptions = config.transcribeOptions();
+        TranscribeOptions transcribeOptions = config.transcribeOptions(language);
         StringBuilder transcript = new StringBuilder();
 
         try (VadStream vadStream = vadModel.startVadStream(SAMPLE_RATE, config.vadOptions())) {

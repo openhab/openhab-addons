@@ -17,6 +17,7 @@ import static org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants.*;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -188,22 +189,61 @@ public class ParakeetSTTService implements STTService {
         Set<Locale> locales = null;
         if (!modelName.isBlank()) {
             try {
-                Path modelPath = modelManager.resolveModelPath(modelName);
-                GgufMetadata metadata = ggufMetadataReader.read(modelPath);
-                if (metadata != null && !metadata.languages().isEmpty()) {
-                    locales = metadata.languages().stream() //
-                            .map(String::trim) //
-                            .filter(lang -> !lang.isEmpty()) //
-                            .map(Locale::forLanguageTag) //
-                            .filter(loc -> !loc.getLanguage().isEmpty()) //
-                            .collect(Collectors.toSet());
-                }
+                locales = readModelLanguages(modelName).stream() //
+                        .map(Locale::forLanguageTag) //
+                        .filter(loc -> !loc.getLanguage().isEmpty()) //
+                        .collect(Collectors.toSet());
             } catch (IOException e) {
                 logger.debug("Could not determine model supported locales for '{}': {}", modelName, e.getMessage());
             }
         }
         logger.debug("Supported locales for model '{}': {}", modelName, locales);
         return locales != null && !locales.isEmpty() ? locales : Set.of(localeProvider.getLocale());
+    }
+
+    /**
+     * Reads the language tags supported by a model from its metadata.
+     *
+     * @return the language tags as spelled by the model, empty if the model does not declare its languages
+     * @throws IOException if the model file is missing or its metadata cannot be read
+     */
+    private List<String> readModelLanguages(String modelName) throws IOException {
+        GgufMetadata metadata = ggufMetadataReader.read(modelManager.resolveModelPath(modelName));
+        return metadata.languages().stream().map(String::trim).filter(lang -> !lang.isEmpty()).toList();
+    }
+
+    /**
+     * Resolves the locale of a recognition to the language tag of the model to transcribe in.
+     *
+     * <p>
+     * parakeet.cpp only accepts tags exactly as spelled by the model and rejects all others, so prefer the tag of the
+     * locale, then the tag of its language, then the first regional variant of its language.
+     *
+     * @param modelName name of the ASR model
+     * @param locale requested locale
+     * @return the language tag, or null if the model does not declare its languages
+     * @throws IOException if the model metadata cannot be read
+     * @throws STTException if the model does not support the language of the locale
+     */
+    private @Nullable String resolveLanguage(String modelName, Locale locale) throws IOException, STTException {
+        List<String> languages = readModelLanguages(modelName);
+        if (languages.isEmpty()) {
+            logger.debug("Model '{}' does not declare its languages, not forcing locale '{}'", modelName, locale);
+            return null;
+        }
+        for (String tag : List.of(locale.toLanguageTag(), locale.getLanguage())) {
+            for (String language : languages) {
+                if (language.equalsIgnoreCase(tag)) {
+                    return language;
+                }
+            }
+        }
+        for (String language : languages) {
+            if (Locale.forLanguageTag(language).getLanguage().equals(locale.getLanguage())) {
+                return language;
+            }
+        }
+        throw new STTException("Model '" + modelName + "' does not support locale '" + locale.toLanguageTag() + "'");
     }
 
     @Override
@@ -260,7 +300,7 @@ public class ParakeetSTTService implements STTService {
      * @param currentConfig configuration snapshot for this recognition task
      * @param sttListener listener to send recognition events to
      * @param audioStream incoming audio stream
-     * @param locale locale of the recognition, used to localize error messages
+     * @param locale locale to transcribe in and to localize error messages to
      * @param aborted cancellation flag for this recognition task
      */
     private void runRecognition(final ParakeetSTTConfiguration currentConfig, final STTListener sttListener,
@@ -274,14 +314,17 @@ public class ParakeetSTTService implements STTService {
             if (AudioFormat.CONTAINER_WAVE.equals(audioStream.getFormat().getContainer())) {
                 AudioWaveUtils.removeFMT(audioStream);
             }
+            String language = resolveLanguage(currentConfig.modelName, locale);
+            logger.debug("Transcribing in language '{}' for locale '{}'", language, locale);
             models = modelManager.acquire(currentConfig);
             if (aborted.get()) {
                 return;
             }
             String transcription = switch (currentConfig.mode) {
-                case STREAMING -> recognizeStreaming(currentConfig, models, audioStream, aborted);
-                case OFFLINE -> new OfflineTranscriber(currentConfig, models, audioStream, aborted).transcribe();
-                case AUTO -> recognizeAuto(currentConfig, models, audioStream, aborted);
+                case STREAMING -> recognizeStreaming(currentConfig, models, audioStream, language, aborted);
+                case OFFLINE ->
+                    new OfflineTranscriber(currentConfig, models, audioStream, language, aborted).transcribe();
+                case AUTO -> recognizeAuto(currentConfig, models, audioStream, language, aborted);
             };
             if (!aborted.get()) {
                 sttListener.sttEventReceived(new RecognitionStopEvent());
@@ -342,15 +385,16 @@ public class ParakeetSTTService implements STTService {
      * @param currentConfig configuration snapshot
      * @param models loaded ASR and optional VAD models
      * @param audioStream incoming audio stream
+     * @param language language tag to transcribe in, or null for the default of the model
      * @param aborted cancellation flag
      * @return transcribed text
      * @throws STTException if reading audio fails, or offline fallback fails due to missing VAD
      */
     private String recognizeAuto(ParakeetSTTConfiguration currentConfig, LoadedModels models, AudioStream audioStream,
-            AtomicBoolean aborted) throws STTException {
+            @Nullable String language, AtomicBoolean aborted) throws STTException {
         TranscribeStream stream = null;
         try {
-            stream = models.asrModel().startTranscribeStream();
+            stream = models.asrModel().startTranscribeStream(language);
         } catch (ParakeetException e) {
             logger.debug("Failed to start streaming session for model '{}' ({}), falling back to offline mode",
                     currentConfig.modelName, e.getMessage());
@@ -361,7 +405,7 @@ public class ParakeetSTTService implements STTService {
                         .transcribe(transcribeStream);
             }
         }
-        return new OfflineTranscriber(currentConfig, models, audioStream, aborted).transcribe();
+        return new OfflineTranscriber(currentConfig, models, audioStream, language, aborted).transcribe();
     }
 
     /**
@@ -370,13 +414,14 @@ public class ParakeetSTTService implements STTService {
      * @param currentConfig configuration snapshot
      * @param models loaded ASR and optional VAD models
      * @param audioStream incoming audio stream
+     * @param language language tag to transcribe in, or null for the default of the model
      * @param aborted cancellation flag
      * @return transcribed text
      * @throws STTException if starting the ASR stream fails, or reading audio fails
      */
     private String recognizeStreaming(ParakeetSTTConfiguration currentConfig, LoadedModels models,
-            AudioStream audioStream, AtomicBoolean aborted) throws STTException {
-        try (TranscribeStream stream = models.asrModel().startTranscribeStream()) {
+            AudioStream audioStream, @Nullable String language, AtomicBoolean aborted) throws STTException {
+        try (TranscribeStream stream = models.asrModel().startTranscribeStream(language)) {
             return new StreamingTranscriber(currentConfig, models, audioStream, aborted).transcribe(stream);
         } catch (ParakeetException e) {
             throw new STTException("Failed to start streaming session for model '" + currentConfig.modelName + "'", e);

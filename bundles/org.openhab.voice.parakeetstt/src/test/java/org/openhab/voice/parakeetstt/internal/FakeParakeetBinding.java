@@ -55,6 +55,7 @@ class FakeParakeetBinding implements ParakeetBinding {
     volatile @Nullable String bundleComponentsJson = null;
     volatile int lastBackends = -1;
     volatile int lastThreads = -1;
+    volatile int lastSharedThreads = -1;
     volatile int lastDecoder = -1;
     volatile @Nullable String lastTargetLang = null;
     volatile boolean streamFeedThrows = false;
@@ -163,6 +164,12 @@ class FakeParakeetBinding implements ParakeetBinding {
         this.lastBackends = backends;
         this.lastThreads = threadsEach;
         return backends;
+    }
+
+    @Override
+    public int parakeet_capi_set_threads(int nThreads) {
+        this.lastSharedThreads = nThreads;
+        return nThreads;
     }
 
     @Override

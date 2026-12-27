@@ -132,6 +132,22 @@ class ParakeetModelManagerTest {
     }
 
     @Test
+    void acquireRestoresDefaultSharedThreadCountWhenThreadsAreReset() throws IOException {
+        createModel("asr.gguf");
+        ParakeetSTTConfiguration limited = config("asr.gguf", false);
+        limited.threads = 3;
+        manager.activate(limited);
+        manager.release(manager.acquire(limited));
+        assertThat(fakeBinding.lastSharedThreads, is(3));
+
+        ParakeetSTTConfiguration defaults = config("asr.gguf", false);
+        manager.updateConfig(defaults);
+        manager.release(manager.acquire(defaults));
+
+        assertThat(fakeBinding.lastSharedThreads, is(Math.clamp(Runtime.getRuntime().availableProcessors(), 1, 8)));
+    }
+
+    @Test
     void preloadCachesModelsForReuseUntilDeactivation() throws IOException {
         createModel("asr.gguf");
         ParakeetSTTConfiguration config = config("asr.gguf", true);

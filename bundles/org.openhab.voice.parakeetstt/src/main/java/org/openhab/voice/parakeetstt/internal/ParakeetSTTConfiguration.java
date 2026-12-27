@@ -13,6 +13,7 @@
 package org.openhab.voice.parakeetstt.internal;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 import io.github.jvoiceproject.parakeet.transcribe.TranscribeOptions;
 import io.github.jvoiceproject.parakeet.vad.VadOptions;
@@ -56,7 +57,7 @@ public class ParakeetSTTConfiguration {
     public String vadModelName = "";
     public double vadThreshold = 0.5;
     public double minSpeechSeconds = 0.25;
-    public double speechPadSeconds = 0.03;
+    public double speechPadSeconds = 1.0;
 
     // CPU Performance
     public int threads = 0;
@@ -79,14 +80,15 @@ public class ParakeetSTTConfiguration {
     /**
      * Constructs the {@link TranscribeOptions} for offline transcription of this configuration.
      *
+     * @param language language tag to transcribe in, or null for the default of the model
      * @return configured {@link TranscribeOptions}
      */
-    TranscribeOptions transcribeOptions() {
+    TranscribeOptions transcribeOptions(@Nullable String language) {
         TranscribeOptions.Decoder transcribeDecoder = switch (decoder) {
             case DEFAULT -> TranscribeOptions.Decoder.DEFAULT;
             case CTC -> TranscribeOptions.Decoder.CTC;
             case TRANSDUCER -> TranscribeOptions.Decoder.TRANSDUCER;
         };
-        return TranscribeOptions.builder().decoder(transcribeDecoder).build();
+        return TranscribeOptions.builder().decoder(transcribeDecoder).language(language).build();
     }
 }
