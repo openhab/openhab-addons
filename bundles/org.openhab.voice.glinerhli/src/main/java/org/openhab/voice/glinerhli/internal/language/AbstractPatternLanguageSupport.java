@@ -189,6 +189,14 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     /**
+     * Optional words that are no unit after a number, although they are unit symbols as well. Case-sensitive, as "A" is
+     * a unit. Stop words are never units.
+     */
+    protected Set<String> nonUnitWords() {
+        return Set.of();
+    }
+
+    /**
      * Optional open and close command patterns, e.g. "close the blinds", with the groups "device" and "open" or
      * "close".
      */
@@ -318,7 +326,8 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
      */
     private String followingUnit(String utterance, int position) {
         Matcher word = NEXT_WORD.matcher(utterance).region(position, utterance.length());
-        if (!word.lookingAt() || isQueryStopWord(word.group(1).toLowerCase(locale))) {
+        if (!word.lookingAt() || nonUnitWords().contains(word.group(1))
+                || isQueryStopWord(word.group(1).toLowerCase(locale))) {
             return "";
         }
         return ValueParser.parseQuantity("1 " + word.group(1)) != null ? " " + word.group(1) : "";

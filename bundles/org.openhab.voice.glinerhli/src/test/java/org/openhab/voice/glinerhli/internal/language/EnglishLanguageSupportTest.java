@@ -100,6 +100,10 @@ class EnglishLanguageSupportTest {
         assertEquals("5", english.extractAbsoluteTargetNumber("Set the volume to 5 for me"));
         assertEquals("5", english.extractAbsoluteTargetNumber("Set the volume to 5 in the kitchen"));
         assertEquals("5", english.extractAbsoluteTargetNumber("Set the volume to 5 please"));
+        assertEquals("5", english.extractAbsoluteTargetNumber("Set the volume to 5 a bit"));
+        assertEquals("10", english.extractAbsoluteTargetNumber("Set the volume to 10 as well"));
+        assertEquals("7 pm", english.extractAbsoluteTargetNumber("Set the alarm to 7 pm"));
+        assertEquals("10 A", english.extractAbsoluteTargetNumber("Set the charging current to 10 A"));
         assertEquals("20 cm", english.extractAbsoluteTargetNumber("Set the light to 20 cm"));
         assertEquals("2700 K", english.extractAbsoluteTargetNumber("Set the light to 2700 K"));
         assertEquals("5 minutes", english.extractAbsoluteTargetNumber("Set the timer to 5 minutes"));

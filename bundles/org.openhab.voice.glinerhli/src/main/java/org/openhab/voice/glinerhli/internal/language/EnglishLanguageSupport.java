@@ -415,6 +415,12 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     }
 
     @Override
+    protected Set<String> nonUnitWords() {
+        // E.g. "5 a bit" or "10 as well"
+        return Set.of("a", "as");
+    }
+
+    @Override
     protected Pattern commandExclusions() {
         return COMMAND_EXCLUSIONS;
     }
