@@ -15,12 +15,17 @@ package org.openhab.voice.glinerhli.internal.item;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
+import java.util.Map;
+
 import javax.measure.quantity.Dimensionless;
 import javax.measure.quantity.Power;
 import javax.measure.quantity.Temperature;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.i18n.UnitProvider;
 import org.openhab.core.library.items.DimmerItem;
@@ -32,6 +37,10 @@ import org.openhab.core.library.items.SwitchItem;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.semantics.Equipment;
+import org.openhab.core.semantics.Property;
+import org.openhab.core.semantics.SemanticTags;
+import org.openhab.core.semantics.Tag;
 import org.openhab.core.types.StateDescription;
 import org.openhab.core.types.StateDescriptionFragment;
 import org.openhab.core.types.StateDescriptionFragmentBuilder;
@@ -45,6 +54,52 @@ import org.openhab.voice.glinerhli.internal.Intent;
  */
 @NonNullByDefault
 class ItemCapabilitiesTest {
+
+    private interface Lock extends Equipment {
+    }
+
+    private interface SmartLock extends Lock {
+    }
+
+    private interface LockState extends Property {
+    }
+
+    private interface BoltState extends LockState {
+    }
+
+    private interface Lamp extends Equipment {
+    }
+
+    private static final Map<String, Class<? extends Tag>> TAGS = Map.of("Lock", Lock.class, "SmartLock",
+            SmartLock.class, "LockState", LockState.class, "BoltState", BoltState.class, "Lamp", Lamp.class);
+
+    @BeforeEach
+    void addTags() {
+        TAGS.forEach(SemanticTags::addTagSet);
+    }
+
+    @AfterEach
+    void removeTags() {
+        TAGS.forEach(SemanticTags::removeTagSet);
+    }
+
+    @Test
+    void locksSwitchesTaggedAsLockOrWithASubTag() {
+        for (String tag : List.of("Lock", "SmartLock", "LockState", "BoltState")) {
+            assertTrue(ItemCapabilities.supports(Intent.LOCK, switchWithTags(tag)), tag);
+            assertTrue(ItemCapabilities.supports(Intent.UNLOCK, switchWithTags(tag)), tag);
+            assertFalse(ItemCapabilities.supports(Intent.LOCK, switchWithTags(tag, "Status")), tag);
+        }
+        assertFalse(ItemCapabilities.supports(Intent.LOCK, switchWithTags("Lamp")));
+        assertFalse(ItemCapabilities.supports(Intent.LOCK, switchWithTags("Unknown")));
+        assertFalse(ItemCapabilities.supports(Intent.LOCK, switchWithTags()));
+    }
+
+    private static SwitchItem switchWithTags(String... tags) {
+        SwitchItem item = new SwitchItem("FrontDoor");
+        item.addTags(tags);
+        return item;
+    }
 
     @Test
     void checksCompatibilityForStopToggleAndMediaPlayerIntents() {

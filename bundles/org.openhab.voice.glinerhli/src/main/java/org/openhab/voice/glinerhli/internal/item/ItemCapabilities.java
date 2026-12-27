@@ -33,6 +33,8 @@ import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.Units;
+import org.openhab.core.semantics.SemanticTags;
+import org.openhab.core.semantics.Tag;
 import org.openhab.core.types.CommandDescription;
 import org.openhab.core.types.StateDescription;
 import org.openhab.voice.glinerhli.internal.Intent;
@@ -101,10 +103,21 @@ public final class ItemCapabilities {
 
     /**
      * A switch near a lock may do something else, e.g. enable automatic locking. So the item itself must be tagged.
+     * Custom tags below "Lock" or "LockState" count, as the item would otherwise be switched like any other.
      */
     private static boolean isTaggedAsLock(Item item) {
         Set<String> tags = item.getTags();
-        return (tags.contains("Lock") || tags.contains("LockState")) && !tags.contains("Status");
+        return !tags.contains("Status")
+                && tags.stream().anyMatch(tag -> isTagOrSubTag(tag, "Lock") || isTagOrSubTag(tag, "LockState"));
+    }
+
+    private static boolean isTagOrSubTag(String tag, String parentTag) {
+        if (tag.equals(parentTag)) {
+            return true;
+        }
+        Class<? extends Tag> tagClass = SemanticTags.getById(tag);
+        Class<? extends Tag> parentClass = SemanticTags.getById(parentTag);
+        return tagClass != null && parentClass != null && parentClass.isAssignableFrom(tagClass);
     }
 
     /**

@@ -433,12 +433,13 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     /**
      * Returns whether a command to the item may operate a lock. Groups forward commands to their members.
      *
-     * @param orPartOfLock whether any item tagged as a lock and any point of a lock's equipment counts, as it may
-     *            operate the lock without being a switch or tagged as one. Used while lock commands are disabled, where
-     *            declining too much is the safe side.
+     * @param orPartOfLock whether any item tagged as a lock and any item in a lock's equipment, however deeply nested,
+     *            counts, as it may operate the lock without being a switch or tagged as one. Used while lock commands
+     *            are disabled, where declining too much is the safe side.
      */
     private boolean reachesLock(Item item, Locale locale, boolean orPartOfLock) {
-        Predicate<Item> isLock = candidate -> isLock(candidate, locale) || (orPartOfLock && isPartOfLock(candidate));
+        Predicate<Item> isLock = candidate -> isLock(candidate, locale)
+                || (orPartOfLock && semanticHierarchy.isTaggedOrBelow(candidate, "Lock"));
         return isLock.test(item)
                 || (item instanceof GroupItem group && group.getAllMembers().stream().anyMatch(isLock));
     }
@@ -449,14 +450,6 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
      */
     private static boolean isLock(Item item, Locale locale) {
         return ItemCapabilities.supports(Intent.LOCK, item) || CommandMapper.hasLockOption(item, locale);
-    }
-
-    private boolean isPartOfLock(Item item) {
-        if (item.getTags().contains("Lock")) {
-            return true;
-        }
-        Item equipment = semanticHierarchy.parentEquipment(item);
-        return equipment != null && equipment.getTags().contains("Lock");
     }
 
     /**

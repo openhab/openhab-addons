@@ -12,7 +12,9 @@
  */
 package org.openhab.voice.glinerhli.internal.retrieval;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -101,6 +103,29 @@ public final class SemanticHierarchy {
                 }
             }
             layer = nextLayer;
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether the item or any group above it has the semantic tag or a sub-tag of it. Unlike the other lookups,
+     * this follows the parent groups at any depth, as it decides whether an item is safe to operate.
+     */
+    public boolean isTaggedOrBelow(Item item, String tag) {
+        Class<? extends Tag> type = semanticTagRegistry.getTagClassById(tag);
+        Set<String> visited = new HashSet<>();
+        Deque<Item> remaining = new ArrayDeque<>(List.of(item));
+        while (!remaining.isEmpty()) {
+            Item current = remaining.remove();
+            if (current.getTags().contains(tag) || (type != null && hasSemanticTag(current, type))) {
+                return true;
+            }
+            for (String groupName : current.getGroupNames()) {
+                Item group = visited.add(groupName) ? itemRegistry.get(groupName) : null;
+                if (group != null) {
+                    remaining.add(group);
+                }
+            }
         }
         return false;
     }

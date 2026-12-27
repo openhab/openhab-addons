@@ -49,6 +49,8 @@ import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
+import org.openhab.core.semantics.ManagedSemanticTagProvider;
+import org.openhab.core.semantics.SemanticTagImpl;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.CommandDescriptionBuilder;
 import org.openhab.core.types.CommandOption;
@@ -371,6 +373,55 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         createInterpreter(stubExtractor(turnOn), uniformEmbedder(), config).interpret(Locale.ENGLISH,
                 "Turn on the night mode");
         assertCommands(Map.of(nightMode.getName(), OnOffType.ON));
+    }
+
+    @Test
+    public void declinesPointsOfEquipmentInsideALockByDefault() {
+        GroupItem frontDoorLock = new GroupItem("IT_FrontDoor_LockEquipment");
+        frontDoorLock.setLabel("Front Door Lock");
+        frontDoorLock.addTag("Lock");
+        GroupItem keypad = new GroupItem("IT_FrontDoor_Keypad");
+        keypad.setLabel("Keypad");
+        keypad.addTag("Keypad");
+        keypad.addGroupName(frontDoorLock.getName());
+        SwitchItem nightMode = new SwitchItem("IT_FrontDoor_NightMode");
+        nightMode.setLabel("Night Mode");
+        nightMode.addTag("Switch");
+        nightMode.addGroupName(keypad.getName());
+        registerItems(new TestItemProvider().add(frontDoorLock).add(keypad).add(nightMode));
+
+        assertLockDisabled(new ParsedUtterance(Intent.TURN_ON, 0.92f, "night mode", null, null, false),
+                "Turn on the night mode");
+    }
+
+    @Test
+    public void treatsCustomSubTagsOfLockAsLock() {
+        ManagedSemanticTagProvider tagProvider = Objects.requireNonNull(getService(ManagedSemanticTagProvider.class));
+        tagProvider.add(new SemanticTagImpl("Equipment_Lock_SmartLock", "Smart Lock", null, List.of()));
+        try {
+            waitForAssert(() -> assertNotNull(semanticTagRegistry.getTagClassById("SmartLock")));
+            SwitchItem lock = new SwitchItem(FRONT_DOOR_LOCK);
+            lock.setLabel("Front Door Lock");
+            lock.addTag("SmartLock");
+            GroupItem cellarDoorLock = new GroupItem("IT_CellarDoor_LockEquipment");
+            cellarDoorLock.setLabel("Cellar Door Lock");
+            cellarDoorLock.addTag("SmartLock");
+            SwitchItem nightMode = new SwitchItem("IT_CellarDoor_NightMode");
+            nightMode.setLabel("Night Mode");
+            nightMode.addTag("Switch");
+            nightMode.addGroupName(cellarDoorLock.getName());
+            registerItems(new TestItemProvider().add(lock).add(cellarDoorLock).add(nightMode));
+
+            assertLockDisabled(new ParsedUtterance(Intent.TURN_OFF, 0.92f, "front door lock", null, null, false),
+                    "Turn off the front door lock");
+            assertLockDisabled(new ParsedUtterance(Intent.TURN_ON, 0.92f, "night mode", null, null, false),
+                    "Turn on the night mode");
+            // With lock commands enabled, it is matched as strictly as any other lock
+            assertLockActionRequired(new ParsedUtterance(Intent.TOGGLE, 0.92f, "front door lock", null, null, false),
+                    "Toggle the front door lock");
+        } finally {
+            tagProvider.remove("Equipment_Lock_SmartLock");
+        }
     }
 
     @Test
