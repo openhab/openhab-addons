@@ -37,6 +37,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -133,6 +135,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private volatile boolean projectKnown = false;
     // Set once the status list of every device arrives on the current connection
     private volatile boolean batteryLevelsRead = false;
+    // Set once a project names its type, so that isProcessor holds for later connections to the same processor
+    private volatile boolean projectTypeKnown = false;
 
     private @NonNullByDefault({}) SSLSocketFactory sslsocketfactory;
     private @Nullable SSLSocket sslsocket;
@@ -293,7 +297,18 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         updateStatus(ThingStatus.OFFLINE, "Connecting");
     }
 
+    /**
+     * Forgets what is kept across connections to the same processor.
+     */
     private void forgetProcessor() {
+        isProcessor = false;
+        projectTypeKnown = false;
+        synchronized (zoneIdToNameLock) {
+            zoneIdToName.clear();
+        }
+        synchronized (areaIdToNameLock) {
+            areaIdToName.clear();
+        }
         synchronized (deviceButtonMapLock) {
             deviceButtonMap = null;
             buttonToDevice = new HashMap<>();
@@ -508,15 +523,19 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
     }
 
-    private synchronized void reconnect(long generation) {
+    private void reconnect(long generation) {
+        reconnect(generation, "@text/offline.connection-lost");
+    }
+
+    private synchronized void reconnect(long generation, String statusDescription) {
         if (generation != connectionGeneration) {
             return;
         }
         long waitMinutes = connectionInitialized ? 0 : reconnectInterval;
-        logger.debug("Connection lost, reconnecting to the bridge in {} minutes", waitMinutes);
+        logger.debug("Reconnecting to the bridge in {} minutes", waitMinutes);
         disconnect();
         scheduleConnect(waitMinutes);
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.connection-lost");
+        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, statusDescription);
     }
 
     private synchronized void handleSendFailure(long generation, long lifecycle, LeapSendQueue.Entry entry) {
@@ -663,9 +682,16 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                 }
             } else {
                 // handle switch/dimmer/shade
+                Integer level = zoneStatus.level;
+                // An unknown fan speed also arrives here, as Gson reads an unknown enum value as null
+                if (level == null || level < 0 || level > 100) {
+                    logger.debug("Ignoring status for zone {} without a level from 0 to 100: {}", zoneStatus.getZone(),
+                            level);
+                    return;
+                }
                 try {
                     handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(),
-                            Integer.valueOf(zoneStatus.level).toString());
+                            level.toString());
                 } catch (NumberFormatException e) {
                     logger.warn("Number format exception parsing update");
                 } catch (RuntimeException e) {
@@ -720,33 +746,95 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     @Override
     public void handleMultipleButtonGroupDefinition(List<ButtonGroup> buttonGroupList) {
-        Map<Integer, List<Integer>> deviceButtonMap = new HashMap<>();
-        Map<Integer, Integer> buttonToDevice = new HashMap<>();
+        Map<Integer, List<Integer>> deviceButtonMap = new LinkedHashMap<>();
+        Map<Integer, Integer> buttonToDevice = new LinkedHashMap<>();
+        // Component numbers run across all button groups of a device in order, so a group without its button list
+        // makes them uncertain for its device, and a group without its device makes them uncertain for every device.
+        // Such a device keeps its previous mapping while that still holds every button read now. Otherwise the groups
+        // that could be read are used: the hub may leave the list out of an empty group, and leaving the device
+        // unmapped would then disable its buttons for good.
+        Set<Integer> incompleteDevices = new HashSet<>();
+        boolean allIncomplete = false;
 
         for (ButtonGroup buttonGroup : buttonGroupList) {
             int parentDevice = buttonGroup.getParentDevice();
             logger.trace("Found ButtonGroup: {} parent device: {}", buttonGroup.getButtonGroup(), parentDevice);
-            List<Integer> buttonList = buttonGroup.getButtonList();
-            // A device such as a keypad can have several button groups; keep the buttons of all of them.
-            List<Integer> deviceButtons = deviceButtonMap.get(parentDevice);
-            if (deviceButtons == null) {
-                deviceButtons = new ArrayList<>();
-                deviceButtonMap.put(parentDevice, deviceButtons);
+            if (buttonGroup.buttons == null || parentDevice <= 0) {
+                logger.debug("Button group {} of device {} has no button list or no device",
+                        buttonGroup.getButtonGroup(), parentDevice);
+                if (parentDevice > 0) {
+                    incompleteDevices.add(parentDevice);
+                } else {
+                    allIncomplete = true;
+                }
+                continue;
             }
-            deviceButtons.addAll(buttonList);
-            for (Integer buttonId : buttonList) {
-                if (buttonId > 0) {
-                    buttonToDevice.put(buttonId, parentDevice);
-                    sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
+            // A device such as a keypad can have several button groups; keep the buttons of all of them.
+            deviceButtonMap.computeIfAbsent(parentDevice, device -> new ArrayList<>())
+                    .addAll(buttonGroup.getButtonList());
+        }
+
+        synchronized (deviceButtonMapLock) {
+            Map<Integer, List<Integer>> previousMap = this.deviceButtonMap;
+            if (previousMap != null && deviceButtonMap.isEmpty() && incompleteDevices.isEmpty() && allIncomplete) {
+                logger.debug("No button group could be read; keeping the previous button mapping");
+                deviceButtonMap.putAll(previousMap);
+            } else if (previousMap != null) {
+                Map<Integer, Integer> readOwners = new HashMap<>();
+                deviceButtonMap
+                        .forEach((device, buttons) -> buttons.forEach(buttonId -> readOwners.put(buttonId, device)));
+                // Only devices that appear in this definition are kept, so a device removed from the hub stays removed
+                Set<Integer> presentDevices = new HashSet<>(deviceButtonMap.keySet());
+                presentDevices.addAll(incompleteDevices);
+                for (Integer device : allIncomplete ? presentDevices : incompleteDevices) {
+                    List<Integer> previousButtons = previousMap.get(device);
+                    List<Integer> readButtons = deviceButtonMap.getOrDefault(device, List.of());
+                    // Missing groups only take buttons away, so a reprogrammed or replaced device shows up as buttons
+                    // that are new or in a different order
+                    if (previousButtons != null && isSubsequence(readButtons, previousButtons)) {
+                        logger.debug("Keeping the previous button mapping of device {}", device);
+                        // A button now listed for another device leaves an empty slot, so no command presses it here
+                        deviceButtonMap.put(device, previousButtons.stream().map(
+                                buttonId -> device.equals(readOwners.getOrDefault(buttonId, device)) ? buttonId : 0)
+                                .toList());
+                    }
                 }
             }
-        }
-        synchronized (deviceButtonMapLock) {
+            for (Entry<Integer, List<Integer>> deviceButtons : deviceButtonMap.entrySet()) {
+                for (Integer buttonId : deviceButtons.getValue()) {
+                    if (buttonId > 0) {
+                        buttonToDevice.put(buttonId, deviceButtons.getKey());
+                    }
+                }
+            }
             this.deviceButtonMap = deviceButtonMap;
             this.buttonToDevice = buttonToDevice;
             buttonDataLoaded = true;
         }
+        for (Integer buttonId : buttonToDevice.keySet()) {
+            sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
+        }
         checkInitialized();
+    }
+
+    /**
+     * Returns whether the numbered buttons of {@code part} appear in {@code whole} in the same order.
+     */
+    private static boolean isSubsequence(List<Integer> part, List<Integer> whole) {
+        Iterator<Integer> wholeButtons = whole.iterator();
+        for (Integer buttonId : part) {
+            if (buttonId <= 0) {
+                continue;
+            }
+            boolean found = false;
+            while (!found && wholeButtons.hasNext()) {
+                found = buttonId.equals(wholeButtons.next());
+            }
+            if (!found) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override
@@ -815,6 +903,15 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     @Override
+    public void handleUnreadableDeviceDefinition() {
+        logger.debug("Device list could not be read; keeping the devices already known");
+        deviceDataLoaded = true;
+        // Holding the output commands further would send them at a much later device list, long out of date
+        sendQueue.releaseOutputs();
+        checkInitialized();
+    }
+
+    @Override
     public void handleMultipleZoneExpandedUpdate(List<ZoneExpanded> expandedZones) {
         synchronized (zoneIdToNameLock) {
             zoneIdToName.clear();
@@ -823,8 +920,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                     continue;
                 }
                 int zoneId = zone.zone.getZone();
-                if (zoneId > 0) {
-                    zoneIdToName.put(zoneId, zone.zone.name);
+                String name = zone.zone.name;
+                if (zoneId > 0 && name != null && !name.isEmpty()) {
+                    zoneIdToName.put(zoneId, name);
                 }
             }
         }
@@ -836,16 +934,30 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             areaIdToName.clear();
             for (Area area : areaList) {
                 int areaId = area.getArea();
-                if (areaId > 0) {
-                    logger.debug("area[{}] == {}", areaId, area.name);
-                    areaIdToName.put(areaId, area.name);
+                String name = area.name;
+                logger.debug("area[{}] == {}", areaId, name);
+                if (areaId > 0 && name != null && !name.isEmpty()) {
+                    areaIdToName.put(areaId, name);
                 }
             }
         }
+        passAreaNamesToDiscovery();
+    }
 
+    @Override
+    public void handleUnreadableAreaDefinition() {
+        logger.debug("Area list could not be read; keeping the area names already known");
+        passAreaNamesToDiscovery();
+    }
+
+    private void passAreaNamesToDiscovery() {
         LeapDeviceDiscoveryService discoveryService = this.discoveryService;
         if (discoveryService != null) {
-            discoveryService.setAreas(areaList);
+            Map<Integer, String> areaNames;
+            synchronized (areaIdToNameLock) {
+                areaNames = Map.copyOf(areaIdToName);
+            }
+            discoveryService.setAreaNames(areaNames);
         }
     }
 
@@ -859,12 +971,41 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     @Override
     public void handleProjectDefinition(Project project) {
-        isProcessor = project.productType != null && PROCESSOR_PROJECTS.contains(project.productType);
+        if (project.productType != null) {
+            isProcessor = PROCESSOR_PROJECTS.contains(project.productType);
+            projectTypeKnown = true;
+        }
+        // Without a product type the one read earlier still applies, and a first connection is handled like Caseta
         projectKnown = true;
+        if (!isProcessor) {
+            logger.debug("Caseta Bridge Detected: {}", project.productType);
+        } else {
+            logger.debug("Detected a processor-based system: {}", project.productType);
+        }
 
         Project.MasterDeviceList masterDeviceList = project.masterDeviceList;
-        if (masterDeviceList != null && masterDeviceList.devices != null && masterDeviceList.devices.length > 0
-                && masterDeviceList.devices[0] != null && masterDeviceList.devices[0].href != null) {
+        boolean hasMasterDevice = masterDeviceList != null && masterDeviceList.devices != null
+                && masterDeviceList.devices.length > 0 && masterDeviceList.devices[0] != null
+                && masterDeviceList.devices[0].href != null;
+        requestBridgeData(hasMasterDevice);
+    }
+
+    @Override
+    public synchronized void handleUnreadableProjectDefinition() {
+        if (projectTypeKnown) {
+            // The bridge type cannot change between connections, so the one read earlier still applies
+            logger.debug("Project definition could not be read; using the bridge type read earlier");
+            projectKnown = true;
+            requestBridgeData(false);
+        } else {
+            logger.debug("Project definition could not be read; the bridge type is unknown");
+            reconnect(connectionGeneration, "@text/offline.communication-error-project-unreadable");
+        }
+    }
+
+    private void requestBridgeData(boolean hasMasterDevice) {
+        // A processor's device list leaves out the processor itself, so it must be read on its own
+        if (isProcessor || hasMasterDevice) {
             sendCommand(new LeapCommand(Request.getDevices(true)));
         }
 
@@ -872,14 +1013,12 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         queryDiscoveryData();
 
         if (!isProcessor) {
-            logger.debug("Caseta Bridge Detected: {}", project.productType);
             // Smart Away and device status are read the way pylutron-caseta reads them, on Caseta bridges only
             sendCommand(new LeapCommand(Request.subscribeAwayStatus()));
             sendCommand(new LeapCommand(Request.subscribeDeviceStatus()));
             // A subscribe response is not paged, so a read gets the levels of every device
             sendCommand(new LeapCommand(Request.getDeviceStatuses()));
         } else {
-            logger.debug("Detected a processor-based system: {}", project.productType);
             sendCommand(new LeapCommand(Request.subscribeZoneStatus()));
         }
         sendCommand(new LeapCommand(Request.subscribeOccupancyGroupStatus()));

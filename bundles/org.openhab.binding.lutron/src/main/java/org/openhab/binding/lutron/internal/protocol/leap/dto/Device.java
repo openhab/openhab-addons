@@ -12,7 +12,10 @@
  */
 package org.openhab.binding.lutron.internal.protocol.leap.dto;
 
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.openhab.binding.lutron.internal.protocol.leap.AbstractMessageBody;
 
@@ -118,8 +121,8 @@ public class Device extends AbstractMessageBody {
     }
 
     public String getFullyQualifiedName() {
-        if (fullyQualifiedName != null && fullyQualifiedName.length > 0) {
-            return String.join(" ", fullyQualifiedName);
+        if (fullyQualifiedName != null) {
+            return Arrays.stream(fullyQualifiedName).filter(Objects::nonNull).collect(Collectors.joining(" "));
         } else {
             return "";
         }

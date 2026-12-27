@@ -98,6 +98,9 @@ class LeapBridgeHandlerTest {
             {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},\
             "Body":{"Project":{"ProductType":"Lutron Caseta Project","MasterDeviceList":{"Devices":[]}}}}
             """;
+    private static final String UNREADABLE_PROJECT_RESPONSE = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},"Body":{"Project":[]}}
+            """;
     private static final String PICO_DEFINITIONS = """
             {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition"},"Body":{"Devices":[]}}
             {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupDefinition"},\
@@ -339,6 +342,7 @@ class LeapBridgeHandlerTest {
         hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", productType).getBytes(StandardCharsets.UTF_8));
 
         List<String> sent = requestsForProject(requests);
+        assertTrue(sent.contains(Request.getDevices(true)));
         assertTrue(sent.contains(Request.getZoneStatuses()));
         assertTrue(sent.contains(Request.subscribeZoneStatus()));
         assertFalse(sent.contains(Request.subscribeAwayStatus()));
@@ -352,6 +356,203 @@ class LeapBridgeHandlerTest {
         String marker = Request.getDevices();
         handler.handleCommand(new ChannelUID(bridge.getUID(), "command"), new StringType(marker));
         assertEquals(marker, requests.poll(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void unreadableProjectOnTheFirstConnectionIsReportedAndRetried() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(UNREADABLE_PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+
+        assertEquals("@text/offline.communication-error-project-unreadable",
+                assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR).getDescription());
+        nextTask(2, TimeUnit.MINUTES);
+    }
+
+    @Test
+    void projectWithoutAProductTypeIsNotAKnownBridgeType() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("\"ProductType\":\"Lutron Caseta Project\",", "")
+                .getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.subscribeOccupancyGroupStatus());
+
+        hub.write(UNREADABLE_PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+
+        assertEquals("@text/offline.communication-error-project-unreadable",
+                assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR).getDescription());
+    }
+
+    @Test
+    void unreadableProjectAfterAReadableOneKeepsTheBridgeType() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.subscribeOccupancyGroupStatus());
+
+        hub.write(UNREADABLE_PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getDevices(true));
+        awaitRequest(requests, Request.getDevices(false));
+        awaitRequest(requests, Request.subscribeZoneStatus());
+    }
+
+    @Test
+    void unreadableProjectAfterAReconnectStillReadsSmartAwayAndBattery() throws Exception {
+        BlockingQueue<String> firstRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream first = addConnection(false, recordRequests(firstRequests));
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream recovered = addConnection(false, recordRequests(requests));
+        startCaseta(first);
+        first.write(PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+        // Requests still queued when the connection ends would be sent on the next one
+        requestsForProject(firstRequests);
+        first.close();
+        assertLostConnection();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        assertNull(handler.reportsBatteryLevels());
+
+        recovered.write(UNREADABLE_PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+
+        List<String> sent = requestsForProject(requests);
+        assertTrue(sent.contains(Request.subscribeAwayStatus()));
+        assertTrue(sent.contains(Request.subscribeDeviceStatus()));
+        assertTrue(sent.stream().anyMatch(LeapBridgeHandlerTest::isDeviceStatusRead));
+        assertEquals(Boolean.TRUE, handler.reportsBatteryLevels());
+    }
+
+    @Test
+    void projectWithoutAProductTypeKeepsTheTypeReadEarlier() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+        requestsForProject(requests);
+
+        hub.write(PROJECT_RESPONSE.replace("\"ProductType\":\"Lutron Caseta Project\",", "")
+                .getBytes(StandardCharsets.UTF_8));
+
+        List<String> sent = requestsForProject(requests);
+        assertTrue(sent.contains(Request.subscribeZoneStatus()));
+        assertFalse(sent.contains(Request.subscribeAwayStatus()));
+        assertEquals(Boolean.FALSE, handler.reportsBatteryLevels());
+    }
+
+    @Test
+    void aChangeToAnotherProcessorForgetsTheBridgeType() throws Exception {
+        BlockingQueue<String> firstRequests = new LinkedBlockingQueue<>();
+        PipedOutputStream first = addConnection(false, recordRequests(firstRequests));
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream next = addConnection(false, recordRequests(requests));
+        startCaseta(first);
+        first.write(PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+        requestsForProject(firstRequests);
+
+        Configuration changed = new Configuration(bridge.getConfiguration());
+        changed.put("ipAddress", "127.0.0.2");
+        when(bridge.getConfiguration()).thenReturn(changed);
+        handler.thingUpdated(bridge);
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        awaitRequest(requests, Request.getProject());
+        next.write(UNREADABLE_PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+
+        assertEquals("@text/offline.communication-error-project-unreadable",
+                assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR).getDescription());
+    }
+
+    @Test
+    void outputCommandsAreNotHeldAfterAnUnreadableDeviceList() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        hub.write("""
+                {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+                "StatusCode":"200 OK","Url":"/device"},"Body":{"Devices":{}}}
+                """.getBytes(StandardCharsets.UTF_8));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        handler.sendCommand(setLevel(75));
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        assertEquals(List.of(), commandsUntilPing(requests));
+
+        // A discovery scan can read the list much later
+        LutronHandler dimmer = mock(LutronHandler.class);
+        when(dimmer.getIntegrationId()).thenReturn(4);
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+        hub.write((CASETA_DEVICES + """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/2/status","Level":30,"Zone":{"href":"/zone/2"}}}}
+                """).getBytes(StandardCharsets.UTF_8));
+        verify(dimmer, timeout(5_000)).handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_ZONELEVEL.toString(),
+                "30");
+        handler.sendCommand(new LeapCommand(Request.ping()));
+
+        assertEquals(List.of(), commandsUntilPing(requests));
+    }
+
+    @Test
+    void anUnreadableStatusListKeepsTheBatteryLevels() {
+        PicoKeypadHandler pico = mock(PicoKeypadHandler.class);
+        when(pico.getIntegrationId()).thenReturn(3);
+        handler.childHandlerInitialized(pico, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        String read = """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceStatus",\
+                "StatusCode":"200 OK","Url":"/device/status","ClientTag":"openhab-device-status-%d"},\
+                "Body":{%s}}""";
+        // An entry that cannot be read does not hide the ones after it
+        parser.handleMessage(read.formatted(1, """
+                "DeviceStatuses":[null,{"Device":[]},\
+                {"href":"/device/3/status","Device":{"href":"/device/3"},"BatteryStatus":{"LevelState":"Good"}}]"""));
+        assertEquals("Good", handler.getBatteryLevel(3));
+
+        parser.handleMessage(read.formatted(2, "\"DeviceStatuses\":{}"));
+        parser.handleMessage(read.formatted(3, ""));
+
+        assertEquals("Good", handler.getBatteryLevel(3));
+        verify(pico, never()).handleBatteryLevel("Unknown");
+    }
+
+    @Test
+    void processorProjectWithoutMasterDeviceListStillReadsTheProcessor() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        // The processor's device list leaves out the processor, so without this request it is never discovered
+        hub.write("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneProjectDefinition"},\
+                "Body":{"Project":{"ProductType":"Lutron RadioRA 3 Project"}}}
+                """.getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getDevices(true));
+        awaitRequest(requests, Request.getDevices(false));
     }
 
     @ParameterizedTest
@@ -371,6 +572,8 @@ class LeapBridgeHandlerTest {
 
         List<String> sent = requestsForProject(requests);
         assertTrue(sent.contains(Request.getDevices()));
+        // The full device list already holds the bridge, and the master device list here is empty
+        assertFalse(sent.contains(Request.getDevices(true)));
         assertFalse(sent.contains(Request.subscribeZoneStatus()));
         assertTrue(sent.contains(Request.subscribeAwayStatus()));
         assertTrue(sent.contains(Request.subscribeDeviceStatus()));

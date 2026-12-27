@@ -36,6 +36,11 @@ public interface LeapMessageParserCallbacks {
 
     void handleProjectDefinition(Project project);
 
+    /**
+     * Called when a project definition response arrives but the project cannot be read.
+     */
+    void handleUnreadableProjectDefinition();
+
     void handleDeviceDefinition(Device device);
 
     void validMessageReceived(String communiqueType);
@@ -63,7 +68,17 @@ public interface LeapMessageParserCallbacks {
      */
     void handleThisDeviceDefinition(List<Device> deviceList);
 
+    /**
+     * Called when a device list response arrives but its list cannot be read.
+     */
+    void handleUnreadableDeviceDefinition();
+
     void handleMultipleAreaDefinition(List<Area> areaList);
+
+    /**
+     * Called when an area list response arrives but its list cannot be read.
+     */
+    void handleUnreadableAreaDefinition();
 
     void handleMultipleOccupancyGroupDefinition(List<OccupancyGroup> oGroupList);
 
