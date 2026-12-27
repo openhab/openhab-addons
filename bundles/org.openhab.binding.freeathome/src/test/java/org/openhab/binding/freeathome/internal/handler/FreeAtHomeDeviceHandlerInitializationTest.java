@@ -44,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -57,13 +58,17 @@ import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+
+import com.google.gson.JsonParser;
 
 /**
  * Tests that only the current initialization run reaches the outside world, because a run left over from a previous
@@ -80,6 +85,7 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
     private static final ThingUID BRIDGE_UID = new ThingUID(BRIDGE_TYPE_UID, "bridge");
     private static final ThingUID DEVICE_UID = new ThingUID(DEVICE_TYPE_UID, "test");
     private static final String DEVICE_ID = "ABB0001";
+    private static final ChannelUID SWITCH_CHANNEL = new ChannelUID(DEVICE_UID, "ch0000", "switch-on-off");
 
     private final List<Runnable> submittedJobs = new ArrayList<>();
     private final List<Runnable> retries = new ArrayList<>();
@@ -242,13 +248,51 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
     }
 
     @Test
-    @SuppressWarnings("null")
     public void addedDeviceThatIsOnlineIsLeftAlone() {
+        handler.initialize();
+        runSubmittedJob();
         when(thing.getStatus()).thenReturn(ThingStatus.ONLINE);
 
         handler.onDeviceAdded();
 
-        verify(callback, never()).statusUpdated(any(), any());
+        assertEquals(0, submittedJobs.size(), "The device was already read");
+    }
+
+    @ParameterizedTest
+    @MethodSource("interruptions")
+    @SuppressWarnings("null")
+    public void deviceIsReadAgainAlthoughACommandSetItOnline(Consumer<FreeAtHomeDeviceHandler> end,
+            Consumer<FreeAtHomeDeviceHandler> comeback) throws FreeAtHomeHttpCommunicationException {
+        FreeAtHomeDeviceDescription switchActuator = new FreeAtHomeDeviceDescription(JsonParser.parseString("""
+                { "ABB0001": { "interface": "TP", "displayName": "device", "channels": { "ch0000": {
+                    "functionID": "7", "displayName": "Switch",
+                    "inputs": { "idp0000": { "pairingID": 1 } }, "outputs": { "odp0000": { "pairingID": 256 } } } } } }
+                """).getAsJsonObject(), DEVICE_ID);
+        when(bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID)).thenReturn(switchActuator);
+        doAnswer(invocation -> {
+            invocation.getArgument(0, Thing.class).setStatusInfo(invocation.getArgument(1));
+            return null;
+        }).when(callback).statusUpdated(any(), any());
+        handler.initialize();
+        runSubmittedJob();
+
+        end.accept(handler);
+        handler.handleCommand(SWITCH_CHANNEL, OnOffType.ON);
+        assertEquals(ThingStatus.ONLINE, handler.getThing().getStatus());
+        comeback.accept(handler);
+        runSubmittedJob();
+
+        verify(bridgeHandler, times(2)).registerDeviceStateListener(DEVICE_ID, handler);
+    }
+
+    static List<Arguments> interruptions() {
+        Consumer<FreeAtHomeDeviceHandler> removed = FreeAtHomeDeviceHandler::onDeviceRemoved;
+        Consumer<FreeAtHomeDeviceHandler> added = FreeAtHomeDeviceHandler::onDeviceAdded;
+        Consumer<FreeAtHomeDeviceHandler> bridgeOffline = handler -> handler
+                .bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        Consumer<FreeAtHomeDeviceHandler> bridgeOnline = handler -> handler
+                .bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+        return List.of(Arguments.of(removed, added), Arguments.of(bridgeOffline, bridgeOnline));
     }
 
     @Test

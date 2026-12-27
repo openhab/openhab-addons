@@ -95,6 +95,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     private final Map<String, ChannelUID> mapEventToSceneChannelUID = new ConcurrentHashMap<>();
 
     private volatile boolean disposed = false;
+    private boolean deviceRead = false;
     private long initializationGeneration = 0;
     private @Nullable Future<?> initializeJob;
     private final Object initializeLock = new Object();
@@ -113,6 +114,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     public void initialize() {
         synchronized (initializeLock) {
             disposed = false;
+            deviceRead = false;
             long generation = ++initializationGeneration;
             updateStatus(ThingStatus.UNKNOWN);
 
@@ -126,6 +128,21 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         if (pendingJob != null) {
             pendingJob.cancel(true);
             initializeJob = null;
+        }
+    }
+
+    private void outdateInitialization() {
+        deviceRead = false;
+        initializationGeneration++;
+        cancelInitializeJob();
+    }
+
+    /**
+     * A command sets the thing ONLINE without reading its values, so the status alone does not tell.
+     */
+    private void initializeAgainIfNeeded() {
+        if (!deviceRead || getThing().getStatus() != ThingStatus.ONLINE) {
+            initialize();
         }
     }
 
@@ -202,6 +219,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 updateChannels();
                 addSceneChannels();
                 bridgeHandler.registerDeviceStateListener(description.getDeviceId(), this);
+                deviceRead = true;
                 updateStatus(ThingStatus.ONLINE);
             }
             refreshLinkedChannels(generation);
@@ -228,12 +246,9 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 return;
             }
             if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
-                if (getThing().getStatus() != ThingStatus.ONLINE) {
-                    initialize();
-                }
+                initializeAgainIfNeeded();
             } else {
-                initializationGeneration++;
-                cancelInitializeJob();
+                outdateInitialization();
                 updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             }
         }
@@ -401,8 +416,8 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     @Override
     public void onDeviceAdded() {
         synchronized (initializeLock) {
-            if (!disposed && getThing().getStatus() != ThingStatus.ONLINE) {
-                initialize();
+            if (!disposed) {
+                initializeAgainIfNeeded();
             }
         }
     }
@@ -413,8 +428,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             if (disposed) {
                 return;
             }
-            initializationGeneration++;
-            cancelInitializeJob();
+            outdateInitialization();
             updateStatus(ThingStatusDetail.OFFLINE.GONE);
         }
     }
