@@ -259,10 +259,10 @@
 		</tags>
 		<command>
 			<options>
-				<option value="input1"></option>
-				<option value="input2"></option>
-				<option value="input3"></option>
-				<option value="input4"></option>
+				<option value="input1">HDMI 1</option>
+				<option value="input2">HDMI 2</option>
+				<option value="input3">HDMI 3</option>
+				<option value="input4">HDMI 4</option>
 			</options>
 		</command>
 	</channel-type>
@@ -306,10 +306,10 @@
 		</tags>
 		<command>
 			<options>
-				<option value="subtle"></option>
-				<option value="moderate"></option>
-				<option value="high"></option>
-				<option value="intense"></option>
+				<option value="subtle">Subtle</option>
+				<option value="moderate">Moderate</option>
+				<option value="high">High</option>
+				<option value="intense">Intense</option>
 			</options>
 		</command>
 	</channel-type>
@@ -335,10 +335,10 @@
 		</tags>
 		<command>
 			<options>
-				<option value="subtle"></option>
-				<option value="moderate"></option>
-				<option value="high"></option>
-				<option value="intense"></option>
+				<option value="subtle">Subtle</option>
+				<option value="moderate">Moderate</option>
+				<option value="high">High</option>
+				<option value="intense">Intense</option>
 			</options>
 		</command>
 	</channel-type>
@@ -353,10 +353,10 @@
 		</tags>
 		<command>
 			<options>
-				<option value="subtle"></option>
-				<option value="moderate"></option>
-				<option value="high"></option>
-				<option value="intense"></option>
+				<option value="subtle">Subtle</option>
+				<option value="moderate">Moderate</option>
+				<option value="high">High</option>
+				<option value="intense">Intense</option>
 			</options>
 		</command>
 	</channel-type>
@@ -371,10 +371,10 @@
 		</tags>
 		<command>
 			<options>
-				<option value="subtle"></option>
-				<option value="moderate"></option>
-				<option value="high"></option>
-				<option value="intense"></option>
+				<option value="subtle">Subtle</option>
+				<option value="moderate">Moderate</option>
+				<option value="high">High</option>
+				<option value="intense">Intense</option>
 			</options>
 		</command>
 	</channel-type>
@@ -409,11 +409,11 @@
 		</tags>
 		<command>
 			<options>
-				<option value="happyEnergetic"></option>
-				<option value="happyCalm"></option>
-				<option value="melancholicCalm"></option>
-				<option value="melancholicEnergetic"></option>
-				<option value="neutral"></option>
+				<option value="happyEnergetic">Happy Energetic</option>
+				<option value="happyCalm">Happy Calm</option>
+				<option value="melancholicCalm">Melancholic Calm</option>
+				<option value="melancholicEnergetic">Melancholic Energetic</option>
+				<option value="neutral">Neutral</option>
 			</options>
 		</command>
 	</channel-type>
