@@ -1276,11 +1276,9 @@ public class Connection {
         Lock lock = Objects.requireNonNull(locks.computeIfAbsent(TimerType.VOLUME, k -> new ReentrantLock()));
         lock.lock();
         try {
-            // a shared request starts with its first device, so only devices waiting for the same commands share one
+            // a shared request starts once one of its devices is free, so only devices with the same queue share one
             volumes.values().stream().collect(Collectors.groupingBy(volume -> queuedSequenceNodes(volume.device())))
                     .values().forEach(this::executeVolumes);
-        } catch (Exception e) {
-            logger.warn("send volume fails with unexpected error", e);
         } finally {
             volumes.clear();
             // the timer is done anyway immediately after we unlock
@@ -1301,7 +1299,11 @@ public class Connection {
             devices.add(volume.device());
             levels.add(volume.level());
         }
-        executeSequenceCommandWithVolume(devices, null, Map.of(), levels, List.of());
+        try {
+            executeSequenceCommandWithVolume(devices, null, Map.of(), levels, List.of());
+        } catch (Exception e) {
+            logger.warn("send volume fails with unexpected error", e);
+        }
     }
 
     private void executeSequenceCommandWithVolume(List<DeviceTO> devices, @Nullable String command,
