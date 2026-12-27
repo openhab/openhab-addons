@@ -31,6 +31,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.library.types.HSBType;
 import org.openhab.voice.glinerhli.internal.Intent;
 import org.openhab.voice.glinerhli.internal.ShortCommand;
+import org.openhab.voice.glinerhli.internal.item.ValueParser;
 
 /**
  * Keyword-pattern based {@link LanguageSupport} implementation; subclasses only supply their keyword patterns and
@@ -46,8 +47,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
             .complementOf(EnumSet.of(Intent.QUERY_STATE, Intent.SET_VALUE));
     // Linear time RegExes
     private static final Pattern NUMERIC_VALUE_PATTERN = Pattern.compile("\\d");
-    private static final Pattern NUMBER_WITH_UNIT = Pattern.compile(
-            "-?\\d+(?:[.,]\\d+)?(?:\\s*(?:%|°\\s*[CF]|[CcFf]|prozent|percent|grad))?", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NEXT_WORD = Pattern.compile("\\s*(\\p{L}+)");
     private static final Pattern PREPOSITION_TARGET_TAIL = Pattern.compile("^([^?!.,;:]+?)[?!.,;:]*$");
     private static final Pattern PERCENTAGE = Pattern.compile("\\d{1,3} ?%");
     private static final int MIN_COMPOUND_PART_LENGTH = 4;
@@ -59,6 +59,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     private final Pattern absoluteTargetPreposition;
     private final Pattern relativeComparative;
     private final Map<String, HSBType> colors;
+    private final Pattern numberWithUnit;
     private final List<Pattern> actionWordPatterns;
 
     /**
@@ -69,10 +70,11 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
      * @param absoluteTargetPreposition preposition introducing an absolute target value (e.g. "to")
      * @param relativeComparative cues for a relative change (e.g. "brighter", "by")
      * @param colors lowercase color names
+     * @param spokenUnits unit symbols by the RegEx of their words
      */
     protected AbstractPatternLanguageSupport(Locale locale, Map<Intent, Pattern> intentKeywords,
             Pattern allScopeKeywords, Pattern questionStart, Pattern absoluteTargetPreposition,
-            Pattern relativeComparative, Map<String, HSBType> colors) {
+            Pattern relativeComparative, Map<String, HSBType> colors, Map<String, String> spokenUnits) {
         if (!intentKeywords.keySet().containsAll(EnumSet.allOf(Intent.class))) {
             throw new IllegalArgumentException("Keywords missing for intents of " + locale);
         }
@@ -83,6 +85,10 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         this.absoluteTargetPreposition = absoluteTargetPreposition;
         this.relativeComparative = relativeComparative;
         this.colors = colors;
+        String units = Stream.concat(spokenUnits.keySet().stream(), spokenUnits.values().stream())
+                .collect(Collectors.joining("|"));
+        this.numberWithUnit = Pattern.compile("(?iu)-?\\d+(?:[.,]\\d+)?(?:\\s*(?<unit>%|°\\s*[CF]|[CF]|prozent|percent"
+                + "|(?:(?:degrees?|grad)\\s+)?(?:" + units + ")|degrees?|grad)(?!\\p{L}))?");
         this.actionWordPatterns = Stream.concat(intentKeywords.values().stream(),
                 Stream.of(allScopeKeywords, absoluteTargetPreposition, relativeComparative)).toList();
     }
@@ -291,7 +297,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     @Override
     public @Nullable String extractAbsoluteTargetNumber(String utterance) {
         Matcher preposition = absoluteTargetPreposition.matcher(utterance);
-        Matcher number = NUMBER_WITH_UNIT.matcher(utterance);
+        Matcher number = numberWithUnit.matcher(utterance);
         String last = null;
         while (preposition.find()) {
             int start = preposition.end();
@@ -299,10 +305,23 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
                 start++;
             }
             if (start > preposition.end() && number.region(start, utterance.length()).lookingAt()) {
-                last = number.group().trim();
+                last = number.group("unit") != null ? number.group()
+                        : number.group() + followingUnit(utterance, number.end());
             }
         }
         return last;
+    }
+
+    /**
+     * Returns the unit symbol at the position with a leading space, e.g. " cm", or an empty string if there is none.
+     * Dropping the unit would change the value. Words such as "in" are no unit, although they are symbols as well.
+     */
+    private String followingUnit(String utterance, int position) {
+        Matcher word = NEXT_WORD.matcher(utterance).region(position, utterance.length());
+        if (!word.lookingAt() || isQueryStopWord(word.group(1).toLowerCase(locale))) {
+            return "";
+        }
+        return ValueParser.parseQuantity("1 " + word.group(1)) != null ? " " + word.group(1) : "";
     }
 
     @Override

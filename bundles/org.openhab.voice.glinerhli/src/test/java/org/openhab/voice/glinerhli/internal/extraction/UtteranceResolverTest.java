@@ -393,6 +393,7 @@ class UtteranceResolverTest {
             assertEquals(Intent.SET_VALUE, resolve(text, minutes, setValue, true).intent(), text);
             assertEquals(Intent.SET_VALUE, resolve(text, minutes, null, false).intent(), text);
         }
+        assertEquals("5 minutes", resolve("Set the timer to 5 minutes", Map.of(), setValue, true).value());
 
         assertNull(resolve("Don't set the timer for 30 minutes", minutes, setValue, true).intent());
         assertNull(resolve("Set the timer for 30 minutes tomorrow", minutes, setValue, true).intent());

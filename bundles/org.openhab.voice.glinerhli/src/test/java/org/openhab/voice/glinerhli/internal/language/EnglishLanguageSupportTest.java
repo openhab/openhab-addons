@@ -96,6 +96,21 @@ class EnglishLanguageSupportTest {
     }
 
     @Test
+    void extractsTargetNumbersWithTheirWholeUnit() {
+        assertEquals("5", english.extractAbsoluteTargetNumber("Set the volume to 5 for me"));
+        assertEquals("5", english.extractAbsoluteTargetNumber("Set the volume to 5 in the kitchen"));
+        assertEquals("5", english.extractAbsoluteTargetNumber("Set the volume to 5 please"));
+        assertEquals("20 cm", english.extractAbsoluteTargetNumber("Set the light to 20 cm"));
+        assertEquals("2700 K", english.extractAbsoluteTargetNumber("Set the light to 2700 K"));
+        assertEquals("5 minutes", english.extractAbsoluteTargetNumber("Set the timer to 5 minutes"));
+        assertEquals("3 kW", english.extractAbsoluteTargetNumber("Set the power to 3 kW"));
+        assertEquals("21 C", english.extractAbsoluteTargetNumber("Set the heating to 21 C"));
+        assertEquals("70 degrees fahrenheit",
+                english.extractAbsoluteTargetNumber("Set the heating to 70 degrees fahrenheit"));
+        assertEquals("50%", english.extractAbsoluteTargetNumber("Set the light to 50% please"));
+    }
+
+    @Test
     void normalizesSignsAndSpokenUnits() {
         assertEquals("20 °C", english.normalizeValue("20 degrees celsius"));
         assertEquals("20 °C", english.normalizeValue("20 celsius"));

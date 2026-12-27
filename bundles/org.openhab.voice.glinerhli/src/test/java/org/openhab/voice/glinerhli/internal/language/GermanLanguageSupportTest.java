@@ -86,6 +86,15 @@ class GermanLanguageSupportTest {
     }
 
     @Test
+    void extractsTargetNumbersWithTheirWholeUnit() {
+        assertEquals("5", german.extractAbsoluteTargetNumber("Stell die Lautstärke auf 5 für mich"));
+        assertEquals("5", german.extractAbsoluteTargetNumber("Stell die Lautstärke in der Küche auf 5 bitte"));
+        assertEquals("5 Minuten", german.extractAbsoluteTargetNumber("Stell den Timer auf 5 Minuten"));
+        assertEquals("21,5 Grad", german.extractAbsoluteTargetNumber("Stell die Heizung auf 21,5 Grad"));
+        assertEquals("20 cm", german.extractAbsoluteTargetNumber("Stell das Licht auf 20 cm"));
+    }
+
+    @Test
     void normalizesSignsAndSpokenUnits() {
         assertEquals("20 °C", german.normalizeValue("20 Grad Celsius"));
         assertEquals("20 °C", german.normalizeValue("20 Celsius"));

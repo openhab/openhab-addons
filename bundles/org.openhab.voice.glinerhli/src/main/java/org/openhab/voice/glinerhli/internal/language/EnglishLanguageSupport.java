@@ -113,7 +113,7 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
                         "(?iu)^\\s*(is|are|was|were|does|do|did|has|have|which|who|where|when|why|tell\\s+me|show\\s+me)\\b"), //
                 keywords("to"), //
                 keywords("brighter|warmer|hotter|louder|cooler|colder|darker|quieter|by"), //
-                COLORS);
+                COLORS, SPOKEN_UNITS);
     }
 
     private static final List<String> SMALL_NUMBERS = List.of("zero", "one", "two", "three", "four", "five", "six",

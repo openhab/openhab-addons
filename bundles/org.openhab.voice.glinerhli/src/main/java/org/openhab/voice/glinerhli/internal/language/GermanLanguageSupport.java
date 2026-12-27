@@ -116,7 +116,7 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
                 keywords("auf"), //
                 keywords(
                         "heller|wärmer|waermer|lauter|höher|hoeher|dunkler|kälter|kaelter|kühler|kuehler|leiser|niedriger|um"), //
-                COLORS);
+                COLORS, SPOKEN_UNITS);
     }
 
     private static final List<String> SMALL_NUMBERS = List.of("null", "eins", "zwei", "drei", "vier", "fünf", "sechs",
