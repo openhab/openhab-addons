@@ -74,7 +74,7 @@ public final class DeviceChannelState {
     }
 
     public State getProgramElapsedTime() {
-        return ChannelTypeUtil.intToState(device.getElapsedTime());
+        return ChannelTypeUtil.secondsToState(device.getElapsedTime());
     }
 
     public State getOperationState() {
@@ -138,7 +138,7 @@ public final class DeviceChannelState {
     }
 
     public State getDelayedStartTime() {
-        return ChannelTypeUtil.intToState(device.getStartTime());
+        return ChannelTypeUtil.secondsToState(device.getStartTime());
     }
 
     public State getDryingTarget() {

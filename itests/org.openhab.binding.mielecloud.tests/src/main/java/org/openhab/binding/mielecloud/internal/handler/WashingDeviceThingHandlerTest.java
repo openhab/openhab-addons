@@ -48,7 +48,7 @@ public class WashingDeviceThingHandlerTest extends AbstractMieleThingHandlerTest
     @Override
     protected AbstractMieleThingHandler setUpThingHandler() {
         return createThingHandler(MieleCloudBindingConstants.THING_TYPE_WASHING_MACHINE, WASHING_MACHINE_THING_UID,
-                WashingDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "1");
+                WashingDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "2");
     }
 
     @Test
@@ -144,8 +144,8 @@ public class WashingDeviceThingHandlerTest extends AbstractMieleThingHandlerTest
             assertEquals(new DecimalType(StateType.RUNNING.getCode()), getChannelState(OPERATION_STATE_RAW));
             assertEquals(new StringType(ProgramStatus.PROGRAM_STARTED.getState()), getChannelState(PROGRAM_START_STOP));
             assertEquals(new StringType(PowerStatus.POWER_ON.getState()), getChannelState(POWER_ON_OFF));
-            assertEquals(new DecimalType(3600), getChannelState(DELAYED_START_TIME));
-            assertEquals(new DecimalType(63), getChannelState(PROGRAM_ELAPSED_TIME));
+            assertEquals(new QuantityType<>(3600, Units.SECOND), getChannelState(DELAYED_START_TIME));
+            assertEquals(new QuantityType<>(63, Units.SECOND), getChannelState(PROGRAM_ELAPSED_TIME));
             assertEquals(new QuantityType<>(30, SIUnits.CELSIUS), getChannelState(TEMPERATURE_TARGET));
             assertEquals(OnOffType.ON, getChannelState(ERROR_STATE));
             assertEquals(OnOffType.ON, getChannelState(INFO_STATE));
@@ -237,7 +237,7 @@ public class WashingDeviceThingHandlerTest extends AbstractMieleThingHandlerTest
         getThingHandler().onDeviceStateUpdated(deviceStateAfter);
 
         waitForAssert(() -> {
-            assertEquals(new DecimalType(10), getChannelState(PROGRAM_REMAINING_TIME));
+            assertEquals(new QuantityType<>(10, Units.SECOND), getChannelState(PROGRAM_REMAINING_TIME));
             assertEquals(new DecimalType(80), getChannelState(PROGRAM_PROGRESS));
         });
     }

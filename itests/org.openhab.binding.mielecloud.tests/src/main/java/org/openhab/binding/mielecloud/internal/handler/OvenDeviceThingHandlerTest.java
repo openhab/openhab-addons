@@ -34,6 +34,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
+import org.openhab.core.library.unit.Units;
 
 /**
  * @author Björn Lange - Initial contribution
@@ -46,7 +47,7 @@ public class OvenDeviceThingHandlerTest extends AbstractMieleThingHandlerTest {
     @Override
     protected AbstractMieleThingHandler setUpThingHandler() {
         return createThingHandler(MieleCloudBindingConstants.THING_TYPE_OVEN, OVEN_DEVICE_THING_UID,
-                OvenDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "0");
+                OvenDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "1");
     }
 
     @Test
@@ -134,8 +135,8 @@ public class OvenDeviceThingHandlerTest extends AbstractMieleThingHandlerTest {
             assertEquals(new DecimalType(StateType.RUNNING.getCode()), getChannelState(OPERATION_STATE_RAW));
             assertEquals(new StringType(ProgramStatus.PROGRAM_STARTED.getState()), getChannelState(PROGRAM_START_STOP));
             assertEquals(new StringType(PowerStatus.POWER_ON.getState()), getChannelState(POWER_ON_OFF));
-            assertEquals(new DecimalType(3600), getChannelState(DELAYED_START_TIME));
-            assertEquals(new DecimalType(62), getChannelState(PROGRAM_ELAPSED_TIME));
+            assertEquals(new QuantityType<>(3600, Units.SECOND), getChannelState(DELAYED_START_TIME));
+            assertEquals(new QuantityType<>(62, Units.SECOND), getChannelState(PROGRAM_ELAPSED_TIME));
             assertEquals(OnOffType.ON, getChannelState(PRE_HEAT_FINISHED));
             assertEquals(new QuantityType<>(180, SIUnits.CELSIUS), getChannelState(TEMPERATURE_TARGET));
             assertEquals(new QuantityType<>(181, SIUnits.CELSIUS), getChannelState(TEMPERATURE_CURRENT));
@@ -227,7 +228,7 @@ public class OvenDeviceThingHandlerTest extends AbstractMieleThingHandlerTest {
         getThingHandler().onDeviceStateUpdated(deviceStateAfter);
 
         waitForAssert(() -> {
-            assertEquals(new DecimalType(10), getChannelState(PROGRAM_REMAINING_TIME));
+            assertEquals(new QuantityType<>(10, Units.SECOND), getChannelState(PROGRAM_REMAINING_TIME));
             assertEquals(new DecimalType(80), getChannelState(PROGRAM_PROGRESS));
         });
     }

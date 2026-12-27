@@ -200,27 +200,27 @@
 	</channel-type>
 
 	<channel-type id="delayed_start_time">
-		<item-type>Number</item-type>
+		<item-type>Number:Time</item-type>
 		<label>@text/channel-type.mielecloud.delayed_start_time.label</label>
 		<description>@text/channel-type.mielecloud.delayed_start_time.description</description>
 		<category>Number</category>
-		<state pattern="%d sec" readOnly="true"/>
+		<state pattern="%.0f %unit%" readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="program_remaining_time">
-		<item-type>Number</item-type>
+		<item-type>Number:Time</item-type>
 		<label>@text/channel-type.mielecloud.program_remaining_time.label</label>
 		<description>@text/channel-type.mielecloud.program_remaining_time.description</description>
 		<category>Number</category>
-		<state pattern="%d sec" readOnly="true"/>
+		<state pattern="%.0f %unit%" readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="program_elapsed_time">
-		<item-type>Number</item-type>
+		<item-type>Number:Time</item-type>
 		<label>@text/channel-type.mielecloud.program_elapsed_time.label</label>
 		<description>@text/channel-type.mielecloud.program_elapsed_time.description</description>
 		<category>Number</category>
-		<state pattern="%d sec" readOnly="true"/>
+		<state pattern="%.0f %unit%" readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="program_progress">

@@ -32,6 +32,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
+import org.openhab.core.library.unit.Units;
 
 /**
  * @author Björn Lange - Initial contribution
@@ -42,7 +43,7 @@ public class DishWarmerDeviceThingHandlerTest extends AbstractMieleThingHandlerT
     protected AbstractMieleThingHandler setUpThingHandler() {
         return createThingHandler(MieleCloudBindingConstants.THING_TYPE_DISH_WARMER,
                 MieleCloudBindingIntegrationTestConstants.DISH_WARMER_DEVICE_THING_UID,
-                DishWarmerDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "0");
+                DishWarmerDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "1");
     }
 
     @Test
@@ -109,7 +110,7 @@ public class DishWarmerDeviceThingHandlerTest extends AbstractMieleThingHandlerT
             assertEquals(new StringType("2"), getChannelState(DISH_WARMER_PROGRAM_ACTIVE));
             assertEquals(new StringType("Running"), getChannelState(OPERATION_STATE));
             assertEquals(new StringType(PowerStatus.POWER_ON.getState()), getChannelState(POWER_ON_OFF));
-            assertEquals(new DecimalType(98), getChannelState(PROGRAM_ELAPSED_TIME));
+            assertEquals(new QuantityType<>(98, Units.SECOND), getChannelState(PROGRAM_ELAPSED_TIME));
             assertEquals(new QuantityType<>(30, SIUnits.CELSIUS), getChannelState(TEMPERATURE_TARGET));
             assertEquals(new QuantityType<>(29, SIUnits.CELSIUS), getChannelState(TEMPERATURE_CURRENT));
             assertEquals(OnOffType.ON, getChannelState(ERROR_STATE));
@@ -205,7 +206,7 @@ public class DishWarmerDeviceThingHandlerTest extends AbstractMieleThingHandlerT
         getThingHandler().onDeviceStateUpdated(deviceStateAfter);
 
         waitForAssert(() -> {
-            assertEquals(new DecimalType(10), getChannelState(PROGRAM_REMAINING_TIME));
+            assertEquals(new QuantityType<>(10, Units.SECOND), getChannelState(PROGRAM_REMAINING_TIME));
             assertEquals(new DecimalType(80), getChannelState(PROGRAM_PROGRESS));
         });
     }

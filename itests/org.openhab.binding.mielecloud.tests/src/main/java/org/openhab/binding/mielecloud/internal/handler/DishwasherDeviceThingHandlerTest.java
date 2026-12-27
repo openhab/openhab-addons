@@ -46,7 +46,7 @@ public class DishwasherDeviceThingHandlerTest extends AbstractMieleThingHandlerT
     @Override
     protected AbstractMieleThingHandler setUpThingHandler() {
         return createThingHandler(MieleCloudBindingConstants.THING_TYPE_DISHWASHER, DISHWASHER_DEVICE_THING_UID,
-                DishwasherDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "1");
+                DishwasherDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "2");
     }
 
     @Test
@@ -128,8 +128,8 @@ public class DishwasherDeviceThingHandlerTest extends AbstractMieleThingHandlerT
             assertEquals(new DecimalType(StateType.RUNNING.getCode()), getChannelState(OPERATION_STATE_RAW));
             assertEquals(new StringType(ProgramStatus.PROGRAM_STARTED.getState()), getChannelState(PROGRAM_START_STOP));
             assertEquals(new StringType(PowerStatus.POWER_ON.getState()), getChannelState(POWER_ON_OFF));
-            assertEquals(new DecimalType(3600), getChannelState(DELAYED_START_TIME));
-            assertEquals(new DecimalType(4), getChannelState(PROGRAM_ELAPSED_TIME));
+            assertEquals(new QuantityType<>(3600, Units.SECOND), getChannelState(DELAYED_START_TIME));
+            assertEquals(new QuantityType<>(4, Units.SECOND), getChannelState(PROGRAM_ELAPSED_TIME));
             assertEquals(OnOffType.OFF, getChannelState(ERROR_STATE));
             assertEquals(OnOffType.ON, getChannelState(INFO_STATE));
             assertEquals(OnOffType.ON, getChannelState(DOOR_STATE));
@@ -219,7 +219,7 @@ public class DishwasherDeviceThingHandlerTest extends AbstractMieleThingHandlerT
         getThingHandler().onDeviceStateUpdated(deviceStateAfter);
 
         waitForAssert(() -> {
-            assertEquals(new DecimalType(10), getChannelState(PROGRAM_REMAINING_TIME));
+            assertEquals(new QuantityType<>(10, Units.SECOND), getChannelState(PROGRAM_REMAINING_TIME));
             assertEquals(new DecimalType(80), getChannelState(PROGRAM_PROGRESS));
         });
     }

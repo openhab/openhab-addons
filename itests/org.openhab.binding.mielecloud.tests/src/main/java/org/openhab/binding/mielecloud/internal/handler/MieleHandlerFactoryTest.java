@@ -224,14 +224,14 @@ public class MieleHandlerFactoryTest extends JavaOSGiTest {
     public void testHandlerCanBeCreatedForWashingDevice()
             throws NoSuchFieldException, SecurityException, IllegalArgumentException, IllegalAccessException {
         testHandlerCanBeCreatedForMieleDevice(MieleCloudBindingConstants.THING_TYPE_WASHING_MACHINE,
-                WASHING_MACHINE_TYPE, "DA-6996", WashingDeviceThingHandler.class, "1");
+                WASHING_MACHINE_TYPE, "DA-6996", WashingDeviceThingHandler.class, "2");
     }
 
     @Test
     public void testHandlerCanBeCreatedForOvenDevice()
             throws NoSuchFieldException, SecurityException, IllegalArgumentException, IllegalAccessException {
         testHandlerCanBeCreatedForMieleDevice(MieleCloudBindingConstants.THING_TYPE_OVEN, OVEN_DEVICE_TYPE, "OV-6887",
-                OvenDeviceThingHandler.class, "0");
+                OvenDeviceThingHandler.class, "1");
     }
 
     @Test
@@ -259,7 +259,7 @@ public class MieleHandlerFactoryTest extends JavaOSGiTest {
     public void testHandlerCanBeCreatedForCoffeeDevice()
             throws NoSuchFieldException, SecurityException, IllegalArgumentException, IllegalAccessException {
         testHandlerCanBeCreatedForMieleDevice(MieleCloudBindingConstants.THING_TYPE_COFFEE_SYSTEM, COFFEE_DEVICE_TYPE,
-                "DA-6997", CoffeeSystemThingHandler.class, "0");
+                "DA-6997", CoffeeSystemThingHandler.class, "1");
     }
 
     @Test
@@ -273,21 +273,21 @@ public class MieleHandlerFactoryTest extends JavaOSGiTest {
     public void testHandlerCanBeCreatedForDryerDevice()
             throws NoSuchFieldException, SecurityException, IllegalArgumentException, IllegalAccessException {
         testHandlerCanBeCreatedForMieleDevice(MieleCloudBindingConstants.THING_TYPE_DRYER, DRYER_DEVICE_TYPE, "DR-0907",
-                DryerDeviceThingHandler.class, "1");
+                DryerDeviceThingHandler.class, "2");
     }
 
     @Test
     public void testHandlerCanBeCreatedForDishwasherDevice()
             throws NoSuchFieldException, SecurityException, IllegalArgumentException, IllegalAccessException {
         testHandlerCanBeCreatedForMieleDevice(MieleCloudBindingConstants.THING_TYPE_DISHWASHER, DISHWASHER_DEVICE_TYPE,
-                "DR-0907", DishwasherDeviceThingHandler.class, "1");
+                "DR-0907", DishwasherDeviceThingHandler.class, "2");
     }
 
     @Test
     public void testHandlerCanBeCreatedForDishWarmerDevice()
             throws NoSuchFieldException, SecurityException, IllegalArgumentException, IllegalAccessException {
         testHandlerCanBeCreatedForMieleDevice(MieleCloudBindingConstants.THING_TYPE_DISH_WARMER,
-                DISH_WARMER_DEVICE_TYPE, "DW-0907", DishWarmerDeviceThingHandler.class, "0");
+                DISH_WARMER_DEVICE_TYPE, "DW-0907", DishWarmerDeviceThingHandler.class, "1");
     }
 
     @Test
