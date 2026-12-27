@@ -58,9 +58,20 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
 
             try {
                 Iterator<String> deviceIds = thingHandler.getDeviceDeviceList().iterator();
+                boolean allDevicesDescribed = true;
 
                 while (deviceIds.hasNext() && !isScanTerminated) {
-                    FreeAtHomeDeviceDescription device = thingHandler.getFreeatHomeDeviceDescription(deviceIds.next());
+                    FreeAtHomeDeviceDescription device;
+                    try {
+                        device = thingHandler.getFreeatHomeDeviceDescription(deviceIds.next());
+                    } catch (FreeAtHomeHttpCommunicationException e) {
+                        if (Thread.currentThread().isInterrupted()) {
+                            return;
+                        }
+                        logger.debug("Device skipped in discovery: {}", e.getMessage());
+                        allDevicesDescribed = false;
+                        continue;
+                    }
 
                     ThingUID uid = new ThingUID(FreeAtHomeBindingConstants.DEVICE_TYPE_UID, bridgeUID, device.deviceId);
                     Map<String, Object> properties = new HashMap<>(1);
@@ -79,7 +90,7 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
                             device.getDeviceLabel());
                 }
 
-                if (!deviceIds.hasNext()) {
+                if (!deviceIds.hasNext() && allDevicesDescribed) {
                     scheduler.schedule(() -> removeOlderResults(scanStart, bridgeUID), INBOX_CLEANUP_DELAY,
                             TimeUnit.SECONDS);
                 }
