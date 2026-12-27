@@ -35,81 +35,7 @@ import org.openhab.voice.glinerhli.internal.extraction.GlinerOnnxModel.Classific
 class UtteranceResolverTest {
 
     @Test
-    void resolvesTurnOnOff() {
-        assertEquals(Intent.TURN_ON,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "schalte ein", null, "Schalte das Licht ein"));
-        assertEquals(Intent.TURN_ON,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "turn on", null, "Turn on the kitchen light"));
-        assertEquals(Intent.TURN_OFF,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "ausschalten", null, "Alle Lampen ausschalten"));
-        assertEquals(Intent.TURN_OFF,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "off", null, "Switch off the TV"));
-    }
-
-    @Test
-    void resolvesIncreaseAndDecreaseInEnglishAndGerman() {
-        assertEquals(Intent.INCREASE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "heller", null,
-                "Mach das Licht im Wohnzimmer heller"));
-        assertEquals(Intent.INCREASE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "wärmer", null, "Es soll wärmer werden"));
-        assertEquals(Intent.INCREASE,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "brighter", null, "Make it brighter"));
-        assertEquals(Intent.DECREASE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "dunkler", null, "Licht dunkler machen"));
-        assertEquals(Intent.DECREASE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "kälter", null, "Heizung kälter"));
-        assertEquals(Intent.DECREASE,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "dim", null, "Dim the bedroom lamp"));
-    }
-
-    @Test
-    void resolvesLockAndUnlock() {
-        for (String utterance : List.of("Lock the front door", "Please lock all doors", "Lock front door",
-                "Okay, can you lock garage back door please?")) {
-            assertEquals(Intent.LOCK, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, utterance),
-                    utterance);
-        }
-        for (String utterance : List.of("Unlock the garage back door.", "Can you unlock the door?")) {
-            assertEquals(Intent.UNLOCK, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, utterance),
-                    utterance);
-        }
-        for (String utterance : List.of("Schließe die Haustür ab", "Sperr die Tür zu", "Verriegele die Garagentür",
-                "Kannst du die Haustür abschließen?")) {
-            assertEquals(Intent.LOCK, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, utterance),
-                    utterance);
-        }
-        for (String utterance : List.of("Schließ die Haustür auf.", "Sperr die Tür auf", "Entriegele die Garagentür",
-                "Bitte die Haustür aufschließen")) {
-            assertEquals(Intent.UNLOCK, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, utterance),
-                    utterance);
-        }
-    }
-
-    @Test
-    void resolvesLockAndUnlockFromTheWholeUtterance() {
-        assertEquals(Intent.UNLOCK,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "Unlock", "2", "Unlock door 2"));
-        assertEquals(Intent.LOCK, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "Lock", null,
-                "Lock the door of the play room"));
-        assertEquals(Intent.UNLOCK,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "Schließe", null, "Schließe die Haustür auf"));
-        assertEquals(Intent.LOCK,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "Schließe", null, "Schließe die Haustür ab"));
-    }
-
-    @Test
-    void doesNotTakeOtherRequestsForLocking() {
-        assertEquals(Intent.TURN_ON,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, "Turn on the front door lock"));
-        assertEquals(Intent.TURN_OFF,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, "Lock garage off"));
-        for (String utterance : List.of("Front door lock", "Front door lock please", "Don't lock front door")) {
-            assertNull(UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, null, null, utterance), utterance);
-        }
-        assertEquals(Intent.CLOSE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Schließe den Rollladen"));
-        assertEquals(Intent.SET_VALUE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, "50 Prozent",
-                "Schließe den Rollladen auf 50 Prozent"));
+    void lockKeywordsContradictOtherClassifications() {
         assertTrue(UtteranceResolver.contradictsKeyword(Intent.OPEN, Intent.UNLOCK));
         assertTrue(UtteranceResolver.contradictsKeyword(Intent.SET_VALUE, Intent.LOCK));
         assertTrue(UtteranceResolver.contradictsKeyword(Intent.LOCK, Intent.CLOSE));
@@ -130,121 +56,6 @@ class UtteranceResolverTest {
     }
 
     @Test
-    void resolvesOpenAndClose() {
-        assertEquals(Intent.OPEN,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "öffne", null, "Öffne die Rollläden"));
-        assertEquals(Intent.OPEN,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "open", null, "Open the garage door"));
-        assertEquals(Intent.CLOSE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "schließe", null, "Schließe die Rollläden"));
-        assertEquals(Intent.CLOSE,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "close", null, "Close the blinds"));
-    }
-
-    @Test
-    void resolvesQueryState() {
-        assertEquals(Intent.QUERY_STATE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "wie ist", null,
-                "Wie ist die Temperatur im Wohnzimmer?"));
-        assertEquals(Intent.QUERY_STATE, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "check", null,
-                "Check living room temperature"));
-    }
-
-    @Test
-    void prefersSetValueWhenNumericValuePresentEvenWithGermanAuf() {
-        assertEquals(Intent.SET_VALUE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "stell auf", "21,5 Grad",
-                "Stell die Heizung im Wohnzimmer auf 21,5 Grad"));
-        assertEquals(Intent.SET_VALUE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "dimme auf", "40 Prozent",
-                "Dimme das Licht auf 40 Prozent"));
-        assertEquals(Intent.SET_VALUE, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "dim to", "40%",
-                "Dim the bedroom light to 40%"));
-    }
-
-    @Test
-    void resolvesRelativeChangeByAmountAsIncrease() {
-        // A value does not imply setting it when the action is relative; the mapper applies it as the amount
-        assertEquals(Intent.INCREASE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "wärmer", "2 Grad",
-                "Mach die Heizung 2 Grad wärmer"));
-    }
-
-    @Test
-    void detectsEnglishAndGermanAllScopeQuantifiers() {
-        assertTrue(UtteranceResolver.isAllQuantifier(Locale.ENGLISH, "all"));
-        assertTrue(UtteranceResolver.isAllQuantifier(Locale.ENGLISH, "every"));
-        assertTrue(UtteranceResolver.isAllQuantifier(Locale.GERMAN, "alle"));
-        assertTrue(UtteranceResolver.isAllQuantifier(Locale.GERMAN, "sämtliche"));
-        assertFalse(UtteranceResolver.isAllQuantifier(Locale.ENGLISH, null));
-        assertFalse(UtteranceResolver.isAllQuantifier(Locale.ENGLISH, "the"));
-    }
-
-    @Test
-    void respectsLocaleBoundariesForFallbackAndQuantifiers() {
-        assertNull(
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "schalte ein", null, "Schalte das Licht ein"));
-        assertNull(
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "turn on", null, "Turn on the kitchen light"));
-        assertFalse(UtteranceResolver.isAllQuantifier(Locale.ENGLISH, "alle"));
-        assertFalse(UtteranceResolver.isAllQuantifier(Locale.GERMAN, "all"));
-    }
-
-    @Test
-    void resolvesStop() {
-        assertEquals(Intent.STOP,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "stop", null, "Stop the living room blinds"));
-        assertEquals(Intent.STOP, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "anhalten", null,
-                "Rollladen im Wohnzimmer anhalten"));
-    }
-
-    @Test
-    void resolvesToggle() {
-        assertEquals(Intent.TOGGLE,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "toggle", null, "Toggle the hallway light"));
-        assertEquals(Intent.TOGGLE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "umschalten", null, "Flurlicht umschalten"));
-    }
-
-    @Test
-    void resolvesPlayAndPause() {
-        assertEquals(Intent.PLAY,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "play", null, "Play music in the kitchen"));
-        assertEquals(Intent.PLAY, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "abspielen", null,
-                "Musik in der Küche abspielen"));
-        assertEquals(Intent.PAUSE, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "pause", null,
-                "Pause the living room speaker"));
-        assertEquals(Intent.PAUSE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "pausieren", null, "Lautsprecher pausieren"));
-        assertEquals(Intent.PLAY,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "unpause", null, "Unpause the music"));
-        assertEquals(Intent.PLAY, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "continue", null,
-                "Continue the music in the kitchen"));
-        assertEquals(Intent.PLAY,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "spiel", null, "Spiel Musik in der Küche"));
-        assertNotEquals(Intent.PLAY, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "set", "continuous",
-                "Set the dehumidifier to continuous"));
-        // "Hör auf zu spielen" means stop playing
-        assertNotEquals(Intent.PLAY,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Hör auf zu spielen"));
-    }
-
-    @Test
-    void resolvesNextAndPrevious() {
-        assertEquals(Intent.NEXT, UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "next", null, "Next track"));
-        assertEquals(Intent.PREVIOUS,
-                UtteranceResolver.resolveFallbackIntent(Locale.ENGLISH, "previous", null, "Previous song"));
-        assertEquals(Intent.NEXT, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Nächster Titel"));
-        assertEquals(Intent.PREVIOUS,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Vorheriger Titel"));
-    }
-
-    @Test
-    void prefersTheActionPhraseOverKeywordsElsewhereInTheUtterance() {
-        // Each utterance contains the keywords of both intents, so only the action phrase can decide
-        assertEquals(Intent.NEXT,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "weiter", null, "Weiter, nicht zurück"));
-        assertEquals(Intent.PREVIOUS,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, "zurück", null, "Zurück, nicht weiter"));
-    }
-
-    @Test
     void explicitKeywordsOverrideContradictingClassifications() {
         assertTrue(UtteranceResolver.contradictsKeyword(Intent.TURN_ON, Intent.TURN_OFF));
         assertTrue(UtteranceResolver.contradictsKeyword(Intent.TOGGLE, Intent.TURN_OFF));
@@ -256,18 +67,6 @@ class UtteranceResolverTest {
         assertFalse(UtteranceResolver.contradictsKeyword(Intent.SET_VALUE, Intent.TURN_ON));
         assertFalse(UtteranceResolver.contradictsKeyword(Intent.QUERY_STATE, Intent.TURN_ON));
         assertFalse(UtteranceResolver.contradictsKeyword(Intent.NEXT, Intent.OPEN));
-    }
-
-    @Test
-    void resolvesSetValueBeforePrepositionKeywords() {
-        assertEquals(Intent.SET_VALUE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, "blau",
-                "Stell die Stehlampe im Wohnzimmer auf blau"));
-    }
-
-    @Test
-    void resolvesGermanAufWithoutValueAsOpen() {
-        assertEquals(Intent.OPEN,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Schalte den Rollladen auf"));
     }
 
     @Test
@@ -341,35 +140,14 @@ class UtteranceResolverTest {
     }
 
     @Test
-    void findsGermanKeywordsWithUmlautsInsideASentence() {
-        assertEquals(Intent.OPEN,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Kannst du das Rollo öffnen"));
-        assertEquals(Intent.CLOSE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Schließ das Rollo"));
-        assertEquals(Intent.NEXT,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Bitte das Lied überspringen"));
-        assertEquals(Intent.OPEN, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null,
-                "Bitte öffne das Fenster an der Straße"));
-    }
-
-    @Test
     void doesNotTakeGermanPlacePrepositionsForActions() {
         String text = "Schließe die Jalousie auf der Terrasse";
-        assertEquals(Intent.CLOSE, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, text));
         // Without an action slot, the keywords of the whole utterance are compared with the classification
         ParsedUtterance parsed = new UtteranceResolver(true).resolve(Locale.GERMAN, text,
                 GlinerPromptBuilder.splitWords(text),
                 Map.of(EntityType.DEVICE_OR_PROPERTY, "Jalousie", EntityType.LOCATION, "Terrasse"),
                 new ClassificationScore(Intent.CLOSE, 0.9f), 0.5f);
         assertEquals(Intent.CLOSE, parsed.intent());
-
-        assertEquals(Intent.DECREASE,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Dimme die Lampe an der Wand"));
-        assertEquals(Intent.TURN_ON,
-                UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Mach die Lampe an der Wand an"));
-        assertEquals(Intent.TURN_OFF, UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null,
-                "Mach das Licht auf dem Balkon aus"));
-        assertNull(UtteranceResolver.resolveFallbackIntent(Locale.GERMAN, null, null, "Die Lampe an der Wand"));
     }
 
     @Test

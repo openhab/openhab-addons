@@ -246,4 +246,208 @@ class GermanLanguageSupportTest {
         assertFalse(german.namesColorTemperature("Solltemperatur"));
         assertTrue(german.namesTemperature("Solltemperatur"));
     }
+
+    @Test
+    void resolvesTurnOnOff() {
+        assertEquals(Intent.TURN_ON, german.resolveFallbackIntent("schalte ein", null, "Schalte das Licht ein"));
+        assertEquals(Intent.TURN_OFF, german.resolveFallbackIntent("ausschalten", null, "Alle Lampen ausschalten"));
+        for (String utterance : List.of("Mach das Licht an", "Schalte die Kaffeemaschine ein",
+                "Aktiviere die Steckdose", "Starte die Spülmaschine")) {
+            assertEquals(Intent.TURN_ON, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Licht aus", "Schalt den Fernseher aus", "Deaktiviere die Steckdose")) {
+            assertEquals(Intent.TURN_OFF, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesIncreaseAndDecrease() {
+        assertEquals(Intent.INCREASE,
+                german.resolveFallbackIntent("heller", null, "Mach das Licht im Wohnzimmer heller"));
+        assertEquals(Intent.INCREASE, german.resolveFallbackIntent("wärmer", null, "Es soll wärmer werden"));
+        assertEquals(Intent.DECREASE, german.resolveFallbackIntent("dunkler", null, "Licht dunkler machen"));
+        assertEquals(Intent.DECREASE, german.resolveFallbackIntent("kälter", null, "Heizung kälter"));
+        for (String utterance : List.of("Mach die Musik lauter", "Dreh die Heizung hoch", "Erhöhe die Temperatur")) {
+            assertEquals(Intent.INCREASE, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Mach die Musik leiser", "Dimme das Licht", "Dreh die Heizung runter",
+                "Senke die Temperatur")) {
+            assertEquals(Intent.DECREASE, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesLockAndUnlock() {
+        for (String utterance : List.of("Schließe die Haustür ab", "Sperr die Tür zu", "Verriegele die Garagentür",
+                "Kannst du die Haustür abschließen?")) {
+            assertEquals(Intent.LOCK, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Schließ die Haustür auf.", "Sperr die Tür auf", "Entriegele die Garagentür",
+                "Bitte die Haustür aufschließen")) {
+            assertEquals(Intent.UNLOCK, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Verschließe die Haustür", "Sperr die Haustür ab",
+                "Die Haustür bitte absperren")) {
+            assertEquals(Intent.LOCK, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Entsperre die Haustür", "Kannst du die Haustür aufsperren?")) {
+            assertEquals(Intent.UNLOCK, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesLockAndUnlockFromTheWholeUtterance() {
+        assertEquals(Intent.UNLOCK, german.resolveFallbackIntent("Schließe", null, "Schließe die Haustür auf"));
+        assertEquals(Intent.LOCK, german.resolveFallbackIntent("Schließe", null, "Schließe die Haustür ab"));
+    }
+
+    @Test
+    void doesNotTakeOtherRequestsForLocking() {
+        assertEquals(Intent.CLOSE, german.resolveFallbackIntent(null, null, "Schließe den Rollladen"));
+        assertEquals(Intent.SET_VALUE,
+                german.resolveFallbackIntent(null, "50 Prozent", "Schließe den Rollladen auf 50 Prozent"));
+        assertEquals(Intent.CLOSE, german.resolveFallbackIntent(null, null, "Schließe das Fenster"));
+    }
+
+    @Test
+    void resolvesOpenAndClose() {
+        assertEquals(Intent.OPEN, german.resolveFallbackIntent("öffne", null, "Öffne die Rollläden"));
+        assertEquals(Intent.CLOSE, german.resolveFallbackIntent("schließe", null, "Schließe die Rollläden"));
+        for (String utterance : List.of("Mach das Fenster auf", "Garagentor öffnen")) {
+            assertEquals(Intent.OPEN, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Mach die Tür zu", "Fenster schließen")) {
+            assertEquals(Intent.CLOSE, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesQueryState() {
+        assertEquals(Intent.QUERY_STATE,
+                german.resolveFallbackIntent("wie ist", null, "Wie ist die Temperatur im Wohnzimmer?"));
+        for (String utterance : List.of("Welche Lichter sind an?", "Status der Waschmaschine",
+                "Weißt du, ob das Fenster offen ist", "Wie warm ist es im Schlafzimmer")) {
+            assertEquals(Intent.QUERY_STATE, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void prefersSetValueWhenNumericValuePresentEvenWithAuf() {
+        assertEquals(Intent.SET_VALUE, german.resolveFallbackIntent("stell auf", "21,5 Grad",
+                "Stell die Heizung im Wohnzimmer auf 21,5 Grad"));
+        assertEquals(Intent.SET_VALUE,
+                german.resolveFallbackIntent("dimme auf", "40 Prozent", "Dimme das Licht auf 40 Prozent"));
+        assertEquals(Intent.SET_VALUE, german.resolveFallbackIntent(null, "22 Grad", "Stell die Heizung auf 22 Grad"));
+        assertEquals(Intent.SET_VALUE,
+                german.resolveFallbackIntent("setze auf", "50 %", "Setze die Jalousie auf 50 %"));
+    }
+
+    @Test
+    void resolvesRelativeChangeByAmount() {
+        // A value does not imply setting it when the action is relative; the mapper applies it as the amount
+        assertEquals(Intent.INCREASE,
+                german.resolveFallbackIntent("wärmer", "2 Grad", "Mach die Heizung 2 Grad wärmer"));
+        assertEquals(Intent.INCREASE,
+                german.resolveFallbackIntent("heller", "10 Prozent", "Mach das Licht 10 Prozent heller"));
+        assertEquals(Intent.DECREASE, german.resolveFallbackIntent("leiser", "5", "Mach die Musik um 5 leiser"));
+    }
+
+    @Test
+    void detectsAllScopeQuantifiers() {
+        assertTrue(german.isAllQuantifier("alle"));
+        assertTrue(german.isAllQuantifier("sämtliche"));
+        assertTrue(german.isAllQuantifier("beide"));
+        assertTrue(german.isAllQuantifier("überall"));
+        assertTrue(german.isAllQuantifier("Allen"));
+        assertFalse(german.isAllQuantifier(null));
+        assertFalse(german.isAllQuantifier("die"));
+    }
+
+    @Test
+    void ignoresEnglishKeywords() {
+        assertNull(german.resolveFallbackIntent("turn on", null, "Turn on the kitchen light"));
+        assertFalse(german.isAllQuantifier("all"));
+    }
+
+    @Test
+    void resolvesStop() {
+        assertEquals(Intent.STOP, german.resolveFallbackIntent("anhalten", null, "Rollladen im Wohnzimmer anhalten"));
+        for (String utterance : List.of("Stopp den Rollladen", "Stoppe die Jalousie")) {
+            assertEquals(Intent.STOP, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesToggle() {
+        assertEquals(Intent.TOGGLE, german.resolveFallbackIntent("umschalten", null, "Flurlicht umschalten"));
+        assertEquals(Intent.TOGGLE, german.resolveFallbackIntent("umschalten", null, "Bitte die Steckdose umschalten"));
+    }
+
+    @Test
+    void resolvesPlayAndPause() {
+        assertEquals(Intent.PLAY, german.resolveFallbackIntent("abspielen", null, "Musik in der Küche abspielen"));
+        assertEquals(Intent.PAUSE, german.resolveFallbackIntent("pausieren", null, "Lautsprecher pausieren"));
+        assertEquals(Intent.PLAY, german.resolveFallbackIntent("spiel", null, "Spiel Musik in der Küche"));
+        // "Hör auf zu spielen" means stop playing
+        assertNotEquals(Intent.PLAY, german.resolveFallbackIntent(null, null, "Hör auf zu spielen"));
+        for (String utterance : List.of("Musik fortsetzen", "Spiele Musik im Wohnzimmer", "Weiterspielen")) {
+            assertEquals(Intent.PLAY, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Pausiere die Musik", "Pause")) {
+            assertEquals(Intent.PAUSE, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesNextAndPrevious() {
+        assertEquals(Intent.NEXT, german.resolveFallbackIntent(null, null, "Nächster Titel"));
+        assertEquals(Intent.PREVIOUS, german.resolveFallbackIntent(null, null, "Vorheriger Titel"));
+        for (String utterance : List.of("Nächstes Lied", "Überspringe das Lied")) {
+            assertEquals(Intent.NEXT, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Vorheriges Lied", "Ein Lied zurück")) {
+            assertEquals(Intent.PREVIOUS, german.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void prefersTheActionPhraseOverKeywordsElsewhereInTheUtterance() {
+        // Each utterance contains the keywords of both intents, so only the action phrase can decide
+        assertEquals(Intent.NEXT, german.resolveFallbackIntent("weiter", null, "Weiter, nicht zurück"));
+        assertEquals(Intent.PREVIOUS, german.resolveFallbackIntent("zurück", null, "Zurück, nicht weiter"));
+    }
+
+    @Test
+    void resolvesSetValueBeforePrepositionKeywords() {
+        assertEquals(Intent.SET_VALUE,
+                german.resolveFallbackIntent(null, "blau", "Stell die Stehlampe im Wohnzimmer auf blau"));
+    }
+
+    @Test
+    void resolvesAufWithoutValueAsOpen() {
+        assertEquals(Intent.OPEN, german.resolveFallbackIntent(null, null, "Schalte den Rollladen auf"));
+    }
+
+    @Test
+    void findsKeywordsWithUmlautsInsideASentence() {
+        assertEquals(Intent.OPEN, german.resolveFallbackIntent(null, null, "Kannst du das Rollo öffnen"));
+        assertEquals(Intent.CLOSE, german.resolveFallbackIntent(null, null, "Schließ das Rollo"));
+        assertEquals(Intent.NEXT, german.resolveFallbackIntent(null, null, "Bitte das Lied überspringen"));
+        assertEquals(Intent.OPEN, german.resolveFallbackIntent(null, null, "Bitte öffne das Fenster an der Straße"));
+        // Transliterated umlauts
+        assertEquals(Intent.OPEN, german.resolveFallbackIntent(null, null, "Oeffne das Fenster"));
+        assertEquals(Intent.CLOSE, german.resolveFallbackIntent(null, null, "Schliess das Rollo"));
+        assertEquals(Intent.NEXT, german.resolveFallbackIntent(null, null, "Naechster Titel"));
+    }
+
+    @Test
+    void doesNotTakePlacePrepositionsForActions() {
+        assertEquals(Intent.CLOSE, german.resolveFallbackIntent(null, null, "Schließe die Jalousie auf der Terrasse"));
+        assertEquals(Intent.DECREASE, german.resolveFallbackIntent(null, null, "Dimme die Lampe an der Wand"));
+        assertEquals(Intent.TURN_ON, german.resolveFallbackIntent(null, null, "Mach die Lampe an der Wand an"));
+        assertEquals(Intent.TURN_OFF, german.resolveFallbackIntent(null, null, "Mach das Licht auf dem Balkon aus"));
+        assertNull(german.resolveFallbackIntent(null, null, "Die Lampe an der Wand"));
+        assertEquals(Intent.TURN_OFF, german.resolveFallbackIntent(null, null, "Schalte das Licht an der Decke aus"));
+        assertEquals(Intent.OPEN, german.resolveFallbackIntent(null, null, "Öffne das Fenster im Bad"));
+    }
 }

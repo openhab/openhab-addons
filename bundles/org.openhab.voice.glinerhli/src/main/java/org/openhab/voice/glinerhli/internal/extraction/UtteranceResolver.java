@@ -72,11 +72,12 @@ class UtteranceResolver {
         String value = slots.get(EntityType.COMMAND_VALUE);
         String quantifier = slots.get(EntityType.QUANTIFIER);
         String actionPhrase = slots.get(EntityType.ACTION_PHRASE);
-        boolean valueIsAll = isAllQuantifier(locale, value);
+        boolean valueIsAll = language.isAllQuantifier(value);
         if (valueIsAll) {
             value = null;
         }
-        boolean isAllScope = isAllQuantifier(locale, quantifier) || valueIsAll || containsAllQuantifier(locale, words);
+        boolean isAllScope = language.isAllQuantifier(quantifier) || valueIsAll
+                || containsAllQuantifier(language, words);
 
         Intent intent = null;
         float intentScore = 0.0f;
@@ -89,9 +90,9 @@ class UtteranceResolver {
 
         TargetSlots target = new TargetSlots(slots.get(EntityType.DEVICE_OR_PROPERTY), value);
         if (value == null && language.hasAbsoluteTargetPreposition(actionPhrase, text)) {
-            target = recoverValue(locale, text, actionPhrase, intent, target);
+            target = recoverValue(language, text, actionPhrase, intent, target);
         }
-        ScoredIntent resolved = resolveIntent(locale, text, actionPhrase, target.value(),
+        ScoredIntent resolved = resolveIntent(language, text, actionPhrase, target.value(),
                 new ScoredIntent(intent, intentScore), confidenceThreshold);
         intent = resolved.intent();
         intentScore = resolved.score();
@@ -131,15 +132,14 @@ class UtteranceResolver {
      * @param intent the trusted classified intent, or {@code null}
      * @param slots the extracted device, and no value
      */
-    private static TargetSlots recoverValue(Locale locale, String text, @Nullable String actionPhrase,
+    private static TargetSlots recoverValue(LanguageSupport language, String text, @Nullable String actionPhrase,
             @Nullable Intent intent, TargetSlots slots) {
-        LanguageSupport language = LanguageRegistry.forLocale(locale);
         String device = slots.device();
         String value = language.extractAbsoluteTargetNumber(text);
+        String tail = value == null ? language.extractAbsoluteTargetValue(text) : null;
         boolean relative = intent == Intent.INCREASE || intent == Intent.DECREASE;
         if (value == null && (intent == Intent.SET_VALUE || relative
-                || resolveFallbackIntent(locale, actionPhrase, null, text) == Intent.SET_VALUE)) {
-            String tail = language.extractAbsoluteTargetValue(text);
+                || language.resolveFallbackIntent(actionPhrase, null, text) == Intent.SET_VALUE)) {
             // A relative change only has a target if a number follows the preposition, e.g. "to fifty percent".
             // Otherwise the preposition introduces something else, e.g. a place.
             if (tail != null && (!relative || startsWithNumberWord(language, tail))) {
@@ -149,15 +149,12 @@ class UtteranceResolver {
                 }
             }
         }
-        if (value == null) {
-            // Recover a value the entity extractor missed: a color name, or a short option label after a set verb
-            // ("set the input to TV"); longer tails are rather a location, as in German the preposition of a
-            // target value also introduces locations
-            String target = language.extractAbsoluteTargetValue(text);
-            if (target != null && (language.parseColor(target) != null || (isShortOptionValue(locale, target)
-                    && resolveFallbackIntent(locale, actionPhrase, target, text) == Intent.SET_VALUE))) {
-                value = target;
-            }
+        // Recover a value the entity extractor missed: a color name, or a short option label after a set verb
+        // ("set the input to TV"); longer tails are rather a location, as in German the preposition of a
+        // target value also introduces locations
+        if (value == null && tail != null && (language.parseColor(tail) != null || (isShortOptionValue(language, tail)
+                && language.resolveFallbackIntent(actionPhrase, tail, text) == Intent.SET_VALUE))) {
+            value = tail;
         }
         return new TargetSlots(device, value);
     }
@@ -167,23 +164,23 @@ class UtteranceResolver {
      * classified intent with the keyword rules. Locking and unlocking always need a keyword: "garage door lock" names
      * no action, and the classifier alone is not reliable enough to operate a lock.
      */
-    private ScoredIntent resolveIntent(Locale locale, String text, @Nullable String actionPhrase,
+    private ScoredIntent resolveIntent(LanguageSupport language, String text, @Nullable String actionPhrase,
             @Nullable String value, ScoredIntent classified, float confidenceThreshold) {
         Intent intent = classified.intent();
         float intentScore = classified.score();
         if (!dualHeadMode || intent == null || intentScore < confidenceThreshold) {
-            Intent fallbackIntent = resolveFallbackIntent(locale, actionPhrase, value, text);
+            Intent fallbackIntent = language.resolveFallbackIntent(actionPhrase, value, text);
             if (fallbackIntent != null) {
                 logger.debug("Resolved intent '{}' via {} fallback (action='{}', value='{}')", fallbackIntent,
-                        locale.getLanguage(), actionPhrase, value);
+                        language.locale().getLanguage(), actionPhrase, value);
                 return new ScoredIntent(fallbackIntent,
                         Math.max(intentScore, Math.max(confidenceThreshold, FALLBACK_CONFIDENCE)));
             }
         } else if ((intent == Intent.INCREASE || intent == Intent.DECREASE) && value != null && !value.isBlank()
-                && LanguageRegistry.forLocale(locale).hasAbsoluteTargetPreposition(actionPhrase, text)) {
+                && language.hasAbsoluteTargetPreposition(actionPhrase, text)) {
             return new ScoredIntent(Intent.SET_VALUE, intentScore);
         } else {
-            Intent deterministic = resolveFallbackIntent(locale, actionPhrase, value, text);
+            Intent deterministic = language.resolveFallbackIntent(actionPhrase, value, text);
             if (deterministic == null && intent.isLockAction()) {
                 logger.debug("Ignoring classified intent '{}' as no keyword confirms it", intent);
                 return new ScoredIntent(null, intentScore);
@@ -215,29 +212,15 @@ class UtteranceResolver {
                 && classified != Intent.SET_VALUE && classified != Intent.QUERY_STATE);
     }
 
-    static @Nullable Intent resolveFallbackIntent(Locale locale, @Nullable String actionPhrase,
-            @Nullable String commandValue, String utterance) {
-        return LanguageRegistry.forLocale(locale).resolveFallbackIntent(actionPhrase, commandValue, utterance);
-    }
-
-    static boolean isAllQuantifier(Locale locale, @Nullable String quantifier) {
-        return LanguageRegistry.forLocale(locale).isAllQuantifier(quantifier);
-    }
-
-    private static boolean isShortOptionValue(Locale locale, String value) {
+    private static boolean isShortOptionValue(LanguageSupport language, String value) {
         List<WordSpan> valueWords = GlinerPromptBuilder.splitWords(value);
-        return valueWords.size() <= MAX_OPTION_VALUE_WORDS && valueWords.stream()
-                .noneMatch(word -> LanguageRegistry.forLocale(locale).isActionWord(word.lowerText()));
+        return valueWords.size() <= MAX_OPTION_VALUE_WORDS
+                && valueWords.stream().noneMatch(word -> language.isActionWord(word.lowerText()));
     }
 
-    private static boolean containsAllQuantifier(Locale locale, List<WordSpan> words) {
-        for (WordSpan word : words) {
-            String clean = GlinerPromptBuilder.stripTrailingPunctuation(word.lowerText());
-            if (LanguageRegistry.forLocale(locale).isAllQuantifier(clean)) {
-                return true;
-            }
-        }
-        return false;
+    private static boolean containsAllQuantifier(LanguageSupport language, List<WordSpan> words) {
+        return words.stream().anyMatch(
+                word -> language.isAllQuantifier(GlinerPromptBuilder.stripTrailingPunctuation(word.lowerText())));
     }
 
     private static boolean startsWithNumberWord(LanguageSupport language, String text) {

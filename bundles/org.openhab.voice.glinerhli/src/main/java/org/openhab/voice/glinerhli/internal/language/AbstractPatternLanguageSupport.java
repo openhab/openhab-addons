@@ -20,6 +20,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -61,6 +62,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     private final Map<String, HSBType> colors;
     private final Pattern numberWithUnit;
     private final List<Pattern> actionWordPatterns;
+    private final Map<String, Pattern> speakerRoomPhrases;
 
     /**
      * @param intentKeywords keywords per {@link Intent}; {@link Intent#QUERY_STATE} holds query words and
@@ -71,10 +73,12 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
      * @param relativeComparative cues for a relative change (e.g. "brighter", "by")
      * @param colors lowercase color names
      * @param spokenUnits unit symbols by the RegEx of their words
+     * @param speakerRoomPhrases lowercase location phrases that mean the room the speaker is in, e.g. "this room"
      */
     protected AbstractPatternLanguageSupport(Locale locale, Map<Intent, Pattern> intentKeywords,
             Pattern allScopeKeywords, Pattern questionStart, Pattern absoluteTargetPreposition,
-            Pattern relativeComparative, Map<String, HSBType> colors, Map<String, String> spokenUnits) {
+            Pattern relativeComparative, Map<String, HSBType> colors, Map<String, String> spokenUnits,
+            Set<String> speakerRoomPhrases) {
         if (!intentKeywords.keySet().containsAll(EnumSet.allOf(Intent.class))) {
             throw new IllegalArgumentException("Keywords missing for intents of " + locale);
         }
@@ -91,6 +95,8 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
                 + "|(?:(?:degrees?|grad)\\s+)?(?:" + units + ")|degrees?|grad)(?!\\p{L}))?");
         this.actionWordPatterns = Stream.concat(intentKeywords.values().stream(),
                 Stream.of(allScopeKeywords, absoluteTargetPreposition, relativeComparative)).toList();
+        this.speakerRoomPhrases = speakerRoomPhrases.stream()
+                .collect(Collectors.toUnmodifiableMap(phrase -> phrase, AbstractPatternLanguageSupport::wholeWords));
     }
 
     /**
@@ -138,11 +144,6 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     protected Set<String> queryStopWords() {
         return Set.of();
     }
-
-    /**
-     * Returns the lowercase location phrases that mean the room the speaker is in, e.g. "this room".
-     */
-    protected abstract Set<String> speakerRoomPhrases();
 
     /**
      * Words that keep an utterance from being a command to execute right away: negations, exceptions, times,
@@ -219,6 +220,27 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         return result;
     }
 
+    /**
+     * Appends a decimal point and the digits that the words spell, e.g. ".25" for "two five".
+     *
+     * @param smallNumbers the number words by their value, starting with zero
+     * @return {@code false} if there is no word, or one that is not a digit
+     */
+    protected static boolean appendDecimals(StringBuilder digits, List<String> words, List<String> smallNumbers) {
+        if (words.isEmpty()) {
+            return false;
+        }
+        digits.append('.');
+        for (String word : words) {
+            int digit = smallNumbers.indexOf(word);
+            if (digit < 0 || digit > 9) {
+                return false;
+            }
+            digits.append(digit);
+        }
+        return true;
+    }
+
     @Override
     public String withoutRepetitionAdverbs(String utterance) {
         return utterance;
@@ -231,8 +253,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
 
     @Override
     public boolean isQuestion(String utterance) {
-        String trimmed = utterance.trim();
-        return trimmed.endsWith("?") || asksForState(trimmed);
+        return utterance.trim().endsWith("?") || asksForState(utterance);
     }
 
     @Override
@@ -263,21 +284,28 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
 
     @Override
     public boolean namesSpeakerRoom(String location, String utterance) {
-        String slot = location.trim().toLowerCase(locale).replaceAll("\\s+", " ");
-        String text = utterance.trim().toLowerCase(locale).replaceAll("\\s+", " ");
-        return !slot.isEmpty() && speakerRoomPhrases().stream()
-                .anyMatch(phrase -> containsWords(phrase, slot) && containsWords(text, phrase));
+        String slot = singleSpacedLowerCase(location);
+        if (slot.isEmpty()) {
+            return false;
+        }
+        Pattern slotWords = wholeWords(slot);
+        String text = singleSpacedLowerCase(utterance);
+        return speakerRoomPhrases.entrySet().stream().anyMatch(
+                phrase -> slotWords.matcher(phrase.getKey()).find() && phrase.getValue().matcher(text).find());
     }
 
     @Override
     public boolean mentionsSpeakerRoom(String utterance) {
-        String text = utterance.trim().toLowerCase(locale).replaceAll("\\s+", " ");
-        return speakerRoomPhrases().stream().anyMatch(phrase -> containsWords(text, phrase));
+        String text = singleSpacedLowerCase(utterance);
+        return speakerRoomPhrases.values().stream().anyMatch(phrase -> phrase.matcher(text).find());
     }
 
-    private static boolean containsWords(String text, String words) {
-        return Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(words) + "(?![\\p{L}\\p{N}])").matcher(text)
-                .find();
+    private String singleSpacedLowerCase(String text) {
+        return text.trim().toLowerCase(locale).replaceAll("\\s+", " ");
+    }
+
+    private static Pattern wholeWords(String words) {
+        return Pattern.compile("(?<![\\p{L}\\p{N}])" + Pattern.quote(words) + "(?![\\p{L}\\p{N}])");
     }
 
     @Override
@@ -341,7 +369,7 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         boolean hasValue = commandValue != null && !commandValue.isBlank();
         boolean hasNumericValue = commandValue != null && NUMERIC_VALUE_PATTERN.matcher(commandValue).find();
 
-        if (matches(Intent.QUERY_STATE, primary) || matches(Intent.QUERY_STATE, fullText)) {
+        if (inEither(Intent.QUERY_STATE, primary, fullText)) {
             return Intent.QUERY_STATE;
         }
         // A lock phrase may contain keywords of other actions, and a number in it names a door instead of a value. The
@@ -352,24 +380,21 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
         if (matches(Intent.UNLOCK, fullText)) {
             return Intent.UNLOCK;
         }
-        boolean hasAbsolutePreposition = absoluteTargetPreposition.matcher(primary).find()
-                || absoluteTargetPreposition.matcher(fullText).find();
-        if (hasNumericValue && (hasAbsolutePreposition
-                || !(relativeComparative.matcher(primary).find() || relativeComparative.matcher(fullText).find()))) {
+        boolean hasAbsolutePreposition = inEither(absoluteTargetPreposition, primary, fullText);
+        if (hasNumericValue && (hasAbsolutePreposition || !inEither(relativeComparative, primary, fullText))) {
             return Intent.SET_VALUE;
         }
+        boolean hasSetVerb = inEither(Intent.SET_VALUE, primary, fullText);
         // "Stell die Lampe auf blau": an extracted value after a set verb and target preposition is set, although the
         // preposition "auf" is also an open keyword
-        if (hasValue && hasAbsolutePreposition
-                && (matches(Intent.SET_VALUE, primary) || matches(Intent.SET_VALUE, fullText))) {
+        if (hasValue && hasAbsolutePreposition && hasSetVerb) {
             return Intent.SET_VALUE;
         }
         Intent action = matchActionKeywords(primary);
         if (action != null) {
             return action;
         }
-        if ((hasValue || absoluteTargetPreposition.matcher(fullText).find())
-                && (matches(Intent.SET_VALUE, primary) || matches(Intent.SET_VALUE, fullText))) {
+        if ((hasValue || absoluteTargetPreposition.matcher(fullText).find()) && hasSetVerb) {
             return Intent.SET_VALUE;
         }
         if (!primary.equals(fullText)) {
@@ -497,8 +522,16 @@ public abstract class AbstractPatternLanguageSupport implements LanguageSupport 
     }
 
     private boolean matches(Intent intent, String text) {
-        Pattern pattern = intentKeywords.get(intent);
-        return pattern != null && pattern.matcher(text).find();
+        // The constructor requires keywords for all intents
+        return Objects.requireNonNull(intentKeywords.get(intent)).matcher(text).find();
+    }
+
+    private boolean inEither(Intent intent, String primary, String fullText) {
+        return matches(intent, primary) || matches(intent, fullText);
+    }
+
+    private static boolean inEither(Pattern pattern, String primary, String fullText) {
+        return pattern.matcher(primary).find() || pattern.matcher(fullText).find();
     }
 
     private @Nullable Intent matchActionKeywords(String text) {

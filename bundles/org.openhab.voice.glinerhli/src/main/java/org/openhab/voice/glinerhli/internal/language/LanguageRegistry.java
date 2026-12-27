@@ -12,10 +12,10 @@
  */
 package org.openhab.voice.glinerhli.internal.language;
 
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
@@ -27,11 +27,10 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public final class LanguageRegistry {
 
-    private static final List<LanguageSupport> LANGUAGES = List.of(new EnglishLanguageSupport(),
-            new GermanLanguageSupport());
-    private static final Map<String, LanguageSupport> BY_LANGUAGE = LANGUAGES.stream().collect(
-            Collectors.toUnmodifiableMap(lang -> lang.locale().getLanguage().toLowerCase(Locale.ROOT), lang -> lang));
-    private static final LanguageSupport DEFAULT_LANGUAGE = BY_LANGUAGE.getOrDefault("en", LANGUAGES.getFirst());
+    private static final LanguageSupport DEFAULT_LANGUAGE = new EnglishLanguageSupport();
+    private static final Map<String, LanguageSupport> BY_LANGUAGE = Stream
+            .of(DEFAULT_LANGUAGE, new GermanLanguageSupport())
+            .collect(Collectors.toUnmodifiableMap(lang -> lang.locale().getLanguage(), lang -> lang));
 
     private LanguageRegistry() {
     }
@@ -41,15 +40,10 @@ public final class LanguageRegistry {
      * otherwise English.
      */
     public static Locale effectiveLocale(Locale systemLocale) {
-        return isSupported(systemLocale) ? systemLocale : Locale.ENGLISH;
-    }
-
-    public static boolean isSupported(Locale locale) {
-        return BY_LANGUAGE.containsKey(locale.getLanguage().toLowerCase(Locale.ROOT));
+        return BY_LANGUAGE.containsKey(systemLocale.getLanguage()) ? systemLocale : Locale.ENGLISH;
     }
 
     public static LanguageSupport forLocale(Locale locale) {
-        LanguageSupport match = BY_LANGUAGE.get(locale.getLanguage().toLowerCase(Locale.ROOT));
-        return match != null ? match : DEFAULT_LANGUAGE;
+        return BY_LANGUAGE.getOrDefault(locale.getLanguage(), DEFAULT_LANGUAGE);
     }
 }

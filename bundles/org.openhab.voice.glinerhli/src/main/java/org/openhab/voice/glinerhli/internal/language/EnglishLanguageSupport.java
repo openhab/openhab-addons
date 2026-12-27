@@ -113,7 +113,7 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
                         "(?iu)^\\s*(is|are|was|were|does|do|did|has|have|which|who|where|when|why|tell\\s+me|show\\s+me)\\b"), //
                 keywords("to"), //
                 keywords("brighter|warmer|hotter|louder|cooler|colder|darker|quieter|by"), //
-                COLORS, SPOKEN_UNITS);
+                COLORS, SPOKEN_UNITS, SPEAKER_ROOM_PHRASES);
     }
 
     private static final List<String> SMALL_NUMBERS = List.of("zero", "one", "two", "three", "four", "five", "six",
@@ -197,19 +197,8 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
             }
         }
         StringBuilder digits = new StringBuilder().append(thousands + rest);
-        if (point >= 0) {
-            List<String> decimals = tokens.subList(point + 1, tokens.size());
-            if (decimals.isEmpty()) {
-                return null;
-            }
-            digits.append('.');
-            for (String token : decimals) {
-                int digit = SMALL_NUMBERS.indexOf(token);
-                if (digit < 0 || digit > 9) {
-                    return null;
-                }
-                digits.append(digit);
-            }
+        if (point >= 0 && !appendDecimals(digits, tokens.subList(point + 1, tokens.size()), SMALL_NUMBERS)) {
+            return null;
         }
         return digits.toString();
     }
@@ -423,10 +412,5 @@ public final class EnglishLanguageSupport extends AbstractPatternLanguageSupport
     @Override
     protected Pattern commandExclusions() {
         return COMMAND_EXCLUSIONS;
-    }
-
-    @Override
-    protected Set<String> speakerRoomPhrases() {
-        return SPEAKER_ROOM_PHRASES;
     }
 }

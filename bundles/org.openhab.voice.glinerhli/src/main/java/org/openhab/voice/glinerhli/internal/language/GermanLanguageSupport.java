@@ -116,7 +116,7 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
                 keywords("auf"), //
                 keywords(
                         "heller|wärmer|waermer|lauter|höher|hoeher|dunkler|kälter|kaelter|kühler|kuehler|leiser|niedriger|um"), //
-                COLORS, SPOKEN_UNITS);
+                COLORS, SPOKEN_UNITS, SPEAKER_ROOM_PHRASES);
     }
 
     private static final List<String> SMALL_NUMBERS = List.of("null", "eins", "zwei", "drei", "vier", "fünf", "sechs",
@@ -192,15 +192,8 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
             return null;
         }
         StringBuilder digits = new StringBuilder().append(whole);
-        if (parts.length > 1) {
-            digits.append('.');
-            for (String token : parts[1].split("\\s+")) {
-                int digit = SMALL_NUMBERS.indexOf(token);
-                if (digit < 0 || digit > 9) {
-                    return null;
-                }
-                digits.append(digit);
-            }
+        if (parts.length > 1 && !appendDecimals(digits, List.of(parts[1].split("\\s+")), SMALL_NUMBERS)) {
+            return null;
         }
         return digits.toString();
     }
@@ -551,11 +544,6 @@ public final class GermanLanguageSupport extends AbstractPatternLanguageSupport 
     @Override
     protected Pattern commandExclusions() {
         return COMMAND_EXCLUSIONS;
-    }
-
-    @Override
-    protected Set<String> speakerRoomPhrases() {
-        return SPEAKER_ROOM_PHRASES;
     }
 
     @Override

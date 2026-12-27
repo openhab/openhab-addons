@@ -275,4 +275,147 @@ class EnglishLanguageSupportTest {
         assertTrue(english.namesTemperature("Hue Lamp 1 Temp"));
         assertFalse(english.namesTemperature("Floor Lamp"));
     }
+
+    @Test
+    void resolvesTurnOnOff() {
+        assertEquals(Intent.TURN_ON, english.resolveFallbackIntent("turn on", null, "Turn on the kitchen light"));
+        assertEquals(Intent.TURN_OFF, english.resolveFallbackIntent("off", null, "Switch off the TV"));
+        for (String utterance : List.of("Switch on the coffee machine", "Start the dishwasher", "Lights on")) {
+            assertEquals(Intent.TURN_ON, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Turn the fan off", "Switch off the bedroom lamp")) {
+            assertEquals(Intent.TURN_OFF, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesIncreaseAndDecrease() {
+        assertEquals(Intent.INCREASE, english.resolveFallbackIntent("brighter", null, "Make it brighter"));
+        assertEquals(Intent.DECREASE, english.resolveFallbackIntent("dim", null, "Dim the bedroom lamp"));
+        for (String utterance : List.of("Turn up the volume", "Make the living room warmer",
+                "Increase the fan speed")) {
+            assertEquals(Intent.INCREASE, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Turn down the heating", "Make it quieter", "Make it colder")) {
+            assertEquals(Intent.DECREASE, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        // A value does not imply setting it when the action is relative
+        assertEquals(Intent.INCREASE, english.resolveFallbackIntent("warmer", "2 degrees", "Make it 2 degrees warmer"));
+        assertEquals(Intent.INCREASE, english.resolveFallbackIntent("increase", "10", "Increase the volume by 10"));
+    }
+
+    @Test
+    void resolvesLockAndUnlock() {
+        for (String utterance : List.of("Lock the front door", "Please lock all doors", "Lock front door",
+                "Okay, can you lock garage back door please?")) {
+            assertEquals(Intent.LOCK, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Unlock the garage back door.", "Can you unlock the door?")) {
+            assertEquals(Intent.UNLOCK, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Lock it", "Could you lock up", "Would you lock the garage, please")) {
+            assertEquals(Intent.LOCK, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Unlock front door", "Please unlock all doors")) {
+            assertEquals(Intent.UNLOCK, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesLockAndUnlockFromTheWholeUtterance() {
+        assertEquals(Intent.UNLOCK, english.resolveFallbackIntent("Unlock", "2", "Unlock door 2"));
+        assertEquals(Intent.LOCK, english.resolveFallbackIntent("Lock", null, "Lock the door of the play room"));
+    }
+
+    @Test
+    void doesNotTakeOtherRequestsForLocking() {
+        assertEquals(Intent.TURN_ON, english.resolveFallbackIntent(null, null, "Turn on the front door lock"));
+        assertEquals(Intent.TURN_OFF, english.resolveFallbackIntent(null, null, "Lock garage off"));
+        for (String utterance : List.of("Front door lock", "Front door lock please", "Don't lock front door")) {
+            assertNull(english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        assertEquals(Intent.TURN_ON, english.resolveFallbackIntent(null, null, "Lock garage on"));
+        assertNull(english.resolveFallbackIntent(null, null, "Garage door lock"));
+    }
+
+    @Test
+    void resolvesOpenAndClose() {
+        assertEquals(Intent.OPEN, english.resolveFallbackIntent("open", null, "Open the garage door"));
+        assertEquals(Intent.CLOSE, english.resolveFallbackIntent("close", null, "Close the blinds"));
+        for (String utterance : List.of("Open the kitchen window", "Please open the gate")) {
+            assertEquals(Intent.OPEN, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+        for (String utterance : List.of("Shut the garage door", "Close all windows")) {
+            assertEquals(Intent.CLOSE, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesQueryState() {
+        assertEquals(Intent.QUERY_STATE, english.resolveFallbackIntent("check", null, "Check living room temperature"));
+        for (String utterance : List.of("What is the temperature in the kitchen", "How warm is it in the bedroom",
+                "Tell me if the door is open", "Do you know whether the window is closed",
+                "Status of the dishwasher")) {
+            assertEquals(Intent.QUERY_STATE, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void prefersSetValueWhenNumericValuePresent() {
+        assertEquals(Intent.SET_VALUE, english.resolveFallbackIntent("dim to", "40%", "Dim the bedroom light to 40%"));
+        assertEquals(Intent.SET_VALUE,
+                english.resolveFallbackIntent("set to", "21 degrees", "Set the thermostat to 21 degrees"));
+        assertEquals(Intent.SET_VALUE, english.resolveFallbackIntent(null, "50%", "Set the blinds to 50%"));
+    }
+
+    @Test
+    void detectsAllScopeQuantifiers() {
+        assertTrue(english.isAllQuantifier("all"));
+        assertTrue(english.isAllQuantifier("every"));
+        assertFalse(english.isAllQuantifier(null));
+        assertFalse(english.isAllQuantifier("the"));
+        assertTrue(english.isAllQuantifier("both"));
+        assertTrue(english.isAllQuantifier("All"));
+        assertFalse(english.isAllQuantifier("some"));
+    }
+
+    @Test
+    void ignoresGermanKeywords() {
+        assertNull(english.resolveFallbackIntent("schalte ein", null, "Schalte das Licht ein"));
+        assertFalse(english.isAllQuantifier("alle"));
+    }
+
+    @Test
+    void resolvesStop() {
+        assertEquals(Intent.STOP, english.resolveFallbackIntent("stop", null, "Stop the living room blinds"));
+        for (String utterance : List.of("Halt the shutters", "Stop the garage door", "Stop the music")) {
+            assertEquals(Intent.STOP, english.resolveFallbackIntent(null, null, utterance), utterance);
+        }
+    }
+
+    @Test
+    void resolvesToggle() {
+        assertEquals(Intent.TOGGLE, english.resolveFallbackIntent("toggle", null, "Toggle the hallway light"));
+        assertEquals(Intent.TOGGLE, english.resolveFallbackIntent(null, null, "Toggle the fan"));
+    }
+
+    @Test
+    void resolvesPlayAndPause() {
+        assertEquals(Intent.PLAY, english.resolveFallbackIntent("play", null, "Play music in the kitchen"));
+        assertEquals(Intent.PAUSE, english.resolveFallbackIntent("pause", null, "Pause the living room speaker"));
+        assertEquals(Intent.PLAY, english.resolveFallbackIntent("unpause", null, "Unpause the music"));
+        assertEquals(Intent.PLAY, english.resolveFallbackIntent("continue", null, "Continue the music in the kitchen"));
+        assertNotEquals(Intent.PLAY,
+                english.resolveFallbackIntent("set", "continuous", "Set the dehumidifier to continuous"));
+        assertEquals(Intent.PLAY, english.resolveFallbackIntent(null, null, "Resume playback"));
+        assertEquals(Intent.PAUSE, english.resolveFallbackIntent(null, null, "Pause the music"));
+    }
+
+    @Test
+    void resolvesNextAndPrevious() {
+        assertEquals(Intent.NEXT, english.resolveFallbackIntent("next", null, "Next track"));
+        assertEquals(Intent.PREVIOUS, english.resolveFallbackIntent("previous", null, "Previous song"));
+        assertEquals(Intent.NEXT, english.resolveFallbackIntent(null, null, "Skip this song"));
+        assertEquals(Intent.PREVIOUS, english.resolveFallbackIntent(null, null, "Previous track please"));
+    }
 }
