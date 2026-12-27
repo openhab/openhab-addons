@@ -431,7 +431,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     }
 
     /**
-     * Returns whether a command to the item may operate a lock. Groups forward commands to their members.
+     * Returns whether a command to the item may operate a lock. Groups forward commands to their members, which may be
+     * groups that are locks themselves.
      *
      * @param orPartOfLock whether any item tagged as a lock and any item in a lock's equipment, however deeply nested,
      *            counts, as it may operate the lock without being a switch or tagged as one. Used while lock commands
@@ -440,8 +441,7 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     private boolean reachesLock(Item item, Locale locale, boolean orPartOfLock) {
         Predicate<Item> isLock = candidate -> isLock(candidate, locale)
                 || (orPartOfLock && semanticHierarchy.isTaggedOrBelow(candidate, "Lock"));
-        return isLock.test(item)
-                || (item instanceof GroupItem group && group.getAllMembers().stream().anyMatch(isLock));
+        return isLock.test(item) || (item instanceof GroupItem group && !group.getMembers(isLock).isEmpty());
     }
 
     /**

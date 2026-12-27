@@ -444,6 +444,23 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
                 "Turn off the porch devices");
     }
 
+    @Test
+    public void reachesLocksThatAreGroupsInsideACommandedGroup() {
+        GroupItem devices = new GroupItem("IT_Cellar_Devices", new SwitchItem("base"));
+        devices.setLabel("Cellar Devices");
+        GroupItem lock = new GroupItem("IT_Cellar_Door_Lock", new SwitchItem("base"));
+        lock.setLabel("Cellar Door Lock");
+        lock.addTag("Lock");
+        lock.addGroupName(devices.getName());
+        // Not a lock on its own
+        SwitchItem bolt = new SwitchItem("IT_Cellar_Door_Bolt");
+        bolt.addGroupName(lock.getName());
+        registerItems(new TestItemProvider().add(devices).add(lock).add(bolt));
+
+        assertLockActionRequired(new ParsedUtterance(Intent.TURN_OFF, 0.92f, "cellar devices", null, null, false),
+                "Turn off the cellar devices");
+    }
+
     private void assertLockActionRequired(ParsedUtterance parsed, String utterance) {
         GlinerHliConfiguration config = new GlinerHliConfiguration();
         config.enableLockCommands = true;
