@@ -72,16 +72,20 @@ final class ItemRanker {
     private final SemanticHierarchy hierarchy;
     private final ItemNames names;
     private final Predicate<Item> accessible;
+    private final Predicate<Item> writable;
 
     /**
      * @param accessible whether the item may be accessed, checked for each candidate as access may change before the
      *            index is updated
+     * @param writable whether the item may be commanded
      */
-    ItemRanker(ItemRegistry itemRegistry, SemanticHierarchy hierarchy, ItemNames names, Predicate<Item> accessible) {
+    ItemRanker(ItemRegistry itemRegistry, SemanticHierarchy hierarchy, ItemNames names, Predicate<Item> accessible,
+            Predicate<Item> writable) {
         this.itemRegistry = itemRegistry;
         this.hierarchy = hierarchy;
         this.names = names;
         this.accessible = accessible;
+        this.writable = writable;
     }
 
     /**
@@ -207,7 +211,7 @@ final class ItemRanker {
         }
 
         if (query.allScope()) {
-            List<Candidate> matches = resolveAllScopeMatches(candidates);
+            List<Candidate> matches = resolveAllScopeMatches(withoutReadOnly(candidates, intent));
             if (intent == Intent.QUERY_STATE || intent == Intent.PLAY) {
                 // Same check as for a single match below. "How warm are all the planets" is not about the sensors.
                 for (Candidate match : matches) {
@@ -498,6 +502,20 @@ final class ItemRanker {
             return 1;
         }
         return tags.contains("Measurement") ? -1 : 0;
+    }
+
+    /**
+     * Leaves items that may not be commanded out of an "all" request, as a single one of them would decline the whole
+     * request. A group that a read-only member makes read-only is thus replaced by its other matching members. If no
+     * candidate may be commanded, all are kept for the request to be declined as read-only.
+     */
+    private List<Candidate> withoutReadOnly(List<Candidate> sortedCandidates, Intent intent) {
+        if (intent == Intent.QUERY_STATE) {
+            return sortedCandidates;
+        }
+        List<Candidate> commandable = sortedCandidates.stream()
+                .filter(candidate -> writable.test(candidate.scored().item())).toList();
+        return commandable.isEmpty() ? sortedCandidates : commandable;
     }
 
     /**

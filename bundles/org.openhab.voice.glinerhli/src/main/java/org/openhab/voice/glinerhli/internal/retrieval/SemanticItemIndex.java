@@ -145,7 +145,8 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
         this.hierarchy = new SemanticHierarchy(itemRegistry, semanticTagRegistry);
         this.names = new ItemNames(metadataRegistry, semanticTagRegistry, semanticsService);
         this.itemPermissionResolver = itemPermissionResolver;
-        this.ranker = new ItemRanker(itemRegistry, hierarchy, names, this::isAccessible);
+        this.ranker = new ItemRanker(itemRegistry, hierarchy, names, this::isAccessible,
+                item -> itemPermissionResolver.getPermission(item) == ItemPermission.READ_WRITE);
         this.playOptionFinder = new PlayOptionFinder(itemRegistry, hierarchy, itemPermissionResolver);
         this.embedder = embedder;
         this.indexExecutor = indexExecutor;

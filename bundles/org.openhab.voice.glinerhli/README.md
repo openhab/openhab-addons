@@ -47,6 +47,7 @@ The interpreter finds Items by their labels and their place in the semantic mode
   A play request can name an option of the player's equipment, e.g. "Play Morning Jazz in the kitchen" selects the "Morning Jazz" favorite of the kitchen speaker.
 
 Items that are hidden from voice control by openHAB's voice permission settings are not used.
+Items that are read-only there can be asked for their state, but not controlled; a request for all Items of a kind, e.g. "Turn off all lights", leaves them out.
 Changes to your Items are picked up automatically; there is no need to restart anything.
 
 ## Usage

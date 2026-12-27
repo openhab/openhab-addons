@@ -71,6 +71,7 @@ class ItemRankerTest {
 
     private final Map<String, Item> items = new HashMap<>();
     private final Set<String> inaccessible = new HashSet<>();
+    private final Set<String> readOnly = new HashSet<>();
     private @NonNullByDefault({}) SemanticHierarchy hierarchy;
     private @NonNullByDefault({}) ItemNames names;
     private @NonNullByDefault({}) ItemRanker ranker;
@@ -98,7 +99,7 @@ class ItemRankerTest {
         hierarchy = new SemanticHierarchy(itemRegistry, tagRegistry);
         names = new ItemNames(mock(MetadataRegistry.class), tagRegistry, semanticsService);
         Predicate<Item> accessible = item -> !inaccessible.contains(item.getName());
-        ranker = new ItemRanker(itemRegistry, hierarchy, names, accessible);
+        ranker = new ItemRanker(itemRegistry, hierarchy, names, accessible, item -> !readOnly.contains(item.getName()));
 
         add(new GroupItem("Kitchen"), "Kitchen", null, "Room");
         add(new GroupItem("LivingRoom"), "Living Room", null, "Room");
@@ -387,6 +388,22 @@ class ItemRankerTest {
         // Also with a nested group among the matches
         addLightGroup("KitchenLights", "Kitchen Lights", "KitchenLight");
         addLightGroup("AllLights", "Lights", "KitchenLights", "LivingRoomLight", "BedroomLight");
+        assertEquals(List.of("AllLights"), turnOffAllLights(null));
+    }
+
+    @Test
+    void leavesReadOnlyItemsOutOfAllRequests() {
+        addBedroomLight();
+        readOnly.add("BedroomLight");
+        assertEquals(Set.of("KitchenLight", "LivingRoomLight"), Set.copyOf(turnOffAllLights(null)));
+
+        // A group that a read-only member makes read-only is replaced by its other members
+        addLightGroup("AllLights", "Lights", "KitchenLight", "LivingRoomLight", "BedroomLight");
+        readOnly.add("AllLights");
+        assertEquals(Set.of("KitchenLight", "LivingRoomLight"), Set.copyOf(turnOffAllLights(null)));
+
+        // Without any item to command, the read-only ones are kept for the request to be declined as such
+        readOnly.addAll(Set.of("KitchenLight", "LivingRoomLight"));
         assertEquals(List.of("AllLights"), turnOffAllLights(null));
     }
 
