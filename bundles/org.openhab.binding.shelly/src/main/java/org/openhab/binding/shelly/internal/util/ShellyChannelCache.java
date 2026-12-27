@@ -45,7 +45,7 @@ public class ShellyChannelCache {
     private final ShellyThingInterface thingHandler;
     private final Map<String, State> channelData = new ConcurrentHashMap<>();
     private String thingName = "";
-    private boolean enabled;
+    private volatile boolean enabled;
 
     public ShellyChannelCache(ShellyThingInterface thingHandler) {
         this.thingHandler = thingHandler;
@@ -84,14 +84,9 @@ public class ShellyChannelCache {
             if (channelData.containsKey(channelId)) {
                 current = channelData.get(channelId);
             }
+            // While the cache is disabled every value passes through, so a state that could not be delivered during
+            // initialization (e.g. the channel was not created or linked yet) is published again.
             if (!enabled || forceUpdate || (current == null) || !current.equals(newValue)) {
-                if (enabled && !forceUpdate && (current != null) && current.getClass().isEnum()
-                        && (current.equals(newValue))) {
-                    // special case for OnOffType, unless the caller explicitly forces a republish. While the cache is
-                    // still disabled every value passes through, so a state that could not be delivered during
-                    // initialization (e.g. the channel was not created or linked yet) is published again.
-                    return false;
-                }
                 // For channels that support multiple types (like brightness) a suffix is added
                 // this gets removed to get the channelId for updateState
                 thingHandler.publishState(channelId, newValue);
