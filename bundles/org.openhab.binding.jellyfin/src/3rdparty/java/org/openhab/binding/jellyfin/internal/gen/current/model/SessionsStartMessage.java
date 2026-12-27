@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Sessions start message. Data is the timing data encoded as \&quot;$initialDelay,$interval\&quot; in ms.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class SessionsStartMessage {
     public static final String JSON_PROPERTY_DATA = "Data";
     private @org.eclipse.jdt.annotation.Nullable String data;

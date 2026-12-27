@@ -25,7 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class RemoveFromPlaylistRequestDto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class RemoveFromPlaylistRequestDto {
     public static final String JSON_PROPERTY_PLAYLIST_ITEM_IDS = "PlaylistItemIds";
     private @org.eclipse.jdt.annotation.Nullable List<UUID> playlistItemIds = new ArrayList<>();

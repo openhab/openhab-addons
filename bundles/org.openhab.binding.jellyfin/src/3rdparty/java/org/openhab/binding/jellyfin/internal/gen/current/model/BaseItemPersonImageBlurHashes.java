@@ -26,7 +26,7 @@ import com.fasterxml.jackson.annotation.JsonTypeName;
  * Gets or sets the primary image blurhash.
  */
 @JsonTypeName("BaseItemPerson_ImageBlurHashes")
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class BaseItemPersonImageBlurHashes {
     public static final String JSON_PROPERTY_PRIMARY = "Primary";
     private @org.eclipse.jdt.annotation.Nullable Map<String, String> primary = new HashMap<>();

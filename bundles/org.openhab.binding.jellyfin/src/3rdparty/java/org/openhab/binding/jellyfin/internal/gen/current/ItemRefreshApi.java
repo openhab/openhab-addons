@@ -36,7 +36,7 @@ import org.openhab.binding.jellyfin.internal.gen.current.model.MetadataRefreshMo
 
 import tools.jackson.databind.ObjectMapper;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ItemRefreshApi {
     /**
      * Utility class for extending HttpRequest.Builder functionality.

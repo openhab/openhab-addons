@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Defines the MediaBrowser.Model.Dlna.ContainerProfile.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ContainerProfile {
     public static final String JSON_PROPERTY_TYPE = "Type";
     private @org.eclipse.jdt.annotation.Nullable DlnaProfileType type;

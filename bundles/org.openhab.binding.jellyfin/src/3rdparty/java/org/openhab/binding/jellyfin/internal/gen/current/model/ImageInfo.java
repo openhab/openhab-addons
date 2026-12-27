@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class ImageInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ImageInfo {
     public static final String JSON_PROPERTY_IMAGE_TYPE = "ImageType";
     private @org.eclipse.jdt.annotation.Nullable ImageType imageType;

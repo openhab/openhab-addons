@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Library options result dto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class LibraryOptionsResultDto {
     public static final String JSON_PROPERTY_METADATA_SAVERS = "MetadataSavers";
     private @org.eclipse.jdt.annotation.Nullable List<LibraryOptionInfoDto> metadataSavers = new ArrayList<>();

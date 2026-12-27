@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * PinRedeemResult
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class PinRedeemResult {
     public static final String JSON_PROPERTY_SUCCESS = "Success";
     private @org.eclipse.jdt.annotation.Nullable Boolean success;

@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Keep alive websocket messages.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class InboundKeepAliveMessage {
     public static final String JSON_PROPERTY_MESSAGE_TYPE = "MessageType";
     private @org.eclipse.jdt.annotation.Nullable SessionMessageType messageType = SessionMessageType.KEEP_ALIVE;

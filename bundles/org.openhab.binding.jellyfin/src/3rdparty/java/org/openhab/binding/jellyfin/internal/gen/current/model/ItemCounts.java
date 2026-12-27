@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class LibrarySummary.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ItemCounts {
     public static final String JSON_PROPERTY_MOVIE_COUNT = "MovieCount";
     private @org.eclipse.jdt.annotation.Nullable Integer movieCount;

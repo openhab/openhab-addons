@@ -25,7 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class QueueRequestDto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class QueueRequestDto {
     public static final String JSON_PROPERTY_ITEM_IDS = "ItemIds";
     private @org.eclipse.jdt.annotation.Nullable List<UUID> itemIds = new ArrayList<>();

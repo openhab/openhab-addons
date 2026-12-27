@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * The branding options DTO for API use. This DTO excludes SplashscreenLocation to prevent it from being updated via
  * API.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class BrandingOptionsDto {
     public static final String JSON_PROPERTY_LOGIN_DISCLAIMER = "LoginDisclaimer";
     private @org.eclipse.jdt.annotation.Nullable String loginDisclaimer;

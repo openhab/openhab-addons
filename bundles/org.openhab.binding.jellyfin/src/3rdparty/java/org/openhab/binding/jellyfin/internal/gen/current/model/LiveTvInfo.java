@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * LiveTvInfo
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class LiveTvInfo {
     public static final String JSON_PROPERTY_SERVICES = "Services";
     private @org.eclipse.jdt.annotation.Nullable List<LiveTvServiceInfo> services = new ArrayList<>();

@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * General command websocket message.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class GeneralCommandMessage {
     public static final String JSON_PROPERTY_DATA = "Data";
     private @org.eclipse.jdt.annotation.Nullable GeneralCommand data;

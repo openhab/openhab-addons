@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * An entity representing a user&#39;s access schedule.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class AccessSchedule {
     public static final String JSON_PROPERTY_ID = "Id";
     private @org.eclipse.jdt.annotation.Nullable Integer id;

@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Client log document response dto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ClientLogDocumentResponseDto {
     public static final String JSON_PROPERTY_FILE_NAME = "FileName";
     private @org.eclipse.jdt.annotation.Nullable String fileName;

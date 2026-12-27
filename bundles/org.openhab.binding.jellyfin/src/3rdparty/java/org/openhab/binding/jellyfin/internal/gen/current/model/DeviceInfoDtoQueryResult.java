@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Query result container.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class DeviceInfoDtoQueryResult {
     public static final String JSON_PROPERTY_ITEMS = "Items";
     private @org.eclipse.jdt.annotation.Nullable List<DeviceInfoDto> items = new ArrayList<>();

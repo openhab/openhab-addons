@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * The startup configuration DTO.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class StartupConfigurationDto {
     public static final String JSON_PROPERTY_SERVER_NAME = "ServerName";
     private @org.eclipse.jdt.annotation.Nullable String serverName;

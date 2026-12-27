@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * QueryFiltersLegacy
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class QueryFiltersLegacy {
     public static final String JSON_PROPERTY_GENRES = "Genres";
     private @org.eclipse.jdt.annotation.Nullable List<String> genres;

@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Media Update Info Dto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class MediaUpdateInfoDto {
     public static final String JSON_PROPERTY_UPDATES = "Updates";
     private @org.eclipse.jdt.annotation.Nullable List<MediaUpdateInfoPathDto> updates = new ArrayList<>();

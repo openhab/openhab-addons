@@ -25,7 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class PlaybackStopInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class PlaybackStopInfo {
     public static final String JSON_PROPERTY_ITEM = "Item";
     private @org.eclipse.jdt.annotation.Nullable BaseItemDto item;

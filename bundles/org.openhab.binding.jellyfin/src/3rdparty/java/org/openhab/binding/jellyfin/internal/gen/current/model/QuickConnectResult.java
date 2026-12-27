@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Stores the state of an quick connect request.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class QuickConnectResult {
     public static final String JSON_PROPERTY_AUTHENTICATED = "Authenticated";
     private @org.eclipse.jdt.annotation.Nullable Boolean authenticated;

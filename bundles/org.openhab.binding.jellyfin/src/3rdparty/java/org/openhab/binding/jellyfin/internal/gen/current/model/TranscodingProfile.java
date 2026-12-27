@@ -25,7 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * A class for transcoding profile information. Note for client developers: Conditions defined in
  * MediaBrowser.Model.Dlna.CodecProfile has higher priority and can override values defined here.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class TranscodingProfile {
     public static final String JSON_PROPERTY_CONTAINER = "Container";
     private @org.eclipse.jdt.annotation.Nullable String container;

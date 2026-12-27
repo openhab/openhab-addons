@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Validate path object.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ValidatePathDto {
     public static final String JSON_PROPERTY_VALIDATE_WRITABLE = "ValidateWritable";
     private @org.eclipse.jdt.annotation.Nullable Boolean validateWritable;

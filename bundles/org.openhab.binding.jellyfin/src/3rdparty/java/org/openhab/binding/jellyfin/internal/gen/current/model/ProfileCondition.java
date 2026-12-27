@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * ProfileCondition
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ProfileCondition {
     public static final String JSON_PROPERTY_CONDITION = "Condition";
     private @org.eclipse.jdt.annotation.Nullable ProfileConditionType condition;

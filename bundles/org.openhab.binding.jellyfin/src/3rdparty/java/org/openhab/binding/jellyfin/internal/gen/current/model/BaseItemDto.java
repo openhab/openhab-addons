@@ -30,7 +30,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * This is strictly used as a data transfer object from the api layer. This holds information about a BaseItem in a
  * format that is convenient for the client.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class BaseItemDto {
     public static final String JSON_PROPERTY_NAME = "Name";
     private @org.eclipse.jdt.annotation.Nullable String name;

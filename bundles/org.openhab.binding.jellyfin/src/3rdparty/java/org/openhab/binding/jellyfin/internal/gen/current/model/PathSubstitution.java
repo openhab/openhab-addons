@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Defines the MediaBrowser.Model.Configuration.PathSubstitution.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class PathSubstitution {
     public static final String JSON_PROPERTY_FROM = "From";
     private @org.eclipse.jdt.annotation.Nullable String from;

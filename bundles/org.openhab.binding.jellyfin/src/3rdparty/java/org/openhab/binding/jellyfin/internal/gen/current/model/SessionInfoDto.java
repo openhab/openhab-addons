@@ -26,7 +26,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Session info DTO.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class SessionInfoDto {
     public static final String JSON_PROPERTY_PLAY_STATE = "PlayState";
     private @org.eclipse.jdt.annotation.Nullable PlayerStateInfo playState;

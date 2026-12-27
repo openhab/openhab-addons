@@ -28,7 +28,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
  * ProblemDetails
  */
 @JsonFormat(shape = JsonFormat.Shape.OBJECT)
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ProblemDetails {
     public static final String JSON_PROPERTY_TYPE = "type";
     private @org.eclipse.jdt.annotation.Nullable String type;

@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Forgot Password request body DTO.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ForgotPasswordDto {
     public static final String JSON_PROPERTY_ENTERED_USERNAME = "EnteredUsername";
     private @org.eclipse.jdt.annotation.Nullable String enteredUsername;

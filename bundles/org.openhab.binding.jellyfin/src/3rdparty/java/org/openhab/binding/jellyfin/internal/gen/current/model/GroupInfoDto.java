@@ -26,7 +26,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class GroupInfoDto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class GroupInfoDto {
     public static final String JSON_PROPERTY_GROUP_ID = "GroupId";
     private @org.eclipse.jdt.annotation.Nullable UUID groupId;

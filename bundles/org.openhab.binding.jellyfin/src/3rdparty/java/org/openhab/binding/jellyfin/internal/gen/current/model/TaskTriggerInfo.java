@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class TaskTriggerInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class TaskTriggerInfo {
     public static final String JSON_PROPERTY_TYPE = "Type";
     private @org.eclipse.jdt.annotation.Nullable TaskTriggerInfoType type;

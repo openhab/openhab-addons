@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class BufferRequestDto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class BufferRequestDto {
     public static final String JSON_PROPERTY_WHEN = "When";
     private @org.eclipse.jdt.annotation.Nullable OffsetDateTime when;

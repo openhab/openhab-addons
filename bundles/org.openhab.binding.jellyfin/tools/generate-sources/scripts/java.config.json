@@ -15,5 +15,6 @@
   "ignoreAnyOfInEnum": true,
   "openApiNullable": false,
   "useJackson3": true,
+  "useJakartaEe": true,
   "outputEncoding": "UTF-8"
 }

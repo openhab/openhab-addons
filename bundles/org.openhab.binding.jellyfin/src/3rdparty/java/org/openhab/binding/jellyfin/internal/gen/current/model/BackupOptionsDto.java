@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Defines the optional contents of the backup archive.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class BackupOptionsDto {
     public static final String JSON_PROPERTY_METADATA = "Metadata";
     private @org.eclipse.jdt.annotation.Nullable Boolean metadata;

@@ -35,7 +35,7 @@ import tools.jackson.databind.annotation.JsonSerialize;
 import tools.jackson.databind.deser.std.StdDeserializer;
 import tools.jackson.databind.ser.std.StdSerializer;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 @JsonDeserialize(using = WebSocketMessage.WebSocketMessageDeserializer.class)
 @JsonSerialize(using = WebSocketMessage.WebSocketMessageSerializer.class)
 public class WebSocketMessage extends AbstractOpenApiSchema {

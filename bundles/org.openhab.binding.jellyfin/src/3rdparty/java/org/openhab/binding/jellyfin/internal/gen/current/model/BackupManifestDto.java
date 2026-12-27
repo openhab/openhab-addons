@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Manifest type for backups internal structure.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class BackupManifestDto {
     public static final String JSON_PROPERTY_SERVER_VERSION = "ServerVersion";
     private @org.eclipse.jdt.annotation.Nullable String serverVersion;

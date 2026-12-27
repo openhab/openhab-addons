@@ -24,7 +24,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Defines the MediaBrowser.Common.Net.NetworkConfiguration.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class NetworkConfiguration {
     public static final String JSON_PROPERTY_BASE_URL = "BaseUrl";
     private @org.eclipse.jdt.annotation.Nullable String baseUrl;

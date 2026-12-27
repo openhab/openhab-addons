@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Defines properties used to start a restore process.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class BackupRestoreRequestDto {
     public static final String JSON_PROPERTY_ARCHIVE_FILE_NAME = "ArchiveFileName";
     private @org.eclipse.jdt.annotation.Nullable String archiveFileName;

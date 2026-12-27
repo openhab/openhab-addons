@@ -61,7 +61,7 @@ import tools.jackson.databind.json.JsonMapper;
  * a fluent style of configuration.
  * </p>
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ApiClient {
 
     protected HttpClient.Builder builder;

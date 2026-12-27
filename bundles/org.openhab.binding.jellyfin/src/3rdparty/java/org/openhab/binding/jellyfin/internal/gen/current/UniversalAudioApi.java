@@ -37,7 +37,7 @@ import org.openhab.binding.jellyfin.internal.gen.current.model.MediaStreamProtoc
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class UniversalAudioApi {
     /**
      * Utility class for extending HttpRequest.Builder functionality.

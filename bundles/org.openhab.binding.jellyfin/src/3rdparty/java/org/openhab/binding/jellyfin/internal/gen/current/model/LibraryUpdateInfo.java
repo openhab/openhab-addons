@@ -25,7 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class LibraryUpdateInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class LibraryUpdateInfo {
     public static final String JSON_PROPERTY_FOLDERS_ADDED_TO = "FoldersAddedTo";
     private @org.eclipse.jdt.annotation.Nullable List<String> foldersAddedTo = new ArrayList<>();

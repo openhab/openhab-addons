@@ -25,7 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class PlaybackStartInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class PlaybackStartInfo {
     public static final String JSON_PROPERTY_CAN_SEEK = "CanSeek";
     private @org.eclipse.jdt.annotation.Nullable Boolean canSeek;

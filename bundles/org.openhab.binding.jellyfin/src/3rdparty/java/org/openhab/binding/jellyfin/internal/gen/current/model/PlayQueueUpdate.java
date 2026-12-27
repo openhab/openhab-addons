@@ -25,7 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class PlayQueueUpdate.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class PlayQueueUpdate {
     public static final String JSON_PROPERTY_REASON = "Reason";
     private @org.eclipse.jdt.annotation.Nullable PlayQueueUpdateReason reason;

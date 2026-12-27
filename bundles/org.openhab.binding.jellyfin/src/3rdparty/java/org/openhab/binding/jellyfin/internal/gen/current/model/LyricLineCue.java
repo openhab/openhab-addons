@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * LyricLineCue model, holds information about the timing of words within a LyricLine.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class LyricLineCue {
     public static final String JSON_PROPERTY_POSITION = "Position";
     private @org.eclipse.jdt.annotation.Nullable Integer position;

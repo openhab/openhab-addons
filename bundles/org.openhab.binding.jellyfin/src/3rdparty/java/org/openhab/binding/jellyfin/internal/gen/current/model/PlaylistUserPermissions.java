@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class to hold data on user permissions for playlists.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class PlaylistUserPermissions {
     public static final String JSON_PROPERTY_USER_ID = "UserId";
     private @org.eclipse.jdt.annotation.Nullable UUID userId;

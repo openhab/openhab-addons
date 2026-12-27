@@ -22,7 +22,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class GroupStateUpdate.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class GroupStateUpdate {
     public static final String JSON_PROPERTY_STATE = "State";
     private @org.eclipse.jdt.annotation.Nullable GroupStateType state;
