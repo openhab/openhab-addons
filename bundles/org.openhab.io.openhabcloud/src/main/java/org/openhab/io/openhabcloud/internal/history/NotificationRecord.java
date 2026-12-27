@@ -40,10 +40,8 @@ public class NotificationRecord {
     public @Nullable String referenceId;
     public @Nullable String onClickAction;
     public List<String> actionButtons = List.of();
-    /** false when the cloud was not connected, or a rule held the notification back */
+    /** false when the cloud was not connected */
     public boolean sent;
-    /** why a rule held it back */
-    public @Nullable String reason;
     /** null when no picture is kept */
     public @Nullable String mediaType;
     public long mediaSize;

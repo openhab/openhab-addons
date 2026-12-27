@@ -231,20 +231,6 @@ public class NotificationHistoryServiceTest {
     }
 
     @Test
-    public void aSuppressedNotificationIsKeptAsNotSentWithItsPicture() {
-        NotificationHistoryService service = service(Map.of());
-        service.recordSuppressed("Motion", null, "Alarm", null, INLINE, "Do not disturb");
-        service.recordSuppressed("Door", null, null, null, null, null);
-        runQueued();
-
-        NotificationRecord r = service.getAll().get(1);
-        assertFalse(r.sent);
-        assertEquals("Do not disturb", r.reason);
-        assertEquals("image/jpeg", r.mediaType);
-        assertEquals("suppressed", service.getAll().get(0).reason);
-    }
-
-    @Test
     public void hidingForOneUserLeavesTheOthersVisible() {
         NotificationHistoryService service = service(Map.of());
         for (String user : new @Nullable String[] { "a", "b", null }) {

@@ -44,7 +44,6 @@ import org.openhab.core.library.types.RawType;
 import org.openhab.core.storage.Storage;
 import org.openhab.core.storage.StorageService;
 import org.openhab.core.types.State;
-import org.openhab.io.openhabcloud.NotificationHistory;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.ConfigurationPolicy;
@@ -65,9 +64,8 @@ import org.slf4j.LoggerFactory;
  * @author Stamate Viorel - Initial contribution
  */
 @NonNullByDefault
-@Component(service = { NotificationHistory.class,
-        NotificationHistoryService.class }, configurationPid = NotificationHistoryService.PID, configurationPolicy = ConfigurationPolicy.OPTIONAL)
-public class NotificationHistoryService implements NotificationHistory {
+@Component(service = NotificationHistoryService.class, configurationPid = NotificationHistoryService.PID, configurationPolicy = ConfigurationPolicy.OPTIONAL)
+public class NotificationHistoryService {
 
     /** Shared with the cloud connector, so the settings are on the add-on's configuration page. */
     public static final String PID = "org.openhab.openhabcloud";
@@ -182,28 +180,14 @@ public class NotificationHistoryService implements NotificationHistory {
             @Nullable String tag, @Nullable String title, @Nullable String referenceId, @Nullable String onClickAction,
             @Nullable String mediaAttachmentUrl, @Nullable String actionButton1, @Nullable String actionButton2,
             @Nullable String actionButton3, boolean sent) {
+        if (!enabled) {
+            return;
+        }
         List<String> buttons = new ArrayList<>();
         for (String button : new @Nullable String[] { actionButton1, actionButton2, actionButton3 }) {
             if (button != null && !button.isBlank()) {
                 buttons.add(button);
             }
-        }
-        record(kind, userId, message, icon, tag, title, referenceId, onClickAction, mediaAttachmentUrl, buttons, sent,
-                null);
-    }
-
-    @Override
-    public void recordSuppressed(String message, @Nullable String icon, @Nullable String tag, @Nullable String title,
-            @Nullable String mediaAttachmentUrl, @Nullable String reason) {
-        record(NotificationRecord.KIND_BROADCAST, null, message, icon, tag, title, null, null, mediaAttachmentUrl,
-                List.of(), false, reason == null || reason.isBlank() ? "suppressed" : reason);
-    }
-
-    private void record(String kind, @Nullable String userId, String message, @Nullable String icon,
-            @Nullable String tag, @Nullable String title, @Nullable String referenceId, @Nullable String onClickAction,
-            @Nullable String mediaAttachmentUrl, List<String> buttons, boolean sent, @Nullable String reason) {
-        if (!enabled) {
-            return;
         }
         try {
             NotificationRecord r = new NotificationRecord();
@@ -217,7 +201,6 @@ public class NotificationHistoryService implements NotificationHistory {
             r.onClickAction = onClickAction;
             r.actionButtons = buttons;
             r.sent = sent;
-            r.reason = reason;
             synchronized (this) {
                 if (closed) {
                     return;

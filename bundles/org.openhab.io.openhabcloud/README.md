@@ -202,7 +202,6 @@ There are also actions to hide existing notifications, either by `referenceId` o
 
 The connector keeps a local copy of every notification it sends, so past notifications can be browsed in the Main UI under _Developer Tools -> Notifications_.
 A notification that could not be sent because the connection was down is kept and marked as not sent.
-A rule that holds a notification back, for example at night, can still add it to the history with `recordSuppressed` of the OSGi service `org.openhab.io.openhabcloud.NotificationHistory`.
 
 The picture of an `item:` attachment or an inline `data:` picture is copied when the notification is sent, up to 10 MB.
 The app loads the picture of an item when the notification is opened, so without the copy an old notification would show the current camera picture instead of the one that went with it.
