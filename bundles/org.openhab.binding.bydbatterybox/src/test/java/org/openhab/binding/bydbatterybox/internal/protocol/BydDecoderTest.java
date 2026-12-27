@@ -346,6 +346,56 @@ class BydDecoderTest {
         assertTrue(BydDecoder.decodeEventLog(1, new byte[BydDecoder.EVENT_LOG_LENGTH]).isEmpty());
     }
 
+    /**
+     * The slots a ring buffer never wrote, as the tail of an exported log of an HVS 7.7 whose buffer has not wrapped
+     * yet holds them: every byte is {@code 0xFF}, so the code reads as 255 and the timestamp names month 255.
+     */
+    @Test
+    void unwrittenEventSlotsAreSkipped() throws BydCommunicationException {
+        byte[] buffer = new byte[BydDecoder.EVENT_LOG_LENGTH];
+        Arrays.fill(buffer, (byte) 0xFF);
+
+        assertTrue(BydDecoder.decodeEventLog(1, buffer).isEmpty());
+    }
+
+    /**
+     * The page that reaches the end of the log: written slots followed by unwritten ones. It comes back shorter than
+     * a full page, which is what a reading that walks back through the log stops on, so the unwritten slots must
+     * neither be decoded nor cut the written ones short.
+     */
+    @Test
+    void aPageEndingInUnwrittenSlotsKeepsTheEntriesBeforeThem() throws BydCommunicationException {
+        byte[] buffer = Fixtures.chunkPayloads("event-bmu", 5);
+        int written = 7;
+        Arrays.fill(buffer, written * BydDecoder.EVENT_RECORD_LENGTH, buffer.length, (byte) 0xFF);
+
+        List<EventRecord> records = BydDecoder.decodeEventLog(EventRecord.UNIT_BMU, buffer);
+
+        assertEquals(written, records.size());
+        assertTrue(records.size() < BydDecoder.EVENT_RECORDS);
+        // the entries before the unwritten slots are decoded as they are in a full page
+        assertEquals(LocalDateTime.of(2026, 11, 16, 7, 42, 4), records.getFirst().getTimestamp());
+        assertEquals(38, records.getFirst().getCode());
+    }
+
+    /**
+     * A slot is skipped for its timestamp and not for its code, so {@code 0xFF} next to a valid date is an ordinary
+     * entry with a code the protocol does not define. Without this, a decoder that rejected that code outright would
+     * pass {@link #aPageEndingInUnwrittenSlotsKeepsTheEntriesBeforeThem} as well, because only the unwritten slots
+     * carry it there.
+     */
+    @Test
+    void aWrittenEventSlotIsKeptWhateverItsCode() throws BydCommunicationException {
+        byte[] buffer = Fixtures.chunkPayloads("event-bmu", 5);
+        buffer[0] = (byte) 0xFF;
+
+        List<EventRecord> records = BydDecoder.decodeEventLog(EventRecord.UNIT_BMU, buffer);
+
+        assertEquals(BydDecoder.EVENT_RECORDS, records.size());
+        assertEquals(0xFF, records.getFirst().getCode());
+        assertEquals(LocalDateTime.of(2026, 11, 16, 7, 42, 4), records.getFirst().getTimestamp());
+    }
+
     @Test
     void wrongLengthIsAProtocolError() {
         BydCommunicationException e = assertThrows(BydCommunicationException.class,

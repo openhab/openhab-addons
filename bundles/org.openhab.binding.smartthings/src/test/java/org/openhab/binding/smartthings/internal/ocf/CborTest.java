@@ -77,6 +77,11 @@ class CborTest {
     }
 
     @Test
+    void decodesUnassignedSimpleValuesAsNumbers() throws IOException {
+        assertEquals(JsonParser.parseString("{\"value\":8}"), Cbor.decode(HexFormat.of().parseHex("a16576616c7565e8")));
+    }
+
+    @Test
     void rejectsExcessiveNesting() throws IOException {
         JsonArray root = new JsonArray();
         JsonArray current = root;

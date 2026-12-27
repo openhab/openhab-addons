@@ -27,9 +27,11 @@ import java.util.UUID;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ExceptionDetail;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Header;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
@@ -223,13 +225,18 @@ public class LeapMessageParser {
                 }
             }
 
-            // if 204/NoContent response received for buttongroup request, create empty button map
-            if (Request.BUTTON_GROUP_URL.equals(headerObj.url)
+            // An empty list comes as 204/NoContent without a body. The bridge handler waits for both of these lists
+            boolean isButtonGroupList = Request.BUTTON_GROUP_URL.equals(headerObj.url);
+            boolean isDeviceList = Request.DEVICE_URL.equals(headerObj.url)
+                    || Request.OTHER_DEVICES_URL.equals(headerObj.url);
+            if ((isButtonGroupList || isDeviceList)
                     && Header.STATUS_NO_CONTENT.equalsIgnoreCase(headerObj.statusCode)) {
                 if (earlier != null) {
                     dispatchPages(earlier);
-                } else {
+                } else if (isButtonGroupList) {
                     callback.handleEmptyButtonGroupDefinition();
+                } else {
+                    callback.handleMultipleDeviceDefinition(List.of());
                 }
                 return;
             }
@@ -245,6 +252,8 @@ public class LeapMessageParser {
             logger.trace("MessageBodyType: {}", messageBodyType);
             JsonObject body = message.get("Body").getAsJsonObject();
 
+            // The tag of the request that this response completes; later pages carry tags of the binding's own
+            String requestTag = earlier != null ? earlier.requestTag() : clientTag;
             if (pageable) {
                 PagedBody pages = earlier;
                 earlier = null;
@@ -257,7 +266,12 @@ public class LeapMessageParser {
                 logger.debug("Response for {} holds only the first page; further pages are not requested",
                         headerObj.url);
             }
-            dispatchBody(messageBodyType, body);
+            if ("MultipleDeviceDefinition".equals(messageBodyType) && Request.THIS_DEVICE_URL.equals(headerObj.url)) {
+                // The bridge echoes the request URL, the only thing that tells this list from the full device list
+                callback.handleThisDeviceDefinition(parseBodyMultiple(body, "Devices", Device.class));
+                return;
+            }
+            dispatchBody(messageBodyType, body, requestTag);
         } catch (JsonParseException | IllegalStateException | UnsupportedOperationException e) {
             logger.debug("Error parsing message: {}", e.getMessage());
             if (earlier != null) {
@@ -268,7 +282,11 @@ public class LeapMessageParser {
         }
     }
 
-    private void dispatchBody(String messageBodyType, JsonObject body) {
+    /**
+     * @param requestTag the tag of the request that the body answers in full, or null if the body is a push, an
+     *            untagged response or a part of a list
+     */
+    private void dispatchBody(String messageBodyType, JsonObject body, @Nullable String requestTag) {
         switch (messageBodyType) {
             case "OnePingResponse":
                 parseOnePingResponse(body);
@@ -284,6 +302,15 @@ public class LeapMessageParser {
                 break;
             case "OneButtonStatusEvent":
                 parseOneButtonStatusEvent(body);
+                break;
+            case "OneAwayStatus":
+                parseOneAwayStatus(body);
+                break;
+            case "OneDeviceStatus":
+                parseOneDeviceStatus(body);
+                break;
+            case "MultipleDeviceStatus":
+                parseMultipleDeviceStatus(body, requestTag);
                 break;
             case "MultipleAreaDefinition":
                 parseMultipleAreaDefinition(body);
@@ -356,8 +383,9 @@ public class LeapMessageParser {
         }
 
         String nextTag = PAGE_TAG_PREFIX + UUID.randomUUID();
-        pagedBodies.put(nextTag,
-                new PagedBody(messageBodyType, list.getKey(), items, pageSize, clock.instant().plus(PAGE_TIMEOUT)));
+        String requestTag = earlier != null ? earlier.requestTag() : header.clientTag;
+        pagedBodies.put(nextTag, new PagedBody(messageBodyType, list.getKey(), items, pageSize,
+                clock.instant().plus(PAGE_TIMEOUT), requestTag));
         logger.trace("Requesting next page of {} after {} objects", url, items.size());
         JsonObject nextPaging = paging.getAsJsonObject().deepCopy();
         // Clients in captured traffic always send a page size beside the token
@@ -385,10 +413,12 @@ public class LeapMessageParser {
     private void dispatchPages(PagedBody pages) {
         JsonObject body = new JsonObject();
         body.add(pages.member(), pages.items());
-        dispatchBody(pages.messageBodyType(), body);
+        // Only the pages received so far, so not the complete answer to the request
+        dispatchBody(pages.messageBodyType(), body, null);
     }
 
-    private record PagedBody(String messageBodyType, String member, JsonArray items, int pageSize, Instant deadline) {
+    private record PagedBody(String messageBodyType, String member, JsonArray items, int pageSize, Instant deadline,
+            @Nullable String requestTag) {
     }
 
     private @Nullable <T extends AbstractMessageBody> T parseBodySingle(JsonObject messageBody, String memberName,
@@ -453,6 +483,30 @@ public class LeapMessageParser {
         ButtonStatus buttonStatus = parseBodySingle(messageBody, "ButtonStatus", ButtonStatus.class);
         if (buttonStatus != null) {
             callback.handleButtonStatus(buttonStatus);
+        }
+    }
+
+    private void parseOneAwayStatus(JsonObject messageBody) {
+        AwayStatus awayStatus = parseBodySingle(messageBody, "AwayStatus", AwayStatus.class);
+        if (awayStatus != null) {
+            callback.handleAwayStatus(awayStatus);
+        }
+    }
+
+    private void parseOneDeviceStatus(JsonObject messageBody) {
+        DeviceStatus deviceStatus = parseBodySingle(messageBody, "DeviceStatus", DeviceStatus.class);
+        if (deviceStatus != null) {
+            callback.handleDeviceStatus(deviceStatus);
+        }
+    }
+
+    private void parseMultipleDeviceStatus(JsonObject messageBody, @Nullable String requestTag) {
+        List<DeviceStatus> statuses = parseBodyMultiple(messageBody, "DeviceStatuses", DeviceStatus.class);
+        if (requestTag != null && requestTag.startsWith(Request.DEVICE_STATUS_TAG_PREFIX)) {
+            callback.handleDeviceStatuses(statuses);
+        } else {
+            // A push lists only the devices that changed, so it says nothing about the devices it leaves out
+            statuses.forEach(callback::handleDeviceStatus);
         }
     }
 

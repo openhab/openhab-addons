@@ -22,6 +22,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import javax.measure.quantity.Power;
 
@@ -43,6 +44,7 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
+import com.google.gson.annotations.SerializedName;
 
 /**
  * The {@link FroniusBatteryControl} is responsible for controlling the battery of Fronius hybrid inverters through the
@@ -58,6 +60,8 @@ public class FroniusBatteryControl {
     private static final String BATTERIES_ENDPOINT = "/config/batteries";
     private static final String NIGHT_PRESERVATION_LIMIT_ENDPOINT = "/commands/GetNightPreservationLimit";
 
+    private static final CapacityBounds DEFAULT_BACKUP_RESERVED_CAPACITY_BOUNDS = new CapacityBounds(5, 100);
+
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
     private static final LocalTime BEGIN_OF_DAY = LocalTime.of(0, 0);
@@ -70,6 +74,9 @@ public class FroniusBatteryControl {
     private final URI timeOfUseUri;
     private final URI batteriesUri;
     private final URI nightPreservationLimitUri;
+    private volatile @Nullable CapacityBounds backupReservedCapacityBounds;
+    private volatile Consumer<CapacityBounds> backupReservedCapacityBoundsListener = bounds -> {
+    };
 
     /**
      * Creates a new instance of {@link FroniusBatteryControl}.
@@ -89,6 +96,16 @@ public class FroniusBatteryControl {
         this.timeOfUseUri = URI.create(baseUri + TIME_OF_USE_ENDPOINT);
         this.batteriesUri = URI.create(baseUri + BATTERIES_ENDPOINT);
         this.nightPreservationLimitUri = URI.create(baseUri + NIGHT_PRESERVATION_LIMIT_ENDPOINT);
+    }
+
+    /**
+     * Sets the listener which is notified each time the bounds of the backup reserved capacity have been read from the
+     * inverter.
+     *
+     * @param listener the listener to notify
+     */
+    public void setBackupReservedCapacityBoundsListener(Consumer<CapacityBounds> listener) {
+        this.backupReservedCapacityBoundsListener = listener;
     }
 
     private static URI getBaseUri(SemverVersion firmwareVersion, String scheme, String hostname) {
@@ -393,6 +410,7 @@ public class FroniusBatteryControl {
      */
     public BatterySettings getBatterySettings() throws FroniusCommunicationException, FroniusUnauthorizedException {
         String responseString = configApiClient.executeRequest(endpoint, HttpMethod.GET, batteriesUri, null);
+        storeBackupReservedCapacityBounds(responseString);
         BatteriesConfig config;
         try {
             config = gson.fromJson(responseString, BatteriesConfig.class);
@@ -421,18 +439,63 @@ public class FroniusBatteryControl {
      *
      * @param percent the reserved battery capacity for backup power
      * @throws FroniusCommunicationException when an error occurs during communication with the inverter
-     * @throws IllegalArgumentException when percent is not in [10,95]
+     * @throws IllegalArgumentException when percent is outside the bounds published by the inverter, or outside
+     *             [5,100] if the inverter does not publish any
      * @throws FroniusUnauthorizedException when login failed due to invalid credentials
      */
     public void setBackupReservedCapacity(int percent)
             throws FroniusCommunicationException, FroniusUnauthorizedException {
-        if (percent < 10 || percent > 95) {
-            throw new IllegalArgumentException("invalid percent value: " + percent + " (must be in [10,95])");
+        CapacityBounds bounds = getBackupReservedCapacityBounds();
+        if (percent < bounds.lowerBound() || percent > bounds.upperBound()) {
+            throw new IllegalArgumentException("invalid percent value: " + percent + " (must be in ["
+                    + bounds.lowerBound() + "," + bounds.upperBound() + "])");
         }
 
         postConfig(batteriesUri, Map.of(BACKUP_RESERVED_CAPACITY_PARAMETER, percent),
                 BACKUP_RESERVED_CAPACITY_PARAMETER);
         logger.trace("Backup Reserved Capacity setting set successfully");
+    }
+
+    private CapacityBounds getBackupReservedCapacityBounds()
+            throws FroniusCommunicationException, FroniusUnauthorizedException {
+        CapacityBounds bounds = backupReservedCapacityBounds;
+        if (bounds != null) {
+            return bounds;
+        }
+        try {
+            storeBackupReservedCapacityBounds(
+                    configApiClient.executeRequest(endpoint, HttpMethod.GET, batteriesUri, null));
+        } catch (FroniusCommunicationException e) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw e;
+            }
+            logger.debug("Failed to read the bounds of the backup reserved capacity", e);
+        }
+        bounds = backupReservedCapacityBounds;
+        return bounds != null ? bounds : DEFAULT_BACKUP_RESERVED_CAPACITY_BOUNDS;
+    }
+
+    private void storeBackupReservedCapacityBounds(String responseString) {
+        BackupReservedConfig config;
+        try {
+            config = gson.fromJson(responseString, BackupReservedConfig.class);
+        } catch (JsonSyntaxException jse) {
+            logger.debug("Failed to parse the bounds of the backup reserved capacity", jse);
+            return;
+        }
+        ParameterMeta meta = config == null ? null : config.meta();
+        Validators validators = meta == null ? null : meta.validators();
+        Validator validator = validators == null ? null : validators.defaultValidator();
+        Ranges ranges = validator == null ? null : validator.ranges();
+        Range range = ranges == null ? null : ranges.defaultRange();
+        Integer lowerBound = range == null ? null : range.lowerBound();
+        Integer upperBound = range == null ? null : range.upperBound();
+        if (lowerBound == null || upperBound == null || lowerBound < 0 || upperBound > 100 || lowerBound > upperBound) {
+            return;
+        }
+        CapacityBounds bounds = new CapacityBounds(lowerBound, upperBound);
+        backupReservedCapacityBounds = bounds;
+        backupReservedCapacityBoundsListener.accept(bounds);
     }
 
     /**
@@ -512,6 +575,29 @@ public class FroniusBatteryControl {
     }
 
     private record NightPreservationLimitResponse(@Nullable NightPreservationLimitResult resultData) {
+    }
+
+    /** Bounds of a battery setting as published by the inverter (in percent). */
+    public record CapacityBounds(int lowerBound, int upperBound) {
+    }
+
+    private record BackupReservedConfig(
+            @SerializedName("_" + BACKUP_RESERVED_CAPACITY_PARAMETER + "_meta") @Nullable ParameterMeta meta) {
+    }
+
+    private record ParameterMeta(@Nullable Validators validators) {
+    }
+
+    private record Validators(@SerializedName("default") @Nullable Validator defaultValidator) {
+    }
+
+    private record Validator(@Nullable Ranges ranges) {
+    }
+
+    private record Ranges(@SerializedName("default_range") @Nullable Range defaultRange) {
+    }
+
+    private record Range(@Nullable Integer lowerBound, @Nullable Integer upperBound) {
     }
 
     /** Battery settings from the inverter's battery configuration (SoC values in percent). */

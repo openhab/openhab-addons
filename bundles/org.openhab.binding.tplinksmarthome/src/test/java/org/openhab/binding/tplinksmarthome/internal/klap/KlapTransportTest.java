@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -37,6 +38,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.tplinksmarthome.internal.ConnectionClosedException;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -142,6 +144,26 @@ class KlapTransportTest {
     }
 
     @Test
+    void sendsNothingAfterClose() throws IOException {
+        transport.login();
+        transport.close();
+
+        assertThrows(ConnectionClosedException.class, () -> transport.exchange(REQUEST));
+        assertThat(device.handshakes.get(), is(1));
+        assertThat(device.requests.isEmpty(), is(true));
+    }
+
+    @Test
+    void sendsNothingWhenClosedAfterTheClosedCheck() {
+        // close() runs after the request passed the closed check, while send() queues it
+        httpClient.getRequestListeners().addQueuedListener(request -> transport.close());
+
+        assertThrows(ConnectionClosedException.class, () -> transport.exchange(REQUEST));
+        assertThat(device.handshake1Cookies.isEmpty(), is(true));
+        assertThat(device.requests.isEmpty(), is(true));
+    }
+
+    @Test
     void sendsOnlyItsOwnSessionCookie() throws IOException {
         transport.exchange(REQUEST);
         device.rejectRequests.set(1);
@@ -172,7 +194,10 @@ class KlapTransportTest {
         } finally {
             device.holdRequests.countDown();
         }
-        assertThat(exchange.get(10, TimeUnit.SECONDS), is(RESPONSE));
+        // The aborted exchange drops the reply that the device still sent
+        ExecutionException failure = assertThrows(ExecutionException.class, () -> exchange.get(10, TimeUnit.SECONDS));
+        Throwable cause = failure.getCause();
+        assertThat(cause != null && cause.getCause() instanceof ConnectionClosedException, is(true));
     }
 
     @Test

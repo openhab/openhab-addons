@@ -12,11 +12,15 @@
  */
 package org.openhab.binding.freeathome.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BRIDGE_TYPE_UID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.DEVICE_TYPE_UID;
@@ -29,7 +33,9 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.openhab.binding.freeathome.internal.datamodel.FreeAtHomeDeviceDescription;
 import org.openhab.binding.freeathome.internal.type.FreeAtHomeChannelTypeProvider;
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
@@ -37,11 +43,14 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
@@ -49,6 +58,7 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.types.RefreshType;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
@@ -80,6 +90,19 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
             "inputs": { "idp0000": { "pairingID": 32 }, "idp0001": { "pairingID": 33 } },
             "outputs": { "odp0001": { "pairingID": 288 } }
             """;
+
+    private static final String COLOR_TEMPERATURE_LAMP = """
+            "functionID": "40", "displayName": "Lamp",
+            "inputs": { "idp0007": { "pairingID": 22 } }, "outputs": { "odp0003": { "pairingID": 280 } }
+            """;
+    private static final ChannelUID COLOR_TEMPERATURE_CHANNEL = new ChannelUID(DEVICE_UID, "ch0000",
+            "color-temperature");
+    private static final String SWITCH_ACTUATOR = """
+            "functionID": "7", "displayName": "Switch",
+            "inputs": { "idp0000": { "pairingID": 1 }, "idp0003": { "pairingID": 4 } },
+            "outputs": { "odp0000": { "pairingID": 256 }, "odp0001": { "pairingID": 257 } }
+            """;
+    private static final ChannelUID SWITCH_CHANNEL = new ChannelUID(DEVICE_UID, "ch0000", "switch-on-off");
 
     private @NonNullByDefault({}) Thing thing;
     private @NonNullByDefault({}) Bridge bridge;
@@ -122,9 +145,14 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
 
     private void initialize(String channel, List<Channel> existingChannels)
             throws FreeAtHomeHttpCommunicationException {
+        initialize("TP", channel, existingChannels);
+    }
+
+    private void initialize(String interfaceName, String channel, List<Channel> existingChannels)
+            throws FreeAtHomeHttpCommunicationException {
         FreeAtHomeDeviceDescription description = new FreeAtHomeDeviceDescription(JsonParser.parseString("""
-                { "%s": { "interface": "TP", "displayName": "device", "channels": { "ch0000": { %s } } } }
-                """.formatted(DEVICE_ID, channel)).getAsJsonObject(), DEVICE_ID);
+                { "%s": { "interface": "%s", "displayName": "device", "channels": { "ch0000": { %s } } } }
+                """.formatted(DEVICE_ID, interfaceName, channel)).getAsJsonObject(), DEVICE_ID);
         when(bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID)).thenReturn(description);
         when(thing.getChannels()).thenReturn(existingChannels);
 
@@ -198,6 +226,43 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @Test
+    public void colorTemperatureUsesTheSystemChannelType() throws FreeAtHomeHttpCommunicationException {
+        initialize(COLOR_TEMPERATURE_LAMP, List.of());
+
+        assertEquals(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR_TEMPERATURE,
+                handler.getThing().getChannels().get(0).getChannelTypeUID());
+    }
+
+    @Test
+    public void colorTemperatureEventIsReportedOnTheScaleOfOpenHab() throws FreeAtHomeHttpCommunicationException {
+        initialize(COLOR_TEMPERATURE_LAMP, List.of());
+
+        handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/odp0003", "13");
+
+        verify(callback).stateUpdated(COLOR_TEMPERATURE_CHANNEL, new PercentType(87));
+    }
+
+    @Test
+    public void colorTemperatureCommandIsSentOnTheScaleOfTheSysAp() throws FreeAtHomeHttpCommunicationException {
+        initialize(COLOR_TEMPERATURE_LAMP, List.of());
+
+        handler.handleCommand(COLOR_TEMPERATURE_CHANNEL, new PercentType(100));
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0007", "0");
+        verify(callback).stateUpdated(COLOR_TEMPERATURE_CHANNEL, new PercentType(100));
+    }
+
+    @Test
+    public void relativeColorTemperatureCommandIsIgnored() throws FreeAtHomeHttpCommunicationException {
+        initialize(COLOR_TEMPERATURE_LAMP, List.of());
+        clearInvocations(bridgeHandler);
+
+        handler.handleCommand(COLOR_TEMPERATURE_CHANNEL, IncreaseDecreaseType.INCREASE);
+
+        verifyNoInteractions(bridgeHandler);
+    }
+
+    @Test
     public void movementEventUpdatesBothShutterChannels() throws FreeAtHomeHttpCommunicationException {
         initialize(SHUTTER_ACTUATOR, List.of());
 
@@ -205,5 +270,78 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
 
         verify(callback).stateUpdated(MOVE_CHANNEL, UpDownType.UP);
         verify(callback).stateUpdated(ADJUST_CHANNEL, UpDownType.UP);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "1, ON", "0, OFF" })
+    public void sceneIsConfirmedBeforeTheVirtualSwitchChanges(String value, OnOffType state)
+            throws FreeAtHomeHttpCommunicationException {
+        initialize("vdev:installer@example.org", SWITCH_ACTUATOR, List.of());
+
+        handler.onSceneTriggered(sceneOutputs("ch0000", "odp0000", value));
+
+        InOrder order = inOrder(bridgeHandler, callback);
+        order.verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "odp0000", value);
+        order.verify(callback).stateUpdated(SWITCH_CHANNEL, state);
+    }
+
+    @Test
+    public void sceneLeavesTheMeasuredTemperatureOfAVirtualDevice() throws FreeAtHomeHttpCommunicationException {
+        initialize("vdev:installer@example.org", """
+                "functionID": "23", "displayName": "RTC",
+                "inputs": {}, "outputs": { "odp0010": { "pairingID": 304 } }
+                """, List.of());
+        forgetInitialization();
+
+        handler.onSceneTriggered(sceneOutputs("ch0000", "odp0010", "21.5"));
+
+        verifyNoInteractions(callback, bridgeHandler);
+    }
+
+    @Test
+    public void sceneLeavesPhysicalDeviceToItsOwnReport() throws FreeAtHomeHttpCommunicationException {
+        initialize(SWITCH_ACTUATOR, List.of());
+        forgetInitialization();
+
+        handler.onSceneTriggered(sceneOutputs("ch0000", "idp0000", "1"));
+
+        verifyNoInteractions(callback, bridgeHandler);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "ch0001, odp0000", "ch0000, odp0001" })
+    public void sceneForAnotherOutputIsIgnored(String channelId, String datapointId)
+            throws FreeAtHomeHttpCommunicationException {
+        initialize("vdev:installer@example.org", SWITCH_ACTUATOR, List.of());
+        forgetInitialization();
+
+        handler.onSceneTriggered(sceneOutputs(channelId, datapointId, "1"));
+
+        verifyNoInteractions(callback, bridgeHandler);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "{ \"ch0000\": null }", "{ \"ch0000\": { \"outputs\": [] } }",
+            "{ \"ch0000\": { \"outputs\": { \"odp0000\": {} } } }",
+            "{ \"ch0000\": { \"outputs\": { \"odp0000\": { \"value\": null } } } }",
+            "{ \"ch0000\": { \"outputs\": { \"odp0000\": { \"value\": \"\" } } } }" })
+    public void sceneWithoutValueIsIgnored(String channels) throws FreeAtHomeHttpCommunicationException {
+        initialize("vdev:installer@example.org", SWITCH_ACTUATOR, List.of());
+        forgetInitialization();
+
+        handler.onSceneTriggered(JsonParser.parseString(channels).getAsJsonObject());
+
+        verifyNoInteractions(callback, bridgeHandler);
+    }
+
+    private void forgetInitialization() {
+        clearInvocations(callback);
+        clearInvocations(bridgeHandler);
+    }
+
+    private static JsonObject sceneOutputs(String channelId, String datapointId, String value) {
+        return JsonParser.parseString("""
+                { "%s": { "outputs": { "%s": { "value": "%s", "pairingID": 256 } } } }
+                """.formatted(channelId, datapointId, value)).getAsJsonObject();
     }
 }

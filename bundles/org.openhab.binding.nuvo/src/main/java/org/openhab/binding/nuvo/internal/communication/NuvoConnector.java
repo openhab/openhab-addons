@@ -426,6 +426,11 @@ public abstract class NuvoConnector {
                 // pull out the remainder of the message: button #, action, menuid, itemid, itemidx
                 String[] buttonSplit = matcher.group(3).split(COMMA);
 
+                if (buttonSplit.length < 3 || (buttonSplit.length < 4 && !ZERO.equals(buttonSplit[2]))) {
+                    logger.debug("Ignoring incomplete button message: {}", message);
+                    return;
+                }
+
                 // second field is button action, only send DOWNUP (0) or DOWN (1), ignore UP (2)
                 if (ZERO.equals(buttonSplit[1]) || ONE.equals(buttonSplit[1])) {
                     // a button in a menu was pressed, send 'menuid,itemidx'

@@ -245,7 +245,7 @@ public class OpenWeatherMapOneCallForecastHandler extends AbstractOpenWeatherMap
 
         // --- One Call 3.0 hourly data (0–48 h) ---
         OpenWeatherMapOneCallAPIData localOneCall = oneCallData;
-        if (localOneCall != null && !localOneCall.getHourly().isEmpty()) {
+        if (localOneCall != null && localOneCall.getHourly() != null && !localOneCall.getHourly().isEmpty()) {
             List<Hourly> hourlyList = localOneCall.getHourly();
             for (Hourly slot : hourlyList) {
                 timeSeries.add(Instant.ofEpochSecond(slot.getDt()), getOneCallHourlyState(channelId, slot));
