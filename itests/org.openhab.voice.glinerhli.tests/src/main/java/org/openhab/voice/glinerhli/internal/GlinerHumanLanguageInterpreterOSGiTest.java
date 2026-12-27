@@ -289,6 +289,29 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
     }
 
     @Test
+    public void switchesNoLockWithoutAKeyword() {
+        registerFrontDoorLock();
+        GlinerHumanLanguageInterpreter interpreter = createLockInterpreter(Intent.TURN_OFF);
+        // Names no action, so only the classifier says to switch the lock off
+        InterpretationException e = assertThrows(InterpretationException.class,
+                () -> interpreter.interpret(Locale.ENGLISH, "Front door lock"));
+        assertEquals("A lock can only be locked or unlocked.", e.getMessage());
+        assertTrue(eventPublisher.getCommandEvents().isEmpty());
+    }
+
+    @Test
+    public void declinesItemsTaggedAsLockByDefault() {
+        NumberItem lock = new NumberItem(FRONT_DOOR_LOCK);
+        lock.setLabel("Front Door Lock");
+        lock.addTag("Lock");
+        registerItems(new TestItemProvider().add(lock));
+
+        // It is not a switch and has no option to lock or unlock, but may operate the lock
+        assertLockDisabled(new ParsedUtterance(Intent.SET_VALUE, 0.92f, "front door lock", null, "0", false),
+                "Set the front door lock to 0");
+    }
+
+    @Test
     public void operatesNoLockByDefault() throws InterpretationException {
         GroupItem devices = new GroupItem("IT_Porch_Devices", new SwitchItem("base"));
         devices.setLabel("Porch Devices");

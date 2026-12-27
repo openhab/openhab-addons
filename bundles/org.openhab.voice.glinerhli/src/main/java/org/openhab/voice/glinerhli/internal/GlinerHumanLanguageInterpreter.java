@@ -433,11 +433,12 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
     /**
      * Returns whether a command to the item may operate a lock. Groups forward commands to their members.
      *
-     * @param orPointOfLock whether any point of a lock's equipment counts, as it may operate the lock without being
-     *            tagged as one. Used while lock commands are disabled, where declining too much is the safe side.
+     * @param orPartOfLock whether any item tagged as a lock and any point of a lock's equipment counts, as it may
+     *            operate the lock without being a switch or tagged as one. Used while lock commands are disabled, where
+     *            declining too much is the safe side.
      */
-    private boolean reachesLock(Item item, Locale locale, boolean orPointOfLock) {
-        Predicate<Item> isLock = candidate -> isLock(candidate, locale) || (orPointOfLock && isPointOfLock(candidate));
+    private boolean reachesLock(Item item, Locale locale, boolean orPartOfLock) {
+        Predicate<Item> isLock = candidate -> isLock(candidate, locale) || (orPartOfLock && isPartOfLock(candidate));
         return isLock.test(item)
                 || (item instanceof GroupItem group && group.getAllMembers().stream().anyMatch(isLock));
     }
@@ -450,7 +451,10 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
         return ItemCapabilities.supports(Intent.LOCK, item) || CommandMapper.hasLockOption(item, locale);
     }
 
-    private boolean isPointOfLock(Item item) {
+    private boolean isPartOfLock(Item item) {
+        if (item.getTags().contains("Lock")) {
+            return true;
+        }
         Item equipment = semanticHierarchy.parentEquipment(item);
         return equipment != null && equipment.getTags().contains("Lock");
     }
@@ -559,8 +563,11 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
             float similarityThreshold = (float) currentConfig.similarityThreshold;
             List<ScoredItem> matches = engines.itemIndex().search(parsed, text, locale, SEARCH_TOP_K, speakerLocation);
             if ((parsed.intent() == Intent.TURN_ON || parsed.intent() == Intent.TURN_OFF)
-                    && areLocks(selectTargets(parsed, matches, similarityThreshold), locale)) {
-                // Switching a lock is a request to lock or unlock, so the stricter selection applies as well
+                    && areLocks(selectTargets(parsed, matches, similarityThreshold), locale)
+                    && parsed.intent() == LanguageRegistry.forLocale(locale).resolveFallbackIntent(null, parsed.value(),
+                            text)) {
+                // Switching a lock is a request to lock or unlock, so the stricter selection applies as well. As for
+                // those, a keyword must confirm the classified intent. Otherwise the request is declined later on.
                 parsed = new ParsedUtterance(parsed.intent() == Intent.TURN_ON ? Intent.LOCK : Intent.UNLOCK,
                         parsed.intentScore(), parsed.device(), parsed.location(), parsed.value(), parsed.isAllScope());
                 matches = engines.itemIndex().search(parsed, text, locale, SEARCH_TOP_K, speakerLocation);

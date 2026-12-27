@@ -99,7 +99,7 @@ The interpreter can lock and unlock doors, e.g. "Unlock the front door", if you 
 It does so right away, without asking for a confirmation, so a misheard request can unlock your doors.
 
 By default, every request that would operate a lock is declined, e.g. also "Turn off the front door lock", or switching a group that contains a lock.
-This includes every Item of an equipment tagged `Lock`, e.g. a switch for automatic locking.
+This includes every Item tagged `Lock` and every Item of an equipment tagged `Lock`, e.g. a switch for automatic locking.
 
 These Items can be locked and unlocked:
 
