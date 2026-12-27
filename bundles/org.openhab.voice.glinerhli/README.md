@@ -15,6 +15,7 @@ It handles the common smart home requests quickly and locally, and when it is no
 - About 400 MB of free disk space for the AI models, and enough free memory to load them.
   The models are downloaded automatically from Hugging Face when the add-on starts for the first time, which needs an internet connection once.
 - A 64-bit system supported by [ONNX Runtime](https://onnxruntime.ai/).
+  A Raspberry Pi 5 or better is recommended: interpreting a request takes about 0.3 seconds there, compared to about 1.4 seconds on a Raspberry Pi 4.
 
 ## Getting Started
 
