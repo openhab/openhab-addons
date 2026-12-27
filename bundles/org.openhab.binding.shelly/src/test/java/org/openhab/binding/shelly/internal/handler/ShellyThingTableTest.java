@@ -288,4 +288,13 @@ public class ShellyThingTableTest {
         InetSocketAddress addr = new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), CLIENT_PORT);
         assertThat(table.findThing(addr), is(client));
     }
+
+    @Test
+    void addressWithPortRoutedToClientNotYetResolved() throws UnknownHostException {
+        ShellyThingInterface client = stubThing(CLIENT_KEY);
+        ShellyThingTable table = tableWithClientFirst(client, configuredThing(0));
+
+        InetSocketAddress addr = new InetSocketAddress(InetAddress.getByName(GATEWAY_IP), CLIENT_PORT);
+        assertThat(table.findThing(addr), is(client));
+    }
 }

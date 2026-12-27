@@ -113,9 +113,10 @@ public class ShellyThingTable {
     /**
      * Look up a Thing by socket address.
      * <p>
-     * Devices behind a range extender share its IP, so the configured addresses are compared first: a Thing
-     * configured with exactly this IP and port wins, otherwise one configured with this IP and no port. If no Thing
-     * has either configuration, any Thing at this IP can be returned, whatever its port.
+     * Devices behind a range extender share its IP, so the port decides. In order of preference: a Thing configured
+     * with exactly this IP and port, a Thing answering to the text {@code IP:port} (its address may not be resolved
+     * yet), a Thing configured with this IP and no port. Failing all of these, any Thing at this IP can be returned,
+     * whatever its port.
      */
     public @Nullable ShellyThingInterface findThing(InetSocketAddress socketAddr) {
         InetAddress addr = socketAddr.getAddress();
@@ -123,20 +124,23 @@ public class ShellyThingTable {
             return null;
         }
         int port = socketAddr.getPort();
-        for (InetSocketAddress configured : List.of(socketAddr, new InetSocketAddress(addr, 0))) {
-            for (ShellyThingInterface thing : getAll().values()) {
-                if (configured.equals(thing.getApiConfig().getDeviceSocketAddress())) {
-                    return thing;
-                }
+        ShellyThingInterface result = findByConfiguredAddress(socketAddr);
+        if (result == null && port > 0) {
+            result = findThing(addr.getHostAddress() + ":" + port);
+        }
+        if (result == null) {
+            result = findByConfiguredAddress(new InetSocketAddress(addr, 0));
+        }
+        return result != null ? result : findThing(addr.getHostAddress());
+    }
+
+    private @Nullable ShellyThingInterface findByConfiguredAddress(InetSocketAddress socketAddr) {
+        for (ShellyThingInterface thing : getAll().values()) {
+            if (socketAddr.equals(thing.getApiConfig().getDeviceSocketAddress())) {
+                return thing;
             }
         }
-        if (port > 0) {
-            ShellyThingInterface result = findThing(addr.getHostAddress() + ":" + port);
-            if (result != null) {
-                return result;
-            }
-        }
-        return findThing(addr.getHostAddress());
+        return null;
     }
 
     public ShellyThingInterface getThing(String key) {
