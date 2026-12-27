@@ -31,12 +31,12 @@ Bouncy Castle (org.bouncycastle:bcprov-jdk18on, bcpkix-jdk18on, bcutil-jdk18on)
 * Project: https://www.bouncycastle.org/
 * Source:  https://github.com/bcgit/bc-java
 
-The following libraries are installed as separate bundles by the add-on's Karaf feature.
-
-Jackson (com.fasterxml.jackson.core:jackson-core, jackson-databind, com.fasterxml.jackson.module:jackson-module-jakarta-xmlbind-annotations)
+Jackson (com.fasterxml.jackson.core:jackson-annotations, jackson-core, jackson-databind, com.fasterxml.jackson.module:jackson-module-jakarta-xmlbind-annotations)
 * License: Apache 2.0 License
 * Project: https://github.com/FasterXML/jackson
 * Source:  https://github.com/FasterXML/jackson-databind
+
+The following libraries are installed as separate bundles by the add-on's Karaf feature.
 
 JAXB Tools plugins runtime (org.jvnet.jaxb:jaxb-plugins-runtime)
 * License: BSD-style License
