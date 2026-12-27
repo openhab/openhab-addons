@@ -36,7 +36,6 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.InputStreamResponseListener;
@@ -394,7 +393,7 @@ public class ModelManager {
             request.abort(e);
             throw new IOException("Timed out waiting for a response from " + uri, e);
         } catch (ExecutionException e) {
-            Throwable cause = e.getCause() != null ? e.getCause() : e;
+            Throwable cause = Objects.requireNonNullElse(e.getCause(), e);
             throw new IOException("Failed to download " + uri + ": " + cause.getMessage(), cause);
         } catch (IOException | InterruptedException e) {
             request.abort(e);
@@ -449,11 +448,10 @@ public class ModelManager {
             return false;
         }
         try (Reader reader = Files.newBufferedReader(configJsonPath)) {
-            @Nullable
-            TransformersJsModelConfigDTO config = GSON.fromJson(reader, TransformersJsModelConfigDTO.class);
-            TransformersJsModelConfigDTO.TransformersJsConfig jsConfig = config != null ? config.transformersJsConfig
-                    : null;
-            if (jsConfig != null && jsConfig.useExternalDataFormat instanceof JsonObject externalMap) {
+            // Gson returns null for an empty file or a JSON null
+            if (GSON.fromJson(reader, TransformersJsModelConfigDTO.class) instanceof TransformersJsModelConfigDTO config
+                    && config.transformersJsConfig instanceof TransformersJsModelConfigDTO.TransformersJsConfig jsConfig
+                    && jsConfig.useExternalDataFormat instanceof JsonObject externalMap) {
                 String fileName = Path.of(normalizedRepoRelPath).getFileName().toString();
                 JsonElement byName = externalMap.get(fileName);
                 JsonElement entry = byName != null ? byName : externalMap.get(normalizedRepoRelPath);

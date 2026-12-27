@@ -402,7 +402,8 @@ public class GlinerHumanLanguageInterpreter implements HumanLanguageInterpreter 
                     i18n.getText(locale, "glinerhli.error.no_command_executed", "No command could be executed."));
         }
         Map<Command, List<Item>> itemsByCommand = new LinkedHashMap<>();
-        commands.forEach((item, command) -> itemsByCommand.computeIfAbsent(command, c -> new ArrayList<>()).add(item));
+        commands.forEach((item, command) -> Objects
+                .requireNonNull(itemsByCommand.computeIfAbsent(command, c -> new ArrayList<>())).add(item));
         // Toggling items in different states would switch some on and others off, which is rarely what is meant
         if (parsed.intent() == Intent.TOGGLE && itemsByCommand.size() > 1) {
             String names = commands.keySet().stream().map(spokenNames::nameOf).collect(Collectors.joining(", "));

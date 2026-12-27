@@ -531,7 +531,7 @@ final class ItemRanker {
         // So the items are compared with the best of them, not with the group.
         Candidate best = sortedCandidates.stream()
                 .filter(candidate -> !ItemSupport.isAggregatingGroup(candidate.scored().item())).findFirst()
-                .orElse(sortedCandidates.getFirst());
+                .orElseGet(sortedCandidates::getFirst);
         float cutoff = best.scored().score() - ALL_SCOPE_SIMILARITY_MARGIN;
         List<Candidate> matches = new ArrayList<>();
         for (Candidate candidate : sortedCandidates) {

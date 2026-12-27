@@ -12,7 +12,8 @@
  */
 /**
  * Model files: local storage, path validation, download from Hugging Face, model metadata such as
- * {@link Gliner2ConfigDTO}, and loading into ONNX Runtime sessions and Hugging Face tokenizers.
+ * {@link org.openhab.voice.glinerhli.internal.model.dto.Gliner2ConfigDTO}, and loading into ONNX Runtime sessions and
+ * Hugging Face tokenizers.
  * <p>
  * {@link ModelManager} resolves and downloads the model files, {@link ModelPaths} keeps paths from configuration and
  * metadata inside their model directory, and {@link OnnxRuntimeSupport} provides the loading and lifecycle helpers
@@ -21,5 +22,3 @@
  * @author Florian Hotze - Initial contribution
  */
 package org.openhab.voice.glinerhli.internal.model;
-
-import org.openhab.voice.glinerhli.internal.model.dto.Gliner2ConfigDTO;

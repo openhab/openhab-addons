@@ -795,7 +795,8 @@ public class CommandMapper {
             case UpDownType upDown ->
                 upDown == UpDownType.UP ? i18n.getText(locale, "glinerhli.confirm.opened", "Opened {0}.", names)
                         : i18n.getText(locale, "glinerhli.confirm.closed", "Closed {0}.", names);
-            case StopMoveType stopMoveType -> i18n.getText(locale, "glinerhli.confirm.stopped", "Stopped {0}.", names);
+            case StopMoveType.STOP, StopMoveType.MOVE ->
+                i18n.getText(locale, "glinerhli.confirm.stopped", "Stopped {0}.", names);
             case PlayPauseType playPause -> playPause == PlayPauseType.PLAY
                     ? i18n.getText(locale, "glinerhli.confirm.playing", "Started playback on {0}.", names)
                     : i18n.getText(locale, "glinerhli.confirm.paused", "Paused {0}.", names);
@@ -806,7 +807,8 @@ public class CommandMapper {
                     ? i18n.getText(locale, "glinerhli.confirm.turned_up", "Turned up {0}.", names)
                     : i18n.getText(locale, "glinerhli.confirm.turned_down", "Turned down {0}.", names);
             // HSBType is a PercentType. Its value would be spoken as the brightness.
-            case HSBType color -> i18n.getText(locale, "glinerhli.confirm.color", "Changed the color of {0}.", names);
+            case PercentType percent when percent instanceof HSBType ->
+                i18n.getText(locale, "glinerhli.confirm.color", "Changed the color of {0}.", names);
             case State state -> i18n.getText(locale, "glinerhli.confirm.set", "Set {0} to {1}.", names,
                     Objects.requireNonNullElseGet(commandOptionLabel(items.getFirst(), command, locale),
                             () -> formatLocalizedStateValue(items.getFirst(), state, locale, zoneId, i18n, true)));
