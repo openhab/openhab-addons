@@ -575,7 +575,7 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
     public void added(Item element) {
         dispatchAsync(() -> {
             indexSingleItem(element.getName());
-            if (hierarchy.isSemanticGroup(element)) {
+            if (element instanceof GroupItem) {
                 reindexItemsBelow(element.getName());
             }
         });
@@ -586,8 +586,7 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
         // Queued like all mutations, so that an indexing task queued before cannot add the item again
         dispatchAsync(() -> {
             index.remove(element.getName());
-            if (hierarchy.isSemanticGroup(element)) {
-                // The members stay indexed, but their documents must no longer name the removed group
+            if (element instanceof GroupItem) {
                 reindexItemsBelow(element.getName());
             }
         });
@@ -597,8 +596,7 @@ public class SemanticItemIndex implements ItemRegistryChangeListener {
     public void updated(Item oldElement, Item element) {
         dispatchAsync(() -> {
             indexSingleItem(element.getName());
-            // A group that is no longer semantic must be removed from its members' documents as well
-            if (hierarchy.isSemanticGroup(oldElement) || hierarchy.isSemanticGroup(element)) {
+            if (oldElement instanceof GroupItem || element instanceof GroupItem) {
                 reindexItemsBelow(element.getName());
             }
         });

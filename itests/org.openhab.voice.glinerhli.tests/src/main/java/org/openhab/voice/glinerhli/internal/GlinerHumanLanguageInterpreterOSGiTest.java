@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -594,6 +595,44 @@ public class GlinerHumanLanguageInterpreterOSGiTest extends AbstractGlinerHliOSG
         Conversation.Message answer = Objects.requireNonNull(conversation.getLastMessage());
         assertEquals(ConversationRole.OPENHAB, answer.role());
         assertEquals(response, answer.content());
+    }
+
+    @Test
+    public void placesItemsThroughGroupsAddedOrRemovedLater() {
+        GroupItem bedroom = new GroupItem("IT_Bedroom");
+        bedroom.setLabel("Bedroom");
+        bedroom.addTag("Bedroom");
+        // Neither a Location nor an Equipment
+        GroupItem bedroomLights = new GroupItem("IT_Bedroom_Lights");
+        bedroomLights.addGroupName("IT_Bedroom");
+
+        SwitchItem readingLight = new SwitchItem("IT_Reading_Light");
+        readingLight.setLabel("Reading Light");
+        readingLight.addTag("Switch");
+        readingLight.addTag("Light");
+        readingLight.addGroupName("IT_Bedroom_Lights");
+
+        TestItemProvider provider = new TestItemProvider().add(bedroom).add(readingLight);
+        registerItems(provider);
+        GlinerHumanLanguageInterpreter interpreter = createInterpreter(
+                stubExtractor(new ParsedUtterance(Intent.TURN_ON, 0.92f, "reading light", "bedroom", null, false)),
+                uniformEmbedder(), new GlinerHliConfiguration());
+        Supplier<String> interpret = () -> {
+            try {
+                return interpreter.interpret(Locale.ENGLISH, "Turn on the reading light in the bedroom");
+            } catch (InterpretationException e) {
+                return "declined";
+            }
+        };
+
+        // The light is in no location yet
+        assertEquals("declined", interpret.get());
+
+        provider.add(bedroomLights);
+        waitForAssert(() -> assertEquals("Turned on Reading Light.", interpret.get()));
+
+        provider.remove(bedroomLights.getName());
+        waitForAssert(() -> assertEquals("declined", interpret.get()));
     }
 
     @Test
