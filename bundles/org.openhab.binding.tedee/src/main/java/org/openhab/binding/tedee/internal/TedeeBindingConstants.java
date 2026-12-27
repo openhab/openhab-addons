@@ -24,6 +24,7 @@ import org.openhab.core.thing.ThingTypeUID;
  * used across the whole binding.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - Keypad and PIN channel constants
  */
 @NonNullByDefault
 public final class TedeeBindingConstants {
@@ -33,8 +34,9 @@ public final class TedeeBindingConstants {
     public static final ThingTypeUID BRIDGE = new ThingTypeUID(ID, "local-bridge");
     public static final ThingTypeUID LOCK = new ThingTypeUID(ID, "lock");
     public static final ThingTypeUID CLOUD = new ThingTypeUID(ID, "cloud-bridge");
+    public static final ThingTypeUID KEYPAD = new ThingTypeUID(ID, "keypad");
 
-    public static final Set<ThingTypeUID> SUPPORTED = Set.of(BRIDGE, CLOUD, LOCK);
+    public static final Set<ThingTypeUID> SUPPORTED = Set.of(BRIDGE, CLOUD, LOCK, KEYPAD);
 
     public static final String C_LOCK = "lock";
     public static final String C_STATE = "state";
@@ -44,6 +46,10 @@ public final class TedeeBindingConstants {
     public static final String C_JAMMED = "jammed";
     public static final String C_CONNECTED = "connected";
     public static final String C_ACTION = "action";
+    public static final String C_KEYPAD_CONNECTED = "keypad-connected";
+    public static final String C_CONNECTED_LOCK = "connected-lock";
+
+    public static final String C_PIN_RESULT = "pin-result";
 
     public static final String C_AUTO_LOCK_ENABLED = "auto-lock-enabled";
     public static final String C_AUTO_LOCK_DELAY = "auto-lock-delay";
