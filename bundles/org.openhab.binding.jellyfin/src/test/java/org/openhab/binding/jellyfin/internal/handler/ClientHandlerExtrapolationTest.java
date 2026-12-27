@@ -132,6 +132,7 @@ class ClientHandlerExtrapolationTest {
 
         extrapolator.start(session);
 
+        verify(exec, never()).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         assertEquals(-1L, extrapolator.getExtrapolatedPositionTicks(),
                 "Extrapolation must not start when session is paused");
     }
@@ -148,6 +149,7 @@ class ClientHandlerExtrapolationTest {
 
         extrapolator.start(session);
 
+        verify(exec, never()).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         assertEquals(-1L, extrapolator.getExtrapolatedPositionTicks(),
                 "Extrapolation must not start without a NowPlayingItem");
     }
