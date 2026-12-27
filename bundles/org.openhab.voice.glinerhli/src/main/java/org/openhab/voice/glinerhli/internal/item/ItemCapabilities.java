@@ -66,7 +66,7 @@ public final class ItemCapabilities {
                         || CoreItemFactory.DIMMER.equals(baseType) || CoreItemFactory.COLOR.equals(baseType);
             case SET_VALUE -> CoreItemFactory.DIMMER.equals(baseType) || CoreItemFactory.ROLLERSHUTTER.equals(baseType)
                     || CoreItemFactory.NUMBER.equals(baseType) || CoreItemFactory.COLOR.equals(baseType)
-                    || (CoreItemFactory.STRING.equals(baseType) && hasDescriptionOptions(effective))
+                    || CoreItemFactory.STRING.equals(baseType)
                     || effective.getAcceptedCommandTypes().contains(PercentType.class)
                     || effective.getAcceptedCommandTypes().contains(DecimalType.class)
                     || effective.getAcceptedCommandTypes().contains(QuantityType.class)
@@ -136,10 +136,10 @@ public final class ItemCapabilities {
     }
 
     /**
-     * Free-text String items (e.g. a weather warning description) are informational; only String items offering
-     * selectable options such as an input source are treated as settable by voice.
+     * @return whether the item offers selectable options, e.g. the inputs of a receiver. Such an item only takes its
+     *         options, while a String item without options takes any text.
      */
-    private static boolean hasDescriptionOptions(Item item) {
+    public static boolean hasDescriptionOptions(Item item) {
         CommandDescription commandDescription = item.getCommandDescription();
         if (commandDescription != null && !commandDescription.getCommandOptions().isEmpty()) {
             return true;

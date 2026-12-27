@@ -269,14 +269,28 @@ class CommandMapperTest {
     }
 
     @Test
-    void rejectsSettingFreeTextStringItems() {
-        StringItem description = new StringItem("WeatherWarning");
-        description.setLabel("Weather Warning");
+    void rejectsValuesThatAreNoOptionOfAStringItem() throws InterpretationException {
+        StringItem input = spy(new StringItem("ReceiverInput"));
+        input.setLabel("Receiver Input");
+        var inputDesc = CommandDescriptionBuilder.create().withCommandOption(new CommandOption("HDMI1", "HDMI 1"))
+                .withCommandOption(new CommandOption("TV", "TV")).build();
+        doReturn(inputDesc).when(input).getCommandDescription();
+        doReturn(inputDesc).when(input).getCommandDescription(Locale.ENGLISH);
 
+        assertEquals(new StringType("HDMI1"), mapper.mapCommand(set("HDMI 1"), input, Locale.ENGLISH));
         InterpretationException e = assertThrows(InterpretationException.class,
-                () -> mapper.mapCommand(new ParsedUtterance(Intent.SET_VALUE, 0.9f, "warning", null, "storm", false),
-                        description, Locale.ENGLISH));
-        assertEquals("Weather Warning cannot be set to a value.", e.getMessage());
+                () -> mapper.mapCommand(set("Netflix"), input, Locale.ENGLISH));
+        assertEquals("Receiver Input has no option 'Netflix'.", e.getMessage());
+    }
+
+    @Test
+    void setsStringItemsWithoutOptionsToTheSpokenText() throws InterpretationException {
+        StringItem message = new StringItem("DisplayMessage");
+
+        assertEquals(new StringType("Dinner is ready"),
+                mapper.mapCommand(set("Dinner is ready"), message, Locale.ENGLISH));
+        // The text is not normalized as a number would be
+        assertEquals(new StringType("twenty"), mapper.mapCommand(set("twenty"), message, Locale.ENGLISH));
     }
 
     @Test

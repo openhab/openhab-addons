@@ -13,6 +13,7 @@
 package org.openhab.voice.glinerhli.internal.mapping;
 
 import static org.openhab.core.items.ItemUtil.getMainItemType;
+import static org.openhab.voice.glinerhli.internal.item.ItemCapabilities.hasDescriptionOptions;
 import static org.openhab.voice.glinerhli.internal.item.ItemCapabilities.isReadOnly;
 import static org.openhab.voice.glinerhli.internal.item.ItemCapabilities.supports;
 import static org.openhab.voice.glinerhli.internal.item.ItemSupport.effectiveItem;
@@ -51,6 +52,7 @@ import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.PlayPauseType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StopMoveType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.transform.util.ItemDisplayStateUtil;
@@ -264,7 +266,16 @@ public class CommandMapper {
             return mapNumberCommand(normalized, trimmed, effectiveItem, locale);
         }
 
-        // 5. Generic TypeParser fallback (e.g. StringItem or custom command types)
+        // 5. String items with options only take those. Without options, they take the text as it was heard.
+        if (CoreItemFactory.STRING.equals(baseType)) {
+            if (hasDescriptionOptions(effectiveItem)) {
+                throw new InterpretationException(i18n.getText(locale, "glinerhli.error.unknown_option",
+                        "{0} has no option ''{1}''.", spokenNames.nameOf(targetItem), trimmed));
+            }
+            return new StringType(trimmed);
+        }
+
+        // 6. Generic TypeParser fallback (e.g. custom command types)
         Command genericCommand = TypeParser.parseCommand(targetItem.getAcceptedCommandTypes(), normalized);
         if (genericCommand != null) {
             return genericCommand;

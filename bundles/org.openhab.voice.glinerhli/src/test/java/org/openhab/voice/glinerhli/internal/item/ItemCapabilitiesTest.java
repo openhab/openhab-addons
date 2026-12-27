@@ -69,8 +69,14 @@ class ItemCapabilitiesTest {
     }
 
     @Test
-    void allowsSettingOnlyStringItemsOfferingOptions() {
-        StringItem description = new StringItem("Weather_Warning_Description");
+    void allowsSettingStringItemsUnlessReadOnly() {
+        StringItem message = new StringItem("Display_Message");
+        StringItem description = new StringItem("Weather_Warning_Description") {
+            @Override
+            public @Nullable StateDescription getStateDescription() {
+                return StateDescriptionFragmentBuilder.create().withReadOnly(true).build().toStateDescription();
+            }
+        };
         StringItem input = new StringItem("Receiver_Input") {
             @Override
             public @Nullable StateDescription getStateDescription() {
@@ -80,6 +86,7 @@ class ItemCapabilitiesTest {
             }
         };
 
+        assertTrue(ItemCapabilities.supports(Intent.SET_VALUE, message));
         assertFalse(ItemCapabilities.supports(Intent.SET_VALUE, description));
         assertTrue(ItemCapabilities.supports(Intent.SET_VALUE, input));
     }

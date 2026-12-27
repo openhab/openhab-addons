@@ -41,6 +41,8 @@ The interpreter finds Items by their labels and their place in the semantic mode
   If two Items match a request equally well, e.g. two lights in the kitchen for "Turn on the kitchen light", the request is not executed.
 - Labels can be in English or in the system language.
   For Items with a fixed set of values, such as the input of a receiver, the option labels of the Item (e.g. "Radio" or "Media Server") can be used in requests.
+  A String Item with options only takes these, while a String Item without options is set to the text as it was heard, e.g. "Set the display message to dinner is ready".
+  Mark String Items that only show information, e.g. a weather warning, as read-only, so that no request can overwrite them.
   An option labeled "On" or "Off" is also used to switch the Item, e.g. "Turn off the thermostat" selects its "Off" mode.
   A play request can name an option of the player's equipment, e.g. "Play Morning Jazz in the kitchen" selects the "Morning Jazz" favorite of the kitchen speaker.
 
