@@ -21,9 +21,11 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.json.JSONObject;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -54,11 +56,16 @@ public class NotificationStoreTest {
         return store;
     }
 
-    private NotificationRecord add(NotificationStore store, long ts, String message, String tag) throws IOException {
+    private NotificationRecord record(NotificationStore store, long ts, String message) {
         NotificationRecord r = new NotificationRecord();
         r.id = store.nextId(ts);
         r.timestamp = ts;
         r.message = message;
+        return r;
+    }
+
+    private NotificationRecord add(NotificationStore store, long ts, String message, String tag) throws IOException {
+        NotificationRecord r = record(store, ts, message);
         r.tag = tag;
         store.add(r, 5000, () -> true);
         return r;
@@ -130,6 +137,74 @@ public class NotificationStoreTest {
         }
         assertEquals(List.of("n3", "n2", "n1"), store.find(r -> true).stream().map(r -> r.message).toList());
         assertEquals(3, open().size());
+    }
+
+    @Test
+    public void aFailedEvictionStillAddsTheNewRecord() throws IOException {
+        AtomicBoolean failing = new AtomicBoolean();
+        NotificationStore store = new NotificationStore(dir()) {
+            @Override
+            void appendLine(JSONObject line) throws IOException {
+                if (failing.get() && line.has("deleted")) {
+                    throw new IOException("disk full");
+                }
+                super.appendLine(line);
+            }
+        };
+        store.load();
+        NotificationRecord a = add(store, 1000, "a", "Alarm");
+        NotificationRecord b = record(store, 2000, "b");
+        b.mediaStatus = NotificationRecord.MEDIA_PENDING;
+
+        failing.set(true);
+        assertTrue(store.add(b, 1, () -> true));
+        assertNotNull(store.get(a.id));
+        assertTrue(withMedia(store, b, 10, UNLIMITED));
+        assertEquals(NotificationRecord.MEDIA_STORED, get(store, b.id).mediaStatus);
+
+        failing.set(false);
+        assertTrue(store.add(record(store, 3000, "c"), 2, () -> true));
+        assertEquals(List.of("c", "b"), open().find(r -> true).stream().map(r -> r.message).toList());
+    }
+
+    @Test
+    public void aFailedPictureDoesNotStayPendingWhenTheWriteFails() throws IOException {
+        NotificationStore store = open();
+        NotificationRecord a = record(store, 1000, "a");
+        a.mediaStatus = NotificationRecord.MEDIA_PENDING;
+        store.add(a, 5000, () -> true);
+        Path file = dir().resolve(NotificationStore.FILE_NAME);
+        Files.delete(file);
+        Files.createDirectory(file);
+
+        assertThrows(IOException.class, () -> store.failMedia(a.id, "no picture", () -> true));
+
+        assertEquals(NotificationRecord.MEDIA_FAILED, get(store, a.id).mediaStatus);
+    }
+
+    @Test
+    public void nothingIsWrittenUntilTheFileCouldBeRead() throws IOException {
+        NotificationStore before = open();
+        NotificationRecord a = add(before, 1000, "a", "Alarm");
+        assertTrue(withMedia(before, a, 10, UNLIMITED));
+        Path file = dir().resolve(NotificationStore.FILE_NAME);
+        Path aside = Files.move(file, dir().resolve("aside"));
+        Files.createDirectory(file);
+
+        NotificationStore store = new NotificationStore(dir());
+        assertThrows(IOException.class, store::load);
+        NotificationRecord lost = record(store, 2000, "lost");
+        assertThrows(IOException.class, () -> store.add(lost, 5000, () -> true));
+        assertThrows(IOException.class, store::clear);
+        assertThrows(IOException.class, () -> store.prune(2000, Duration.ofDays(90), 100, Duration.ofDays(30), 1000));
+        assertTrue(Files.exists(store.getMediaDir().resolve(a.id + ".jpg")));
+
+        Files.delete(file);
+        Files.move(aside, file);
+        NotificationRecord b = add(store, 2000, "b", "Alarm");
+
+        assertNotEquals(lost.id, b.id);
+        assertEquals(List.of("b", "a"), open().find(r -> true).stream().map(r -> r.message).toList());
     }
 
     @Test

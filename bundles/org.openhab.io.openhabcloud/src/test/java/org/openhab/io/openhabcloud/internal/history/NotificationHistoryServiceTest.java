@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executor;
@@ -263,6 +264,35 @@ public class NotificationHistoryServiceTest {
         runQueued();
 
         assertEquals("Before clear", only(service).message);
+    }
+
+    @Test
+    public void aFailedReadAtStartupDoesNotLetThePruneEraseTheHistory() throws Exception {
+        String picture = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(JPEG);
+        NotificationHistoryService before = service(Map.of());
+        before.recordSent(NotificationRecord.KIND_BROADCAST, null, "Kept", null, null, null, null, null, picture, null,
+                null, null, true);
+        runQueued();
+        before.deactivate();
+        Path dir = tempDir;
+        assertNotNull(dir);
+        Path file = dir.resolve(NotificationStore.FILE_NAME);
+        Path aside = Files.move(file, dir.resolve("aside"));
+        Files.createDirectory(file);
+
+        NotificationHistoryService service = service(Map.of());
+        assertEquals(0, service.getStore().size());
+        Files.delete(file);
+        Files.move(aside, file);
+        service.modified(Map.of());
+        runQueued();
+
+        NotificationRecord r = only(service);
+        assertEquals("Kept", r.message);
+        String media = r.mediaFile;
+        assertNotNull(media);
+        assertTrue(Files.exists(service.getStore().getMediaDir().resolve(media)));
+        assertEquals(1, Files.readAllLines(file).size());
     }
 
     @Test

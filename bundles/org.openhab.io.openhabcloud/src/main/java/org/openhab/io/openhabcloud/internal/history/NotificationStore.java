@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
@@ -46,7 +47,8 @@ import org.slf4j.LoggerFactory;
  * <p>
  * Records are appended to a JSON-lines file; an update appends the record again and the last line with an id wins
  * when the file is read back, a deletion appends a line with {@code "deleted": true}. {@link #prune} rewrites the file
- * without the superseded lines. A change is only applied in memory once it is on disk.
+ * without the superseded lines. A change is only applied in memory once it is on disk, except for a picture that
+ * failed: reading the file back gives the same state.
  *
  * @author Stamate Viorel - Initial contribution
  */
@@ -69,6 +71,8 @@ public class NotificationStore {
     private long lastTimestamp;
     private int sequence;
     private boolean closed;
+    /** until the file was read, nothing may be written: a prune would replace it with what is in memory */
+    private boolean loaded;
     /** the file ends in an unfinished line, which the next one must not be joined to */
     private boolean brokenTail;
 
@@ -79,13 +83,15 @@ public class NotificationStore {
     }
 
     public synchronized void load() throws IOException {
+        loaded = false;
         Files.createDirectories(mediaDir);
-        records.clear();
-        brokenTail = false;
-        if (!Files.exists(file)) {
-            return;
+        byte[] content;
+        try {
+            content = Files.readAllBytes(file);
+        } catch (NoSuchFileException e) {
+            content = new byte[0];
         }
-        byte[] content = Files.readAllBytes(file);
+        records.clear();
         brokenTail = content.length > 0 && content[content.length - 1] != '\n';
         int bad = 0;
         // decoded leniently: a line cut off inside a character must not make the whole file unreadable
@@ -120,13 +126,26 @@ public class NotificationStore {
         if (highest != null) {
             int dash = highest.indexOf('-');
             try {
+                long timestamp = Long.parseLong(highest.substring(0, dash));
+                int number = Integer.parseInt(highest.substring(dash + 1));
                 synchronized (idLock) {
-                    lastTimestamp = Long.parseLong(highest.substring(0, dash));
-                    sequence = Integer.parseInt(highest.substring(dash + 1));
+                    // ids can already have been given out when an earlier read failed
+                    if (timestamp > lastTimestamp || timestamp == lastTimestamp && number > sequence) {
+                        lastTimestamp = timestamp;
+                        sequence = number;
+                    }
                 }
             } catch (RuntimeException e) {
                 logger.debug("Unexpected notification id {}", highest);
             }
+        }
+        loaded = true;
+    }
+
+    /** Reads the file now if that failed before. */
+    private void ensureLoaded() throws IOException {
+        if (!loaded) {
+            load();
         }
     }
 
@@ -135,14 +154,16 @@ public class NotificationStore {
         if (closed) {
             return;
         }
-        for (NotificationRecord r : new ArrayList<>(records.values())) {
+        List<NotificationRecord> failed = new ArrayList<>();
+        for (NotificationRecord r : records.values()) {
             if (NotificationRecord.MEDIA_PENDING.equals(r.mediaStatus)) {
-                NotificationRecord changed = r.copy();
-                changed.mediaStatus = NotificationRecord.MEDIA_FAILED;
-                changed.mediaError = error;
-                appendLine(changed.toJson());
-                records.put(r.id, changed);
+                r.mediaStatus = NotificationRecord.MEDIA_FAILED;
+                r.mediaError = error;
+                failed.add(r);
             }
+        }
+        for (NotificationRecord r : failed) {
+            appendLine(r.toJson());
         }
     }
 
@@ -172,7 +193,8 @@ public class NotificationStore {
     }
 
     /**
-     * Adds a record, if {@code valid} still holds, and drops the oldest ones beyond {@code maxEntries}.
+     * Adds a record, if {@code valid} still holds, and drops the oldest ones beyond {@code maxEntries}. When dropping
+     * fails the record is still added; the next add or prune drops them.
      *
      * @return false when it was not added
      */
@@ -180,14 +202,19 @@ public class NotificationStore {
         if (closed || !valid.getAsBoolean()) {
             return false;
         }
+        ensureLoaded();
         appendLine(r.toJson());
         records.put(r.id, r);
         if (records.size() > maxEntries) {
             List<NotificationRecord> sorted = sortedNewestFirst();
-            for (NotificationRecord old : sorted.subList(maxEntries, sorted.size())) {
-                appendLine(tombstone(old.id));
-                records.remove(old.id);
-                deleteMedia(old);
+            try {
+                for (NotificationRecord old : sorted.subList(maxEntries, sorted.size())) {
+                    appendLine(tombstone(old.id));
+                    records.remove(old.id);
+                    deleteMedia(old);
+                }
+            } catch (IOException e) {
+                logger.warn("Could not drop the oldest notifications: {}", e.getMessage());
             }
         }
         return true;
@@ -200,8 +227,12 @@ public class NotificationStore {
 
     /** @return false when there is no such record */
     public synchronized boolean remove(String id) throws IOException {
+        if (closed) {
+            return false;
+        }
+        ensureLoaded();
         NotificationRecord r = lookup(id);
-        if (r == null || closed) {
+        if (r == null) {
             return false;
         }
         appendLine(tombstone(id));
@@ -214,6 +245,7 @@ public class NotificationStore {
         if (closed) {
             return 0;
         }
+        ensureLoaded();
         writeAll(List.of());
         int n = records.size();
         records.values().forEach(this::deleteMedia);
@@ -227,6 +259,7 @@ public class NotificationStore {
         if (closed || !valid.getAsBoolean()) {
             return;
         }
+        ensureLoaded();
         for (NotificationRecord r : records.values()) {
             if (r.hiddenAt == 0 && filter.test(r)) {
                 NotificationRecord changed = r.copy();
@@ -313,8 +346,8 @@ public class NotificationStore {
         NotificationRecord changed = r.copy();
         changed.mediaStatus = NotificationRecord.MEDIA_FAILED;
         changed.mediaError = error;
-        appendLine(changed.toJson());
         records.put(id, changed);
+        appendLine(changed.toJson());
     }
 
     public synchronized List<NotificationRecord> find(Predicate<NotificationRecord> filter) {
@@ -364,6 +397,7 @@ public class NotificationStore {
         if (closed) {
             return;
         }
+        ensureLoaded();
         long oldest = now - maxAge.toMillis();
         long mediaOldest = now - mediaMaxAge.toMillis();
         long mediaTotal = 0;
@@ -456,7 +490,7 @@ public class NotificationStore {
         return new JSONObject().put("id", id).put(DELETED, true);
     }
 
-    private void appendLine(JSONObject line) throws IOException {
+    void appendLine(JSONObject line) throws IOException {
         try (BufferedWriter w = Files.newBufferedWriter(file, StandardCharsets.UTF_8, StandardOpenOption.CREATE,
                 StandardOpenOption.APPEND)) {
             if (brokenTail) {
