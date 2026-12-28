@@ -12,7 +12,6 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.IOException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,21 +22,20 @@ import java.util.logging.Logger;
 
 import org.openhab.binding.jellyfin.internal.gen.JSON;
 
-import com.fasterxml.jackson.core.JsonGenerator;
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.JsonToken;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.MapperFeature;
-import com.fasterxml.jackson.databind.SerializerProvider;
-import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
-import com.fasterxml.jackson.databind.annotation.JsonSerialize;
-import com.fasterxml.jackson.databind.deser.std.StdDeserializer;
-import com.fasterxml.jackson.databind.ser.std.StdSerializer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.SerializationContext;
+import tools.jackson.databind.annotation.JsonDeserialize;
+import tools.jackson.databind.annotation.JsonSerialize;
+import tools.jackson.databind.deser.std.StdDeserializer;
+import tools.jackson.databind.ser.std.StdSerializer;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 @JsonDeserialize(using = InboundWebSocketMessage.InboundWebSocketMessageDeserializer.class)
 @JsonSerialize(using = InboundWebSocketMessage.InboundWebSocketMessageSerializer.class)
 public class InboundWebSocketMessage extends AbstractOpenApiSchema {
@@ -53,9 +51,9 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
         }
 
         @Override
-        public void serialize(InboundWebSocketMessage value, JsonGenerator jgen, SerializerProvider provider)
-                throws IOException, JsonProcessingException {
-            jgen.writeObject(value.getActualInstance());
+        public void serialize(InboundWebSocketMessage value, JsonGenerator jgen,
+                SerializationContext serializationContext) throws JacksonException {
+            serializationContext.writeValue(jgen, value.getActualInstance());
         }
     }
 
@@ -69,13 +67,12 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
         }
 
         @Override
-        public InboundWebSocketMessage deserialize(JsonParser jp, DeserializationContext ctxt)
-                throws IOException, JsonProcessingException {
+        public InboundWebSocketMessage deserialize(JsonParser jp, DeserializationContext ctxt) throws JacksonException {
             JsonNode tree = ctxt.readTree(jp);
             Object deserialized = null;
-            boolean typeCoercion = ctxt.isEnabled(MapperFeature.ALLOW_COERCION_OF_SCALARS);
+            boolean typeCoercion = false; // MapperFeature.ALLOW_COERCION_OF_SCALARS was removed in Jackson 3
             int match = 0;
-            JsonToken token = tree.traverse(jp.getCodec()).nextToken();
+            JsonToken token = tree.asToken();
             // deserialize ActivityLogEntryStartMessage
             try {
                 boolean attemptParsing = true;
@@ -101,7 +98,7 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ActivityLogEntryStartMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ActivityLogEntryStartMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -138,7 +135,7 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ActivityLogEntryStopMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ActivityLogEntryStopMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -175,7 +172,7 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(InboundKeepAliveMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, InboundKeepAliveMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -212,7 +209,7 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ScheduledTasksInfoStartMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ScheduledTasksInfoStartMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -249,7 +246,7 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(ScheduledTasksInfoStopMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, ScheduledTasksInfoStopMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -285,7 +282,7 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SessionsStartMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SessionsStartMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -321,7 +318,7 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
                     }
                 }
                 if (attemptParsing) {
-                    deserialized = tree.traverse(jp.getCodec()).readValueAs(SessionsStopMessage.class);
+                    deserialized = ctxt.readTreeAsValue(tree, SessionsStopMessage.class);
                     // TODO: there is no validation against JSON schema constraints
                     // (min, max, enum, pattern...), this does not perform a strict JSON
                     // validation, which means the 'match' count may be higher than it should be.
@@ -338,7 +335,7 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
                 ret.setActualInstance(deserialized);
                 return ret;
             }
-            throw new IOException(String.format(java.util.Locale.ROOT,
+            throw DatabindException.from(jp, String.format(java.util.Locale.ROOT,
                     "Failed deserialization for InboundWebSocketMessage: %d classes match result, expected 1", match));
         }
 
@@ -346,8 +343,8 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
          * Handle deserialization of the 'null' value.
          */
         @Override
-        public InboundWebSocketMessage getNullValue(DeserializationContext ctxt) throws JsonMappingException {
-            throw new JsonMappingException(ctxt.getParser(), "InboundWebSocketMessage cannot be null");
+        public InboundWebSocketMessage getNullValue(DeserializationContext ctxt) {
+            throw DatabindException.from(ctxt.getParser(), "InboundWebSocketMessage cannot be null");
         }
     }
 
@@ -359,37 +356,37 @@ public class InboundWebSocketMessage extends AbstractOpenApiSchema {
     }
 
     public InboundWebSocketMessage(ActivityLogEntryStartMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public InboundWebSocketMessage(ActivityLogEntryStopMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public InboundWebSocketMessage(InboundKeepAliveMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public InboundWebSocketMessage(ScheduledTasksInfoStartMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public InboundWebSocketMessage(ScheduledTasksInfoStopMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public InboundWebSocketMessage(SessionsStartMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 
     public InboundWebSocketMessage(SessionsStopMessage o) {
-        super("oneOf", Boolean.FALSE);
+        this();
         setActualInstance(o);
     }
 

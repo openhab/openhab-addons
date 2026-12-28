@@ -12,19 +12,19 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class ReadyRequest.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ReadyRequestDto {
     public static final String JSON_PROPERTY_WHEN = "When";
     private @org.eclipse.jdt.annotation.Nullable OffsetDateTime when;
@@ -195,46 +195,26 @@ public class ReadyRequestDto {
 
         // add `When` to the URL query string
         if (getWhen() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sWhen%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getWhen()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sWhen%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getWhen()))));
         }
 
         // add `PositionTicks` to the URL query string
         if (getPositionTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPositionTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPositionTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPositionTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPositionTicks()))));
         }
 
         // add `IsPlaying` to the URL query string
         if (getIsPlaying() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsPlaying%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsPlaying()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsPlaying%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsPlaying()))));
         }
 
         // add `PlaylistItemId` to the URL query string
         if (getPlaylistItemId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPlaylistItemId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPlaylistItemId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPlaylistItemId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPlaylistItemId()))));
         }
 
         return joiner.toString();

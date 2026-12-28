@@ -12,19 +12,19 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class SystemInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class SystemInfo {
     public static final String JSON_PROPERTY_LOCAL_ADDRESS = "LocalAddress";
     private @org.eclipse.jdt.annotation.Nullable String localAddress;
@@ -39,6 +39,7 @@ public class SystemInfo {
     private @org.eclipse.jdt.annotation.Nullable String productName;
 
     public static final String JSON_PROPERTY_OPERATING_SYSTEM = "OperatingSystem";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String operatingSystem;
 
     public static final String JSON_PROPERTY_ID = "Id";
@@ -48,6 +49,7 @@ public class SystemInfo {
     private @org.eclipse.jdt.annotation.Nullable Boolean startupWizardCompleted;
 
     public static final String JSON_PROPERTY_OPERATING_SYSTEM_DISPLAY_NAME = "OperatingSystemDisplayName";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String operatingSystemDisplayName;
 
     public static final String JSON_PROPERTY_PACKAGE_NAME = "PackageName";
@@ -69,42 +71,54 @@ public class SystemInfo {
     private @org.eclipse.jdt.annotation.Nullable List<InstallationInfo> completedInstallations;
 
     public static final String JSON_PROPERTY_CAN_SELF_RESTART = "CanSelfRestart";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable Boolean canSelfRestart = true;
 
     public static final String JSON_PROPERTY_CAN_LAUNCH_WEB_BROWSER = "CanLaunchWebBrowser";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable Boolean canLaunchWebBrowser = false;
 
     public static final String JSON_PROPERTY_PROGRAM_DATA_PATH = "ProgramDataPath";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String programDataPath;
 
     public static final String JSON_PROPERTY_WEB_PATH = "WebPath";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String webPath;
 
     public static final String JSON_PROPERTY_ITEMS_BY_NAME_PATH = "ItemsByNamePath";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String itemsByNamePath;
 
     public static final String JSON_PROPERTY_CACHE_PATH = "CachePath";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String cachePath;
 
     public static final String JSON_PROPERTY_LOG_PATH = "LogPath";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String logPath;
 
     public static final String JSON_PROPERTY_INTERNAL_METADATA_PATH = "InternalMetadataPath";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String internalMetadataPath;
 
     public static final String JSON_PROPERTY_TRANSCODING_TEMP_PATH = "TranscodingTempPath";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String transcodingTempPath;
 
     public static final String JSON_PROPERTY_CAST_RECEIVER_APPLICATIONS = "CastReceiverApplications";
     private @org.eclipse.jdt.annotation.Nullable List<CastReceiverApplication> castReceiverApplications;
 
     public static final String JSON_PROPERTY_HAS_UPDATE_AVAILABLE = "HasUpdateAvailable";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable Boolean hasUpdateAvailable = false;
 
     public static final String JSON_PROPERTY_ENCODER_LOCATION = "EncoderLocation";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String encoderLocation = "System";
 
     public static final String JSON_PROPERTY_SYSTEM_ARCHITECTURE = "SystemArchitecture";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable String systemArchitecture = "X64";
 
     public SystemInfo() {
@@ -190,6 +204,7 @@ public class SystemInfo {
         this.productName = productName;
     }
 
+    @Deprecated
     public SystemInfo operatingSystem(@org.eclipse.jdt.annotation.Nullable String operatingSystem) {
         this.operatingSystem = operatingSystem;
         return this;
@@ -207,6 +222,7 @@ public class SystemInfo {
         return operatingSystem;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_OPERATING_SYSTEM)
     public void setOperatingSystem(@org.eclipse.jdt.annotation.Nullable String operatingSystem) {
         this.operatingSystem = operatingSystem;
@@ -252,6 +268,7 @@ public class SystemInfo {
         this.startupWizardCompleted = startupWizardCompleted;
     }
 
+    @Deprecated
     public SystemInfo operatingSystemDisplayName(
             @org.eclipse.jdt.annotation.Nullable String operatingSystemDisplayName) {
         this.operatingSystemDisplayName = operatingSystemDisplayName;
@@ -270,6 +287,7 @@ public class SystemInfo {
         return operatingSystemDisplayName;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_OPERATING_SYSTEM_DISPLAY_NAME)
     public void setOperatingSystemDisplayName(@org.eclipse.jdt.annotation.Nullable String operatingSystemDisplayName) {
         this.operatingSystemDisplayName = operatingSystemDisplayName;
@@ -405,6 +423,7 @@ public class SystemInfo {
         this.completedInstallations = completedInstallations;
     }
 
+    @Deprecated
     public SystemInfo canSelfRestart(@org.eclipse.jdt.annotation.Nullable Boolean canSelfRestart) {
         this.canSelfRestart = canSelfRestart;
         return this;
@@ -422,11 +441,13 @@ public class SystemInfo {
         return canSelfRestart;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_CAN_SELF_RESTART)
     public void setCanSelfRestart(@org.eclipse.jdt.annotation.Nullable Boolean canSelfRestart) {
         this.canSelfRestart = canSelfRestart;
     }
 
+    @Deprecated
     public SystemInfo canLaunchWebBrowser(@org.eclipse.jdt.annotation.Nullable Boolean canLaunchWebBrowser) {
         this.canLaunchWebBrowser = canLaunchWebBrowser;
         return this;
@@ -444,11 +465,13 @@ public class SystemInfo {
         return canLaunchWebBrowser;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_CAN_LAUNCH_WEB_BROWSER)
     public void setCanLaunchWebBrowser(@org.eclipse.jdt.annotation.Nullable Boolean canLaunchWebBrowser) {
         this.canLaunchWebBrowser = canLaunchWebBrowser;
     }
 
+    @Deprecated
     public SystemInfo programDataPath(@org.eclipse.jdt.annotation.Nullable String programDataPath) {
         this.programDataPath = programDataPath;
         return this;
@@ -466,11 +489,13 @@ public class SystemInfo {
         return programDataPath;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_PROGRAM_DATA_PATH)
     public void setProgramDataPath(@org.eclipse.jdt.annotation.Nullable String programDataPath) {
         this.programDataPath = programDataPath;
     }
 
+    @Deprecated
     public SystemInfo webPath(@org.eclipse.jdt.annotation.Nullable String webPath) {
         this.webPath = webPath;
         return this;
@@ -488,11 +513,13 @@ public class SystemInfo {
         return webPath;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_WEB_PATH)
     public void setWebPath(@org.eclipse.jdt.annotation.Nullable String webPath) {
         this.webPath = webPath;
     }
 
+    @Deprecated
     public SystemInfo itemsByNamePath(@org.eclipse.jdt.annotation.Nullable String itemsByNamePath) {
         this.itemsByNamePath = itemsByNamePath;
         return this;
@@ -510,11 +537,13 @@ public class SystemInfo {
         return itemsByNamePath;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_ITEMS_BY_NAME_PATH)
     public void setItemsByNamePath(@org.eclipse.jdt.annotation.Nullable String itemsByNamePath) {
         this.itemsByNamePath = itemsByNamePath;
     }
 
+    @Deprecated
     public SystemInfo cachePath(@org.eclipse.jdt.annotation.Nullable String cachePath) {
         this.cachePath = cachePath;
         return this;
@@ -532,11 +561,13 @@ public class SystemInfo {
         return cachePath;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_CACHE_PATH)
     public void setCachePath(@org.eclipse.jdt.annotation.Nullable String cachePath) {
         this.cachePath = cachePath;
     }
 
+    @Deprecated
     public SystemInfo logPath(@org.eclipse.jdt.annotation.Nullable String logPath) {
         this.logPath = logPath;
         return this;
@@ -554,11 +585,13 @@ public class SystemInfo {
         return logPath;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_LOG_PATH)
     public void setLogPath(@org.eclipse.jdt.annotation.Nullable String logPath) {
         this.logPath = logPath;
     }
 
+    @Deprecated
     public SystemInfo internalMetadataPath(@org.eclipse.jdt.annotation.Nullable String internalMetadataPath) {
         this.internalMetadataPath = internalMetadataPath;
         return this;
@@ -576,11 +609,13 @@ public class SystemInfo {
         return internalMetadataPath;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_INTERNAL_METADATA_PATH)
     public void setInternalMetadataPath(@org.eclipse.jdt.annotation.Nullable String internalMetadataPath) {
         this.internalMetadataPath = internalMetadataPath;
     }
 
+    @Deprecated
     public SystemInfo transcodingTempPath(@org.eclipse.jdt.annotation.Nullable String transcodingTempPath) {
         this.transcodingTempPath = transcodingTempPath;
         return this;
@@ -598,6 +633,7 @@ public class SystemInfo {
         return transcodingTempPath;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_TRANSCODING_TEMP_PATH)
     public void setTranscodingTempPath(@org.eclipse.jdt.annotation.Nullable String transcodingTempPath) {
         this.transcodingTempPath = transcodingTempPath;
@@ -633,6 +669,7 @@ public class SystemInfo {
         this.castReceiverApplications = castReceiverApplications;
     }
 
+    @Deprecated
     public SystemInfo hasUpdateAvailable(@org.eclipse.jdt.annotation.Nullable Boolean hasUpdateAvailable) {
         this.hasUpdateAvailable = hasUpdateAvailable;
         return this;
@@ -650,11 +687,13 @@ public class SystemInfo {
         return hasUpdateAvailable;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_HAS_UPDATE_AVAILABLE)
     public void setHasUpdateAvailable(@org.eclipse.jdt.annotation.Nullable Boolean hasUpdateAvailable) {
         this.hasUpdateAvailable = hasUpdateAvailable;
     }
 
+    @Deprecated
     public SystemInfo encoderLocation(@org.eclipse.jdt.annotation.Nullable String encoderLocation) {
         this.encoderLocation = encoderLocation;
         return this;
@@ -672,11 +711,13 @@ public class SystemInfo {
         return encoderLocation;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_ENCODER_LOCATION)
     public void setEncoderLocation(@org.eclipse.jdt.annotation.Nullable String encoderLocation) {
         this.encoderLocation = encoderLocation;
     }
 
+    @Deprecated
     public SystemInfo systemArchitecture(@org.eclipse.jdt.annotation.Nullable String systemArchitecture) {
         this.systemArchitecture = systemArchitecture;
         return this;
@@ -694,6 +735,7 @@ public class SystemInfo {
         return systemArchitecture;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_SYSTEM_ARCHITECTURE)
     public void setSystemArchitecture(@org.eclipse.jdt.annotation.Nullable String systemArchitecture) {
         this.systemArchitecture = systemArchitecture;
@@ -823,148 +865,80 @@ public class SystemInfo {
 
         // add `LocalAddress` to the URL query string
         if (getLocalAddress() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLocalAddress%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLocalAddress()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLocalAddress%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLocalAddress()))));
         }
 
         // add `ServerName` to the URL query string
         if (getServerName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sServerName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getServerName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sServerName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getServerName()))));
         }
 
         // add `Version` to the URL query string
         if (getVersion() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sVersion%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getVersion()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sVersion%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getVersion()))));
         }
 
         // add `ProductName` to the URL query string
         if (getProductName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProductName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProductName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProductName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProductName()))));
         }
 
         // add `OperatingSystem` to the URL query string
         if (getOperatingSystem() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sOperatingSystem%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getOperatingSystem()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sOperatingSystem%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getOperatingSystem()))));
         }
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `StartupWizardCompleted` to the URL query string
         if (getStartupWizardCompleted() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartupWizardCompleted%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartupWizardCompleted()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartupWizardCompleted%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartupWizardCompleted()))));
         }
 
         // add `OperatingSystemDisplayName` to the URL query string
         if (getOperatingSystemDisplayName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sOperatingSystemDisplayName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getOperatingSystemDisplayName()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sOperatingSystemDisplayName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getOperatingSystemDisplayName()))));
         }
 
         // add `PackageName` to the URL query string
         if (getPackageName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPackageName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPackageName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPackageName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPackageName()))));
         }
 
         // add `HasPendingRestart` to the URL query string
         if (getHasPendingRestart() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHasPendingRestart%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHasPendingRestart()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHasPendingRestart%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHasPendingRestart()))));
         }
 
         // add `IsShuttingDown` to the URL query string
         if (getIsShuttingDown() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsShuttingDown%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsShuttingDown()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsShuttingDown%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsShuttingDown()))));
         }
 
         // add `SupportsLibraryMonitor` to the URL query string
         if (getSupportsLibraryMonitor() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSupportsLibraryMonitor%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSupportsLibraryMonitor()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSupportsLibraryMonitor%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSupportsLibraryMonitor()))));
         }
 
         // add `WebSocketPortNumber` to the URL query string
         if (getWebSocketPortNumber() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sWebSocketPortNumber%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getWebSocketPortNumber()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sWebSocketPortNumber%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getWebSocketPortNumber()))));
         }
 
         // add `CompletedInstallations` to the URL query string
@@ -982,102 +956,56 @@ public class SystemInfo {
 
         // add `CanSelfRestart` to the URL query string
         if (getCanSelfRestart() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCanSelfRestart%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCanSelfRestart()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCanSelfRestart%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCanSelfRestart()))));
         }
 
         // add `CanLaunchWebBrowser` to the URL query string
         if (getCanLaunchWebBrowser() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCanLaunchWebBrowser%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCanLaunchWebBrowser()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCanLaunchWebBrowser%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCanLaunchWebBrowser()))));
         }
 
         // add `ProgramDataPath` to the URL query string
         if (getProgramDataPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProgramDataPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProgramDataPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProgramDataPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProgramDataPath()))));
         }
 
         // add `WebPath` to the URL query string
         if (getWebPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sWebPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getWebPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sWebPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getWebPath()))));
         }
 
         // add `ItemsByNamePath` to the URL query string
         if (getItemsByNamePath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sItemsByNamePath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getItemsByNamePath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sItemsByNamePath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getItemsByNamePath()))));
         }
 
         // add `CachePath` to the URL query string
         if (getCachePath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCachePath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCachePath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCachePath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCachePath()))));
         }
 
         // add `LogPath` to the URL query string
         if (getLogPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLogPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLogPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLogPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLogPath()))));
         }
 
         // add `InternalMetadataPath` to the URL query string
         if (getInternalMetadataPath() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sInternalMetadataPath%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getInternalMetadataPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sInternalMetadataPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getInternalMetadataPath()))));
         }
 
         // add `TranscodingTempPath` to the URL query string
         if (getTranscodingTempPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTranscodingTempPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTranscodingTempPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTranscodingTempPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTranscodingTempPath()))));
         }
 
         // add `CastReceiverApplications` to the URL query string
@@ -1096,35 +1024,20 @@ public class SystemInfo {
 
         // add `HasUpdateAvailable` to the URL query string
         if (getHasUpdateAvailable() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHasUpdateAvailable%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHasUpdateAvailable()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHasUpdateAvailable%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHasUpdateAvailable()))));
         }
 
         // add `EncoderLocation` to the URL query string
         if (getEncoderLocation() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEncoderLocation%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEncoderLocation()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEncoderLocation%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEncoderLocation()))));
         }
 
         // add `SystemArchitecture` to the URL query string
         if (getSystemArchitecture() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSystemArchitecture%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSystemArchitecture()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSystemArchitecture%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSystemArchitecture()))));
         }
 
         return joiner.toString();

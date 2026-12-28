@@ -12,19 +12,19 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Defines the MediaBrowser.Model.Dlna.ContainerProfile.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ContainerProfile {
     public static final String JSON_PROPERTY_TYPE = "Type";
     private @org.eclipse.jdt.annotation.Nullable DlnaProfileType type;
@@ -203,13 +203,8 @@ public class ContainerProfile {
 
         // add `Type` to the URL query string
         if (getType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getType()))));
         }
 
         // add `Conditions` to the URL query string
@@ -227,24 +222,14 @@ public class ContainerProfile {
 
         // add `Container` to the URL query string
         if (getContainer() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sContainer%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getContainer()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sContainer%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getContainer()))));
         }
 
         // add `SubContainer` to the URL query string
         if (getSubContainer() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSubContainer%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSubContainer()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSubContainer%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSubContainer()))));
         }
 
         return joiner.toString();

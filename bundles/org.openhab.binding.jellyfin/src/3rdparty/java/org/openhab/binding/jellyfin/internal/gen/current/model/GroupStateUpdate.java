@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class GroupStateUpdate.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class GroupStateUpdate {
     public static final String JSON_PROPERTY_STATE = "State";
     private @org.eclipse.jdt.annotation.Nullable GroupStateType state;
@@ -143,24 +143,14 @@ public class GroupStateUpdate {
 
         // add `State` to the URL query string
         if (getState() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sState%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getState()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sState%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getState()))));
         }
 
         // add `Reason` to the URL query string
         if (getReason() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sReason%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getReason()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sReason%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getReason()))));
         }
 
         return joiner.toString();

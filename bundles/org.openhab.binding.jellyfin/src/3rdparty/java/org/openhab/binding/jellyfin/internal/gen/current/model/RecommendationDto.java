@@ -12,20 +12,20 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
 
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * RecommendationDto
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class RecommendationDto {
     public static final String JSON_PROPERTY_ITEMS = "Items";
     private @org.eclipse.jdt.annotation.Nullable List<BaseItemDto> items;
@@ -218,35 +218,20 @@ public class RecommendationDto {
 
         // add `RecommendationType` to the URL query string
         if (getRecommendationType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRecommendationType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRecommendationType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRecommendationType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRecommendationType()))));
         }
 
         // add `BaselineItemName` to the URL query string
         if (getBaselineItemName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sBaselineItemName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getBaselineItemName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sBaselineItemName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getBaselineItemName()))));
         }
 
         // add `CategoryId` to the URL query string
         if (getCategoryId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCategoryId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCategoryId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCategoryId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCategoryId()))));
         }
 
         return joiner.toString();

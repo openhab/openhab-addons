@@ -12,14 +12,14 @@
  */
 package org.openhab.binding.jellyfin.internal.api.util;
 
-import java.io.IOException;
 import java.util.UUID;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.DeserializationContext;
-import com.fasterxml.jackson.databind.JsonDeserializer;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.JsonParser;
+import tools.jackson.databind.DeserializationContext;
+import tools.jackson.databind.ValueDeserializer;
 
 /**
  * Custom UUID deserializer for Jellyfin API responses.
@@ -29,14 +29,15 @@ import com.fasterxml.jackson.databind.JsonDeserializer;
  * format with hyphens. This deserializer handles both formats.
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Migrate UUID deserialization to Jackson 3
  */
 @NonNullByDefault
-public class UuidDeserializer extends JsonDeserializer<UUID> {
+public class UuidDeserializer extends ValueDeserializer<UUID> {
 
     @Override
     @NonNullByDefault({})
-    public UUID deserialize(JsonParser parser, DeserializationContext context) throws IOException {
-        String value = parser.getValueAsString();
+    public UUID deserialize(JsonParser parser, DeserializationContext context) throws JacksonException {
+        String value = parser.getString();
 
         // If the UUID string is 32 characters long (without hyphens), format it properly
         if (value.length() == 32 && !value.contains("-")) {

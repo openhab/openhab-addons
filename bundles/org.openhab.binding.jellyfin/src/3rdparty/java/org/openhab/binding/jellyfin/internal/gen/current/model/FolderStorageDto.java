@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Contains information about a specific folder.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class FolderStorageDto {
     public static final String JSON_PROPERTY_PATH = "Path";
     private @org.eclipse.jdt.annotation.Nullable String path;
@@ -220,57 +220,32 @@ public class FolderStorageDto {
 
         // add `Path` to the URL query string
         if (getPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPath()))));
         }
 
         // add `FreeSpace` to the URL query string
         if (getFreeSpace() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sFreeSpace%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getFreeSpace()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sFreeSpace%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getFreeSpace()))));
         }
 
         // add `UsedSpace` to the URL query string
         if (getUsedSpace() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sUsedSpace%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getUsedSpace()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sUsedSpace%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getUsedSpace()))));
         }
 
         // add `StorageType` to the URL query string
         if (getStorageType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStorageType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStorageType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStorageType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStorageType()))));
         }
 
         // add `DeviceId` to the URL query string
         if (getDeviceId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDeviceId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDeviceId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDeviceId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDeviceId()))));
         }
 
         return joiner.toString();

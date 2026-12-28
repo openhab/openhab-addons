@@ -12,19 +12,19 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Lyric model.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class LyricLine {
     public static final String JSON_PROPERTY_TEXT = "Text";
     private @org.eclipse.jdt.annotation.Nullable String text;
@@ -177,24 +177,14 @@ public class LyricLine {
 
         // add `Text` to the URL query string
         if (getText() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sText%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getText()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sText%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getText()))));
         }
 
         // add `Start` to the URL query string
         if (getStart() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStart%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStart()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStart%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStart()))));
         }
 
         // add `Cues` to the URL query string

@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * LyricMetadata model.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class LyricMetadata {
     public static final String JSON_PROPERTY_ARTIST = "Artist";
     private @org.eclipse.jdt.annotation.Nullable String artist;
@@ -340,112 +340,62 @@ public class LyricMetadata {
 
         // add `Artist` to the URL query string
         if (getArtist() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sArtist%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getArtist()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sArtist%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getArtist()))));
         }
 
         // add `Album` to the URL query string
         if (getAlbum() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAlbum%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAlbum()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAlbum%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAlbum()))));
         }
 
         // add `Title` to the URL query string
         if (getTitle() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTitle%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTitle()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTitle%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTitle()))));
         }
 
         // add `Author` to the URL query string
         if (getAuthor() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAuthor%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAuthor()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAuthor%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAuthor()))));
         }
 
         // add `Length` to the URL query string
         if (getLength() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLength%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLength()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLength%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLength()))));
         }
 
         // add `By` to the URL query string
         if (getBy() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sBy%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getBy()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sBy%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getBy()))));
         }
 
         // add `Offset` to the URL query string
         if (getOffset() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sOffset%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getOffset()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sOffset%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getOffset()))));
         }
 
         // add `Creator` to the URL query string
         if (getCreator() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCreator%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCreator()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCreator%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCreator()))));
         }
 
         // add `Version` to the URL query string
         if (getVersion() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sVersion%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getVersion()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sVersion%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getVersion()))));
         }
 
         // add `IsSynced` to the URL query string
         if (getIsSynced() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsSynced%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsSynced()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsSynced%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsSynced()))));
         }
 
         return joiner.toString();
