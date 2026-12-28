@@ -12,7 +12,7 @@
  */
 package org.openhab.binding.ring.internal.handler;
 
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.ring.RingBindingConstants.*;
 
@@ -39,13 +39,38 @@ import org.openhab.core.thing.binding.builder.ThingBuilder;
 @NonNullByDefault
 public class OtherDeviceHandlerTest {
 
+    private final AccountHandler account = mock(AccountHandler.class);
+    private final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+
     @Test
     public void intercomIsLinkedWhenTheDeviceListArrivesLate() {
-        var account = mock(AccountHandler.class);
+        var handler = initializedHandler();
+        when(account.getDevice("12345")).thenReturn(intercom());
+
+        handler.minuteTick();
+
+        var thing = handler.getThing();
+        assertNotNull(thing.getChannel(CHANNEL_CONTROL_OPENDOOR));
+        verify(callback).stateUpdated(new ChannelUID(thing.getUID(), CHANNEL_STATUS_BATTERY), new DecimalType(82));
+    }
+
+    @Test
+    public void tickDoesNotRestartTheRefreshWhenDisposedMeanwhile() {
+        var handler = initializedHandler();
+        when(account.getDevice("12345")).thenAnswer(invocation -> {
+            handler.dispose();
+            return intercom();
+        });
+
+        handler.minuteTick();
+
+        assertNull(handler.refreshJob);
+    }
+
+    private OtherDeviceHandler initializedHandler() {
         var bridge = mock(Bridge.class);
         when(bridge.getHandler()).thenReturn(account);
         var bridgeUID = new ThingUID(BINDING_ID, "account", "home");
-        var callback = mock(ThingHandlerCallback.class);
         when(callback.getBridge(bridgeUID)).thenReturn(bridge);
 
         // No id configured, only in the UID
@@ -59,14 +84,13 @@ public class OtherDeviceHandlerTest {
         };
         handler.setCallback(callback);
         handler.initialize();
+        return handler;
+    }
 
+    private OtherDevice intercom() {
         var deviceTO = new RingDeviceTO();
         deviceTO.kind = "intercom_handset_audio";
         deviceTO.health.batteryPercentage = 82;
-        when(account.getDevice("12345")).thenReturn(new OtherDevice(deviceTO));
-        handler.minuteTick();
-
-        assertNotNull(handler.getThing().getChannel(CHANNEL_CONTROL_OPENDOOR));
-        verify(callback).stateUpdated(new ChannelUID(thing.getUID(), CHANNEL_STATUS_BATTERY), new DecimalType(82));
+        return new OtherDevice(deviceTO);
     }
 }

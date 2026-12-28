@@ -32,9 +32,9 @@ public class ChimeHandler extends RingDeviceHandler {
     }
 
     @Override
-    public void initialize() {
+    protected void setUpDevice() {
         logger.debug("Initializing Chime handler");
-        super.initialize(Chime.class);
+        setUpDevice(Chime.class);
     }
 
     @Override

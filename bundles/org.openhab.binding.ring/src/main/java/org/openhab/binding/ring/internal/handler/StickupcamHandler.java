@@ -65,9 +65,9 @@ public class StickupcamHandler extends RingDeviceHandler {
     }
 
     @Override
-    public void initialize() {
+    protected void setUpDevice() {
         logger.debug("Initializing Stickupcam handler");
-        super.initialize(Stickupcam.class);
+        setUpDevice(Stickupcam.class);
         String kind = thing.getProperties().get(THING_PROPERTY_KIND);
         if (kind != null && !kind.isEmpty()) {
             if (BATTERY_KINDS.contains(kind)) {

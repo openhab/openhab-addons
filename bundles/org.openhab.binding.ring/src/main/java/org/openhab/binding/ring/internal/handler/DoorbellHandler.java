@@ -62,9 +62,9 @@ public class DoorbellHandler extends RingDeviceHandler {
     }
 
     @Override
-    public void initialize() {
+    protected void setUpDevice() {
         logger.debug("Initializing Doorbell handler");
-        super.initialize(Doorbell.class);
+        setUpDevice(Doorbell.class);
         String kind = thing.getProperties().get(THING_PROPERTY_KIND);
         if (kind != null && !kind.isEmpty()) {
             if (MOTION_DETECTION_KINDS.contains(kind)) {

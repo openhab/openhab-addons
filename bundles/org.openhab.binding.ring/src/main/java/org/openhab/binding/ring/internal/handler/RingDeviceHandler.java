@@ -57,7 +57,22 @@ public abstract class RingDeviceHandler extends AbstractRingHandler {
         super(thing);
     }
 
-    public void initialize(Class<? extends RingDevice> deviceClass) {
+    @Override
+    public void initialize() {
+        setUpDevice();
+
+        if (this.refreshJob == null) {
+            startAutomaticRefresh(config.refreshInterval);
+        }
+    }
+
+    /**
+     * Link the device and add the channels it supports. Must not start the refresh job, because a tick of that job
+     * calls this too and may still be running after dispose().
+     */
+    protected abstract void setUpDevice();
+
+    protected void setUpDevice(Class<? extends RingDevice> deviceClass) {
         config = getConfigAs(RingThingConfig.class);
 
         if (config.id.isBlank()) {
@@ -74,20 +89,16 @@ public abstract class RingDeviceHandler extends AbstractRingHandler {
         } catch (IllegalDeviceClassException e) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Device with id '" + config.id + "' of wrong type");
         }
-
-        if (this.refreshJob == null) {
-            startAutomaticRefresh(config.refreshInterval);
-        }
     }
 
     /**
-     * Initialize again if the device list arrived after this handler was initialized.
+     * Set up the device if the device list arrived after this handler was initialized.
      */
     protected void linkMissingDevice() {
         // refreshJob is null once disposed
         if (refreshJob != null && device == null && getDevice() != null) {
-            logger.debug("Device data is now available for {}. Initializing again.", getThing().getUID().getId());
-            initialize();
+            logger.debug("Device data is now available for {}. Setting it up.", getThing().getUID().getId());
+            setUpDevice();
         }
     }
 
