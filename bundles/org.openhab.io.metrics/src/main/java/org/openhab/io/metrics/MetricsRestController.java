@@ -101,8 +101,14 @@ public class MetricsRestController {
         logger.info("Metrics service activated, serving the following URL(s): /rest/metrics/prometheus");
         metricsExporters.add(new InfluxMetricsExporter());
         metricsExporters.add(new JmxMetricsExporter());
-        updateConfig(configuration);
-        updateMeterRegistry();
+        try {
+            updateConfig(configuration);
+            updateMeterRegistry();
+        } catch (RuntimeException e) {
+            // Declarative Services does not call deactivate() if the activation fails
+            deactivate();
+            throw e;
+        }
     }
 
     @Deactivate

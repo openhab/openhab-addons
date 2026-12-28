@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,16 @@ public class MetricsRestControllerTest {
         assertEquals(3, composite.getRegistries().size());
 
         controller.deactivate();
+
+        assertTrue(composite.getRegistries().isEmpty());
+    }
+
+    @Test
+    public void failedActivationRemovesAllRegistries() {
+        Map<String, @Nullable Object> invalidConfig = Map.of("influxMetricsEnabled", true,
+                "influxUpdateIntervalInSeconds", 0, "jmxMetricsEnabled", true);
+
+        assertThrows(RuntimeException.class, () -> controller.activate(invalidConfig));
 
         assertTrue(composite.getRegistries().isEmpty());
     }
