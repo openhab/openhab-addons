@@ -92,9 +92,10 @@ class MapDbItem implements PersistedItem, PersistenceItemInfo {
         MapDbItem copy = new MapDbItem();
         copy.name = this.name;
         copy.state = this.state;
-        copy.timestamp = this.timestamp;
+        copy.timestamp = new Date(this.timestamp.getTime());
         copy.lastState = this.lastState;
-        copy.lastStateChange = this.lastStateChange;
+        Date localLastStateChange = this.lastStateChange;
+        copy.lastStateChange = localLastStateChange != null ? new Date(localLastStateChange.getTime()) : null;
         return copy;
     }
 

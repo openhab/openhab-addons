@@ -13,12 +13,14 @@
 package org.openhab.persistence.mapdb.internal;
 
 import java.io.File;
+import java.io.IOError;
 import java.io.IOException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -85,24 +87,34 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
     private static final String DB_FILE_NAME = "storage.mapdb";
     private static final String CONFIG_COMMIT_INTERVAL = "commitInterval";
     private static final int DEFAULT_COMMIT_INTERVAL = 0;
+    private static final long DEFAULT_RETRY_DELAY_MS = 5000;
+
+    private record OpenedStore(DB db, Map<String, String> map) {
+    }
+
+    private record SerializedItem(String key, MapDbItem item, String json) {
+    }
 
     private final Logger logger = LoggerFactory.getLogger(MapDbPersistenceService.class);
 
     private final Path dbDir;
     private final Path backupDir;
 
-    private final ScheduledExecutorService scheduler = ThreadPoolManager.getScheduledPool(getClass().getSimpleName());
+    private final ScheduledExecutorService scheduler;
+    private final long retryDelayMs;
     private final ReentrantReadWriteLock lifecycleLock = new ReentrantReadWriteLock();
     private final ReentrantLock flushLock = new ReentrantLock();
 
     private final ConcurrentHashMap<String, MapDbItem> pendingWrites = new ConcurrentHashMap<>();
     private final AtomicBoolean immediateFlushScheduled = new AtomicBoolean(false);
+    private final AtomicBoolean retryFlushScheduled = new AtomicBoolean(false);
     private final AtomicLong commitCount = new AtomicLong(0);
 
     private volatile boolean active;
     private volatile int commitInterval = DEFAULT_COMMIT_INTERVAL;
 
     private @Nullable ScheduledFuture<?> scheduledFlushTask;
+    private volatile @Nullable ScheduledFuture<?> retryFlushTask;
 
     /**
      * holds the local instance of the MapDB database
@@ -121,8 +133,18 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
      * Constructor allowing a custom database directory (intended for testing).
      */
     public MapDbPersistenceService(Path dbDir) {
+        this(dbDir, ThreadPoolManager.getScheduledPool(MapDbPersistenceService.class.getSimpleName()),
+                DEFAULT_RETRY_DELAY_MS);
+    }
+
+    /**
+     * Constructor allowing a custom database directory, scheduler, and retry delay (intended for testing).
+     */
+    public MapDbPersistenceService(Path dbDir, ScheduledExecutorService scheduler, long retryDelayMs) {
         this.dbDir = dbDir;
         this.backupDir = dbDir.resolve("backup");
+        this.scheduler = scheduler;
+        this.retryDelayMs = retryDelayMs;
     }
 
     public void activate() {
@@ -146,62 +168,34 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
             }
 
             File dbFile = dbDir.resolve(DB_FILE_NAME).toFile();
-            DB openedDb = null;
-            Map<String, String> openedMap = null;
+            OpenedStore store;
             try {
-                openedDb = DBMaker.newFileDB(dbFile).closeOnJvmShutdown().make();
-                openedMap = openedDb.createTreeMap("itemStore").makeOrGet();
-            } catch (RuntimeException re) {
-                closeQuietly(openedDb);
-                openedDb = null;
-                Throwable cause = re.getCause();
-                if (cause instanceof ClassNotFoundException cnf) {
-                    logger.warn(
-                            "The MapDB in {} is incompatible with openHAB {}: {}. A new and empty MapDB will be used instead.",
-                            dbFile, OpenHAB.getVersion(), cnf.getMessage());
-
-                    try {
-                        Files.createDirectories(backupDir);
-                    } catch (IOException ioe) {
-                        logger.warn("Failed to create one or more directories in the path '{}'", backupDir);
-                        logger.warn("MapDB persistence service activation has failed.");
-                        return;
-                    }
-
-                    try (DirectoryStream<Path> stream = Files.newDirectoryStream(dbDir)) {
-                        long epochMilli = Instant.now().toEpochMilli();
-                        for (Path path : stream) {
-                            if (!Files.isDirectory(path)) {
-                                Path newPath = backupDir.resolve(epochMilli + "--" + path.getFileName());
-                                Files.move(path, newPath);
-                                logger.info("Moved incompatible MapDB file '{}' to '{}'", path, newPath);
-                            }
-                        }
-                    } catch (IOException ioe) {
-                        logger.warn("Failed to read files from '{}': {}", dbDir, ioe.getMessage());
-                        logger.warn("MapDB persistence service activation has failed.");
-                        return;
-                    }
-
-                    try {
-                        openedDb = DBMaker.newFileDB(dbFile).closeOnJvmShutdown().make();
-                        openedMap = openedDb.createTreeMap("itemStore").makeOrGet();
-                    } catch (RuntimeException retryEx) {
-                        closeQuietly(openedDb);
-                        logger.warn("Failed to create a new MapDB after backup: {}", retryEx.getMessage());
-                        logger.warn("MapDB persistence service activation has failed.");
-                        return;
-                    }
-                } else {
+                store = openItemStore(dbFile);
+            } catch (RuntimeException | IOError re) {
+                if (!(re.getCause() instanceof ClassNotFoundException cnf)) {
                     logger.warn("Failed to create or open the MapDB: {}", re.getMessage());
+                    logger.warn("MapDB persistence service activation has failed.");
+                    return;
+                }
+                logger.warn(
+                        "The MapDB in {} is incompatible with openHAB {}: {}. A new and empty MapDB will be used instead.",
+                        dbFile, OpenHAB.getVersion(), cnf.getMessage());
+                if (!backupIncompatibleDatabase()) {
+                    return;
+                }
+                try {
+                    store = openItemStore(dbFile);
+                } catch (RuntimeException | IOError retryEx) {
+                    logger.warn("Failed to create a new MapDB after backup: {}", retryEx.getMessage());
                     logger.warn("MapDB persistence service activation has failed.");
                     return;
                 }
             }
 
-            db = openedDb;
-            map = openedMap;
+            db = store.db();
+            map = store.map();
             immediateFlushScheduled.set(false);
+            cancelRetryFlush();
             active = true;
             schedulePeriodicFlush();
             logger.debug("MapDB persistence service is now activated (commitInterval={}s)", commitInterval);
@@ -242,6 +236,7 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
                 flushTask.cancel(false);
                 scheduledFlushTask = null;
             }
+            cancelRetryFlush();
 
             flushInternal();
             pendingWrites.clear();
@@ -249,7 +244,7 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
 
             DB localDb = db;
             if (localDb != null) {
-                localDb.close();
+                closeQuietly(localDb);
                 db = null;
                 map = null;
             }
@@ -272,8 +267,9 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
     public Set<PersistenceItemInfo> getItemInfo() {
         lifecycleLock.readLock().lock();
         try {
+            Map<String, MapDbItem> pendingSnapshot = new HashMap<>(pendingWrites);
             Map<String, String> localMap = map;
-            if (localMap == null && pendingWrites.isEmpty()) {
+            if (localMap == null && pendingSnapshot.isEmpty()) {
                 return Set.of();
             }
             Map<String, PersistenceItemInfo> itemsByName = new HashMap<>();
@@ -281,7 +277,7 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
                 localMap.values().stream().map(this::deserialize).flatMap(Optional::stream)
                         .forEach(item -> itemsByName.put(item.getName(), item));
             }
-            for (MapDbItem pending : pendingWrites.values()) {
+            for (MapDbItem pending : pendingSnapshot.values()) {
                 itemsByName.put(pending.getName(), pending.copy());
             }
             return Set.copyOf(itemsByName.values());
@@ -336,52 +332,32 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         if (itemName == null) {
             return List.of();
         }
-        lifecycleLock.readLock().lock();
-        try {
-            MapDbItem pending = pendingWrites.get(itemName);
-            if (pending != null) {
-                return List.of(pending.copy());
-            }
-            Map<String, String> localMap = map;
-            if (localMap == null) {
-                return List.of();
-            }
-            String json = localMap.get(itemName);
-            if (json == null) {
-                return List.of();
-            }
-            Optional<MapDbItem> item = deserialize(json);
-            return item.isPresent() ? List.of(item.get()) : List.of();
-        } finally {
-            lifecycleLock.readLock().unlock();
-        }
+        MapDbItem item = readItem(itemName);
+        return item != null ? List.of(item) : List.of();
     }
 
     @Override
     public @Nullable PersistedItem persistedItem(String itemName, @Nullable String alias) {
-        String key = alias != null ? alias : itemName;
+        MapDbItem item = readItem(alias != null ? alias : itemName);
+        if (item != null) {
+            item.setName(itemName);
+        }
+        return item;
+    }
+
+    private @Nullable MapDbItem readItem(String key) {
         lifecycleLock.readLock().lock();
         try {
             MapDbItem pending = pendingWrites.get(key);
             if (pending != null) {
-                MapDbItem copy = pending.copy();
-                copy.setName(itemName);
-                return copy;
+                return pending.copy();
             }
             Map<String, String> localMap = map;
             if (localMap == null) {
                 return null;
             }
             String json = localMap.get(key);
-            if (json == null) {
-                return null;
-            }
-            Optional<MapDbItem> item = deserialize(json);
-            MapDbItem dbItem = item.orElse(null);
-            if (dbItem != null) {
-                dbItem.setName(itemName);
-            }
-            return dbItem;
+            return json != null ? deserialize(json).orElse(null) : null;
         } finally {
             lifecycleLock.readLock().unlock();
         }
@@ -394,6 +370,55 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         return commitCount.get();
     }
 
+    /**
+     * Opens the MapDB database file (can be overridden in tests).
+     */
+    protected DB openDatabase(File dbFile) {
+        return DBMaker.newFileDB(dbFile).closeOnJvmShutdown().make();
+    }
+
+    private OpenedStore openItemStore(File dbFile) {
+        DB openedDb = null;
+        try {
+            openedDb = openDatabase(dbFile);
+            boolean existed = openedDb.exists("itemStore");
+            Map<String, String> openedMap = openedDb.createTreeMap("itemStore").makeOrGet();
+            if (!existed) {
+                openedDb.commit();
+            }
+            return new OpenedStore(openedDb, openedMap);
+        } catch (RuntimeException | IOError e) {
+            closeQuietly(openedDb);
+            throw e;
+        }
+    }
+
+    private boolean backupIncompatibleDatabase() {
+        try {
+            Files.createDirectories(backupDir);
+        } catch (IOException ioe) {
+            logger.warn("Failed to create one or more directories in the path '{}'", backupDir);
+            logger.warn("MapDB persistence service activation has failed.");
+            return false;
+        }
+
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dbDir)) {
+            long epochMilli = Instant.now().toEpochMilli();
+            for (Path path : stream) {
+                if (!Files.isDirectory(path)) {
+                    Path newPath = backupDir.resolve(epochMilli + "--" + path.getFileName());
+                    Files.move(path, newPath);
+                    logger.info("Moved incompatible MapDB file '{}' to '{}'", path, newPath);
+                }
+            }
+            return true;
+        } catch (IOException ioe) {
+            logger.warn("Failed to read files from '{}': {}", dbDir, ioe.getMessage());
+            logger.warn("MapDB persistence service activation has failed.");
+            return false;
+        }
+    }
+
     private void schedulePeriodicFlush() {
         ScheduledFuture<?> existing = scheduledFlushTask;
         if (existing != null) {
@@ -402,6 +427,7 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         }
         int interval = commitInterval;
         if (interval > 0) {
+            cancelRetryFlush();
             scheduledFlushTask = scheduler.scheduleWithFixedDelay(this::flush, interval, interval, TimeUnit.SECONDS);
         }
     }
@@ -420,9 +446,35 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         }
     }
 
+    private void scheduleRetryFlush() {
+        if (retryFlushScheduled.compareAndSet(false, true)) {
+            try {
+                retryFlushTask = scheduler.schedule(() -> {
+                    retryFlushScheduled.set(false);
+                    flush();
+                }, retryDelayMs, TimeUnit.MILLISECONDS);
+            } catch (RejectedExecutionException e) {
+                retryFlushScheduled.set(false);
+                logger.warn("Task submission rejected for MapDB retry flush: {}", e.getMessage());
+            }
+        }
+    }
+
+    private void cancelRetryFlush() {
+        ScheduledFuture<?> retryTask = retryFlushTask;
+        if (retryTask != null) {
+            retryTask.cancel(false);
+            retryFlushTask = null;
+        }
+        retryFlushScheduled.set(false);
+    }
+
     private void flush() {
         lifecycleLock.readLock().lock();
         try {
+            if (!active) {
+                return;
+            }
             flushLock.lock();
             try {
                 flushInternal();
@@ -454,14 +506,12 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
             return;
         }
 
-        Map<String, String> serializedBatch = new HashMap<>(batch.size());
-        Map<String, MapDbItem> committedItems = new HashMap<>(batch.size());
+        List<SerializedItem> serializedBatch = new ArrayList<>(batch.size());
         for (Map.Entry<String, MapDbItem> entry : batch.entrySet()) {
             String key = entry.getKey();
             MapDbItem item = entry.getValue();
             try {
-                serializedBatch.put(key, serialize(item));
-                committedItems.put(key, item);
+                serializedBatch.add(new SerializedItem(key, item, serialize(item)));
             } catch (RuntimeException e) {
                 logger.warn("Failed to serialize item '{}' with state '{}': {}", key, item.getState(), e.getMessage());
                 pendingWrites.remove(key, item);
@@ -473,29 +523,32 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         }
 
         try {
-            for (Map.Entry<String, String> entry : serializedBatch.entrySet()) {
-                String key = entry.getKey();
-                String json = entry.getValue();
-                localMap.put(key, json);
-                MapDbItem item = committedItems.get(key);
-                if (item != null) {
-                    logger.debug("Stored '{}' with state '{}' as '{}' in MapDB database", key, item.getState(), json);
-                }
+            for (SerializedItem entry : serializedBatch) {
+                localMap.put(entry.key(), entry.json());
+                logger.debug("Stored '{}' with state '{}' as '{}' in MapDB database", entry.key(),
+                        entry.item().getState(), entry.json());
             }
             localDb.commit();
             commitCount.incrementAndGet();
-            for (Map.Entry<String, MapDbItem> entry : committedItems.entrySet()) {
-                pendingWrites.remove(entry.getKey(), entry.getValue());
+            for (SerializedItem entry : serializedBatch) {
+                pendingWrites.remove(entry.key(), entry.item());
             }
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | IOError e) {
             logger.warn("Failed to commit {} item(s) to MapDB: {}", serializedBatch.size(), e.getMessage());
-            try {
-                if (!localDb.isClosed()) {
-                    localDb.rollback();
-                }
-            } catch (RuntimeException rollbackEx) {
-                logger.warn("Failed to rollback MapDB transaction: {}", rollbackEx.getMessage());
+            rollbackQuietly(localDb);
+            if (active && commitInterval == 0 && !pendingWrites.isEmpty()) {
+                scheduleRetryFlush();
             }
+        }
+    }
+
+    private void rollbackQuietly(DB database) {
+        try {
+            if (!database.isClosed()) {
+                database.rollback();
+            }
+        } catch (RuntimeException | IOError rollbackEx) {
+            logger.warn("Failed to rollback MapDB transaction: {}", rollbackEx.getMessage());
         }
     }
 
@@ -503,8 +556,8 @@ public class MapDbPersistenceService implements QueryablePersistenceService {
         if (database != null && !database.isClosed()) {
             try {
                 database.close();
-            } catch (RuntimeException e) {
-                logger.debug("Failed to close MapDB during error recovery: {}", e.getMessage());
+            } catch (RuntimeException | IOError e) {
+                logger.debug("Failed to close MapDB: {}", e.getMessage());
             }
         }
     }

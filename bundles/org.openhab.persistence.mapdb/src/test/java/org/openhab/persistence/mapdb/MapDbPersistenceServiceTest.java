@@ -15,14 +15,25 @@ package org.openhab.persistence.mapdb;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.File;
+import java.io.IOError;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -683,11 +694,35 @@ class MapDbPersistenceServiceTest {
         assertEquals(new DecimalType(100), persisted.getState());
     }
 
+    private ScheduledExecutorService mockPeriodicScheduler(AtomicReference<Runnable> periodicTask) {
+        ScheduledExecutorService controlledScheduler = mock(ScheduledExecutorService.class);
+        ScheduledFuture<?> future = mock(ScheduledFuture.class);
+        when(controlledScheduler.scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
+                .thenAnswer(invocation -> {
+                    periodicTask.set(invocation.getArgument(0));
+                    return future;
+                });
+        return controlledScheduler;
+    }
+
     @Test
     void batchesMultipleItemsIntoSinglePeriodicCommit() throws Exception {
         service.deactivate();
-        service = new MapDbPersistenceService(tempDir);
+
+        AtomicReference<Runnable> periodicTask = new AtomicReference<>();
+        ScheduledExecutorService controlledScheduler = mockPeriodicScheduler(periodicTask);
+
+        AtomicReference<DB> openedDb = new AtomicReference<>();
+        service = new MapDbPersistenceService(tempDir, controlledScheduler, 100) {
+            @Override
+            protected DB openDatabase(File dbFile) {
+                DB db = super.openDatabase(dbFile);
+                openedDb.set(db);
+                return db;
+            }
+        };
         service.activate(Map.of("commitInterval", 1));
+        assertNotNull(periodicTask.get(), "Periodic flush task should be scheduled");
 
         int itemCount = 20;
         for (int i = 0; i < itemCount; i++) {
@@ -697,17 +732,213 @@ class MapDbPersistenceServiceTest {
             service.store(item);
         }
 
-        waitForCommits(1, 5000);
+        // Before the controlled tick, nothing has been committed
+        assertEquals(0, service.getCommitCount());
+
+        // Run a single controlled periodic flush tick after all 20 items are buffered
+        periodicTask.get().run();
         assertEquals(1, service.getCommitCount(), "All 20 items should be flushed in a single batched commit");
 
-        // Reload and verify all 20 items are persisted on disk
+        // Verify all 20 items are already committed in MapDB BEFORE shutdown/deactivate
+        Map<String, String> onDiskMap = openedDb.get().getTreeMap("itemStore");
+        for (int i = 0; i < itemCount; i++) {
+            assertTrue(onDiskMap.containsKey("BatchItem_" + i),
+                    "BatchItem_" + i + " should be on disk before deactivate()");
+        }
+
+        // Deactivate should not need to perform another commit
         service.deactivate();
+        assertEquals(1, service.getCommitCount(), "Shutdown should not perform an additional commit");
+
+        // Reload and verify all 20 items deserialize with expected values
+        service = new MapDbPersistenceService(tempDir);
         service.activate(Map.of("commitInterval", 1));
         for (int i = 0; i < itemCount; i++) {
             PersistedItem persisted = service.persistedItem("BatchItem_" + i, null);
             assertNotNull(persisted, "Missing persisted BatchItem_" + i);
             assertEquals(new DecimalType(i), persisted.getState());
         }
+    }
+
+    @Test
+    void failedCommitWithZeroCommitIntervalRetriesWithoutSecondStore() throws Exception {
+        service.deactivate();
+
+        ScheduledExecutorService retryScheduler = Executors.newSingleThreadScheduledExecutor();
+        AtomicBoolean failNextCommit = new AtomicBoolean(false);
+        AtomicInteger commitAttempts = new AtomicInteger(0);
+        try {
+            service = new MapDbPersistenceService(tempDir, retryScheduler, 100) {
+                @Override
+                protected DB openDatabase(File dbFile) {
+                    DB spyDb = spy(super.openDatabase(dbFile));
+                    doAnswer(invocation -> {
+                        if (failNextCommit.compareAndSet(true, false)) {
+                            commitAttempts.incrementAndGet();
+                            throw new IllegalStateException("Simulated transient commit failure");
+                        }
+                        commitAttempts.incrementAndGet();
+                        return invocation.callRealMethod();
+                    }).when(spyDb).commit();
+                    return spyDb;
+                }
+            };
+            service.activate(Map.of("commitInterval", 0));
+            commitAttempts.set(0);
+            failNextCommit.set(true);
+
+            String itemName = "TestRetryAfterFailure";
+            when(stringItem.getName()).thenReturn(itemName);
+            when(stringItem.getState()).thenReturn(new StringType("RecoveredValue"));
+
+            // Store once; first commit fails, delayed retry must commit without a second store()
+            service.store(stringItem);
+
+            waitForCommits(1, 5000);
+            assertEquals(2, commitAttempts.get(), "Expected initial failed commit followed by one successful retry");
+            assertEquals(1, service.getCommitCount());
+
+            service.deactivate();
+            assertEquals(1, service.getCommitCount(), "Item should already be committed before deactivate()");
+
+            service = new MapDbPersistenceService(tempDir);
+            service.activate();
+            PersistedItem persisted = service.persistedItem(itemName, null);
+            assertNotNull(persisted);
+            assertEquals(new StringType("RecoveredValue"), persisted.getState());
+        } finally {
+            retryScheduler.shutdownNow();
+        }
+    }
+
+    @Test
+    void ioErrorDuringPeriodicFlushDoesNotStopSubsequentScheduledFlushes() throws Exception {
+        service.deactivate();
+
+        ScheduledExecutorService periodicScheduler = Executors.newSingleThreadScheduledExecutor();
+        AtomicBoolean failNextCommit = new AtomicBoolean(false);
+        AtomicInteger commitAttempts = new AtomicInteger(0);
+        AtomicReference<DB> openedDb = new AtomicReference<>();
+        try {
+            service = new MapDbPersistenceService(tempDir, periodicScheduler, 100) {
+                @Override
+                protected DB openDatabase(File dbFile) {
+                    DB spyDb = spy(super.openDatabase(dbFile));
+                    openedDb.set(spyDb);
+                    doAnswer(invocation -> {
+                        if (failNextCommit.compareAndSet(true, false)) {
+                            commitAttempts.incrementAndGet();
+                            throw new IOError(new IOException("Simulated MapDB disk full"));
+                        }
+                        commitAttempts.incrementAndGet();
+                        return invocation.callRealMethod();
+                    }).when(spyDb).commit();
+                    return spyDb;
+                }
+            };
+            service.activate(Map.of("commitInterval", 1));
+            commitAttempts.set(0);
+            failNextCommit.set(true);
+
+            String itemName = "TestIOErrorRecovery";
+            when(stringItem.getName()).thenReturn(itemName);
+            when(stringItem.getState()).thenReturn(new StringType("RecoveredAfterIOError"));
+            service.store(stringItem);
+
+            // First scheduled tick throws IOError; periodic task must survive and commit on the next tick
+            waitForCommits(1, 5000);
+            assertTrue(commitAttempts.get() >= 2, "Expected at least one failed attempt and one successful commit");
+
+            Map<String, String> onDiskMap = openedDb.get().getTreeMap("itemStore");
+            assertTrue(onDiskMap.containsKey(itemName), "Item should be committed on disk before deactivate()");
+
+            service.deactivate();
+            assertEquals(1, service.getCommitCount());
+
+            service = new MapDbPersistenceService(tempDir);
+            service.activate();
+            PersistedItem persisted = service.persistedItem(itemName, null);
+            assertNotNull(persisted);
+            assertEquals(new StringType("RecoveredAfterIOError"), persisted.getState());
+        } finally {
+            periodicScheduler.shutdownNow();
+        }
+    }
+
+    @Test
+    void mutatingReturnedItemInfoTimestampDoesNotAffectBufferedWrite() throws Exception {
+        service.deactivate();
+        service = new MapDbPersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        String itemName = "TestDefensiveTimestampCopy";
+        ZonedDateTime expectedTimestamp = ZonedDateTime.of(2026, 6, 15, 14, 30, 45, 0, ZoneId.systemDefault());
+
+        Item mockItem = mock(Item.class);
+        when(mockItem.getName()).thenReturn(itemName);
+        when(mockItem.getState()).thenReturn(new DecimalType(12.3));
+        when(mockItem.getLastStateUpdate()).thenReturn(expectedTimestamp);
+        service.store(mockItem);
+
+        // Mutate the Date returned by getItemInfo().getLatest() while the write is still buffered
+        PersistenceItemInfo info = service.getItemInfo().stream().filter(i -> itemName.equals(i.getName())).findFirst()
+                .orElseThrow();
+        Date returnedDate = info.getLatest();
+        assertNotNull(returnedDate);
+        returnedDate.setTime(0L);
+
+        // Flush to disk and reload; persisted timestamp must be unaffected by the caller's mutation
+        service.deactivate();
+        service.activate();
+
+        PersistedItem persisted = service.persistedItem(itemName, null);
+        assertNotNull(persisted);
+        assertEquals(expectedTimestamp.truncatedTo(ChronoUnit.SECONDS),
+                persisted.getTimestamp().truncatedTo(ChronoUnit.SECONDS));
+    }
+
+    @Test
+    void getItemInfoDoesNotMissItemFlushedDuringDiskScan() throws Exception {
+        service.deactivate();
+
+        AtomicReference<Runnable> periodicTask = new AtomicReference<>();
+        ScheduledExecutorService controlledScheduler = mockPeriodicScheduler(periodicTask);
+
+        AtomicReference<Boolean> triggerFlushOnNextScan = new AtomicReference<>(Boolean.FALSE);
+        service = new MapDbPersistenceService(tempDir, controlledScheduler, 100) {
+            @Override
+            protected DB openDatabase(File dbFile) {
+                DB spyDb = spy(super.openDatabase(dbFile));
+                DB.BTreeMapMaker maker = spy(spyDb.createTreeMap("itemStore"));
+                Map<String, String> realMap = maker.makeOrGet();
+                Map<String, String> interceptingMap = spy(realMap);
+                doAnswer(invocation -> {
+                    if (Boolean.TRUE.equals(triggerFlushOnNextScan.getAndSet(Boolean.FALSE))) {
+                        // Return snapshot before flush, then flush and remove from pendingWrites
+                        var diskSnapshotBeforeFlush = List.copyOf(realMap.values());
+                        periodicTask.get().run();
+                        return diskSnapshotBeforeFlush;
+                    }
+                    return invocation.callRealMethod();
+                }).when(interceptingMap).values();
+                doReturn(maker).when(spyDb).createTreeMap("itemStore");
+                doReturn(interceptingMap).when(maker).makeOrGet();
+                return spyDb;
+            }
+        };
+        service.activate(Map.of("commitInterval", 60));
+
+        String itemName = "TestFlushDuringGetItemInfo";
+        when(stringItem.getName()).thenReturn(itemName);
+        when(stringItem.getState()).thenReturn(new StringType("BufferedValue"));
+        service.store(stringItem);
+
+        // Trigger a flush in the middle of getItemInfo()'s disk scan
+        triggerFlushOnNextScan.set(Boolean.TRUE);
+        Set<PersistenceItemInfo> infos = service.getItemInfo();
+        assertEquals(1, service.getCommitCount(), "Flush should have executed during disk scan");
+        assertTrue(infos.stream().anyMatch(info -> itemName.equals(info.getName())),
+                "getItemInfo() must not omit an item that was buffered when the call started");
     }
 
     @Test
