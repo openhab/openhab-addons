@@ -273,6 +273,7 @@
 /bundles/org.openhab.binding.modbus.ankersolix/ @evorg
 /bundles/org.openhab.binding.modbus.e3dc/ @weymann
 /bundles/org.openhab.binding.modbus.foxinverter/ @holgerfriedrich
+/bundles/org.openhab.binding.modbus.generic/ @robd3 @ssalonen
 /bundles/org.openhab.binding.modbus.hager/ @weymann
 /bundles/org.openhab.binding.modbus.helioseasycontrols/ @bern77
 /bundles/org.openhab.binding.modbus.lambda/ @chilobo
@@ -563,6 +564,7 @@
 /itests/org.openhab.binding.max.tests/ @marcelrv
 /itests/org.openhab.binding.mielecloud.tests/ @BjoernLange
 /itests/org.openhab.binding.modbus.tests/ @ssalonen
+/itests/org.openhab.binding.modbus.generic.tests/ @robd3 @ssalonen
 /itests/org.openhab.binding.mqtt.ruuvigateway.tests/ @ssalonen
 /itests/org.openhab.binding.ntp.tests/ @marcelrv
 /itests/org.openhab.binding.systeminfo.tests/ @mherwege

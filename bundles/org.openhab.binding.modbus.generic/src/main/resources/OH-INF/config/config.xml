@@ -1,0 +1,197 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config-description:config-descriptions
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:config-description="https://openhab.org/schemas/config-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0 https://openhab.org/schemas/config-description-1.0.0.xsd">
+
+	<config-description uri="thing-type:modbus:generic">
+		<parameter-group name="blocks">
+			<label>Read Blocks</label>
+		</parameter-group>
+		<parameter name="slave" type="integer" min="0" max="255">
+			<label>Unit ID</label>
+			<description>Empty means the unit id of the bridge.</description>
+		</parameter>
+		<parameter name="scanInterval" type="decimal" min="0" unit="s" step="0.001">
+			<label>Poll Interval</label>
+			<description>0 means that the channels are only read once at the start and on a refresh command.</description>
+			<default>30</default>
+		</parameter>
+		<parameter name="addressing" type="integer">
+			<label>Addressing</label>
+			<options>
+				<option value="0">0-based (protocol address, as in Home Assistant)</option>
+				<option value="1">1-based (register number from data sheet)</option>
+			</options>
+			<default>0</default>
+		</parameter>
+		<parameter name="swap" type="text">
+			<label>Default Swap</label>
+			<options>
+				<option value="none">none</option>
+				<option value="byte">byte</option>
+				<option value="word">word</option>
+				<option value="word_byte">word_byte</option>
+			</options>
+			<default>none</default>
+		</parameter>
+		<parameter name="blocks" type="text" groupName="blocks">
+			<label>Blocks</label>
+			<options>
+				<option value="auto">auto</option>
+				<option value="manual">manual (only channels with a block name are merged)</option>
+				<option value="off">off (automatic grouping disabled, named blocks still apply)</option>
+			</options>
+			<default>auto</default>
+		</parameter>
+		<parameter name="maxBlockRegisters" type="integer" min="1" max="125" groupName="blocks">
+			<label>Max. Registers per Block</label>
+			<default>120</default>
+		</parameter>
+		<parameter name="maxGap" type="integer" min="0" groupName="blocks">
+			<label>Max. Gap</label>
+			<description>Unused registers that automatic grouping may read between channels. Named blocks ignore this limit.</description>
+			<default>0</default>
+		</parameter>
+		<parameter name="maxTries" type="integer" min="1">
+			<advanced>true</advanced>
+			<label>Tries</label>
+			<description>How often a request is sent before it counts as failed, 1 means without a retry.</description>
+			<default>3</default>
+		</parameter>
+		<parameter name="writeMaxTries" type="integer" min="1">
+			<advanced>true</advanced>
+			<label>Tries for Writes</label>
+			<description>Empty means the same as for reading.</description>
+		</parameter>
+		<parameter name="writeMultiple" type="boolean">
+			<advanced>true</advanced>
+			<label>Write with Function 15/16</label>
+			<description>For devices that do not support the functions for a single coil (5) or register (6).</description>
+			<default>false</default>
+		</parameter>
+		<parameter name="updateUnchangedInterval" type="decimal" min="0" unit="s">
+			<advanced>true</advanced>
+			<label>Repeat Unchanged Values</label>
+			<description>An unchanged value is posted again after this time, 0 means after every poll.</description>
+			<default>600</default>
+		</parameter>
+	</config-description>
+
+	<config-description uri="channel-type:modbus:generic-register">
+		<parameter name="inputType" type="text">
+			<label>Register Table</label>
+			<options>
+				<option value="holding">holding</option>
+				<option value="input">input</option>
+				<option value="coil">coil</option>
+				<option value="discrete_input">discrete_input</option>
+			</options>
+			<default>holding</default>
+		</parameter>
+		<parameter name="address" type="integer" min="0" max="65535" required="true">
+			<label>Address</label>
+		</parameter>
+		<parameter name="dataType" type="text">
+			<label>Data Type</label>
+			<options>
+				<option value="int8">int8</option>
+				<option value="uint8">uint8</option>
+				<option value="int16">int16</option>
+				<option value="uint16">uint16</option>
+				<option value="int32">int32</option>
+				<option value="uint32">uint32</option>
+				<option value="int64">int64</option>
+				<option value="uint64">uint64</option>
+				<option value="float16">float16</option>
+				<option value="float32">float32</option>
+				<option value="float64">float64</option>
+				<option value="string">string</option>
+			</options>
+			<default>int16</default>
+		</parameter>
+		<parameter name="swap" type="text">
+			<label>Swap</label>
+			<description>Empty means the Thing default.</description>
+			<options>
+				<option value="none">none</option>
+				<option value="byte">byte</option>
+				<option value="word">word</option>
+				<option value="word_byte">word_byte</option>
+			</options>
+		</parameter>
+		<parameter name="scale" type="decimal">
+			<label>Scale</label>
+			<description>value = raw * scale + offset</description>
+			<default>1</default>
+		</parameter>
+		<parameter name="offset" type="decimal">
+			<label>Offset</label>
+			<default>0</default>
+		</parameter>
+		<parameter name="precision" type="integer" min="0">
+			<label>Precision</label>
+		</parameter>
+		<parameter name="nanValue" type="text">
+			<label>NaN Value</label>
+			<description>Raw values that mean "no value", separated by commas, e.g. 0x8000 or 0x8000,0x9000. Reported as UNDEF.</description>
+		</parameter>
+		<parameter name="unit" type="text">
+			<label>Unit</label>
+			<description>Unit of the scaled value, e.g. W, kWh, °C or %.</description>
+		</parameter>
+		<parameter name="count" type="integer" min="1" max="125">
+			<label>Register Count (string)</label>
+		</parameter>
+		<parameter name="bit" type="integer" min="0" max="63">
+			<label>Bit</label>
+			<description>Lowest bit of the value that the channel uses, 0 is the least significant bit. Empty means the whole
+				value.</description>
+		</parameter>
+		<parameter name="bitLength" type="integer" min="1" max="64">
+			<label>Number of Bits</label>
+			<description>Number of bits that the channel uses, starting at the bit above, read as an unsigned number.</description>
+			<default>1</default>
+		</parameter>
+		<parameter name="scanInterval" type="decimal" min="0" unit="s" step="0.001">
+			<label>Poll Interval</label>
+			<description>Empty means the Thing default, 0 means only once at the start and on a refresh command.</description>
+		</parameter>
+		<parameter name="write" type="text">
+			<label>Write</label>
+			<description>on-change skips a matching state. only skips state polling. Writing a field still reads its destination.</description>
+			<options>
+				<option value="never">never</option>
+				<option value="always">always</option>
+				<option value="on-change">on-change</option>
+				<option value="only">only</option>
+			</options>
+			<default>never</default>
+		</parameter>
+		<parameter name="min" type="decimal">
+			<advanced>true</advanced>
+			<label>Lowest Value to Write</label>
+			<description>A command below this value is not written. After scale and offset, in the unit of the channel. Empty
+				means no limit.</description>
+		</parameter>
+		<parameter name="max" type="decimal">
+			<advanced>true</advanced>
+			<label>Highest Value to Write</label>
+			<description>A command above this value is not written. After scale and offset, in the unit of the channel. Empty
+				means no limit.</description>
+		</parameter>
+		<parameter name="step" type="decimal">
+			<advanced>true</advanced>
+			<label>Step</label>
+			<description>Commands are rounded to a multiple of this value, counted from the lowest value to write or 0. After
+				scale and offset, in the unit of the channel. Empty means no rounding.</description>
+		</parameter>
+		<parameter name="block" type="text">
+			<advanced>true</advanced>
+			<label>Block</label>
+			<description>Channels with the same name and poll interval are always read together; none means the channel is always
+				read alone.</description>
+		</parameter>
+	</config-description>
+
+</config-description:config-descriptions>
