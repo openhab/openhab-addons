@@ -10,6 +10,12 @@
 		<description>Boolean resource state. Writes are accepted only when live appliance capabilities and Remote Control
 			permit them.</description>
 	</channel-type>
+	<channel-type id="switch-advanced" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Advanced Switch</label>
+		<description>Boolean state of an ancillary appliance setting. Writes are accepted only when live appliance
+			capabilities and Remote Control permit them.</description>
+	</channel-type>
 	<channel-type id="switch-readonly">
 		<item-type>Switch</item-type>
 		<label>Switch State</label>

@@ -156,6 +156,9 @@ The `device` Thing maps one or more Home Assistant entities to openHAB channels 
 
 For full evaluation semantics and details on composite filtering, see [filtering](doc/filtering.md).
 
+The `device` Thing goes `OFFLINE` when Home Assistant reports all of its entities as `unavailable`, for example when the integration providing them has failed, and back `ONLINE` as soon as any of them becomes available again.
+Individual `unavailable` or `unknown` entities only set their channels to `UNDEF`.
+
 ::: tip
 The device ID can be obtained from **Settings → Devices & Services → Devices**.
 Click on the device you want to use.

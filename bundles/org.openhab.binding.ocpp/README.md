@@ -174,6 +174,9 @@ Because `charging` follows the charger's reported status, it also reads `ON` on 
 Stopping needs the transaction id the charger assigned when the session began, which openHAB records from every `StartTransaction` it receives — a session started by the vehicle, a card or the charger's own app can be stopped from `charging` like one started here.
 The one session it cannot stop is one that began while openHAB was down or before the `connector` thing existed, since that `StartTransaction` was never received: `OFF` is then logged and does nothing.
 For such a session, suspend the power with `pause` (a 0 A profile needs no transaction) or end it with the `chargepoint`-level `reset` (which reboots the whole charger).
+A stop sent while the charger is offline goes out once it is back, if that same transaction is still running and `ON` was not sent in the meantime.
+One the charger was sent but did not accept is repeated when it reconnects, for up to 15 minutes.
+A stop that waits is lost when openHAB restarts, and one sent before the charger has reported the start is not kept.
 
 `charge-limit` caps the charging current: the value is sent as a `SetChargingProfile` and the channel reflects the applied limit once accepted.
 Setting it to 0 stops the charge, as a 0 A limit does in OCPP, and `clear-limit` removes the cap, so the charger goes back to its own maximum.
@@ -186,6 +189,7 @@ Alternatively set `power-limit` (watts) directly — it is sent as-is, with no c
 Commanding `charge-limit` again clears the power-limit and returns to amps, so the most recent command always wins.
 A `power-limit` of 0 stops the charge too, and `clear-limit` removes it along with `charge-limit`.
 `number-phases` requests charging on a given number of phases (1, 2 or 3) by setting `numberPhases` in the charging profile — for switching a car to single-phase when solar surplus is low, for instance; 0 clears the request so the charger keeps its own default (OCPP assumes 3).
+The phase count travels with a limit, so without a `charge-limit` or `power-limit` it is kept and goes out with the next one.
 It only takes effect on a charger that supports phase switching (its `ConnectorSwitch3to1PhaseSupported` is true), and when set it also drives the amps→watts conversion above.
 `pause` suspends charging with a 0 A profile without ending the transaction; switching it off resumes — at your `charge-limit` if one is set, otherwise by removing the cap so the charger returns to its own maximum — distinct from `charging`, which ends the session.
 A pause is a 0 A limit, so a resume must lift the cap rather than send another 0 A, which a charger reads as "stay suspended".

@@ -40,6 +40,7 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.mac.MacResolver;
 import org.openhab.core.library.CoreItemFactory;
+import org.openhab.core.library.types.HSBType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.ManagedThingProvider;
@@ -53,6 +54,8 @@ import org.openhab.core.util.LightModel;
 import org.osgi.framework.Bundle;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Tests that accessories with several services of the same type get per-service light models and stop/move links.
@@ -149,6 +152,8 @@ class HomekitAccessoryHandlerMultiServiceTest {
             """.formatted(LIGHT_BULB, ON, HUE, SATURATION, BRIGHTNESS);
 
     private static class TestHandler extends HomekitAccessoryHandler {
+        final List<String> writes = new ArrayList<>();
+
         TestHandler(Thing thing, Go2RtcCameraServlet servlet) {
             super(thing, mock(HomekitTypeProvider.class), mock(ChannelTypeRegistry.class),
                     mock(ChannelGroupTypeRegistry.class), mock(HomekitKeyStore.class), mock(TranslationProvider.class),
@@ -158,6 +163,12 @@ class HomekitAccessoryHandlerMultiServiceTest {
 
         @Override
         protected void scheduleConnectionAttempt() {
+        }
+
+        @Override
+        protected String writeCharacteristics(String json) {
+            writes.add(json);
+            return "";
         }
     }
 
@@ -461,6 +472,34 @@ class HomekitAccessoryHandlerMultiServiceTest {
             assertNotNull(forFirst);
             assertSame(holdOne, accessor(forFirst, "stopMoveChannel"));
             assertSame(currentOne, accessor(forFirst, "positionCurrentChannel"));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void hsbCommandIsWrittenInOneRequest() throws Exception {
+        TestHandler handler = newHandler();
+        try {
+            finalizeLights(handler, parseAccessory(TWO_LIGHTS_JSON), channels(11, 12, 13, 14, 21, 22, 23));
+            Object instance = lightModelInstances(handler).get(0);
+
+            invokeByName(handler, "lightModelHandleCommand", instance, new HSBType("240,50,80"));
+
+            assertEquals(1, handler.writes.size());
+            Service sent = new Gson().fromJson(handler.writes.get(0), Service.class);
+            assertNotNull(sent);
+            List<Characteristic> characteristics = Objects.requireNonNull(sent.characteristics);
+            assertEquals(List.of(11L, 12L, 13L, 14L), characteristics.stream().map(c -> c.iid).sorted().toList());
+            assertTrue(characteristics.stream().allMatch(c -> Long.valueOf(1L).equals(c.aid)));
+            Characteristic hue = characteristics.stream().filter(c -> Long.valueOf(12L).equals(c.iid)).findFirst()
+                    .orElseThrow();
+            JsonElement hueValue = hue.value;
+            assertNotNull(hueValue);
+            JsonPrimitive huePrimitive = hueValue.getAsJsonPrimitive();
+            assertNotNull(huePrimitive);
+            assertTrue(huePrimitive.isNumber());
+            assertEquals(240.0, hueValue.getAsDouble(), 0.0001);
         } finally {
             handler.dispose();
         }

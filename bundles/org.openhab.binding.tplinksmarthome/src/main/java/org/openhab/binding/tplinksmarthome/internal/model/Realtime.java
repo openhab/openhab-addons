@@ -12,11 +12,14 @@
  */
 package org.openhab.binding.tplinksmarthome.internal.model;
 
+import org.eclipse.jdt.annotation.Nullable;
+
 /**
  * Data class for reading tp-Link Smart Plug energy monitoring.
  * Only getter methods as the values are set by gson based on the retrieved json.
  *
  * @author Hilbrand Bouwkamp - Initial contribution
+ * @author Christopher Smith - Values the device doesn't report are null
  */
 public class Realtime extends ErrorResponse {
 
@@ -25,31 +28,48 @@ public class Realtime extends ErrorResponse {
     private static final int WATTHOUR_TO_KILOWATTHOUR = 1000;
     private static final int MILLIVOLT_TO_VOLT = 1000;
 
-    private double current;
-    private double power;
-    private double total;
-    private double voltage;
+    // Null when the device doesn't report the value
+    private @Nullable Double current;
+    private @Nullable Double power;
+    private @Nullable Double total;
+    private @Nullable Double voltage;
 
     // JSON names used for v2 hardware
-    private double currentMa;
-    private double powerMw;
-    private double totalWh;
-    private double voltageMv;
+    private @Nullable Double currentMa;
+    private @Nullable Double powerMw;
+    private @Nullable Double totalWh;
+    private @Nullable Double voltageMv;
 
-    public double getCurrent() {
-        return currentMa > 0.0 ? currentMa / MILLIAMP_TO_AMP : current;
+    /**
+     * @return current in A, or null if the device doesn't report it
+     */
+    public @Nullable Double getCurrent() {
+        return scaled(currentMa, MILLIAMP_TO_AMP, current);
     }
 
-    public double getPower() {
-        return powerMw > 0.0 ? powerMw / MILLIWATT_TO_WATT : power;
+    /**
+     * @return power in W, or null if the device doesn't report it
+     */
+    public @Nullable Double getPower() {
+        return scaled(powerMw, MILLIWATT_TO_WATT, power);
     }
 
-    public double getTotal() {
-        return totalWh > 0.0 ? totalWh / WATTHOUR_TO_KILOWATTHOUR : total;
+    /**
+     * @return total energy in kWh, or null if the device doesn't report it
+     */
+    public @Nullable Double getTotal() {
+        return scaled(totalWh, WATTHOUR_TO_KILOWATTHOUR, total);
     }
 
-    public double getVoltage() {
-        return voltageMv > 0.0 ? voltageMv / MILLIVOLT_TO_VOLT : voltage;
+    /**
+     * @return voltage in V, or null if the device doesn't report it
+     */
+    public @Nullable Double getVoltage() {
+        return scaled(voltageMv, MILLIVOLT_TO_VOLT, voltage);
+    }
+
+    private static @Nullable Double scaled(@Nullable Double v2Value, int divisor, @Nullable Double v1Value) {
+        return v2Value != null ? Double.valueOf(v2Value / divisor) : v1Value;
     }
 
     @Override

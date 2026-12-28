@@ -77,7 +77,7 @@ class VehicleHandlerTest {
     public static final int GROUP_COUNT = 12;
 
     public static final int ECOSCORE_UPDATE_COUNT = 4;
-    public static final int HVAC_UPDATE_COUNT = 9;
+    public static final int HVAC_UPDATE_COUNT = 14;
     public static final int POSITIONING_UPDATE_COUNT = 3;
 
     // 78 instead of 77: the full update also clears the service-distance channel because this vehicle reports days
@@ -103,6 +103,7 @@ class VehicleHandlerTest {
                 mock(ChannelTypeI18nLocalizationService.class));
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(), commandOptionMock, patternMock);
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -124,6 +125,7 @@ class VehicleHandlerTest {
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -133,6 +135,12 @@ class VehicleHandlerTest {
         instances.put(VehicleHandler.class.getCanonicalName(), vh);
         instances.put(AccountHandlerMock.class.getCanonicalName(), ahm);
         return instances;
+    }
+
+    /** Keeps the 120 s and 600 s limits of recorded commands off the shared thread pool. */
+    private static void useManualTimers(VehicleHandler handler) {
+        ManualScheduler scheduler = new ManualScheduler();
+        handler.setCommandTimers(scheduler.executor, scheduler::nanoTime);
     }
 
     private static String loadRaw(String filename) {
@@ -725,6 +733,7 @@ class VehicleHandlerTest {
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -771,6 +780,7 @@ class VehicleHandlerTest {
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -808,6 +818,7 @@ class VehicleHandlerTest {
         VehicleHandler vh = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vh.accountHandler = ahm;
+        useManualTimers(vh);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vh.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();
@@ -999,6 +1010,7 @@ class VehicleHandlerTest {
         VehicleHandler vHandler = new VehicleHandler(thingMock, new LocationProviderMock(),
                 mock(MercedesMeCommandOptionProvider.class), mock(MercedesMeStateOptionProvider.class));
         vHandler.accountHandler = ahm;
+        useManualTimers(vHandler);
         VehicleConfiguration vehicleConfig = new VehicleConfiguration();
         vHandler.config = vehicleConfig;
         ThingCallbackListener updateListener = new ThingCallbackListener();

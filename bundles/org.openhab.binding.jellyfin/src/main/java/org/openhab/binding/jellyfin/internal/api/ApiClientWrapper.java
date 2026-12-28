@@ -13,17 +13,19 @@
 package org.openhab.binding.jellyfin.internal.api;
 
 import java.net.http.HttpClient;
+import java.util.Objects;
 import java.util.UUID;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.jellyfin.internal.api.util.UuidDeserializer;
 import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.module.SimpleModule;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.module.SimpleModule;
 
 /**
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Migrate mapper customization to Jackson 3
  */
 @NonNullByDefault
 public class ApiClientWrapper extends ApiClient {
@@ -71,15 +73,10 @@ public class ApiClientWrapper extends ApiClient {
      * @return ObjectMapper configured for Jellyfin API compatibility
      */
     public static ObjectMapper createDefaultObjectMapper() {
-        // Start with the default configuration from the generated ApiClient
-        ObjectMapper mapper = ApiClient.createDefaultObjectMapper();
-
         // Register custom UUID deserializer to handle Jellyfin's 32-character UUID format
         SimpleModule uuidModule = new SimpleModule();
         uuidModule.addDeserializer(UUID.class, new UuidDeserializer());
-        mapper.registerModule(uuidModule);
-
-        return mapper;
+        return Objects.requireNonNull(ApiClient.createDefaultObjectMapper().rebuild().addModule(uuidModule).build());
     }
 
     /**

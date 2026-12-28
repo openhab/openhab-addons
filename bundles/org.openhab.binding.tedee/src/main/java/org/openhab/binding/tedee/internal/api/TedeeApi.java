@@ -42,6 +42,7 @@ import com.google.gson.JsonParser;
  * Provides access to the Tedee Bridge local API.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - PIN creation support
  */
 @NonNullByDefault
 public class TedeeApi implements TedeeClient {
@@ -143,6 +144,23 @@ public class TedeeApi implements TedeeClient {
         post("/lock/" + id + "/unlock?mode=4");
     }
 
+    @Override
+    public void createPin(int id, JsonObject pin) throws TedeeApiException {
+        JsonObject localPin = pin.deepCopy();
+        // The bridge treats an omitted field as unbounded but its schema does not allow null values.
+        localPin.entrySet().removeIf(entry -> entry.getValue().isJsonNull());
+        if (localPin.has("weekDays") && !localPin.has("weekdays")) {
+            localPin.add("weekdays", localPin.remove("weekDays"));
+        }
+        Request request = newRequest("/lock/" + id + "/pin", HttpMethod.POST);
+        request.headers(headers -> headers.put("Content-Type", "application/json"));
+        request.body(new StringRequestContent("application/json", localPin.toString(), StandardCharsets.UTF_8));
+        ContentResponse response = execute(request);
+        if (response.getStatus() < HttpStatus.OK_200 || response.getStatus() >= HttpStatus.MULTIPLE_CHOICES_300) {
+            throw error(response);
+        }
+    }
+
     public String getCallbacks() throws TedeeApiException {
         ContentResponse response = execute(newRequest("/callback", HttpMethod.GET));
         if (response.getStatus() != HttpStatus.OK_200) {
@@ -157,8 +175,7 @@ public class TedeeApi implements TedeeClient {
         callback.addProperty("method", "POST");
 
         JsonObject header = new JsonObject();
-        header.addProperty("header_name", TedeeBindingConstants.WEBHOOK_SECRET_HEADER);
-        header.addProperty("header_value", webhookSecret);
+        header.addProperty(TedeeBindingConstants.WEBHOOK_SECRET_HEADER, webhookSecret);
         JsonArray headers = new JsonArray();
         headers.add(header);
         callback.add("headers", headers);
@@ -181,8 +198,7 @@ public class TedeeApi implements TedeeClient {
         callback.addProperty("method", "POST");
 
         JsonObject header = new JsonObject();
-        header.addProperty("header_name", TedeeBindingConstants.WEBHOOK_SECRET_HEADER);
-        header.addProperty("header_value", webhookSecret);
+        header.addProperty(TedeeBindingConstants.WEBHOOK_SECRET_HEADER, webhookSecret);
         JsonArray headers = new JsonArray();
         headers.add(header);
         callback.add("headers", headers);

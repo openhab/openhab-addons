@@ -24,7 +24,6 @@ import java.util.Properties;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.mail.Flags;
 import javax.mail.Folder;
@@ -360,12 +359,11 @@ public class POP3IMAPHandlerTest {
             throw new MessagingException("Folder Alerts missing");
         });
 
-        AtomicInteger connectCount = new AtomicInteger(0);
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
             @Override
             Store connectStore(boolean forIdle) {
-                if (connectCount.getAndIncrement() == 0) {
+                if (isInboxMonitorThread()) {
                     // Delay INBOX connect until Alerts has already reported its error
                     try {
                         alertsFailed.await(2, TimeUnit.SECONDS);
@@ -555,7 +553,6 @@ public class POP3IMAPHandlerTest {
         when(pollInboxFolder.getUID(pollMsg)).thenReturn(1L);
         when(pollAlertsFolder.getMessageCount()).thenReturn(4);
 
-        AtomicInteger idleConnectCount = new AtomicInteger(0);
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
             @Override
@@ -564,7 +561,7 @@ public class POP3IMAPHandlerTest {
                     pollingStarted.countDown();
                     return pollStore;
                 }
-                if (idleConnectCount.getAndIncrement() == 0) {
+                if (isInboxMonitorThread()) {
                     return idleInboxStore;
                 }
                 // Wait until INBOX IDLE monitor is mid-sync before Alerts triggers fallback
@@ -653,7 +650,6 @@ public class POP3IMAPHandlerTest {
         when(pollInboxFolder.getUID(existingUnread)).thenReturn(10L);
         when(pollAlertsFolder.getMessageCount()).thenReturn(4);
 
-        AtomicInteger idleConnectCount = new AtomicInteger(0);
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         POP3IMAPHandler handler = new POP3IMAPHandler(thing, timeZoneProvider) {
             @Override
@@ -661,7 +657,7 @@ public class POP3IMAPHandlerTest {
                 if (!forIdle) {
                     return pollStore;
                 }
-                if (idleConnectCount.getAndIncrement() == 0) {
+                if (isInboxMonitorThread()) {
                     return idleInboxStore;
                 }
                 // Wait until INBOX IDLE has delivered UID 10 before Alerts triggers fallback
@@ -682,5 +678,12 @@ public class POP3IMAPHandlerTest {
         } finally {
             handler.dispose();
         }
+    }
+
+    /**
+     * The folder monitors connect concurrently in arbitrary order, so the folder can only be told from the thread name.
+     */
+    private static boolean isInboxMonitorThread() {
+        return Thread.currentThread().getName().endsWith("-INBOX");
     }
 }

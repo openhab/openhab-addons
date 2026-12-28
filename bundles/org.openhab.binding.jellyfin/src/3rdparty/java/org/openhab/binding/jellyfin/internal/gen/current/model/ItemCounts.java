@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class LibrarySummary.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ItemCounts {
     public static final String JSON_PROPERTY_MOVIE_COUNT = "MovieCount";
     private @org.eclipse.jdt.annotation.Nullable Integer movieCount;
@@ -394,134 +394,74 @@ public class ItemCounts {
 
         // add `MovieCount` to the URL query string
         if (getMovieCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMovieCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMovieCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMovieCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMovieCount()))));
         }
 
         // add `SeriesCount` to the URL query string
         if (getSeriesCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSeriesCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSeriesCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSeriesCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSeriesCount()))));
         }
 
         // add `EpisodeCount` to the URL query string
         if (getEpisodeCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEpisodeCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEpisodeCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEpisodeCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEpisodeCount()))));
         }
 
         // add `ArtistCount` to the URL query string
         if (getArtistCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sArtistCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getArtistCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sArtistCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getArtistCount()))));
         }
 
         // add `ProgramCount` to the URL query string
         if (getProgramCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProgramCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProgramCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProgramCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProgramCount()))));
         }
 
         // add `TrailerCount` to the URL query string
         if (getTrailerCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTrailerCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTrailerCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTrailerCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTrailerCount()))));
         }
 
         // add `SongCount` to the URL query string
         if (getSongCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSongCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSongCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSongCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSongCount()))));
         }
 
         // add `AlbumCount` to the URL query string
         if (getAlbumCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAlbumCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAlbumCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAlbumCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAlbumCount()))));
         }
 
         // add `MusicVideoCount` to the URL query string
         if (getMusicVideoCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMusicVideoCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMusicVideoCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMusicVideoCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMusicVideoCount()))));
         }
 
         // add `BoxSetCount` to the URL query string
         if (getBoxSetCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sBoxSetCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getBoxSetCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sBoxSetCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getBoxSetCount()))));
         }
 
         // add `BookCount` to the URL query string
         if (getBookCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sBookCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getBookCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sBookCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getBookCount()))));
         }
 
         // add `ItemCount` to the URL query string
         if (getItemCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sItemCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getItemCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sItemCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getItemCount()))));
         }
 
         return joiner.toString();

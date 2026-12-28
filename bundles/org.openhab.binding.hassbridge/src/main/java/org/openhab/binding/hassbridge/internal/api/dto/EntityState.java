@@ -94,6 +94,14 @@ public record EntityState(String entityId, String state, Map<String, JsonElement
         return isUnavailableOrUnknown(state);
     }
 
+    /**
+     * @return {@code true} if Home Assistant reports the entity as {@code "unavailable"}, typically because the
+     *         integration or device providing it is offline.
+     */
+    public boolean isUnavailable() {
+        return "unavailable".equalsIgnoreCase(state);
+    }
+
     public @Nullable BigDecimal getStateAsBigDecimal() {
         if (state.isBlank()) {
             return null;

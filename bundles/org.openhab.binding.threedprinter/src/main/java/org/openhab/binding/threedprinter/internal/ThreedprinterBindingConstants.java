@@ -30,6 +30,9 @@ public class ThreedprinterBindingConstants {
     public static final ThingTypeUID THING_TYPE_KLIPPER = new ThingTypeUID(BINDING_ID, "klipper");
     public static final ThingTypeUID THING_TYPE_OCTOPRINT = new ThingTypeUID(BINDING_ID, "octoprint");
 
+    public static final String CONFIG_URL = "url";
+    public static final String PROPERTY_INSTANCE_ID = "moonrakerId";
+
     // Channels
     public static final String CHANNEL_PRINTER_STATE = "printer-state";
     public static final String CHANNEL_JOB_NAME = "job-name";
@@ -45,6 +48,8 @@ public class ThreedprinterBindingConstants {
     public static final String CHANNEL_PAUSE_RESUME = "pause-resume";
     public static final String CHANNEL_CANCEL = "cancel";
     public static final String CHANNEL_JOB_PREVIEW = "job-preview";
+    public static final String CHANNEL_CAMERA_SNAPSHOT = "camera-snapshot";
+    public static final String CHANNEL_CAMERA_ENABLED = "camera-enabled";
 
     // Printer state values
     public static final String STATE_IDLE = "IDLE";

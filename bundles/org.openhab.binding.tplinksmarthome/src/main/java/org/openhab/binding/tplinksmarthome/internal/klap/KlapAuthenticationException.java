@@ -12,18 +12,16 @@
  */
 package org.openhab.binding.tplinksmarthome.internal.klap;
 
-import java.io.IOException;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.binding.tplinksmarthome.internal.transport.TransportAuthenticationException;
 
 /**
- * The device rejected every candidate credential, or none was available. Retrying with the same credentials won't
- * help, so callers should report a configuration error instead of a communication error.
+ * The device rejected every candidate KLAP credential, or none was available.
  *
  * @author Christopher Smith - Initial contribution
  */
 @NonNullByDefault
-public class KlapAuthenticationException extends IOException {
+public class KlapAuthenticationException extends TransportAuthenticationException {
 
     private static final long serialVersionUID = 1L;
 

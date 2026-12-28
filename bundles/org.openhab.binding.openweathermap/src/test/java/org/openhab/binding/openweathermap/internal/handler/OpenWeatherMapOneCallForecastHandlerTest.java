@@ -54,6 +54,8 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.TimeSeries;
 import org.openhab.core.types.UnDefType;
 
+import com.google.gson.Gson;
+
 /**
  * Unit tests for {@link OpenWeatherMapOneCallForecastHandler} using real API responses
  * (Munich, lat=48.1374, lon=11.5755, {@code units=metric}).
@@ -208,6 +210,37 @@ public class OpenWeatherMapOneCallForecastHandlerTest {
                 assertThat("Forecast5 dew-point entry " + i + " must be UNDEF", entries.get(i).state(),
                         is(UnDefType.UNDEF));
             }
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testMissingOneCallHourlyDataStillSendsForecast5() throws IOException {
+        // Arrange
+        Configuration config = createConfig();
+        Thing thing = mockThing(config, CHANNEL_TEMPERATURE);
+        OpenWeatherMapOneCallForecastHandler handler = createAndInitHandler(callback, thing);
+
+        OpenWeatherMapOneCallAPIData oneCallData = new Gson().fromJson("{}", OpenWeatherMapOneCallAPIData.class);
+        OpenWeatherMapJsonHourlyForecastData forecast5Data = DataUtil.fromJson("onecall_v3_5day.json",
+                OpenWeatherMapJsonHourlyForecastData.class);
+
+        OpenWeatherMapConnection connection = mock(OpenWeatherMapConnection.class);
+        when(connection.getOneCallAPIData(any(), eq(true), eq(false), eq(true), eq(true))).thenReturn(oneCallData);
+        when(connection.getHourlyForecastData(any(), eq(40))).thenReturn(forecast5Data);
+
+        // Act
+        handler.updateData(connection);
+
+        // Assert
+        ChannelUID temperatureChannel = new ChannelUID(thing.getUID(),
+                CHANNEL_GROUP_FORECAST + "#" + CHANNEL_TEMPERATURE);
+        ArgumentCaptor<TimeSeries> tsCaptor = ArgumentCaptor.forClass(TimeSeries.class);
+        try {
+            verify(callback).sendTimeSeries(eq(temperatureChannel), tsCaptor.capture());
+            assertThat("Forecast5 entries", tsCaptor.getValue().getStates().toList(),
+                    hasSize(forecast5Data.getList().size()));
         } finally {
             handler.dispose();
         }

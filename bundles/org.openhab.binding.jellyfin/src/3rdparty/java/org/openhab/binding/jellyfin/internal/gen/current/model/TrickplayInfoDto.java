@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * The trickplay api model.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class TrickplayInfoDto {
     public static final String JSON_PROPERTY_WIDTH = "Width";
     private @org.eclipse.jdt.annotation.Nullable Integer width;
@@ -268,79 +268,44 @@ public class TrickplayInfoDto {
 
         // add `Width` to the URL query string
         if (getWidth() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sWidth%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getWidth()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sWidth%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getWidth()))));
         }
 
         // add `Height` to the URL query string
         if (getHeight() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHeight%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHeight()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHeight%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHeight()))));
         }
 
         // add `TileWidth` to the URL query string
         if (getTileWidth() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTileWidth%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTileWidth()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTileWidth%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTileWidth()))));
         }
 
         // add `TileHeight` to the URL query string
         if (getTileHeight() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTileHeight%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTileHeight()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTileHeight%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTileHeight()))));
         }
 
         // add `ThumbnailCount` to the URL query string
         if (getThumbnailCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sThumbnailCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getThumbnailCount()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sThumbnailCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getThumbnailCount()))));
         }
 
         // add `Interval` to the URL query string
         if (getInterval() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sInterval%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getInterval()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sInterval%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getInterval()))));
         }
 
         // add `Bandwidth` to the URL query string
         if (getBandwidth() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sBandwidth%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getBandwidth()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sBandwidth%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getBandwidth()))));
         }
 
         return joiner.toString();

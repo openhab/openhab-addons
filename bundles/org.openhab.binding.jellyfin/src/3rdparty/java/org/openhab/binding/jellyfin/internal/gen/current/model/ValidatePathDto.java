@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Validate path object.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ValidatePathDto {
     public static final String JSON_PROPERTY_VALIDATE_WRITABLE = "ValidateWritable";
     private @org.eclipse.jdt.annotation.Nullable Boolean validateWritable;
@@ -168,35 +168,20 @@ public class ValidatePathDto {
 
         // add `ValidateWritable` to the URL query string
         if (getValidateWritable() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sValidateWritable%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getValidateWritable()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sValidateWritable%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getValidateWritable()))));
         }
 
         // add `Path` to the URL query string
         if (getPath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPath()))));
         }
 
         // add `IsFile` to the URL query string
         if (getIsFile() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsFile%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsFile()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsFile%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsFile()))));
         }
 
         return joiner.toString();

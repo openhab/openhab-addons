@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -106,6 +107,34 @@ class TedeeApiTest {
 
     @Test
     @SuppressWarnings("null")
+    void createPinUsesLocalPinEndpointAndFormat()
+            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException, IOException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+
+        JsonObject pin = new JsonObject();
+        pin.addProperty("pin", "827364");
+        pin.addProperty("alias", "");
+        pin.add("startDate", JsonNull.INSTANCE);
+        pin.addProperty("weekDays", 127);
+        api.createPin(DEVICE_ID, pin);
+
+        verify(client).newRequest("http://192.0.2.10:80/v1.0/lock/12345/pin");
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request).body(contentCaptor.capture());
+        JsonObject body = JsonParser
+                .parseString(Content.Source.asString(contentCaptor.getValue(), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        JsonObject expected = new JsonObject();
+        expected.addProperty("pin", "827364");
+        expected.addProperty("alias", "");
+        expected.addProperty("weekdays", 127);
+        assertEquals(expected, body);
+    }
+
+    @Test
+    @SuppressWarnings("null")
     void addCallbackIncludesWebhookSecretHeader()
             throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException, IOException {
         when(client.newRequest(anyString())).thenReturn(request);
@@ -122,16 +151,16 @@ class TedeeApiTest {
                 .getAsJsonObject();
         JsonObject header = callback.getAsJsonArray("headers").get(0).getAsJsonObject();
 
-        assertEquals(TedeeBindingConstants.WEBHOOK_SECRET_HEADER, header.get("header_name").getAsString());
-        assertEquals("secret", header.get("header_value").getAsString());
+        assertEquals(expectedSecretHeader(), header);
         assertTrue(callback.get("headers").isJsonArray());
         verify(request).timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         assertTrue(String.valueOf(content.getContentType()).startsWith("application/json"));
     }
 
     @Test
-    void updateCallbackUsesPutAndTimeout()
-            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+    @SuppressWarnings("null")
+    void updateCallbackUsesPutAndIncludesWebhookSecretHeader()
+            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException, IOException {
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(response);
         when(response.getStatus()).thenReturn(204);
@@ -141,6 +170,22 @@ class TedeeApiTest {
         verify(client).newRequest("http://192.0.2.10:80/v1.0/callback/1");
         verify(request).method(HttpMethod.PUT);
         verify(request).timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request).body(contentCaptor.capture());
+        JsonObject callback = JsonParser
+                .parseString(Content.Source.asString(contentCaptor.getValue(), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        assertEquals("http://192.0.2.20:8080/tedee/webhook", callback.get("url").getAsString());
+        assertEquals("POST", callback.get("method").getAsString());
+        assertEquals(1, callback.getAsJsonArray("headers").size());
+        assertEquals(expectedSecretHeader(), callback.getAsJsonArray("headers").get(0));
+    }
+
+    private static JsonObject expectedSecretHeader() {
+        JsonObject header = new JsonObject();
+        header.addProperty(TedeeBindingConstants.WEBHOOK_SECRET_HEADER, "secret");
+        return header;
     }
 
     @SuppressWarnings("unchecked")

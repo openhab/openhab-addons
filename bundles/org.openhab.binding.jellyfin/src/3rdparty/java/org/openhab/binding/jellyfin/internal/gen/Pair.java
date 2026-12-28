@@ -12,7 +12,7 @@
 
 package org.openhab.binding.jellyfin.internal.gen;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class Pair {
     private final String name;
     private final String value;

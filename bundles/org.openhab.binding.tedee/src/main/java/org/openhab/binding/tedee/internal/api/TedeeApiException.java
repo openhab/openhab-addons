@@ -25,6 +25,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public class TedeeApiException extends Exception {
     private static final long serialVersionUID = 1L;
     private final int status;
+    private final long retryAfterSeconds;
 
     /**
      * Creates an exception with a message and an associated status code.
@@ -33,8 +34,20 @@ public class TedeeApiException extends Exception {
      * @param status the HTTP status code or corresponding status code associated with the error
      */
     public TedeeApiException(String message, int status) {
+        this(message, status, 0);
+    }
+
+    /**
+     * Creates an exception for a request that the API asked to repeat later.
+     *
+     * @param message a description of the error
+     * @param status the HTTP status code associated with the error
+     * @param retryAfterSeconds the time to wait before the next request in seconds, or 0 if the API gave none
+     */
+    public TedeeApiException(String message, int status, long retryAfterSeconds) {
         super(message);
         this.status = status;
+        this.retryAfterSeconds = retryAfterSeconds;
     }
 
     /**
@@ -48,6 +61,7 @@ public class TedeeApiException extends Exception {
     public TedeeApiException(String message, int status, Throwable cause) {
         super(message, cause);
         this.status = status;
+        this.retryAfterSeconds = 0;
     }
 
     /**
@@ -57,5 +71,14 @@ public class TedeeApiException extends Exception {
      */
     public int getStatus() {
         return status;
+    }
+
+    /**
+     * Returns the time the API asked to wait before the next request.
+     *
+     * @return the time in seconds, or 0 if the API gave none
+     */
+    public long getRetryAfterSeconds() {
+        return retryAfterSeconds;
     }
 }

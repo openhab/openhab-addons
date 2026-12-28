@@ -123,7 +123,12 @@ public class TPLinkSmartHomeDiscoveryServiceTest {
     }
 
     private void setUpKlapReply(String deviceType) throws IOException {
-        setUpReply(KlapDiscoveryTest.replyPacket(KlapDiscoveryTest.reply(deviceType, "KLAP")), KlapDiscovery.PORT);
+        setUpKlapReply(deviceType, "KLAP", "EP10(US)");
+    }
+
+    private void setUpKlapReply(String deviceType, String encryptType, String model) throws IOException {
+        setUpReply(KlapDiscoveryTest.replyPacket(KlapDiscoveryTest.reply(deviceType, encryptType, model)),
+                KlapDiscovery.PORT);
     }
 
     private void withThings(Thing... things) {
@@ -191,8 +196,24 @@ public class TPLinkSmartHomeDiscoveryServiceTest {
     }
 
     @Test
-    public void testIgnoresDeviceOnSmartProtocol() throws IOException {
-        setUpKlapReply("SMART.KASAPLUG");
+    public void testDiscoversSupportedDeviceOnSmartProtocol() throws IOException {
+        setUpKlapReply("SMART.KASASWITCH", "TPAP", "HS200(US)");
+        withThings(thing("tplinksmarthome:account:home", Map.of()));
+
+        discoveryService.startScan();
+
+        ArgumentCaptor<DiscoveryResult> captor = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(discoveryListener).thingDiscovered(any(), captor.capture());
+        DiscoveryResult result = captor.getValue();
+        assertEquals(new ThingUID("tplinksmarthome:hs200:ACE081"), result.getThingUID());
+        assertEquals("HS200(US) (SMART protocol)", result.getLabel());
+        assertEquals("tplinksmarthome:account:home",
+                result.getProperties().get(TPLinkSmartHomeBindingConstants.CONFIG_ACCOUNT));
+    }
+
+    @Test
+    public void testIgnoresOtherDeviceOnSmartProtocol() throws IOException {
+        setUpKlapReply("SMART.KASAPLUG", "KLAP", "EP10(US)");
 
         discoveryService.startScan();
 
