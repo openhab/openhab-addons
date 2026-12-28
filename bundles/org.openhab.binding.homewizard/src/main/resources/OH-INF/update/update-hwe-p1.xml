@@ -75,34 +75,10 @@
 		</instruction-set>
 
 		<instruction-set targetVersion="6">
-			<update-channel id="energy_import_T1" groupIds="energy">
-				<type>homewizard:hw-energy-import-advanced</type>
-				<label>[Deprecated] Energy Import T1</label>
-				<description>
-					Use the channel with id "energy_import_t1" instead.
-				</description>
-			</update-channel>
-			<update-channel id="energy_import_T2" groupIds="energy">
-				<type>homewizard:hw-energy-import-advanced</type>
-				<label>[Deprecated] Energy Import T2</label>
-				<description>
-					Use the channel with id "energy_import_t2" instead.
-				</description>
-			</update-channel>
-			<update-channel id="energy_export_T1" groupIds="energy">
-				<type>homewizard:hw-energy-export-advanced</type>
-				<label>[Deprecated] Energy Export T1</label>
-				<description>
-					Use the channel with id "energy_export_t1" instead.
-				</description>
-			</update-channel>
-			<update-channel id="energy_export_T2" groupIds="energy">
-				<type>homewizard:hw-energy-export-advanced</type>
-				<label>[Deprecated] Energy Export T2</label>
-				<description>
-					Use the channel with id "energy_export_t2" instead.
-				</description>
-			</update-channel>
+			<remove-channel id="energy_import_T1" groupIds="energy"/>
+			<remove-channel id="energy_import_T2" groupIds="energy"/>
+			<remove-channel id="energy_export_T1" groupIds="energy"/>
+			<remove-channel id="energy_export_T2" groupIds="energy"/>
 			<add-channel id="energy_import_t1" groupIds="energy">
 				<type>homewizard:hw-energy-import-advanced</type>
 				<label>Energy Import T1</label>

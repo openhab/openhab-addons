@@ -52,14 +52,9 @@ public class HomeWizardEnergyMeterSubHandler {
                         HomeWizardBindingConstants.CHANNEL_ENERGY_IMPORT_T1,
                         new QuantityType<>(payload.getEnergyImportT1(), Units.KILOWATT_HOUR));
                 handler.updateState(HomeWizardBindingConstants.CHANNEL_GROUP_ENERGY,
-                        HomeWizardBindingConstants.CHANNEL_ENERGY_IMPORT_T1_DEPRACTED,
-                        new QuantityType<>(payload.getEnergyImportT1(), Units.KILOWATT_HOUR));
-                handler.updateState(HomeWizardBindingConstants.CHANNEL_GROUP_ENERGY,
                         HomeWizardBindingConstants.CHANNEL_ENERGY_IMPORT_T2,
                         new QuantityType<>(payload.getEnergyImportT2(), Units.KILOWATT_HOUR));
-                handler.updateState(HomeWizardBindingConstants.CHANNEL_GROUP_ENERGY,
-                        HomeWizardBindingConstants.CHANNEL_ENERGY_IMPORT_T2_DEPRECATED,
-                        new QuantityType<>(payload.getEnergyImportT2(), Units.KILOWATT_HOUR));
+
                 handler.updateState(HomeWizardBindingConstants.CHANNEL_GROUP_ENERGY,
                         HomeWizardBindingConstants.CHANNEL_ENERGY_EXPORT,
                         new QuantityType<>(payload.getEnergyExport(), Units.KILOWATT_HOUR));
@@ -67,13 +62,7 @@ public class HomeWizardEnergyMeterSubHandler {
                         HomeWizardBindingConstants.CHANNEL_ENERGY_EXPORT_T1,
                         new QuantityType<>(payload.getEnergyExportT1(), Units.KILOWATT_HOUR));
                 handler.updateState(HomeWizardBindingConstants.CHANNEL_GROUP_ENERGY,
-                        HomeWizardBindingConstants.CHANNEL_ENERGY_EXPORT_T1_DEPRECATED,
-                        new QuantityType<>(payload.getEnergyExportT1(), Units.KILOWATT_HOUR));
-                handler.updateState(HomeWizardBindingConstants.CHANNEL_GROUP_ENERGY,
                         HomeWizardBindingConstants.CHANNEL_ENERGY_EXPORT_T2,
-                        new QuantityType<>(payload.getEnergyExportT2(), Units.KILOWATT_HOUR));
-                handler.updateState(HomeWizardBindingConstants.CHANNEL_GROUP_ENERGY,
-                        HomeWizardBindingConstants.CHANNEL_ENERGY_EXPORT_T2_DEPRECATED,
                         new QuantityType<>(payload.getEnergyExportT2(), Units.KILOWATT_HOUR));
 
                 handler.updateState(HomeWizardBindingConstants.CHANNEL_GROUP_ENERGY,

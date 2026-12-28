@@ -63,10 +63,14 @@ public class HomeWizardBindingConstants {
     public static final String CHANNEL_ENERGY_IMPORT = "energy_import";
     public static final String CHANNEL_ENERGY_IMPORT_T1 = "energy_import_t1";
     public static final String CHANNEL_ENERGY_IMPORT_T2 = "energy_import_t2";
+    public static final String LEGACY_CHANNEL_ENERGY_IMPORT_T1 = "total_energy_import_t1";
+    public static final String LEGACY_CHANNEL_ENERGY_IMPORT_T2 = "total_energy_import_t2";
 
     public static final String CHANNEL_ENERGY_EXPORT = "energy_export";
     public static final String CHANNEL_ENERGY_EXPORT_T1 = "energy_export_t1";
     public static final String CHANNEL_ENERGY_EXPORT_T2 = "energy_export_t2";
+    public static final String LEGACY_CHANNEL_ENERGY_EXPORT_T1 = "total_energy_export_t1";
+    public static final String LEGACY_CHANNEL_ENERGY_EXPORT_T2 = "total_energy_export_t2";
 
     public static final String CHANNEL_POWER = "power";
     public static final String CHANNEL_POWER_L1 = "power_l1";
@@ -147,16 +151,6 @@ public class HomeWizardBindingConstants {
     public static final String CHANNEL_POWER_SWITCH = "power_switch";
     public static final String CHANNEL_POWER_LOCK = "power_lock";
     public static final String CHANNEL_RING_BRIGHTNESS = "ring_brightness";
-
-    // Deprecated Channels
-    public static final String CHANNEL_ENERGY_IMPORT_T1_DEPRACTED = "energy_import_T1";
-    public static final String CHANNEL_ENERGY_IMPORT_T2_DEPRECATED = "energy_import_T2";
-    public static final String LEGACY_CHANNEL_ENERGY_IMPORT_T1 = "total_energy_import_t1";
-    public static final String LEGACY_CHANNEL_ENERGY_IMPORT_T2 = "total_energy_import_t2";
-    public static final String CHANNEL_ENERGY_EXPORT_T1_DEPRECATED = "energy_export_T1";
-    public static final String CHANNEL_ENERGY_EXPORT_T2_DEPRECATED = "energy_export_T2";
-    public static final String LEGACY_CHANNEL_ENERGY_EXPORT_T1 = "total_energy_export_t1";
-    public static final String LEGACY_CHANNEL_ENERGY_EXPORT_T2 = "total_energy_export_t2";
 
     //
     public static final String PROPERTY_METER_MODEL = "meterModel";
