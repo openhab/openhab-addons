@@ -39,17 +39,19 @@ public class YamlComposerWatchServiceOSGiTest extends JavaOSGiTest {
 
     @BeforeEach
     public void setUp() throws IOException {
-        watchService = getService(YamlComposerWatchService.class);
-        assertNotNull(watchService);
-
         testSourceDir = ComposerConfig.sourceRoot();
         testOutputDir = ComposerConfig.outputRoot();
+
+        registerVolatileStorageService();
 
         deleteRecursively(testSourceDir);
         deleteRecursively(testOutputDir);
 
         Files.createDirectories(testSourceDir.resolve("defs"));
         Files.createDirectories(testOutputDir);
+
+        watchService = getService(YamlComposerWatchService.class);
+        assertNotNull(watchService);
     }
 
     @AfterEach
