@@ -217,6 +217,120 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="stream-status">
+		<label>Status</label>
+		<channels>
+			<channel id="load-power" typeId="output-power">
+				<label>Load Power</label>
+			</channel>
+			<channel id="operating-mode" typeId="stream-operating-mode"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-grid">
+		<label>Grid</label>
+		<channels>
+			<channel id="feed-enabled" typeId="feed-enabled"/>
+			<channel id="power" typeId="ac-input-power">
+				<label>Grid Input Power</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-battery">
+		<label>Battery</label>
+		<channels>
+			<channel id="battery-level" typeId="system.battery-level"/>
+			<channel id="charge-limit" typeId="stream-battery-charge-limit"/>
+			<channel id="discharge-limit" typeId="stream-battery-discharge-limit"/>
+			<channel id="backup-reserve" typeId="battery-backup-reserve"/>
+			<channel id="charge-power" typeId="extra-battery-power">
+				<label>Battery Charge Power</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-pv-input">
+		<label>Solar Input</label>
+		<channels>
+			<channel id="power" typeId="solar-power">
+				<label>PV Power</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-microinverter-status">
+		<label>Status</label>
+		<channels>
+			<channel id="temperature" typeId="stream-microinverter-temperature"/>
+			<channel id="wifi-rssi" typeId="wifi-rssi"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-microinverter-grid">
+		<label>Grid</label>
+		<channels>
+			<channel id="voltage" typeId="ac-input-voltage"/>
+			<channel id="frequency" typeId="ac-input-frequency"/>
+			<channel id="current" typeId="ac-output-current"/>
+			<channel id="power" typeId="ac-output-power"/>
+			<channel id="connection-state" typeId="stream-microinverter-grid-connection-state"/>
+			<channel id="feed-limit" typeId="stream-microinverter-feed-limit"/>
+			<channel id="feed-max" typeId="stream-microinverter-feed-max"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-microinverter-pv1-input">
+		<label>PV Input 1</label>
+		<channels>
+			<channel id="voltage" typeId="solar-voltage">
+				<label>PV Input 1 Voltage</label>
+			</channel>
+			<channel id="current" typeId="solar-current">
+				<label>PV Input 1 Current</label>
+			</channel>
+			<channel id="power" typeId="solar-power">
+				<label>PV Input 1 Power</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-microinverter-pv2-input">
+		<label>PV Input 2</label>
+		<channels>
+			<channel id="voltage" typeId="solar-voltage">
+				<label>PV Input 2 Voltage</label>
+			</channel>
+			<channel id="current" typeId="solar-current">
+				<label>PV Input 2 Current</label>
+			</channel>
+			<channel id="power" typeId="solar-power">
+				<label>PV Input 2 Power</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-ac-output-1ac">
+		<label>AC Output</label>
+		<channels>
+			<channel id="enabled" typeId="ac-enabled">
+				<label>AC Output Enabled</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="stream-ac-output-2ac">
+		<label>AC Outputs</label>
+		<channels>
+			<channel id="enabled" typeId="ac-enabled">
+				<label>AC Output 1 Enabled</label>
+			</channel>
+			<channel id="enabled2" typeId="ac-enabled">
+				<label>AC Output 2 Enabled</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
 	<channel-type id="input-power">
 		<item-type unitHint="W">Number:Power</item-type>
 		<label>Total Input Power</label>
@@ -282,6 +396,24 @@
 	<channel-type id="battery-discharge-limit">
 		<item-type>Dimmer</item-type>
 		<label>Battery Discharge Limit</label>
+		<state pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="stream-battery-charge-limit">
+		<item-type>Dimmer</item-type>
+		<label>Battery Charge Limit</label>
+		<state pattern="%d %%" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="stream-battery-discharge-limit">
+		<item-type>Dimmer</item-type>
+		<label>Battery Discharge Limit</label>
+		<state pattern="%d %%" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="battery-backup-reserve">
+		<item-type>Dimmer</item-type>
+		<label>Battery Backup Reserve</label>
 		<state pattern="%d %%"/>
 	</channel-type>
 
@@ -562,6 +694,59 @@
 		<item-type>Switch</item-type>
 		<label>MPPT Active</label>
 		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="feed-enabled">
+		<item-type>Switch</item-type>
+		<label>Grid Feed Enabled</label>
+	</channel-type>
+
+	<channel-type id="stream-operating-mode">
+		<item-type>String</item-type>
+		<label>Operating Mode</label>
+		<state>
+			<options>
+				<option value="self-powered">Self-powered</option>
+				<option value="ai-schedule">AI intelligent schedule</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="wifi-rssi" advanced="true">
+		<item-type unitHint="dBm">Number:Power</item-type>
+		<label>Wi-Fi Signal Strength</label>
+		<description>Received signal strength of the device's Wi-Fi connection</description>
+		<category>QualityOfService</category>
+		<state pattern="%d dBm" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="stream-microinverter-grid-connection-state" advanced="true">
+		<item-type>String</item-type>
+		<label>Grid Connection State</label>
+		<description>Grid connection state as reported by the device, e.g. PANEL_FEED_GRID</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="stream-microinverter-feed-limit">
+		<item-type>Number:Power</item-type>
+		<label>Feed-in Power Limit</label>
+		<description>Currently configured limit for the power fed into the grid</description>
+		<category>Energy</category>
+		<state pattern="%d %unit%" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="stream-microinverter-feed-max" advanced="true">
+		<item-type>Number:Power</item-type>
+		<label>Maximum Feed-in Power</label>
+		<description>Maximum power the device can feed into the grid</description>
+		<category>Energy</category>
+		<state pattern="%d %unit%" readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="stream-microinverter-temperature">
+		<item-type>Number:Temperature</item-type>
+		<label>Temperature</label>
+		<state pattern="%d %unit%" readOnly="true"/>
 	</channel-type>
 
 </thing:thing-descriptions>
