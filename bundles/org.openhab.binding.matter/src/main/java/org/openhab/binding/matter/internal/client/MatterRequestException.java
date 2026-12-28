@@ -26,6 +26,7 @@ public class MatterRequestException extends Exception {
     private final String errorMessage;
     private final @Nullable MatterErrorCode errorCode;
     private final boolean fromServer;
+    private final @Nullable Integer clusterCode;
 
     /**
      * @param message the error message
@@ -34,10 +35,23 @@ public class MatterRequestException extends Exception {
      *            reached it
      */
     public MatterRequestException(String message, @Nullable MatterErrorCode errorCode, boolean fromServer) {
+        this(message, errorCode, fromServer, null);
+    }
+
+    /**
+     * @param message the error message
+     * @param errorCode the error code, if the server sent a known one
+     * @param fromServer true when the server answered the request with an error, false when the request never
+     *            reached it
+     * @param clusterCode the cluster specific status code, if the device answered a command with one
+     */
+    public MatterRequestException(String message, @Nullable MatterErrorCode errorCode, boolean fromServer,
+            @Nullable Integer clusterCode) {
         super(message);
         this.errorMessage = message;
         this.errorCode = errorCode;
         this.fromServer = fromServer;
+        this.clusterCode = clusterCode;
     }
 
     public String getErrorMessage() {
@@ -53,5 +67,12 @@ public class MatterRequestException extends Exception {
      */
     public boolean isFromServer() {
         return fromServer;
+    }
+
+    /**
+     * The status code defined by the cluster of the failed command, null if the device did not send one
+     */
+    public @Nullable Integer getClusterCode() {
+        return clusterCode;
     }
 }

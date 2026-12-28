@@ -97,7 +97,7 @@ const shutdownHandler = async (signal: string) => {
 export interface WebSocketSession extends WebSocket {
     controller?: Controller;
     closing?: Promise<void>;
-    sendResponse(type: string, id: string, result?: any, error?: string, errorId?: string): void;
+    sendResponse(type: string, id: string, result?: any, error?: string, errorId?: string, clusterCode?: number): void;
     sendEvent(type: string, data?: any): void;
 }
 
@@ -105,7 +105,14 @@ const socketPort = argv.port ? parseInt(argv.port) : 8888;
 const wss: Server = new WebSocket.Server({ port: socketPort, host: argv.host });
 
 wss.on("connection", (ws: WebSocketSession, req: IncomingMessage) => {
-    ws.sendResponse = (type: string, id: string, result?: any, error?: string, errorId?: string) => {
+    ws.sendResponse = (
+        type: string,
+        id: string,
+        result?: any,
+        error?: string,
+        errorId?: string,
+        clusterCode?: number,
+    ) => {
         const message: Message = {
             type: "response",
             message: {
@@ -114,6 +121,7 @@ wss.on("connection", (ws: WebSocketSession, req: IncomingMessage) => {
                 result,
                 error,
                 errorId,
+                clusterCode,
             },
         };
         logger.debug(`Sending response: ${toJSON(message)}`);
