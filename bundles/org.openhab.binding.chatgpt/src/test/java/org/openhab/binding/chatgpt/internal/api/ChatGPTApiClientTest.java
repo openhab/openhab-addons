@@ -15,11 +15,13 @@ package org.openhab.binding.chatgpt.internal.api;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -29,11 +31,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.io.Content;
@@ -80,6 +85,24 @@ public class ChatGPTApiClientTest {
                 "completion_tokens": 12,
                 "total_tokens": 21
               }
+            }
+            """;
+
+    private static final String MODELS_RESPONSE = """
+            {
+              "object": "list",
+              "data": [
+                {
+                  "id": "anthropic/claude-sonnet-5.5",
+                  "name": "Claude Sonnet 5.5",
+                  "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] }
+                },
+                {
+                  "id": "deepseek/deepseek-v4-flash",
+                  "name": "DeepSeek V4 Flash",
+                  "architecture": { "input_modalities": ["text"], "output_modalities": ["text"] }
+                }
+              ]
             }
             """;
 
@@ -184,6 +207,56 @@ public class ChatGPTApiClientTest {
         });
 
         verify(request, times(1)).send();
+    }
+
+    @Test
+    public void testTrustedRouterChatRequestSendsKeyAndTitle() throws Exception {
+        client = new ChatGPTApiClient(httpClient, "test-api-key", "https://api.trustedrouter.com/v1");
+        when(request.send()).thenReturn(response200);
+
+        client.sendPrompt("deepseek/deepseek-v4-flash", "Hello", null, null, null, null, "none", 10);
+
+        verify(httpClient).newRequest("https://api.trustedrouter.com/v1/chat/completions");
+        HttpFields headers = captureHeaders();
+        assertEquals("Bearer test-api-key", headers.get(HttpHeader.AUTHORIZATION));
+        assertEquals("openHAB", headers.get("X-Title"));
+    }
+
+    @Test
+    public void testTrustedRouterModelsRequestIsLimitedToTextModelsAndOmitsKey() throws Exception {
+        client = new ChatGPTApiClient(httpClient, "test-api-key", "https://api.trustedrouter.com/v1");
+        when(response200.getContentAsString()).thenReturn(MODELS_RESPONSE);
+        when(request.send()).thenReturn(response200);
+
+        assertEquals(List.of("anthropic/claude-sonnet-5.5", "deepseek/deepseek-v4-flash"), client.fetchModels(10));
+
+        verify(httpClient).newRequest("https://api.trustedrouter.com/v1/models?output_modalities=text&view=compact");
+        HttpFields headers = captureHeaders();
+        assertNull(headers.get(HttpHeader.AUTHORIZATION));
+        assertEquals("openHAB", headers.get("X-Title"));
+    }
+
+    @Test
+    public void testOtherServicesReceiveUnchangedRequests() throws Exception {
+        client = new ChatGPTApiClient(httpClient, "test-api-key", "https://openrouter.ai/api/v1");
+        when(response200.getContentAsString()).thenReturn(MODELS_RESPONSE);
+        when(request.send()).thenReturn(response200);
+
+        client.fetchModels(10);
+
+        verify(httpClient).newRequest("https://openrouter.ai/api/v1/models");
+        HttpFields headers = captureHeaders();
+        assertEquals("Bearer test-api-key", headers.get(HttpHeader.AUTHORIZATION));
+        assertNull(headers.get("X-Title"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private HttpFields captureHeaders() {
+        ArgumentCaptor<Consumer<HttpFields.Mutable>> captor = ArgumentCaptor.forClass(Consumer.class);
+        verify(request, atLeastOnce()).headers(captor.capture());
+        HttpFields.Mutable headers = HttpFields.build();
+        captor.getAllValues().forEach(consumer -> consumer.accept(headers));
+        return headers;
     }
 
     private String extractPayload(Request.Content content) throws IOException {

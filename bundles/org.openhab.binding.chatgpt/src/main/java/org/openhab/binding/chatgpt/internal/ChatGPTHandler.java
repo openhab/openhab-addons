@@ -254,7 +254,8 @@ public class ChatGPTHandler extends BaseThingHandler {
             return true;
         }
         String lower = baseUrl.toLowerCase(Locale.ROOT);
-        return lower.contains("api.openai.com") || lower.contains("openrouter.ai") || lower.contains("api.mistral.ai");
+        return lower.contains("api.openai.com") || lower.contains("openrouter.ai") || lower.contains("api.mistral.ai")
+                || lower.contains("api.trustedrouter.com");
     }
 
     List<String> getModels() {

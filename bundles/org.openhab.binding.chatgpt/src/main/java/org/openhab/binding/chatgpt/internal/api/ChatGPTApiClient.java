@@ -72,10 +72,15 @@ public class ChatGPTApiClient {
     private static final String PATH_CHAT_COMPLETIONS = "/chat/completions";
     private static final String PATH_MODELS = "/models";
 
+    private static final String TRUSTEDROUTER_ORIGIN = "https://api.trustedrouter.com/";
+    // The full TrustedRouter catalog exceeds the 2 MiB Jetty buffers for a response, so request the text models only
+    private static final String PATH_MODELS_TRUSTEDROUTER = PATH_MODELS + "?output_modalities=text&view=compact";
+
     private final Logger logger = LoggerFactory.getLogger(ChatGPTApiClient.class);
     private final HttpClient httpClient;
     private final String apiKey;
     private final String baseUrl;
+    private final boolean trustedRouter;
     private final ObjectMapper objectMapper;
     private final Set<String> modelsNotSupportingReasoningEffort = ConcurrentHashMap.newKeySet();
 
@@ -83,6 +88,7 @@ public class ChatGPTApiClient {
         this.httpClient = httpClient;
         this.apiKey = apiKey;
         this.baseUrl = baseUrl;
+        this.trustedRouter = baseUrl.toLowerCase(Locale.ROOT).startsWith(TRUSTEDROUTER_ORIGIN);
         this.objectMapper = JsonMapper.builder().configureForJackson2()
                 .changeDefaultPropertyInclusion(incl -> JsonInclude.Value.construct(Include.NON_NULL, Include.ALWAYS))
                 .build();
@@ -336,6 +342,9 @@ public class ChatGPTApiClient {
         if (!apiKey.isBlank()) {
             request.headers(h -> h.add(HttpHeader.AUTHORIZATION, "Bearer " + apiKey));
         }
+        if (trustedRouter) {
+            request.headers(h -> h.add("X-Title", "openHAB"));
+        }
 
         logger.debug("Request to {} (POST): payload size = {} bytes", baseUrl + PATH_CHAT_COMPLETIONS,
                 queryJson.getBytes(StandardCharsets.UTF_8).length);
@@ -432,21 +441,25 @@ public class ChatGPTApiClient {
      * @throws ChatGPTApiException if an error occurs
      */
     public List<String> fetchModels(@Nullable Integer timeoutSeconds) throws ChatGPTApiException {
-        Request request = httpClient.newRequest(baseUrl + PATH_MODELS)
+        String url = baseUrl + (trustedRouter ? PATH_MODELS_TRUSTEDROUTER : PATH_MODELS);
+        Request request = httpClient.newRequest(url)
                 .timeout(timeoutSeconds != null ? timeoutSeconds : 10, TimeUnit.SECONDS).method(HttpMethod.GET);
-        if (!apiKey.isBlank()) {
+        if (trustedRouter) {
+            // the catalog is public, so the API key is not needed
+            request.headers(h -> h.add("X-Title", "openHAB"));
+        } else if (!apiKey.isBlank()) {
             request.headers(h -> h.add(HttpHeader.AUTHORIZATION, "Bearer " + apiKey));
         }
 
-        logger.debug("Request to {} (GET)", baseUrl + PATH_MODELS);
+        logger.debug("Request to {} (GET)", url);
         try {
             ContentResponse response = request.send();
             if (response.getStatus() == HttpStatus.OK_200) {
                 String body = response.getContentAsString();
-                logger.debug("Response from {} (GET): payload size = {} bytes", baseUrl + PATH_MODELS,
+                logger.debug("Response from {} (GET): payload size = {} bytes", url,
                         body.getBytes(StandardCharsets.UTF_8).length);
                 if (logger.isTraceEnabled()) {
-                    logger.trace("Response payload from {} (GET):\n{}", baseUrl + PATH_MODELS, body);
+                    logger.trace("Response payload from {} (GET):\n{}", url, body);
                 }
                 JsonNode modelsNode = objectMapper.readTree(body);
                 JsonNode data = modelsNode.get("data");
