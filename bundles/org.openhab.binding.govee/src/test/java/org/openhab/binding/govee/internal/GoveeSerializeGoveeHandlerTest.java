@@ -37,7 +37,9 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
 import com.google.gson.Gson;
 
@@ -49,6 +51,10 @@ public class GoveeSerializeGoveeHandlerTest {
 
     private static final Gson GSON = new Gson();
     private final String invalidValueJsonString = "{\"msg\": {\"cmd\": \"devStatus\", \"data\": {\"onOff\": 0, \"brightness\": 100, \"color\": {\"r\": 1, \"g\": 10, \"b\": 0}, \"colorTemInKelvin\": 9070}}}";
+
+    private final String offBlackJsonString = "{\"msg\": {\"cmd\": \"devStatus\", \"data\": {\"onOff\": 0, \"brightness\": 0, \"color\": {\"r\": 0, \"g\": 0, \"b\": 0}, \"colorTemInKelvin\": 0}}}";
+
+    private final String onJsonString = "{\"msg\": {\"cmd\": \"devStatus\", \"data\": {\"onOff\": 1, \"brightness\": 50, \"color\": {\"r\": 255, \"g\": 255, \"b\": 255}, \"colorTemInKelvin\": 4000}}}";
 
     private static final String DEVICE_ID = "7D:31:C3:35:33:33:44:15";
     private static final Configuration CONFIG = createConfig(true);
@@ -173,6 +179,147 @@ public class GoveeSerializeGoveeHandlerTest {
             verify(callback).stateUpdated(
                     new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE_ABS),
                     getState(9000, Units.KELVIN));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testLinkingChannelRepublishesUnchangedState() {
+        final Thing thing = mockThing(true);
+        final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        final GoveeHandlerMock handler = createAndInitHandler(callback, thing);
+        final ChannelUID color = new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR);
+        final ChannelUID colorTemperature = new ChannelUID(thing.getUID(),
+                GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE_ABS);
+        final ChannelUID colorTemperaturePercent = new ChannelUID(thing.getUID(),
+                GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE);
+
+        try {
+            handler.handleIncomingStatus(onJsonString);
+            handler.handleIncomingStatus(onJsonString);
+            verify(callback).stateUpdated(eq(color), any(State.class));
+            verify(callback).stateUpdated(eq(colorTemperature), any(State.class));
+
+            handler.channelLinked(color);
+            handler.handleIncomingStatus(onJsonString);
+            verify(callback, times(2)).stateUpdated(eq(color), any(State.class));
+            verify(callback).stateUpdated(eq(colorTemperature), any(State.class));
+
+            handler.handleIncomingStatus(onJsonString);
+            verify(callback, times(2)).stateUpdated(eq(color), any(State.class));
+            verify(callback).stateUpdated(eq(colorTemperature), any(State.class));
+            verify(callback).stateUpdated(eq(colorTemperaturePercent), any(State.class));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testRefreshRepublishesOnlyRequestedColorTemperatureChannel() {
+        final Thing thing = mockThing(true);
+        final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        final GoveeHandlerMock handler = createAndInitHandler(callback, thing);
+        final ChannelUID color = new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR);
+        final ChannelUID percent = new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE);
+        final ChannelUID absolute = new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE_ABS);
+
+        try {
+            handler.handleIncomingStatus(onJsonString);
+
+            handler.handleCommand(absolute, RefreshType.REFRESH);
+            handler.handleIncomingStatus(onJsonString);
+            verify(callback).stateUpdated(eq(color), any(State.class));
+            verify(callback).stateUpdated(eq(percent), any(State.class));
+            verify(callback, times(2)).stateUpdated(absolute, getState(4000, Units.KELVIN));
+
+            handler.handleCommand(percent, RefreshType.REFRESH);
+            handler.handleIncomingStatus(onJsonString);
+            verify(callback).stateUpdated(eq(color), any(State.class));
+            verify(callback, times(2)).stateUpdated(eq(percent), any(State.class));
+            verify(callback, times(2)).stateUpdated(eq(absolute), any(State.class));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testRefreshAnsweredByChangedStatusIsNotRepeated() {
+        final Thing thing = mockThing(true);
+        final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        final GoveeHandlerMock handler = createAndInitHandler(callback, thing);
+        final List<ChannelUID> channels = thing.getChannels().stream().map(Channel::getUID).toList();
+
+        try {
+            handler.handleIncomingStatus(onJsonString);
+
+            channels.forEach(channel -> handler.handleCommand(channel, RefreshType.REFRESH));
+            handler.handleIncomingStatus(offBlackJsonString);
+            handler.handleIncomingStatus(offBlackJsonString);
+
+            channels.forEach(channel -> verify(callback, times(2)).stateUpdated(eq(channel), any(State.class)));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testChangedKelvinRangeIsAppliedToUnchangedStatus() {
+        final Thing thing = mockThing(true);
+        final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        final GoveeHandlerMock handler = createAndInitHandler(callback, thing);
+        final ChannelUID percent = new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE);
+        final Configuration changedConfig = createConfig(true);
+        changedConfig.put(GoveeBindingConstants.PROPERTY_COLOR_TEMPERATURE_MAX, 6000);
+        final Thing changedThing = mockThing(true);
+        when(changedThing.getConfiguration()).thenReturn(changedConfig);
+
+        try {
+            handler.handleIncomingStatus(onJsonString);
+            verify(callback).stateUpdated(percent, new PercentType(29));
+
+            handler.thingUpdated(changedThing);
+            handler.handleIncomingStatus(onJsonString);
+            verify(callback).stateUpdated(percent, new PercentType(50));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testUnchangedOutOfRangeColorTemperatureIsPublishedOnce() {
+        final Thing thing = mockThing(true);
+        final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        final GoveeHandlerMock handler = createAndInitHandler(callback, thing);
+
+        try {
+            handler.handleIncomingStatus(invalidValueJsonString);
+            handler.handleIncomingStatus(invalidValueJsonString);
+
+            verify(callback).stateUpdated(
+                    new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE_ABS),
+                    getState(9000, Units.KELVIN));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    public void testFirstStatusOfSwitchedOffBlackLightIsPublished() {
+        final Thing thing = mockThing(true);
+        final ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        final GoveeHandlerMock handler = createAndInitHandler(callback, thing);
+
+        try {
+            handler.handleIncomingStatus(offBlackJsonString);
+
+            verify(callback).stateUpdated(eq(new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR)),
+                    any(State.class));
+            verify(callback).stateUpdated(
+                    new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE), UnDefType.UNDEF);
+            verify(callback).stateUpdated(
+                    new ChannelUID(thing.getUID(), GoveeBindingConstants.CHANNEL_COLOR_TEMPERATURE_ABS),
+                    UnDefType.UNDEF);
         } finally {
             handler.dispose();
         }
