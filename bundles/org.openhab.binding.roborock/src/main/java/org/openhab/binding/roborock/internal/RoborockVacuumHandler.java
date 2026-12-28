@@ -162,10 +162,14 @@ public class RoborockVacuumHandler extends BaseThingHandler {
     private String lastHistoryID = "";
 
     private final RequestCorrelationTracker requestCorrelationTracker = new RequestCorrelationTracker();
+    private final Map<Integer, PendingRawCommand> pendingRawCommands = new ConcurrentHashMap<>();
     private final RRMapParser rrMapParser = new RRMapParser();
     private final RRMapRenderer rrMapRenderer = new RRMapRenderer();
     private final MapUpdateDeduplicator mapUpdateDeduplicator = new MapUpdateDeduplicator();
     private final Map<Integer, CompletableFuture<byte[]>> pendingRrMapDownloads = new ConcurrentHashMap<>();
+
+    private record PendingRawCommand(String channelId, long createdAtMs) {
+    }
 
     public RoborockVacuumHandler(Thing thing, ChannelTypeRegistry channelTypeRegistry,
             RoborockStateDescriptionOptionProvider stateDescriptionProvider) {
@@ -213,11 +217,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             }
             if (channelUID.getId().equals(CHANNEL_RPC) || channelUID.getId().equals(CHANNEL_COMMAND)) {
                 String[] commandArray = command.toFullString().split(",", 2);
-                if (commandArray.length == 1) {
-                    sendRPCCommand(commandArray[0]);
-                } else {
-                    sendRPCCommand(commandArray[0], commandArray[1]);
-                }
+                sendRPCCommand(commandArray[0], commandArray.length == 1 ? "[]" : commandArray[1], channelUID.getId());
                 return;
             }
             if (channelUID.getId().equals(CHANNEL_DP_COMMAND)) {
@@ -504,6 +504,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         statusPollTask.cancel();
         initTask.cancel();
         requestCorrelationTracker.cleanupExpired(0);
+        pendingRawCommands.clear();
 
         if (scheduleReconnection) {
             initTask.schedule(30);
@@ -1524,17 +1525,30 @@ public class RoborockVacuumHandler extends BaseThingHandler {
     }
 
     private int sendRPCCommand(String method, String params) throws UnsupportedEncodingException {
+        return sendRPCCommand(method, params, null);
+    }
+
+    /**
+     * Sends a command to the device.
+     *
+     * @param responseChannelId the channel that receives the raw response, or null if it is only processed internally
+     */
+    private int sendRPCCommand(String method, String params, @Nullable String responseChannelId)
+            throws UnsupportedEncodingException {
         if (bridgeHandler == null) {
             return 0;
         }
         try {
             requestCorrelationTracker.cleanupExpired(MAP_REQUEST_CORRELATION_TIMEOUT_MS);
+            removeExpiredRawCommands();
             @Nullable
             String methodName = null;
             int id;
             do {
                 id = secureRandom.nextInt(22767 + 1) + 10000;
-                methodName = requestCorrelationTracker.isRequestIdInUse(id) ? "inUse" : null;
+                methodName = requestCorrelationTracker.isRequestIdInUse(id) || pendingRawCommands.containsKey(id)
+                        ? "inUse"
+                        : null;
             } while (methodName != null);
             RoborockCommunicationMode selectedMode = RoborockTransportRouting.selectTransportMode(communicationMode,
                     method);
@@ -1564,7 +1578,14 @@ public class RoborockVacuumHandler extends BaseThingHandler {
                     logger.debug("Pre-registered cloud map correlation for request id {}", id);
                 }
             }
+            if (responseChannelId != null) {
+                // The response can arrive before sendCommand returns
+                registerRawCommand(responseChannelId, id);
+            }
             int requestId = selectedTransport.sendCommand(method, params, id);
+            if (requestId <= 0) {
+                pendingRawCommands.remove(id);
+            }
             if (requestId <= 0 && preRegisterRequest) {
                 requestCorrelationTracker.removeByRequestId(id);
                 return requestId;
@@ -1576,6 +1597,29 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         } catch (IllegalStateException e) {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE, e.getMessage());
             return 0;
+        }
+    }
+
+    void registerRawCommand(String channelId, int requestId) {
+        pendingRawCommands.put(requestId, new PendingRawCommand(channelId, System.currentTimeMillis()));
+    }
+
+    private void removeExpiredRawCommands() {
+        long oldest = System.currentTimeMillis() - MAP_REQUEST_CORRELATION_TIMEOUT_MS;
+        pendingRawCommands.values().removeIf(pending -> pending.createdAtMs() < oldest);
+    }
+
+    /**
+     * Publishes the response to a command sent through a raw command channel on that same channel.
+     * Error responses are published as well, so that rules can tell a rejected command from a missing response.
+     */
+    private void publishRawResponse(JsonObject response) {
+        if (!response.has("id") || !(response.has("result") || response.has("error"))) {
+            return;
+        }
+        PendingRawCommand pending = pendingRawCommands.remove(response.get("id").getAsInt());
+        if (pending != null) {
+            updateState(pending.channelId(), new StringType(response.toString()));
         }
     }
 
@@ -1602,12 +1646,14 @@ public class RoborockVacuumHandler extends BaseThingHandler {
      * Dispatches a normalised (V1-shaped) JSON response string to the appropriate handleGet* method
      * based on the request correlation tracker.
      */
-    private void dispatchNormalisedResponse(String jsonString) {
+    void dispatchNormalisedResponse(String jsonString) {
+        JsonObject obj = JsonParser.parseString(jsonString).getAsJsonObject();
+        publishRawResponse(obj);
+
         if (jsonString.endsWith("\"result\":[\"ok\"]}") || jsonString.endsWith("\"result\":[]}")) {
             return;
         }
 
-        JsonObject obj = JsonParser.parseString(jsonString).getAsJsonObject();
         if (obj.has("id") && obj.has("result")) {
             int messageId = obj.get("id").getAsInt();
             String methodName = requestCorrelationTracker.findMethodByRequestId(messageId);
