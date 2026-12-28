@@ -187,15 +187,13 @@ public class NotificationHistoryServiceTest {
     @Test
     public void theLimitsDropTheOldestFirst() throws IOException {
         long now = System.currentTimeMillis();
-        stored(now - 100 * DAY, "too old", 1);
-        stored(now - 40 * DAY, "old picture", 1);
-        stored(now - 4 * DAY, "small but older", 1);
-        stored(now - 3 * DAY, "over the size", 800 * 1024);
-        stored(now - 2 * DAY, "newest", 800 * 1024);
-        NotificationHistoryService service = service(Map.of(NotificationHistoryService.CFG_MEDIA_MAX_SIZE, 1));
+        stored(now - 400 * DAY, "small but older", 1);
+        stored(now - 3 * DAY, "over the size", 600 * 1024 * 1024);
+        stored(now - 2 * DAY, "newest", 600 * 1024 * 1024);
+        NotificationHistoryService service = service(Map.of());
         service.cleanup();
 
-        assertEquals(List.of("newest", "over the size", "small but older", "old picture"), messages(service));
+        assertEquals(List.of("newest", "over the size", "small but older"), messages(service));
         assertEquals(List.of("newest"),
                 service.getAll().stream().filter(r -> r.mediaType != null).map(r -> r.message).toList());
         assertEquals(1, files());

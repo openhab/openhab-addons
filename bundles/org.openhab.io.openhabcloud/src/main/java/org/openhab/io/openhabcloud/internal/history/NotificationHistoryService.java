@@ -71,13 +71,12 @@ public class NotificationHistoryService {
     public static final String PID = "org.openhab.openhabcloud";
     /** Also published as service property: the REST resource only exists while it is not false. */
     public static final String CFG_ENABLED = "notificationHistory";
-    static final String CFG_DAYS = "notificationHistoryDays";
     static final String CFG_MAX_ENTRIES = "notificationHistoryMaxEntries";
-    static final String CFG_MEDIA_DAYS = "notificationHistoryMediaDays";
-    static final String CFG_MEDIA_MAX_SIZE = "notificationHistoryMediaMaxSize";
 
     static final String STORAGE_NAME = "org.openhab.openhabcloud.notifications";
     static final int MEDIA_MAX_BYTES = 10 * 1024 * 1024;
+    /** of all pictures together: a camera snapshot is about 1 MB, too much to keep one for every notification */
+    static final long MEDIA_TOTAL_MAX_BYTES = 1024L * 1024 * 1024;
     static final long MAX_PENDING_BYTES = 32L * 1024 * 1024;
     static final String DOWNLOAD_TYPE = "application/octet-stream";
     private static final Duration HIDE_TAG_WINDOW = Duration.ofDays(1);
@@ -94,10 +93,7 @@ public class NotificationHistoryService {
     private boolean closed;
 
     private volatile boolean enabled = true;
-    private volatile Duration maxAge = Duration.ZERO;
     private volatile int maxEntries;
-    private volatile Duration mediaMaxAge = Duration.ZERO;
-    private volatile long mediaMaxBytes;
 
     @Activate
     public NotificationHistoryService(final @Reference ItemRegistry itemRegistry,
@@ -135,10 +131,7 @@ public class NotificationHistoryService {
 
     private void applyConfig(Map<String, Object> config) {
         enabled = !"false".equalsIgnoreCase(String.valueOf(config.get(CFG_ENABLED)));
-        maxAge = Duration.ofDays(intValue(config.get(CFG_DAYS), 90));
         maxEntries = intValue(config.get(CFG_MAX_ENTRIES), 5000);
-        mediaMaxAge = Duration.ofDays(intValue(config.get(CFG_MEDIA_DAYS), 30));
-        mediaMaxBytes = intValue(config.get(CFG_MEDIA_MAX_SIZE), 1024) * 1024L * 1024L;
     }
 
     private static int intValue(@Nullable Object value, int fallback) {
@@ -319,7 +312,6 @@ public class NotificationHistoryService {
             return;
         }
         try {
-            long now = System.currentTimeMillis();
             long mediaBytes = 0;
             int count = 0;
             Set<String> withPicture = new HashSet<>();
@@ -330,11 +322,11 @@ public class NotificationHistoryService {
                     withPicture.add(id);
                     continue;
                 }
-                if (++count > maxEntries || r.timestamp < now - maxAge.toMillis()) {
+                if (++count > maxEntries) {
                     storage.remove(id);
                 } else if (r.mediaType != null) {
                     mediaBytes += r.mediaSize;
-                    if (mediaBytes > mediaMaxBytes || r.timestamp < now - mediaMaxAge.toMillis()) {
+                    if (mediaBytes > MEDIA_TOTAL_MAX_BYTES) {
                         r.mediaType = null;
                         r.mediaSize = 0;
                         storage.put(id, r);

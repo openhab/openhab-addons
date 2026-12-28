@@ -82,17 +82,8 @@ Alternatively, you can configure the settings in the file `conf/services/openhab
 # Optional, default is true.
 #notificationHistory=
 
-# Number of days notifications are kept in the history. Optional, default is 90.
-#notificationHistoryDays=
-
 # Maximum number of notifications kept in the history. Optional, default is 5000.
 #notificationHistoryMaxEntries=
-
-# Number of days notification attachments are kept. Optional, default is 30.
-#notificationHistoryMediaDays=
-
-# Maximum disk space for notification attachments in MB. Optional, default is 1024.
-#notificationHistoryMediaMaxSize=
 ```
 
 Note: The optionally exposed items will show up after they receive an update to their state.
@@ -205,7 +196,8 @@ A notification that could not be sent because the connection was down is kept an
 
 The picture of an `item:` attachment or an inline `data:` picture is copied when the notification is sent, up to 10 MB.
 The app loads the picture of an item when the notification is opened, so without the copy an old notification would show the current camera picture instead of the one that went with it.
-Pictures are kept for a shorter time than the notifications and are limited in total size, see the configuration above.
+The number of notifications kept is configurable, see above.
+The pictures take at most 1 GB in total, the oldest are removed first while their notifications stay.
 An attachment given as a web address is not downloaded.
 
 The history is available to administrators through the REST API at `/rest/openhabcloud/notifications`.
