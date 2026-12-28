@@ -204,6 +204,9 @@ public class IpCameraHandler extends BaseThingHandler {
     private final AtomicInteger reolinkLoginFailures = new AtomicInteger();
     private volatile @Nullable ScheduledFuture<?> reolinkLoginRetryJob;
     private final Object reolinkLoginRetryLock = new Object();
+    // Bumped on every cancel, so a retry that is already running can tell that the initialization that scheduled
+    // it is no longer current and must not send a login with new configuration.
+    private volatile long reolinkLoginRetryGeneration;
     private AtomicBoolean isOnline = new AtomicBoolean(); // Used so only 1 error is logged when a network issue occurs.
     private boolean firstAudioAlarm = false;
     private boolean firstMotionAlarm = false;
@@ -578,11 +581,13 @@ public class IpCameraHandler extends BaseThingHandler {
     }
 
     @SuppressWarnings("null")
-    private void sendHttpRequest(String httpMethod, String httpRequestURLFull, @Nullable String digestString,
+    void sendHttpRequest(String httpMethod, String httpRequestURLFull, @Nullable String digestString,
             boolean shutdownRequest) {
-        if (disposing) {
+        if (disposing && !shutdownRequest) {
             // A disposed handler has its event loop group and thread pool shut down, so the request must not touch
-            // them; commands arriving after disposal are dropped instead of failing with a rejected task.
+            // them; commands arriving after disposal are dropped instead of failing with a rejected task. Shutdown
+            // requests, such as the Reolink Logout issued from dispose(), are the exception: their connection was
+            // already started and handleConnectionComplete() still writes them.
             logger.debug("Dropping {} request because the handler was disposed.", httpMethod);
             return;
         }
@@ -1240,7 +1245,17 @@ public class IpCameraHandler extends BaseThingHandler {
             if (isReolinkLoginRetryPending()) {
                 return;
             }
-            reolinkLoginRetryJob = scheduleTask(this::getReolinkToken, delayMs);
+            long generation = reolinkLoginRetryGeneration;
+            // Check the generation under the same lock that cancelReolinkLoginRetry() bumps it under, so a retry
+            // cannot slip past disposal or (re)initialization between the check and sending the login.
+            reolinkLoginRetryJob = scheduleTask(() -> {
+                synchronized (reolinkLoginRetryLock) {
+                    if (generation != reolinkLoginRetryGeneration) {
+                        return;
+                    }
+                    getReolinkToken();
+                }
+            }, delayMs);
         }
     }
 
@@ -1255,6 +1270,8 @@ public class IpCameraHandler extends BaseThingHandler {
      */
     private void cancelReolinkLoginRetry() {
         synchronized (reolinkLoginRetryLock) {
+            // Bump the generation even when no retry is pending, so a retry that is already running is invalidated.
+            reolinkLoginRetryGeneration++;
             ScheduledFuture<?> localRetryJob = reolinkLoginRetryJob;
             if (localRetryJob != null) {
                 localRetryJob.cancel(false);
@@ -1939,9 +1956,11 @@ public class IpCameraHandler extends BaseThingHandler {
 
     @Override
     public void initialize() {
+        // Cancel first, so a retry scheduled by the previous initialization is invalidated before disposing is
+        // cleared and the new thread pool and event loop group are installed.
+        cancelReolinkLoginRetry();
         disposing = false;
         reolinkLoginFailures.set(0);
-        cancelReolinkLoginRetry();
         cameraConfig = getConfigAs(CameraConfig.class);
         threadPool = Executors.newScheduledThreadPool(2);
         mainEventLoopGroup = new NioEventLoopGroup(3);

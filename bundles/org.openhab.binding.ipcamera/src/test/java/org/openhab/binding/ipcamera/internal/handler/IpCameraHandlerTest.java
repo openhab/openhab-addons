@@ -32,6 +32,7 @@ import java.util.concurrent.ScheduledFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.ipcamera.internal.GroupTracker;
 import org.openhab.binding.ipcamera.internal.IpCameraBindingConstants;
 import org.openhab.binding.ipcamera.internal.IpCameraDynamicStateDescriptionProvider;
@@ -79,6 +80,28 @@ public class IpCameraHandlerTest {
             // The request has to be dropped before the handler does any work for it.
             verify(handler, never()).getPortFromShortenedUrl(anyString());
             verify(handler, never()).getTinyUrl(anyString());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    /**
+     * A shutdown request issued after the handler was disposed must pass the entry guard, so that the connection it
+     * started can still be written to the camera by the completion callback instead of being dropped upfront.
+     */
+    @Test
+    void shutdownRequestIsNotDroppedByEntryGuardAfterDispose() {
+        IpCameraHandler handler = spy(newHandler());
+        try {
+            handler.initialize();
+            handler.dispose();
+
+            // Call the overload directly: sendHttpPOST() builds the User-Agent from the OSGi bundle, which is
+            // unavailable in a plain unit test.
+            assertDoesNotThrow(() -> handler.sendHttpRequest("POST", SHORTENED_URL, null, true));
+
+            verify(handler).getPortFromShortenedUrl(SHORTENED_URL);
+            verify(handler).getTinyUrl(SHORTENED_URL);
         } finally {
             handler.dispose();
         }
@@ -197,6 +220,70 @@ public class IpCameraHandlerTest {
             handler.dispose();
 
             verify(retry).cancel(false);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    /**
+     * A pending login retry is cancelled on (re)initialization, so that it cannot fire against the new configuration
+     * and event loop installed by initialize().
+     */
+    @Test
+    void reolinkLoginRetryIsCancelledOnInitialize() {
+        IpCameraHandler handler = newSpyHandler();
+        ScheduledFuture<?> retry = mock(ScheduledFuture.class);
+        doReturn(retry).when(handler).scheduleTask(any(Runnable.class), anyLong());
+        try {
+            handler.reolinkLoginFailed();
+
+            handler.initialize();
+
+            verify(retry).cancel(false);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    /** A retry scheduled by the previous initialization must not send a login once the handler was disposed. */
+    @Test
+    void scheduledRetryDoesNotLoginAfterDispose() {
+        IpCameraHandler handler = newSpyHandler();
+        ArgumentCaptor<Runnable> retryCaptor = ArgumentCaptor.forClass(Runnable.class);
+        doReturn(mock(ScheduledFuture.class)).when(handler).scheduleTask(retryCaptor.capture(), anyLong());
+        doNothing().when(handler).sendHttpPOST(anyString(), anyString());
+        try {
+            handler.reolinkLoginFailed();
+            retryCaptor.getValue().run();
+
+            verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
+
+            handler.dispose();
+            retryCaptor.getValue().run();
+
+            verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    /** A retry scheduled by the previous initialization must not send a login once the handler was re-initialized. */
+    @Test
+    void scheduledRetryDoesNotLoginAfterInitialize() {
+        IpCameraHandler handler = newSpyHandler();
+        ArgumentCaptor<Runnable> retryCaptor = ArgumentCaptor.forClass(Runnable.class);
+        doReturn(mock(ScheduledFuture.class)).when(handler).scheduleTask(retryCaptor.capture(), anyLong());
+        doNothing().when(handler).sendHttpPOST(anyString(), anyString());
+        try {
+            handler.reolinkLoginFailed();
+            retryCaptor.getValue().run();
+
+            verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
+
+            handler.initialize();
+            retryCaptor.getValue().run();
+
+            verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
         } finally {
             handler.dispose();
         }
