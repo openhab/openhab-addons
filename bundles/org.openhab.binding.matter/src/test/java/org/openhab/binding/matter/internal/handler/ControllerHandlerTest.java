@@ -31,6 +31,7 @@ import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_S
 
 import java.io.File;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -48,10 +49,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
 import org.openhab.binding.matter.internal.MatterFirmwareProvider;
+import org.openhab.binding.matter.internal.client.MatterClientListener;
 import org.openhab.binding.matter.internal.client.MatterRequestException;
 import org.openhab.binding.matter.internal.client.MatterWebsocketService;
 import org.openhab.binding.matter.internal.client.dto.Endpoint;
@@ -357,25 +360,82 @@ public class ControllerHandlerTest {
         when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
         when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
 
-        MatterControllerClient newClient;
-        try (MockedConstruction<MatterControllerClient> clients = mockConstruction(MatterControllerClient.class,
-                (mock, context) -> when(mock.initializeNode(any(), any())).thenReturn(completedVoid()))) {
-            System.setProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT, userData.toString());
-            handler.dispose();
-            handler.initialize();
-            newClient = clients.constructed().getFirst();
-        } finally {
-            System.clearProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT);
-        }
+        List<MatterControllerClient> clients = restart(userData);
+        MatterControllerClient oldClient = clients.get(0);
+        MatterControllerClient newClient = clients.get(1);
 
         // The old connection reports its end only after initialize(), so it must no longer reach the handler
-        verify(client).removeListener(handler);
-        verify(client, never()).addListener(any());
-        verify(newClient).addListener(handler);
+        MatterClientListener oldListener = addedListener(oldClient);
+        verify(oldClient).removeListener(oldListener);
+        addedListener(newClient);
         assertSame(newClient, handler.getClient());
 
         handler.onReady();
         verify(newClient).initializeNode(eq(NODE_ID), any());
+    }
+
+    /**
+     * A connection may already be calling its listeners when a settings change replaces it.
+     */
+    @Test
+    public void lateDisconnectOfReplacedClientIsIgnored(@TempDir File userData) throws Exception {
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        List<MatterControllerClient> clients = restart(userData);
+        MatterControllerClient newClient = clients.get(1);
+
+        addedListener(clients.get(0)).onDisconnect("late");
+        verify(newClient, never()).disconnect();
+
+        // Control: the same signal from the current connection still counts
+        addedListener(newClient).onDisconnect("gone");
+        verify(newClient).disconnect();
+    }
+
+    @Test
+    public void nodeDisposedWhileConnectingIsForgotten() throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        Thing nodeThing = nodeHandler.getThing();
+        setField(handler, "ready", Boolean.FALSE);
+
+        handler.childHandlerDisposed(nodeHandler, nodeThing);
+        handler.onReady();
+
+        verify(client, never()).initializeNode(any(), any());
+    }
+
+    @Test
+    public void failedRequestOfReplacedClientLeavesNodeAlone(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        Thing nodeThing = nodeHandler.getThing();
+        when(nodeThing.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        MatterControllerClient newClient = restart(userData).get(1);
+        CompletableFuture<Void> request = new CompletableFuture<>();
+        when(newClient.initializeNode(any(), any())).thenReturn(request);
+        handler.onReady();
+
+        // Disconnecting fails the requests which are still waiting
+        handler.dispose();
+        request.completeExceptionally(new Exception("Client disconnected"));
+
+        verify(nodeHandler, never()).setEndpointStatus(eq(ThingStatus.OFFLINE), any(), any());
+    }
+
+    @Test
+    public void retryAfterDisposeDoesNotConnect(@TempDir File userData) throws Exception {
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        MatterControllerClient newClient = restart(userData).get(1);
+        handler.dispose();
+
+        Method connect = ControllerHandler.class.getDeclaredMethod("connect");
+        connect.setAccessible(true);
+        connect.invoke(handler);
+
+        // Only the call from initialize()
+        verify(newClient).connect(any(), any(), any(), any());
     }
 
     /**
@@ -393,6 +453,36 @@ public class ControllerHandlerTest {
         Map<BigInteger, NodeHandler> linkedNodes = getField(handler, "linkedNodes");
         linkedNodes.put(nodeId, nodeHandler);
         return nodeHandler;
+    }
+
+    /**
+     * Initializes the handler, then disposes and initializes it again, as a settings change does.
+     *
+     * @return the client of before and after the change
+     */
+    private List<MatterControllerClient> restart(File userData) {
+        String previousUserData = System.getProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT);
+        try (MockedConstruction<MatterControllerClient> clients = mockConstruction(MatterControllerClient.class,
+                (mock, context) -> when(mock.initializeNode(any(), any())).thenReturn(completedVoid()))) {
+            System.setProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT, userData.toString());
+            handler.initialize();
+            handler.dispose();
+            handler.initialize();
+            return List.copyOf(clients.constructed());
+        } finally {
+            if (previousUserData == null) {
+                System.clearProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT);
+            } else {
+                System.setProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT, previousUserData);
+            }
+        }
+    }
+
+    @SuppressWarnings("null")
+    private static MatterClientListener addedListener(MatterControllerClient client) {
+        ArgumentCaptor<MatterClientListener> listener = ArgumentCaptor.forClass(MatterClientListener.class);
+        verify(client).addListener(listener.capture());
+        return listener.getValue();
     }
 
     private static IcdStateMessage icdState(BigInteger nodeId, IcdEvent event) {
