@@ -32,6 +32,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -162,6 +163,29 @@ class OcppBootConfigTest {
 
         firstResult.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
         verify(transport, timeout(1000)).send(any(), eq(second));
+    }
+
+    @Test
+    void aRequestNoLongerWantedWhenItsTurnComesIsNotSent() throws InterruptedException {
+        handler.onHeartbeat();
+        awaitReady();
+        ChangeConfigurationRequest first = new ChangeConfigurationRequest("First", "1");
+        ChangeConfigurationRequest withdrawn = new ChangeConfigurationRequest("Withdrawn", "2");
+        ChangeConfigurationRequest last = new ChangeConfigurationRequest("Last", "3");
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> firstResult = new CompletableFuture<>();
+        when(transport.send(any(), eq(first))).thenReturn(firstResult);
+        AtomicBoolean wanted = new AtomicBoolean(true);
+        handler.send(first);
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> result = handler.send(withdrawn, wanted::get)
+                .toCompletableFuture();
+        handler.send(last);
+
+        wanted.set(false);
+        firstResult.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(1000)).send(any(), eq(last));
+        verify(transport, never()).send(any(), eq(withdrawn));
+        assertTrue(result.isCompletedExceptionally());
     }
 
     @Test

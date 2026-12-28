@@ -98,6 +98,7 @@ class OcppConnectorReadinessTest {
     @BeforeEach
     void setUp() {
         parent = mock(OcppChargePointHandler.class);
+        OcppConnectorHandlerTest.sendUnlessWithdrawn(parent);
         when(parent.isReady()).thenAnswer(invocation -> ready.get());
         when(parent.getChargePointId()).thenReturn("charger");
         when(parent.getCapabilities()).thenReturn(ChargerCapabilities.unknown());

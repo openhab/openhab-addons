@@ -13,10 +13,12 @@
 package org.openhab.binding.ocpp.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -32,6 +34,7 @@ import java.lang.management.ManagementFactory;
 import java.lang.management.ThreadInfo;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,10 +45,15 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.ocpp.internal.transport.ChargerCapabilities;
 import org.openhab.core.config.core.Configuration;
@@ -74,6 +82,8 @@ import eu.chargetime.ocpp.model.core.ChangeAvailabilityConfirmation;
 import eu.chargetime.ocpp.model.core.ChargePointErrorCode;
 import eu.chargetime.ocpp.model.core.ChargePointStatus;
 import eu.chargetime.ocpp.model.core.ChargingProfilePurposeType;
+import eu.chargetime.ocpp.model.core.MeterValuesRequest;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest;
 import eu.chargetime.ocpp.model.core.StatusNotificationRequest;
 import eu.chargetime.ocpp.model.core.StopTransactionRequest;
 import eu.chargetime.ocpp.model.smartcharging.ChargingProfileStatus;
@@ -153,6 +163,7 @@ class OcppConnectorHandlerTest {
         ThingUID chargePointUID = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "charger");
         when(thing.getBridgeUID()).thenReturn(chargePointUID);
         OcppChargePointHandler chargePoint = mock(OcppChargePointHandler.class);
+        sendUnlessWithdrawn(chargePoint);
         when(chargePoint.getChargePointId()).thenReturn("charger");
         when(chargePoint.recoverTransactionId(1)).thenReturn(7);
         when(chargePoint.recoverMeterStart(7)).thenReturn(1000);
@@ -176,6 +187,7 @@ class OcppConnectorHandlerTest {
         ThingUID chargePointUID = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "charger");
         when(thing.getBridgeUID()).thenReturn(chargePointUID);
         OcppChargePointHandler chargePoint = mock(OcppChargePointHandler.class);
+        sendUnlessWithdrawn(chargePoint);
         when(chargePoint.getChargePointId()).thenReturn("charger");
         when(chargePoint.recoverTransactionId(1)).thenReturn(7);
         when(chargePoint.recoverMeterStart(7)).thenAnswer(invocation -> {
@@ -253,6 +265,7 @@ class OcppConnectorHandlerTest {
         when(thing.getConfiguration()).thenReturn(new org.openhab.core.config.core.Configuration(
                 java.util.Map.of("remoteStartRetries", new java.math.BigDecimal(1))));
         OcppChargePointHandler chargePoint = mock(OcppChargePointHandler.class);
+        sendUnlessWithdrawn(chargePoint);
         when(chargePoint.isReady()).thenReturn(true);
         when(chargePoint.getCapabilities()).thenReturn(ChargerCapabilities.unknown());
         when(chargePoint.getChargePointId()).thenReturn("charger");
@@ -279,6 +292,7 @@ class OcppConnectorHandlerTest {
         when(thing.getConfiguration()).thenReturn(new org.openhab.core.config.core.Configuration(
                 java.util.Map.of("remoteStartRetries", new java.math.BigDecimal(1))));
         OcppChargePointHandler chargePoint = mock(OcppChargePointHandler.class);
+        sendUnlessWithdrawn(chargePoint);
         when(chargePoint.isReady()).thenReturn(true);
         when(chargePoint.getCapabilities()).thenReturn(ChargerCapabilities.unknown());
         when(chargePoint.getChargePointId()).thenReturn("charger");
@@ -343,7 +357,7 @@ class OcppConnectorHandlerTest {
 
     @Test
     void aMeasurandTheChargerReportsGetsAChannelEvenIfItIsNotDeclared() {
-        handler.onMeterValues(meterValues("SoC", null, "Percent", "62"));
+        handler.onMeterValues(meterValues("SoC", null, "Percent", "62"), handler.outlet());
 
         org.mockito.ArgumentCaptor<Thing> updated = org.mockito.ArgumentCaptor.forClass(Thing.class);
         verify(callback).thingUpdated(updated.capture());
@@ -354,7 +368,7 @@ class OcppConnectorHandlerTest {
 
     @Test
     void aDeclaredMeasurandDoesNotTriggerAThingUpdate() {
-        handler.onMeterValues(meterValues("Current.Import", "L1", "A", "14.2"));
+        handler.onMeterValues(meterValues("Current.Import", "L1", "A", "14.2"), handler.outlet());
 
         verify(callback, org.mockito.Mockito.never()).thingUpdated(org.mockito.ArgumentMatchers.any());
         assertChannel(CHANNEL_CURRENT_L1, new org.openhab.core.library.types.QuantityType<>("14.2 A"));
@@ -378,7 +392,7 @@ class OcppConnectorHandlerTest {
                 new eu.chargetime.ocpp.model.core.MeterValue(newer,
                         new eu.chargetime.ocpp.model.core.SampledValue[] { second }) });
 
-        handler.onMeterValues(request);
+        handler.onMeterValues(request, handler.outlet());
 
         assertChannel(CHANNEL_TIMESTAMP, new org.openhab.core.library.types.DateTimeType(newer));
     }
@@ -401,7 +415,7 @@ class OcppConnectorHandlerTest {
                 new eu.chargetime.ocpp.model.core.MeterValue(older,
                         new eu.chargetime.ocpp.model.core.SampledValue[] { stale }) });
 
-        handler.onMeterValues(request);
+        handler.onMeterValues(request, handler.outlet());
 
         assertChannel(CHANNEL_TIMESTAMP, new org.openhab.core.library.types.DateTimeType(newer));
         assertChannel(CHANNEL_ENERGY_ACTIVE_IMPORT,
@@ -427,6 +441,7 @@ class OcppConnectorHandlerTest {
         ThingUID chargePointUID = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "charger");
         when(thing.getBridgeUID()).thenReturn(chargePointUID);
         OcppChargePointHandler chargePoint = mock(OcppChargePointHandler.class);
+        sendUnlessWithdrawn(chargePoint);
         when(chargePoint.isReady()).thenReturn(true);
         when(chargePoint.getCapabilities()).thenReturn(ChargerCapabilities.unknown());
         when(chargePoint.send(any())).thenAnswer(invocation -> {
@@ -626,7 +641,7 @@ class OcppConnectorHandlerTest {
 
         endTransaction(7);
 
-        verify(thing).setProperty(PROPERTY_PERSISTED_STOP, "true");
+        verify(thing).setProperty(eq(PROPERTY_PERSISTED_STOP), endsWith("#1"));
     }
 
     /** Carrying a cap past a transaction overwrites the stop on the charger, so the note goes with it. */
@@ -870,7 +885,7 @@ class OcppConnectorHandlerTest {
 
         command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
 
-        verify(thing, never()).setProperty(eq(PROPERTY_PERSISTED_STOP), any());
+        verify(thing, never()).setProperty(PROPERTY_PERSISTED_STOP, null);
     }
 
     private OcppChargePointHandler attachChargePointMax(Map<String, Object> extra) {
@@ -969,6 +984,7 @@ class OcppConnectorHandlerTest {
         ThingUID chargePointUID = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "charger");
         when(thing.getBridgeUID()).thenReturn(chargePointUID);
         OcppChargePointHandler chargePoint = mock(OcppChargePointHandler.class);
+        sendUnlessWithdrawn(chargePoint);
         when(chargePoint.getChargePointId()).thenReturn("charger");
         when(chargePoint.recoverTransactionId(1)).thenReturn(7);
         when(chargePoint.recoverExternalStart(7)).thenReturn(1_000_000.0);
@@ -990,6 +1006,7 @@ class OcppConnectorHandlerTest {
         ThingUID chargePointUID = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "charger");
         when(thing.getBridgeUID()).thenReturn(chargePointUID);
         OcppChargePointHandler chargePoint = mock(OcppChargePointHandler.class);
+        sendUnlessWithdrawn(chargePoint);
         when(chargePoint.getChargePointId()).thenReturn("charger");
         when(chargePoint.recoverTransactionId(1)).thenReturn(7);
         when(chargePoint.recoverMeterStart(7)).thenReturn(0);
@@ -1179,7 +1196,7 @@ class OcppConnectorHandlerTest {
     @Test
     void anAvailableForgetsAnOpenSessionWithoutLoggingATotalForIt() {
         startTransaction(7);
-        handler.onMeterValues(meterValues("Energy.Active.Import.Register", null, "kWh", "1.6"));
+        handler.onMeterValues(meterValues("Energy.Active.Import.Register", null, "kWh", "1.6"), handler.outlet());
 
         handler.onStatusNotification(status(ChargePointStatus.Available), handler.outlet());
 
@@ -1304,18 +1321,227 @@ class OcppConnectorHandlerTest {
                                 .getLimit() == 16.0));
     }
 
+    /** A request goes out if it is still wanted when it is sent, as the queue of the charge point does it. */
+    static void sendUnlessWithdrawn(OcppChargePointHandler chargePoint) {
+        when(chargePoint.send(any(), any())).thenAnswer(invocation -> {
+            BooleanSupplier wanted = invocation.getArgument(1);
+            return wanted.getAsBoolean() ? chargePoint.send((Request) invocation.getArgument(0))
+                    : CompletableFuture.failedFuture(new IllegalStateException("withdrawn"));
+        });
+    }
+
+    private OcppChargePointHandler initializedOnConnector1() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        return chargePoint;
+    }
+
+    private Map<String, String> keepProperties() {
+        Map<String, String> properties = new HashMap<>();
+        when(thing.getProperties()).thenReturn(properties);
+        when(thing.setProperty(any(), any())).thenAnswer(invocation -> {
+            String value = invocation.getArgument(1);
+            return value == null ? properties.remove(invocation.getArgument(0))
+                    : properties.put(invocation.getArgument(0), value);
+        });
+        return properties;
+    }
+
     @Test
-    void aStopRememberedForThePreviousConnectorIsNotReleasedOnTheNewOne() {
-        rememberStop();
+    void aStopNotedByAnEarlierVersionStaysWithItsConnector() {
+        Map<String, String> properties = keepProperties();
         OcppChargePointHandler chargePoint = attachReadyChargePoint();
         when(chargePoint.getChargePointId()).thenReturn("charger");
         when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
         when(chargePoint.isReady()).thenReturn(false);
         handler.initialize();
+        properties.put(PROPERTY_PERSISTED_STOP, "true");
+
+        moveToConnector(2);
+        when(chargePoint.isReady()).thenReturn(true);
+        handler.onChargePointReady();
+
+        verify(chargePoint, never()).send(argThat(OcppConnectorHandlerTest::isClear));
+        assertTrue(properties.getOrDefault(PROPERTY_PERSISTED_STOP, "").endsWith("#1"));
+    }
+
+    @Test
+    void aStopLeftOnThePreviousConnectorIsReleasedWhenTheThingComesBack() {
+        Map<String, String> properties = keepProperties();
+        OcppChargePointHandler chargePoint = initializedOnConnector1();
+        command(CHANNEL_PAUSE, OnOffType.ON);
+        moveToConnector(2);
+        verify(chargePoint, never()).send(argThat(OcppConnectorHandlerTest::isClear));
+
+        moveToConnector(1);
+
+        verify(chargePoint).send(argThat(request -> request instanceof ClearChargingProfileRequest clear
+                && Integer.valueOf(1).equals(clear.getConnectorId())));
+        assertFalse(properties.containsKey(PROPERTY_PERSISTED_STOP));
+    }
+
+    @Test
+    void aStopIsReleasedOnTheWayBackAlsoWhenAFileEditDropsTheProperties() {
+        Map<String, String> properties = keepProperties();
+        OcppChargePointHandler chargePoint = initializedOnConnector1();
+        command(CHANNEL_PAUSE, OnOffType.ON);
+
+        properties.clear();
+        moveToConnector(2);
+        properties.clear();
+        moveToConnector(1);
+
+        verify(chargePoint).send(argThat(request -> request instanceof ClearChargingProfileRequest clear
+                && Integer.valueOf(1).equals(clear.getConnectorId())));
+    }
+
+    @Test
+    void aStopAcceptedOnceTheThingIsBackIsReleased() {
+        keepProperties();
+        OcppChargePointHandler chargePoint = initializedOnConnector1();
+        CompletableFuture<Confirmation> late = new CompletableFuture<>();
+        when(chargePoint.send(argThat(SetChargingProfileRequest.class::isInstance))).thenReturn(late);
+        command(CHANNEL_PAUSE, OnOffType.ON);
+        moveToConnector(2);
+        moveToConnector(1);
+        verify(chargePoint, never()).send(argThat(OcppConnectorHandlerTest::isClear));
+
+        late.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+
+        verify(chargePoint).send(argThat(request -> request instanceof ClearChargingProfileRequest clear
+                && Integer.valueOf(1).equals(clear.getConnectorId())));
+    }
+
+    @Test
+    void aStopAcceptedAfterTheMoveIsNotedForThePreviousConnector() {
+        Map<String, String> properties = keepProperties();
+        OcppChargePointHandler chargePoint = initializedOnConnector1();
+        CompletableFuture<Confirmation> late = new CompletableFuture<>();
+        when(chargePoint.send(any())).thenReturn(late);
+        command(CHANNEL_PAUSE, OnOffType.ON);
+        moveToConnector(2);
+
+        late.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+
+        assertTrue(properties.getOrDefault(PROPERTY_PERSISTED_STOP, "").endsWith("#1"));
+    }
+
+    @Test
+    void aLimitStillQueuedWhenTheThingMovesIsWithdrawn() {
+        OcppChargePointHandler chargePoint = initializedOnConnector1();
+        List<BooleanSupplier> queued = new ArrayList<>();
+        doAnswer(invocation -> {
+            queued.add(invocation.getArgument(1));
+            return new CompletableFuture<>();
+        }).when(chargePoint).send(any(), any());
+        command(CHANNEL_CHARGE_LIMIT, new DecimalType(10));
+        assertTrue(queued.get(0).getAsBoolean());
 
         moveToConnector(2);
 
-        verify(thing).setProperty(PROPERTY_PERSISTED_STOP, null);
+        assertFalse(queued.get(0).getAsBoolean());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { CHANNEL_AVAILABILITY, CHANNEL_UNLOCK, CHANNEL_CHARGING, CHANNEL_HARDWARE_MAX_CURRENT })
+    void aCommandGivenForThePreviousConnectorIsNotSentToTheNewOne(String channel) {
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("hardwareMaxCurrentKey", "MaxCurrent")));
+        OcppChargePointHandler chargePoint = initializedOnConnector1();
+        AtomicBoolean moved = new AtomicBoolean();
+        when(chargePoint.isReady()).thenAnswer(invocation -> {
+            if (moved.compareAndSet(false, true)) {
+                when(thing.getConfiguration())
+                        .thenReturn(new Configuration(Map.of("connectorId", 2, "hardwareMaxCurrentKey", "MaxCurrent")));
+                handler.thingUpdated(thing);
+                clearInvocations(chargePoint);
+            }
+            return true;
+        });
+
+        command(channel, CHANNEL_HARDWARE_MAX_CURRENT.equals(channel) ? new DecimalType(16) : OnOffType.ON);
+
+        assertTrue(moved.get());
+        verify(chargePoint, never()).send(any());
+    }
+
+    @Test
+    void whatThePreviousConnectorReportedIsNotShownOnTheNewOne() {
+        initializedOnConnector1();
+        int previous = handler.outlet();
+        moveToConnector(2);
+        clearInvocations(callback);
+
+        handler.onStatusNotification(status(ChargePointStatus.Charging), previous);
+        handler.onMeterValues(meterValues("Energy.Active.Import.Register", null, "kWh", "1.6"), previous);
+
+        verify(callback, never()).stateUpdated(any(), any());
+        verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    void aMoveWaitsForTheStatusBeingShown() throws InterruptedException {
+        initializedOnConnector1();
+        when(thing.getBridgeUID()).thenReturn(new ThingUID(THING_TYPE_CHARGEPOINT, "server", "other"));
+        // Not thingUpdated(), which waits for the handler anyway while a state is being updated.
+        Thread move = new Thread(handler::initialize);
+        AtomicReference<@Nullable String> waitsFor = new AtomicReference<>();
+        doAnswer(invocation -> {
+            move.start();
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!blockedOn(move, Thread.currentThread()) && System.nanoTime() < deadline) {
+                Thread.sleep(5);
+            }
+            ThreadInfo info = ManagementFactory.getThreadMXBean().getThreadInfo(move.threadId());
+            waitsFor.set(info == null || info.getLockInfo() == null ? null : info.getLockInfo().getClassName());
+            return null;
+        }).when(callback).stateUpdated(eq(new ChannelUID(THING_UID, CHANNEL_STATUS)), any());
+
+        handler.onStatusNotification(status(ChargePointStatus.Charging), handler.outlet());
+        move.join(TimeUnit.SECONDS.toMillis(5));
+
+        assertEquals(Object.class.getName(), waitsFor.get());
+    }
+
+    @Test
+    void aReadingBeingConvertedWhileTheThingMovesIsNotShownOnTheNewConnector() {
+        initializedOnConnector1();
+        MeterValuesRequest reading = meterValues("Energy.Active.Import.Register", null, "kWh", "1.6");
+        AtomicBoolean moved = new AtomicBoolean();
+        MeterValuesRequest slow = mock(MeterValuesRequest.class);
+        when(slow.getMeterValue()).thenAnswer(invocation -> {
+            if (moved.compareAndSet(false, true)) {
+                moveToConnector(2);
+                clearInvocations(callback);
+            }
+            return reading.getMeterValue();
+        });
+
+        handler.onMeterValues(slow, handler.outlet());
+
+        assertTrue(moved.get());
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void aStartHandledWhileTheThingWasDisposedIsNotKeptOnTheNewConnector() {
+        OcppChargePointHandler chargePoint = initializedOnConnector1();
+        AtomicBoolean started = new AtomicBoolean();
+        when(thing.getConfiguration()).thenAnswer(invocation -> {
+            // Read between dispose() and initialize().
+            if (started.compareAndSet(false, true)) {
+                startTransaction(7);
+            }
+            return new Configuration(Map.of("connectorId", 2));
+        });
+
+        handler.thingUpdated(thing);
+        command(CHANNEL_CHARGING, OnOffType.OFF);
+
+        assertTrue(started.get());
+        verify(chargePoint).registerConnector(2, handler);
+        verify(chargePoint, never()).send(argThat(RemoteStopTransactionRequest.class::isInstance));
     }
 
     @Test
@@ -1576,7 +1802,7 @@ class OcppConnectorHandlerTest {
 
     @Test
     void aRememberedStopReleasedOnThePreviousConnectorDoesNotTouchTheNewOne() {
-        rememberStop();
+        keepProperties().put(PROPERTY_PERSISTED_STOP, "true");
         OcppChargePointHandler chargePoint = attachReadyChargePoint();
         when(chargePoint.getChargePointId()).thenReturn("charger");
         when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);

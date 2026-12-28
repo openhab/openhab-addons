@@ -128,7 +128,10 @@ class OcppChargePointHandlerTest {
         handler.onStatusNotification(
                 new StatusNotificationRequest(3, ChargePointErrorCode.NoError, ChargePointStatus.Charging));
 
+        handler.onMeterValues(new MeterValuesRequest(3));
+
         verify(moved, never()).onStatusNotification(any(), anyInt());
+        verify(moved, never()).onMeterValues(any(), anyInt());
     }
 
     @Test
@@ -139,7 +142,7 @@ class OcppChargePointHandlerTest {
         handler.onMeterValues(new MeterValuesRequest(0));
 
         verify(connector1, never()).onStatusNotification(any(), anyInt());
-        verify(connector1, never()).onMeterValues(any());
+        verify(connector1, never()).onMeterValues(any(), anyInt());
         verify(connector2, never()).onStatusNotification(any(), anyInt());
     }
 
