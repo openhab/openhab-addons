@@ -111,7 +111,13 @@ class DreameVacuumCommandHandlerTest {
         f.work.removeFirst().run();
         verify(f.account, never()).setVacuumSetting(any(), any(), anyInt(), any());
 
-        f.handler.receiveProperties(1, 1, Map.of("4/7", 0));
+        // Docked to recharge (4/7 = DOCKING_PAUSED, 4/1 = CHARGING), but the clean will resume (4/17 = 1).
+        f.handler.receiveProperties(1, 1, Map.of("4/7", 11, "4/1", 6, "4/17", 1));
+        f.handler.handleCommand(cleaningMode, new StringType("MOPPING_AFTER_SWEEPING"));
+        f.work.removeFirst().run();
+        verify(f.account, never()).setVacuumSetting(any(), any(), anyInt(), any());
+
+        f.handler.receiveProperties(1, 1, Map.of("4/17", 0));
         f.handler.handleCommand(cleaningMode, new StringType("MOPPING_AFTER_SWEEPING"));
         f.work.removeFirst().run();
         verify(f.account).setVacuumSetting(eq(x50), eq(DreameVacuumSetting.CLEANING_MODE), eq(3), any());

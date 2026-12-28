@@ -70,7 +70,7 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
             { 4, 4, 1 }, { 5, 4, 2 }, { 6, 4, 3 }, { 7, 4, 4 }, { 8, 4, 5 }, { 9, 4, 7 }, { 10, 4, 23 }, { 11, 4, 25 },
             { 12, 4, 40 }, { 13, 4, 50 }, { 14, 9, 1 }, { 15, 9, 2 }, { 16, 10, 1 }, { 17, 10, 2 }, { 18, 11, 1 },
             { 19, 11, 2 }, { 20, 12, 2 }, { 21, 12, 3 }, { 22, 12, 4 }, { 23, 16, 1 }, { 24, 16, 2 }, { 25, 18, 1 },
-            { 26, 18, 2 }, { 27, 20, 1 }, { 28, 20, 2 }, { 29, 15, 3 } };
+            { 26, 18, 2 }, { 27, 20, 1 }, { 28, 20, 2 }, { 29, 15, 3 }, { 72, 4, 17 } };
     // Cleaning mode with mop settings (4/23) and the self-wash base marker (4/25) that decides the mode encoding.
     private static final int[][] CLEANING_MODE_PROPERTIES = { { 0, 4, 23 }, { 1, 4, 25 } };
     private static final List<VacuumPropertyGroup> VACUUM_OPTIONAL_PROPERTY_GROUPS = List.of(new VacuumPropertyGroup(

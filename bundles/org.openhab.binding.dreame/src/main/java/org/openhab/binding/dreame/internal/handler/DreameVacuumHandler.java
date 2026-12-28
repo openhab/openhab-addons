@@ -78,6 +78,7 @@ public class DreameVacuumHandler extends BaseThingHandler {
     }
 
     private int connectionGeneration;
+    private static final String CLEANING_PAUSED_ADDRESS = "4/17";
     // Device states (4/1) in which the upstream integration considers a task running.
     private static final Set<String> RUNNING_OPERATING_STATUSES = Set.of("CLEANING", "PARTIAL_CLEANING",
             "ROOM_CLEANING", "ZONE_CLEANING", "SPOT_CLEANING", "FAST_MAPPING", "CRUISING_PATH", "CRUISING_POINT",
@@ -102,6 +103,9 @@ public class DreameVacuumHandler extends BaseThingHandler {
     private boolean immediateBaseRequestTriggered;
     private final DreameStateDescriptionProvider stateDescriptionProvider;
     private @Nullable Boolean moppingAfterSweepingOffered;
+    // Property 4/17: the robot interrupted its task to recharge and will resume it. Has no channel of its own.
+    private boolean cleaningPaused;
+    private long cleaningPausedRevision;
 
     public DreameVacuumHandler(Thing thing, DreameStateDescriptionProvider stateDescriptionProvider) {
         super(thing);
@@ -262,6 +266,10 @@ public class DreameVacuumHandler extends BaseThingHandler {
                         publishState(channel, state);
                     }
                 });
+                Integer paused = properties.numeric().get(CLEANING_PAUSED_ADDRESS);
+                if (paused != null && cleaningPausedRevision <= revision) {
+                    publishCleaningPaused(paused);
+                }
                 consecutiveStatusFailures = 0;
                 updateStatus(ThingStatus.ONLINE);
                 updateCleaningModeOptions(device);
@@ -377,20 +385,22 @@ public class DreameVacuumHandler extends BaseThingHandler {
 
     private boolean moppingAfterSweepingAllowed(DreameDevice device) {
         return moppingAfterSweepingAllowed(device, states.get("task-status"), states.get("operating-status"),
-                states.get("cleaning-mode"));
+                cleaningPaused, states.get("cleaning-mode"));
     }
 
     /**
      * Like the upstream integration, a running clean cannot switch to mopping after sweeping; the mode stays available
-     * while it is the active one. Unknown task values count as running, a task state not reported yet does not.
+     * while it is the active one. A clean interrupted for recharging still counts as running. Unknown task values count
+     * as running, a task state not reported yet does not.
      */
     static boolean moppingAfterSweepingAllowed(DreameDevice device, @Nullable State taskStatus,
-            @Nullable State operatingStatus, @Nullable State cleaningMode) {
+            @Nullable State operatingStatus, boolean cleaningPaused, @Nullable State cleaningMode) {
         if (!DreameVacuumCapabilities.supportsMoppingAfterSweeping(device)) {
             return false;
         }
-        boolean running = taskStatus instanceof StringType task && !"COMPLETED".equals(task.toString())
-                && !"DOCKING_PAUSED".equals(task.toString())
+        boolean running = cleaningPaused
+                || taskStatus instanceof StringType task && !"COMPLETED".equals(task.toString())
+                        && !"DOCKING_PAUSED".equals(task.toString())
                 || operatingStatus instanceof StringType operating
                         && RUNNING_OPERATING_STATUSES.contains(operating.toString());
         return !running || cleaningMode instanceof StringType mode && "MOPPING_AFTER_SWEEPING".equals(mode.toString());
@@ -645,12 +655,16 @@ public class DreameVacuumHandler extends BaseThingHandler {
                 device == null || DreameVacuumCapabilities.usesReversedCleaningMode(device,
                         properties.containsKey("4/25") || availableProperties.contains("4/25")));
         availableProperties.addAll(properties.keySet());
+        Integer paused = properties.get(CLEANING_PAUSED_ADDRESS);
+        if (paused != null) {
+            publishCleaningPaused(paused);
+        }
         if (!updates.isEmpty()) {
             updates.forEach(this::publishState);
             updateStatus(ThingStatus.ONLINE);
-            if (device != null) {
-                updateCleaningModeOptions(device);
-            }
+        }
+        if (device != null && (paused != null || !updates.isEmpty())) {
+            updateCleaningModeOptions(device);
         }
     }
 
@@ -749,6 +763,11 @@ public class DreameVacuumHandler extends BaseThingHandler {
         updateState(channel, state);
     }
 
+    private void publishCleaningPaused(int value) {
+        cleaningPausedRevision = ++statusRevision;
+        cleaningPaused = value != 0;
+    }
+
     private synchronized void publishCommandState(String channel, String value, int commandGeneration) {
         if (active && generation.get() == commandGeneration) {
             publishState(channel, new StringType(value));
@@ -768,6 +787,8 @@ public class DreameVacuumHandler extends BaseThingHandler {
         states.clear();
         availableProperties.clear();
         channelRevisions.clear();
+        cleaningPaused = false;
+        cleaningPausedRevision = 0;
         DreameVacuumStatus.CHANNELS.forEach(channel -> updateState(channel, UnDefType.UNDEF));
     }
 
