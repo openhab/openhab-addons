@@ -14,19 +14,22 @@ package org.openhab.binding.jellyfin.internal.api.util;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Objects;
+import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.jellyfin.internal.api.ApiClientWrapper;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import java.util.UUID;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Test to verify that the custom ApiClient correctly uses the UUID deserializer
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Cover Jackson 3 mapper behavior
  */
 @NonNullByDefault
 public class ApiClientUuidTest {
@@ -46,14 +49,14 @@ public class ApiClientUuidTest {
                 """;
 
         // This should work without throwing an exception
-        TestDto result = mapper.readValue(jsonWithJellyfinUuid, TestDto.class);
+        TestDto result = Objects.requireNonNull(mapper.readValue(jsonWithJellyfinUuid, TestDto.class));
 
         assertNotNull(result);
         assertNotNull(result.id);
         assertEquals("test", result.name);
         // Verify the UUID is correctly converted
         assertNotNull(result.id);
-        assertEquals("05e66d53-183c-4be4-986c-18d7e12694be", result.id.toString());
+        assertEquals("05e66d53-183c-4be4-986c-18d7e12694be", Objects.requireNonNull(result.id).toString());
     }
 
     @Test
@@ -68,12 +71,29 @@ public class ApiClientUuidTest {
                 }
                 """;
 
-        TestDto result = mapper.readValue(jsonWithJellyfinUuid, TestDto.class);
+        TestDto result = Objects.requireNonNull(mapper.readValue(jsonWithJellyfinUuid, TestDto.class));
 
         assertNotNull(result);
         assertNotNull(result.id);
         assertEquals("openhab", result.name);
-        assertEquals("cc89f0df-8052-47a5-aab1-fe3d27b19183", result.id.toString());
+        assertEquals("cc89f0df-8052-47a5-aab1-fe3d27b19183", Objects.requireNonNull(result.id).toString());
+    }
+
+    @Test
+    public void testApiClientPreservesNullUuidAndIgnoresUnknownProperties() throws Exception {
+        ObjectMapper mapper = ApiClientWrapper.createDefaultObjectMapper();
+        String json = """
+                {
+                    "id": null,
+                    "name": "openhab",
+                    "unknown": true
+                }
+                """;
+
+        TestDto result = Objects.requireNonNull(mapper.readValue(json, TestDto.class));
+
+        assertNull(result.id);
+        assertEquals("openhab", result.name);
     }
 
     public static class TestDto {

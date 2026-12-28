@@ -51,6 +51,7 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
 import org.openhab.core.thing.binding.BridgeHandler;
 import org.openhab.core.types.Command;
@@ -151,6 +152,11 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
 
     public OcppChargePointHandler(Bridge bridge) {
         super(bridge);
+    }
+
+    /** Part of what identifies a transaction: every server counts its own. */
+    public @Nullable ThingUID getServerUID() {
+        return getThing().getBridgeUID();
     }
 
     public String getChargePointId() {

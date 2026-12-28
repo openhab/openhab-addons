@@ -32,7 +32,6 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -163,29 +162,6 @@ class OcppBootConfigTest {
 
         firstResult.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
         verify(transport, timeout(1000)).send(any(), eq(second));
-    }
-
-    @Test
-    void aRequestNoLongerWantedWhenItsTurnComesIsNotSent() throws InterruptedException {
-        handler.onHeartbeat();
-        awaitReady();
-        ChangeConfigurationRequest first = new ChangeConfigurationRequest("First", "1");
-        ChangeConfigurationRequest withdrawn = new ChangeConfigurationRequest("Withdrawn", "2");
-        ChangeConfigurationRequest last = new ChangeConfigurationRequest("Last", "3");
-        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> firstResult = new CompletableFuture<>();
-        when(transport.send(any(), eq(first))).thenReturn(firstResult);
-        AtomicBoolean wanted = new AtomicBoolean(true);
-        handler.send(first);
-        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> result = handler.send(withdrawn, wanted::get)
-                .toCompletableFuture();
-        handler.send(last);
-
-        wanted.set(false);
-        firstResult.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
-
-        verify(transport, timeout(1000)).send(any(), eq(last));
-        verify(transport, never()).send(any(), eq(withdrawn));
-        assertTrue(result.isCompletedExceptionally());
     }
 
     @Test
@@ -908,6 +884,94 @@ class OcppBootConfigTest {
     private static boolean isStatusTrigger(Request request) {
         return request instanceof eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest trigger && trigger
                 .getRequestedMessage() == eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification;
+    }
+
+    private CompletableFuture<eu.chargetime.ocpp.model.Confirmation> holdTheQueue() {
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = new CompletableFuture<>();
+        ChangeConfigurationRequest first = new ChangeConfigurationRequest("First", "1");
+        when(transport.send(any(), eq(first))).thenReturn(inFlight);
+        handler.send(first);
+        verify(transport, timeout(3000)).send(any(), eq(first));
+        return inFlight;
+    }
+
+    private OcppConnectorHandler chargingConnector(int transactionId) throws InterruptedException {
+        OcppConnectorHandler connector = realConnector(1);
+        handler.onBootConfirmationSent(session);
+        awaitReady();
+        connector.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 0,
+                java.time.ZonedDateTime.parse("2026-12-27T10:00:00Z")), transactionId, connector.outlet());
+        return connector;
+    }
+
+    private void command(OcppConnectorHandler connector, org.openhab.core.library.types.OnOffType onOff) {
+        connector.handleCommand(new org.openhab.core.thing.ChannelUID(connector.getThing().getUID(), CHANNEL_CHARGING),
+                onOff);
+    }
+
+    private static Request aStopOf(int transactionId) {
+        return argThat(r -> r instanceof eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest stop
+                && stop.getTransactionId() == transactionId);
+    }
+
+    @Test
+    void aStopWaitingBehindAnotherRequestIsSent() throws InterruptedException {
+        OcppConnectorHandler connector = chargingConnector(7);
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
+        command(connector, org.openhab.core.library.types.OnOffType.OFF);
+        verify(transport, never()).send(any(), aStopOf(7));
+
+        inFlight.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), aStopOf(7));
+    }
+
+    @Test
+    void aStartWithdrawsAStopWaitingBehindAnotherRequest() throws InterruptedException {
+        OcppConnectorHandler connector = chargingConnector(7);
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
+        command(connector, org.openhab.core.library.types.OnOffType.OFF);
+        command(connector, org.openhab.core.library.types.OnOffType.ON);
+
+        inFlight.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(),
+                argThat(r -> r instanceof eu.chargetime.ocpp.model.core.RemoteStartTransactionRequest));
+        verify(transport, never()).send(any(), aStopOf(7));
+    }
+
+    @Test
+    void aRetriedStopPastItsDeadlineIsNotSentWhenItsTurnComes() throws InterruptedException {
+        OcppConnectorHandler connector = chargingConnector(7);
+        when(transport.send(any(), aStopOf(7))).thenReturn(CompletableFuture.failedFuture(new TimeoutException()));
+        command(connector, org.openhab.core.library.types.OnOffType.OFF);
+        verify(transport, timeout(3000)).send(any(), aStopOf(7));
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
+        connector.onChargePointReady();
+        connector.unansweredStopMillis = -1;
+        ChangeConfigurationRequest last = new ChangeConfigurationRequest("Last", "1");
+        handler.send(last);
+
+        inFlight.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), eq(last));
+        verify(transport).send(any(), aStopOf(7));
+    }
+
+    @Test
+    void aStopWhoseChargeEndedMeanwhileIsNotSent() throws InterruptedException {
+        OcppConnectorHandler connector = chargingConnector(7);
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
+        command(connector, org.openhab.core.library.types.OnOffType.OFF);
+        connector.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 0,
+                java.time.ZonedDateTime.parse("2026-12-27T11:00:00Z")), 8, connector.outlet());
+        ChangeConfigurationRequest last = new ChangeConfigurationRequest("Last", "1");
+        handler.send(last);
+
+        inFlight.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), eq(last));
+        verify(transport, never()).send(any(), aStopOf(7));
     }
 
     private OcppConnectorHandler realConnector(int connectorId) {

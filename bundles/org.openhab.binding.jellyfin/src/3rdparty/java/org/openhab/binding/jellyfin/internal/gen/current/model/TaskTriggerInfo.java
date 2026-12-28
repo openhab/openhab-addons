@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class TaskTriggerInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class TaskTriggerInfo {
     public static final String JSON_PROPERTY_TYPE = "Type";
     private @org.eclipse.jdt.annotation.Nullable TaskTriggerInfoType type;
@@ -218,57 +218,32 @@ public class TaskTriggerInfo {
 
         // add `Type` to the URL query string
         if (getType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getType()))));
         }
 
         // add `TimeOfDayTicks` to the URL query string
         if (getTimeOfDayTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTimeOfDayTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTimeOfDayTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTimeOfDayTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTimeOfDayTicks()))));
         }
 
         // add `IntervalTicks` to the URL query string
         if (getIntervalTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIntervalTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIntervalTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIntervalTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIntervalTicks()))));
         }
 
         // add `DayOfWeek` to the URL query string
         if (getDayOfWeek() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDayOfWeek%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDayOfWeek()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDayOfWeek%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDayOfWeek()))));
         }
 
         // add `MaxRuntimeTicks` to the URL query string
         if (getMaxRuntimeTicks() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMaxRuntimeTicks%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMaxRuntimeTicks()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxRuntimeTicks%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxRuntimeTicks()))));
         }
 
         return joiner.toString();

@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Sessions start message. Data is the timing data encoded as \&quot;$initialDelay,$interval\&quot; in ms.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class SessionsStartMessage {
     public static final String JSON_PROPERTY_DATA = "Data";
     private @org.eclipse.jdt.annotation.Nullable String data;
@@ -143,24 +143,14 @@ public class SessionsStartMessage {
 
         // add `Data` to the URL query string
         if (getData() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sData%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getData()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sData%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getData()))));
         }
 
         // add `MessageType` to the URL query string
         if (getMessageType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMessageType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMessageType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMessageType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMessageType()))));
         }
 
         return joiner.toString();

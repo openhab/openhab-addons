@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
@@ -27,12 +28,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -69,6 +72,9 @@ import eu.chargetime.ocpp.model.core.ChargingRateUnitType;
 import eu.chargetime.ocpp.model.core.ChargingSchedule;
 import eu.chargetime.ocpp.model.core.GetConfigurationConfirmation;
 import eu.chargetime.ocpp.model.core.KeyValueType;
+import eu.chargetime.ocpp.model.core.RemoteStartStopStatus;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionConfirmation;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest;
 import eu.chargetime.ocpp.model.core.StartTransactionRequest;
 import eu.chargetime.ocpp.model.core.StatusNotificationRequest;
 import eu.chargetime.ocpp.model.core.UnlockConnectorRequest;
@@ -98,13 +104,19 @@ class OcppConnectorReadinessTest {
     @BeforeEach
     void setUp() {
         parent = mock(OcppChargePointHandler.class);
-        OcppConnectorHandlerTest.sendUnlessWithdrawn(parent);
         when(parent.isReady()).thenAnswer(invocation -> ready.get());
         when(parent.getChargePointId()).thenReturn("charger");
         when(parent.getCapabilities()).thenReturn(ChargerCapabilities.unknown());
         when(parent.recoverTransactionId(anyInt())).thenReturn(null);
         when(parent.send(any())).thenReturn(
                 CompletableFuture.completedFuture(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted)));
+
+        when(parent.send(any(), any())).thenAnswer(invocation -> {
+            BooleanSupplier wanted = invocation.getArgument(1);
+            return wanted.getAsBoolean() ? parent.send((Request) invocation.getArgument(0))
+                    : CompletableFuture.failedFuture(new IllegalStateException("withdrawn"));
+        });
+        when(parent.getServerUID()).thenReturn(new ThingUID(THING_TYPE_SERVER, "server"));
 
         Bridge parentThing = mock(Bridge.class);
         when(parentThing.getHandler()).thenReturn(parent);
@@ -1039,5 +1051,160 @@ class OcppConnectorReadinessTest {
         handler.onCapabilitiesRead();
 
         org.junit.jupiter.api.Assertions.assertTrue(sent.isEmpty());
+    }
+
+    private void startTransaction(int id) {
+        handler.onTransactionStarted(
+                new StartTransactionRequest(1, "tag", 0, ZonedDateTime.parse("2026-12-24T10:00:00Z")), id,
+                handler.outlet());
+    }
+
+    private void verifyStops(int times, int transactionId) {
+        verify(parent, times(times)).send(argThat(request -> request instanceof RemoteStopTransactionRequest stop
+                && stop.getTransactionId() == transactionId));
+    }
+
+    @Test
+    void aStopGivenWhileTheChargerIsOfflineGoesOutOnceItIsBack() {
+        answerStopsWith(RemoteStartStopStatus.Accepted);
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(0, 7);
+
+        ready.set(true);
+        handler.onChargePointReady();
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWasNeverSentDoesNotExpire() {
+        handler.unansweredStopMillis = -1;
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWaitsDoesNotStopALaterTransaction() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        startTransaction(8);
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verify(parent, never()).send(argThat(RemoteStopTransactionRequest.class::isInstance));
+    }
+
+    @Test
+    void aStartGivenAfterwardsWithdrawsAStopThatWaits() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.ON);
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(0, 7);
+    }
+
+    @Test
+    void aStopLostWithTheConnectionIsSentAgain() {
+        failStops();
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(1, 7);
+
+        handler.onChargePointReady();
+
+        verifyStops(2, 7);
+    }
+
+    @Test
+    void aStopLostLongAgoIsNotSentAgain() {
+        failStops();
+        handler.unansweredStopMillis = -1;
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopTheChargerRefusedIsSentAgainAndAnAcceptedOneIsNot() {
+        answerStopsWith(RemoteStartStopStatus.Rejected);
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        answerStopsWith(RemoteStartStopStatus.Accepted);
+        handler.onChargePointReady();
+        handler.onChargePointReady();
+
+        verifyStops(2, 7);
+    }
+
+    private void answerStopsWith(RemoteStartStopStatus status) {
+        when(parent.send(argThat(RemoteStopTransactionRequest.class::isInstance)))
+                .thenReturn(CompletableFuture.completedFuture(new RemoteStopTransactionConfirmation(status)));
+    }
+
+    @Test
+    void aStopThatWaitsOutlivesAThingEdit() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        when(parent.recoverTransactionId(1)).thenReturn(7);
+        handler.thingUpdated(handler.getThing());
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatNeverLeftTheQueueDoesNotExpire() {
+        handler.unansweredStopMillis = -1;
+        doReturn(CompletableFuture.failedFuture(new IllegalStateException("Charger charger disconnected")))
+                .doAnswer(invocation -> parent.send((Request) invocation.getArgument(0))).when(parent)
+                .send(argThat(RemoteStopTransactionRequest.class::isInstance), any());
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(0, 7);
+
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWaitsDoesNotFollowTheThingToAnotherServer() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        // Every server counts its own transactions, so the same number is another charge there.
+        when(parent.getServerUID()).thenReturn(new ThingUID(THING_TYPE_SERVER, "other"));
+        when(parent.recoverTransactionId(1)).thenReturn(7);
+        handler.thingUpdated(handler.getThing());
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(0, 7);
+    }
+
+    private void failStops() {
+        when(parent.send(argThat(RemoteStopTransactionRequest.class::isInstance)))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Charger charger disconnected")));
     }
 }

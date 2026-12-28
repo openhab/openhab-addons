@@ -16,10 +16,15 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+import java.time.Duration;
 import java.util.Objects;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -28,6 +33,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.openhab.binding.mielecloud.internal.MieleCloudBindingConstants;
 import org.openhab.binding.mielecloud.internal.MieleCloudBindingConstants.I18NKeys;
 import org.openhab.binding.mielecloud.internal.MieleCloudBindingTestConstants;
@@ -55,6 +61,7 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 public class MieleBridgeHandlerTest {
     private static final String SERVICE_HANDLE = MieleCloudBindingTestConstants.SERVICE_HANDLE;
     private static final long RETRY_DELAY_SECONDS = 120;
+    private static final Duration TASK_TIMEOUT = Duration.ofSeconds(10);
 
     @Nullable
     private MieleWebservice webservice;
@@ -442,5 +449,171 @@ public class MieleBridgeHandlerTest {
         // then:
         verify(tokenRefresher(), never()).refreshToken(any());
         assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, singleReportedStatus().getStatusDetail());
+    }
+
+    @Test
+    public void whenTheHandlerIsDisposedBeforeTheLogoutRunsThenTheWebserviceIsStillLoggedOutBeforeItIsClosed()
+            throws Exception {
+        // given:
+        Queue<Runnable> queuedTasks = queueSchedulerTasks();
+        initializeAndClearInteractions();
+
+        // when: the thing is removed and disposed before the queued logout runs
+        handler().handleRemoval();
+        handler().dispose();
+        runQueuedTasks(queuedTasks);
+
+        // then:
+        InOrder inOrder = inOrder(webservice());
+        inOrder.verify(webservice()).logout();
+        inOrder.verify(webservice()).close();
+    }
+
+    @Test
+    public void whenTheThingIsRemovedBeforeAReplacedWebserviceIsClosedThenBothWebservicesAreClosed() throws Exception {
+        // given: a reauthorization whose close of the old webservice is still queued
+        Queue<Runnable> queuedTasks = queueSchedulerTasks();
+        initializeAndClearInteractions();
+        reinitializeAndClearInteractions();
+
+        // when:
+        handler().handleRemoval();
+        handler().dispose();
+        runQueuedTasks(queuedTasks);
+
+        // then:
+        verify(webservice(), never()).logout();
+        verify(webservice()).close();
+        InOrder inOrder = inOrder(replacementWebservice());
+        inOrder.verify(replacementWebservice()).logout();
+        inOrder.verify(replacementWebservice()).close();
+    }
+
+    @Test
+    public void whenTheLogoutIsStillRunningThenTheWebserviceIsNotClosedYet() throws Exception {
+        // given:
+        Queue<Runnable> queuedTasks = queueSchedulerTasks();
+        initializeAndClearInteractions();
+        AtomicBoolean closedDuringLogout = runQueuedTasksDuringLogout(queuedTasks);
+
+        // when:
+        handler().handleRemoval();
+        handler().dispose();
+        runQueuedTasks(queuedTasks);
+
+        // then:
+        verify(webservice()).logout();
+        verify(webservice()).close();
+        assertFalse(closedDuringLogout.get());
+    }
+
+    @Test
+    public void whenTheRemovalIsRequestedTwiceThenTheWebserviceIsNotClosedDuringTheFirstLogout() throws Exception {
+        // given:
+        Queue<Runnable> queuedTasks = queueSchedulerTasks();
+        initializeAndClearInteractions();
+        AtomicBoolean closedDuringLogout = runQueuedTasksDuringLogout(queuedTasks);
+
+        // when:
+        handler().handleRemoval();
+        handler().handleRemoval();
+        handler().dispose();
+        runQueuedTasks(queuedTasks);
+
+        // then:
+        verify(webservice()).logout();
+        verify(webservice()).close();
+        assertFalse(closedDuringLogout.get());
+    }
+
+    @Test
+    public void whenTheThingIsRemovedAgainAfterAReinitializationThenTheNewWebserviceIsLoggedOutAsWell()
+            throws Exception {
+        // given:
+        Queue<Runnable> queuedTasks = queueSchedulerTasks();
+        initializeAndClearInteractions();
+        handler().handleRemoval();
+        handler().dispose();
+        handler().initialize();
+
+        // when:
+        handler().handleRemoval();
+        handler().dispose();
+        runQueuedTasks(queuedTasks);
+
+        // then:
+        verify(webservice()).logout();
+        InOrder inOrder = inOrder(replacementWebservice());
+        inOrder.verify(replacementWebservice()).logout();
+        inOrder.verify(replacementWebservice()).close();
+    }
+
+    @Test
+    public void whenTheLogoutFailsThenTheWebserviceIsStillClosed() throws Exception {
+        // given:
+        Queue<Runnable> queuedTasks = queueSchedulerTasks();
+        initializeAndClearInteractions();
+        doThrow(new IllegalStateException("Logout failed")).when(webservice()).logout();
+
+        // when:
+        handler().handleRemoval();
+        handler().dispose();
+        runQueuedTasks(queuedTasks);
+
+        // then:
+        verify(webservice()).logout();
+        verify(webservice()).close();
+    }
+
+    /**
+     * Replaces the scheduler of the handler with one that only collects the submitted tasks.
+     */
+    private Queue<Runnable> queueSchedulerTasks() throws Exception {
+        Queue<Runnable> queuedTasks = new ConcurrentLinkedQueue<>();
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        doAnswer(invocation -> queuedTasks.add(invocation.getArgument(0))).when(scheduler).execute(any());
+        when(scheduler.submit(any(Runnable.class))).thenAnswer(invocation -> {
+            queuedTasks.add(invocation.getArgument(0));
+            return null;
+        });
+        ReflectionUtil.setPrivate(handler(), "scheduler", scheduler);
+        return queuedTasks;
+    }
+
+    /**
+     * Runs all other queued tasks while a logout is in progress, like further scheduler threads would do.
+     *
+     * @return whether the webservice was closed while a logout was in progress.
+     */
+    private AtomicBoolean runQueuedTasksDuringLogout(Queue<Runnable> queuedTasks) throws Exception {
+        AtomicInteger runningLogouts = new AtomicInteger();
+        AtomicBoolean closedDuringLogout = new AtomicBoolean();
+        doAnswer(invocation -> {
+            runningLogouts.incrementAndGet();
+            runQueuedTasks(queuedTasks);
+            runningLogouts.decrementAndGet();
+            return null;
+        }).when(webservice()).logout();
+        doAnswer(invocation -> {
+            if (runningLogouts.get() > 0) {
+                closedDuringLogout.set(true);
+            }
+            return null;
+        }).when(webservice()).close();
+        return closedDuringLogout;
+    }
+
+    /**
+     * Runs the queued tasks one after the other like a scheduler with a single thread, including tasks that are queued
+     * meanwhile.
+     */
+    private void runQueuedTasks(Queue<Runnable> queuedTasks) {
+        assertTimeoutPreemptively(TASK_TIMEOUT, () -> {
+            Runnable task = queuedTasks.poll();
+            while (task != null) {
+                task.run();
+                task = queuedTasks.poll();
+            }
+        });
     }
 }

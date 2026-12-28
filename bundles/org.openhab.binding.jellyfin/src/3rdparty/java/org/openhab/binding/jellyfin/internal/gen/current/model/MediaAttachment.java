@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class MediaAttachment.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class MediaAttachment {
     public static final String JSON_PROPERTY_CODEC = "Codec";
     private @org.eclipse.jdt.annotation.Nullable String codec;
@@ -268,79 +268,44 @@ public class MediaAttachment {
 
         // add `Codec` to the URL query string
         if (getCodec() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCodec%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCodec()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCodec%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCodec()))));
         }
 
         // add `CodecTag` to the URL query string
         if (getCodecTag() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCodecTag%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCodecTag()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCodecTag%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCodecTag()))));
         }
 
         // add `Comment` to the URL query string
         if (getComment() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sComment%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getComment()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sComment%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getComment()))));
         }
 
         // add `Index` to the URL query string
         if (getIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIndex()))));
         }
 
         // add `FileName` to the URL query string
         if (getFileName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sFileName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getFileName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sFileName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getFileName()))));
         }
 
         // add `MimeType` to the URL query string
         if (getMimeType() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMimeType%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMimeType()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMimeType%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMimeType()))));
         }
 
         // add `DeliveryUrl` to the URL query string
         if (getDeliveryUrl() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDeliveryUrl%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDeliveryUrl()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDeliveryUrl%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDeliveryUrl()))));
         }
 
         return joiner.toString();

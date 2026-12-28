@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Defines the MediaBrowser.Model.Configuration.PathSubstitution.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class PathSubstitution {
     public static final String JSON_PROPERTY_FROM = "From";
     private @org.eclipse.jdt.annotation.Nullable String from;
@@ -142,24 +142,14 @@ public class PathSubstitution {
 
         // add `From` to the URL query string
         if (getFrom() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sFrom%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getFrom()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sFrom%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getFrom()))));
         }
 
         // add `To` to the URL query string
         if (getTo() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTo%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTo()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTo%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTo()))));
         }
 
         return joiner.toString();

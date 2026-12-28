@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * The update user password request body.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class UpdateUserPassword {
     public static final String JSON_PROPERTY_CURRENT_PASSWORD = "CurrentPassword";
     private @org.eclipse.jdt.annotation.Nullable String currentPassword;
@@ -193,46 +193,26 @@ public class UpdateUserPassword {
 
         // add `CurrentPassword` to the URL query string
         if (getCurrentPassword() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCurrentPassword%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCurrentPassword()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCurrentPassword%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCurrentPassword()))));
         }
 
         // add `CurrentPw` to the URL query string
         if (getCurrentPw() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCurrentPw%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCurrentPw()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCurrentPw%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCurrentPw()))));
         }
 
         // add `NewPw` to the URL query string
         if (getNewPw() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sNewPw%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getNewPw()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sNewPw%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getNewPw()))));
         }
 
         // add `ResetPassword` to the URL query string
         if (getResetPassword() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sResetPassword%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getResetPassword()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sResetPassword%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getResetPassword()))));
         }
 
         return joiner.toString();

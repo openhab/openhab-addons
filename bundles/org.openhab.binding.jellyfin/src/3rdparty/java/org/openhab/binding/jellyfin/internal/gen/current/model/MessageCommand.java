@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * MessageCommand
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class MessageCommand {
     public static final String JSON_PROPERTY_HEADER = "Header";
     private @org.eclipse.jdt.annotation.Nullable String header;
@@ -170,35 +170,20 @@ public class MessageCommand {
 
         // add `Header` to the URL query string
         if (getHeader() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHeader%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHeader()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHeader%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHeader()))));
         }
 
         // add `Text` to the URL query string
         if (getText() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sText%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getText()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sText%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getText()))));
         }
 
         // add `TimeoutMs` to the URL query string
         if (getTimeoutMs() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTimeoutMs%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTimeoutMs()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTimeoutMs%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTimeoutMs()))));
         }
 
         return joiner.toString();

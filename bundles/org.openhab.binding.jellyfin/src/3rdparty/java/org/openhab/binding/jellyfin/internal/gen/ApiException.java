@@ -14,7 +14,7 @@ package org.openhab.binding.jellyfin.internal.gen;
 
 import java.net.http.HttpHeaders;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ApiException extends Exception {
     private static final long serialVersionUID = 1L;
 

@@ -12,19 +12,19 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Defines the MediaBrowser.Common.Net.NetworkConfiguration.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class NetworkConfiguration {
     public static final String JSON_PROPERTY_BASE_URL = "BaseUrl";
     private @org.eclipse.jdt.annotation.Nullable String baseUrl;
@@ -57,6 +57,7 @@ public class NetworkConfiguration {
     private @org.eclipse.jdt.annotation.Nullable Boolean autoDiscovery;
 
     public static final String JSON_PROPERTY_ENABLE_U_PN_P = "EnableUPnP";
+    @Deprecated
     private @org.eclipse.jdt.annotation.Nullable Boolean enableUPnP;
 
     public static final String JSON_PROPERTY_ENABLE_I_PV4 = "EnableIPv4";
@@ -299,6 +300,7 @@ public class NetworkConfiguration {
         this.autoDiscovery = autoDiscovery;
     }
 
+    @Deprecated
     public NetworkConfiguration enableUPnP(@org.eclipse.jdt.annotation.Nullable Boolean enableUPnP) {
         this.enableUPnP = enableUPnP;
         return this;
@@ -316,6 +318,7 @@ public class NetworkConfiguration {
         return enableUPnP;
     }
 
+    @Deprecated
     @JsonProperty(value = JSON_PROPERTY_ENABLE_U_PN_P)
     public void setEnableUPnP(@org.eclipse.jdt.annotation.Nullable Boolean enableUPnP) {
         this.enableUPnP = enableUPnP;
@@ -742,295 +745,164 @@ public class NetworkConfiguration {
 
         // add `BaseUrl` to the URL query string
         if (getBaseUrl() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sBaseUrl%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getBaseUrl()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sBaseUrl%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getBaseUrl()))));
         }
 
         // add `EnableHttps` to the URL query string
         if (getEnableHttps() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableHttps%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableHttps()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableHttps%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableHttps()))));
         }
 
         // add `RequireHttps` to the URL query string
         if (getRequireHttps() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sRequireHttps%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getRequireHttps()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sRequireHttps%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getRequireHttps()))));
         }
 
         // add `CertificatePath` to the URL query string
         if (getCertificatePath() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCertificatePath%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCertificatePath()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCertificatePath%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCertificatePath()))));
         }
 
         // add `CertificatePassword` to the URL query string
         if (getCertificatePassword() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCertificatePassword%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCertificatePassword()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCertificatePassword%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCertificatePassword()))));
         }
 
         // add `InternalHttpPort` to the URL query string
         if (getInternalHttpPort() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sInternalHttpPort%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getInternalHttpPort()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sInternalHttpPort%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getInternalHttpPort()))));
         }
 
         // add `InternalHttpsPort` to the URL query string
         if (getInternalHttpsPort() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sInternalHttpsPort%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getInternalHttpsPort()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sInternalHttpsPort%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getInternalHttpsPort()))));
         }
 
         // add `PublicHttpPort` to the URL query string
         if (getPublicHttpPort() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPublicHttpPort%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPublicHttpPort()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPublicHttpPort%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPublicHttpPort()))));
         }
 
         // add `PublicHttpsPort` to the URL query string
         if (getPublicHttpsPort() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPublicHttpsPort%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPublicHttpsPort()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPublicHttpsPort%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPublicHttpsPort()))));
         }
 
         // add `AutoDiscovery` to the URL query string
         if (getAutoDiscovery() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAutoDiscovery%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAutoDiscovery()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAutoDiscovery%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAutoDiscovery()))));
         }
 
         // add `EnableUPnP` to the URL query string
         if (getEnableUPnP() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableUPnP%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableUPnP()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableUPnP%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableUPnP()))));
         }
 
         // add `EnableIPv4` to the URL query string
         if (getEnableIPv4() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableIPv4%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableIPv4()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableIPv4%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableIPv4()))));
         }
 
         // add `EnableIPv6` to the URL query string
         if (getEnableIPv6() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableIPv6%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableIPv6()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableIPv6%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableIPv6()))));
         }
 
         // add `EnableRemoteAccess` to the URL query string
         if (getEnableRemoteAccess() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableRemoteAccess%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableRemoteAccess()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableRemoteAccess%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableRemoteAccess()))));
         }
 
         // add `LocalNetworkSubnets` to the URL query string
         if (getLocalNetworkSubnets() != null) {
             for (int i = 0; i < getLocalNetworkSubnets().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sLocalNetworkSubnets%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getLocalNetworkSubnets().get(i)), "UTF-8")
-                                    .replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sLocalNetworkSubnets%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getLocalNetworkSubnets().get(i)))));
             }
         }
 
         // add `LocalNetworkAddresses` to the URL query string
         if (getLocalNetworkAddresses() != null) {
             for (int i = 0; i < getLocalNetworkAddresses().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sLocalNetworkAddresses%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getLocalNetworkAddresses().get(i)), "UTF-8")
-                                    .replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sLocalNetworkAddresses%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getLocalNetworkAddresses().get(i)))));
             }
         }
 
         // add `KnownProxies` to the URL query string
         if (getKnownProxies() != null) {
             for (int i = 0; i < getKnownProxies().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sKnownProxies%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getKnownProxies().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sKnownProxies%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getKnownProxies().get(i)))));
             }
         }
 
         // add `IgnoreVirtualInterfaces` to the URL query string
         if (getIgnoreVirtualInterfaces() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIgnoreVirtualInterfaces%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIgnoreVirtualInterfaces()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIgnoreVirtualInterfaces%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIgnoreVirtualInterfaces()))));
         }
 
         // add `VirtualInterfaceNames` to the URL query string
         if (getVirtualInterfaceNames() != null) {
             for (int i = 0; i < getVirtualInterfaceNames().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sVirtualInterfaceNames%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getVirtualInterfaceNames().get(i)), "UTF-8")
-                                    .replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sVirtualInterfaceNames%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getVirtualInterfaceNames().get(i)))));
             }
         }
 
         // add `EnablePublishedServerUriByRequest` to the URL query string
         if (getEnablePublishedServerUriByRequest() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnablePublishedServerUriByRequest%s=%s", prefix,
-                        suffix, URLEncoder.encode(String.valueOf(getEnablePublishedServerUriByRequest()), "UTF-8")
-                                .replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnablePublishedServerUriByRequest%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnablePublishedServerUriByRequest()))));
         }
 
         // add `PublishedServerUriBySubnet` to the URL query string
         if (getPublishedServerUriBySubnet() != null) {
             for (int i = 0; i < getPublishedServerUriBySubnet().size(); i++) {
-                try {
-                    joiner.add(
-                            String.format(java.util.Locale.ROOT, "%sPublishedServerUriBySubnet%s%s=%s", prefix, suffix,
-                                    "".equals(suffix) ? ""
-                                            : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                    containerSuffix),
-                                    URLEncoder.encode(String.valueOf(getPublishedServerUriBySubnet().get(i)), "UTF-8")
-                                            .replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sPublishedServerUriBySubnet%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getPublishedServerUriBySubnet().get(i)))));
             }
         }
 
         // add `RemoteIPFilter` to the URL query string
         if (getRemoteIPFilter() != null) {
             for (int i = 0; i < getRemoteIPFilter().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sRemoteIPFilter%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getRemoteIPFilter().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sRemoteIPFilter%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getRemoteIPFilter().get(i)))));
             }
         }
 
         // add `IsRemoteIPFilterBlacklist` to the URL query string
         if (getIsRemoteIPFilterBlacklist() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsRemoteIPFilterBlacklist%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsRemoteIPFilterBlacklist()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsRemoteIPFilterBlacklist%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsRemoteIPFilterBlacklist()))));
         }
 
         return joiner.toString();

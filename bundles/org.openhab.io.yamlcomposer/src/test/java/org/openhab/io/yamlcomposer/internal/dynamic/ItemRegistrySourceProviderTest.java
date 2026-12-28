@@ -13,6 +13,7 @@
 package org.openhab.io.yamlcomposer.internal.dynamic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.core.common.registry.RegistryChangeListener;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemNotFoundException;
@@ -42,6 +44,9 @@ import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.Metadata;
 import org.openhab.core.items.MetadataKey;
 import org.openhab.core.items.MetadataRegistry;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.link.ItemChannelLink;
+import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 
 /**
  * Unit tests for {@link ItemRegistrySourceProvider}.
@@ -53,6 +58,7 @@ class ItemRegistrySourceProviderTest {
 
     private @Nullable ItemRegistry itemRegistry;
     private @Nullable MetadataRegistry metadataRegistry;
+    private @Nullable ItemChannelLinkRegistry itemChannelLinkRegistry;
     private @Nullable ItemRegistrySourceProvider provider;
     private final List<EntityChange> emittedChanges = new ArrayList<>();
 
@@ -60,8 +66,9 @@ class ItemRegistrySourceProviderTest {
     void setUp() {
         itemRegistry = mock(ItemRegistry.class);
         metadataRegistry = mock(MetadataRegistry.class);
+        itemChannelLinkRegistry = mock(ItemChannelLinkRegistry.class);
         provider = new ItemRegistrySourceProvider(Objects.requireNonNull(itemRegistry),
-                Objects.requireNonNull(metadataRegistry));
+                Objects.requireNonNull(metadataRegistry), Objects.requireNonNull(itemChannelLinkRegistry));
         provider.setOnChangeListener(emittedChanges::add);
         emittedChanges.clear();
     }
@@ -93,6 +100,7 @@ class ItemRegistrySourceProviderTest {
         assertEquals("Living Room Light", map.get("label"));
         assertEquals("Light", map.get("category"));
         assertNull(map.get("members"));
+        assertFalse(map.containsKey("channels"));
 
         assertThrows(UnsupportedOperationException.class, () -> map.put("newKey", "value"));
     }
@@ -130,6 +138,51 @@ class ItemRegistrySourceProviderTest {
         @SuppressWarnings("unchecked")
         Map<String, Object> config = (Map<String, Object>) metadataMap.get("stateDescription").get("config");
         assertEquals("%.1f °C", config.get("pattern"));
+    }
+
+    @Test
+    void includesChannelLinksInAdaptedMap() {
+        Item item = mock(Item.class);
+        when(item.getName()).thenReturn("LivingRoom_Light");
+
+        ItemChannelLink configuredLink = new ItemChannelLink("LivingRoom_Light",
+                new ChannelUID("mqtt:topic:living-room:switch"),
+                new Configuration(Map.of("profile", "transform:MAP", "function", "|open=ON;closed=OFF")));
+        ItemChannelLink plainLink = new ItemChannelLink("LivingRoom_Light",
+                new ChannelUID("mqtt:topic:living-room:status"));
+        when(itemChannelLinkRegistry.getLinks("LivingRoom_Light")).thenReturn(Set.of(configuredLink, plainLink));
+
+        Map<String, @Nullable Object> map = provider.adaptToMap(item);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, @Nullable Object>> channelsMap = (Map<String, Map<String, @Nullable Object>>) map
+                .get("channels");
+        assertNotNull(channelsMap);
+        assertEquals(Map.of("profile", "transform:MAP", "function", "|open=ON;closed=OFF"),
+                channelsMap.get("mqtt:topic:living-room:switch"));
+        assertEquals(Map.of(), channelsMap.get("mqtt:topic:living-room:status"));
+    }
+
+    @Test
+    void emitsChangeEventsOnItemChannelLinkChanges() {
+        ItemChannelLink link = new ItemChannelLink("LivingRoom_Light", new ChannelUID("mqtt:topic:living-room:switch"),
+                new Configuration(Map.of("profile", "transform:MAP")));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<RegistryChangeListener<ItemChannelLink>> listenerCaptor = ArgumentCaptor
+                .forClass(RegistryChangeListener.class);
+        verify(itemChannelLinkRegistry).addRegistryChangeListener(listenerCaptor.capture());
+        RegistryChangeListener<ItemChannelLink> listener = listenerCaptor.getValue();
+        listener.added(link);
+        listener.updated(link, link);
+        listener.removed(link);
+
+        assertEquals(3, emittedChanges.size());
+        for (EntityChange change : emittedChanges) {
+            assertEquals("ITEMS", change.source());
+            assertNull(change.oldEntity());
+            assertNull(change.newEntity());
+        }
     }
 
     @Test
@@ -254,5 +307,9 @@ class ItemRegistrySourceProviderTest {
         ArgumentCaptor<RegistryChangeListener<Metadata>> listenerCaptor = ArgumentCaptor
                 .forClass(RegistryChangeListener.class);
         verify(metadataRegistry).removeRegistryChangeListener(listenerCaptor.capture());
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<RegistryChangeListener<ItemChannelLink>> linkListenerCaptor = ArgumentCaptor
+                .forClass(RegistryChangeListener.class);
+        verify(itemChannelLinkRegistry).removeRegistryChangeListener(linkListenerCaptor.capture());
     }
 }

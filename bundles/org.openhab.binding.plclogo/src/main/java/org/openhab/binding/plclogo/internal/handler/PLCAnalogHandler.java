@@ -246,6 +246,7 @@ public class PLCAnalogHandler extends PLCCommonHandler {
             final var text = I_ANALOG.equalsIgnoreCase(kind) || NI_ANALOG.equalsIgnoreCase(kind) ? "input" : "output";
 
             final var tBuilder = editThing();
+            tBuilder.withoutChannels(thing.getChannels());
 
             var label = thing.getLabel();
             if (label == null) {
