@@ -128,6 +128,37 @@ class TedeeWebhookServletTest {
     }
 
     @Test
+    void shouldRejectWebhookWithMissingSecretHeader() throws Exception {
+        ThingRegistry registry = mock(ThingRegistry.class);
+        TedeeWebhookServlet servlet = new TedeeWebhookServlet(registry);
+
+        TedeeLockHandler localHandler = mock(TedeeLockHandler.class);
+        ThingUID localBridgeUID = new ThingUID("tedee:local-bridge:local");
+        Bridge localBridge = localBridge(mock(TedeeBridgeHandler.class));
+        when(registry.get(localBridgeUID)).thenReturn(localBridge);
+        Thing localThing = lockThing(localBridgeUID, localHandler);
+        when(registry.getAll()).thenReturn(List.of(localThing));
+
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        when(request.getReader()).thenReturn(new BufferedReader(new StringReader("""
+                {
+                  "event": "device-settings-changed",
+                  "data": {
+                    "deviceType": 2,
+                    "deviceId": 12345
+                  }
+                }
+                """)));
+        when(request.getHeader(TedeeBindingConstants.WEBHOOK_SECRET_HEADER)).thenReturn(null);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+
+        servlet.doPost(request, response);
+
+        verify(response).sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid webhook secret");
+        verifyNoInteractions(localHandler);
+    }
+
+    @Test
     void shouldRejectWebhookWithMissingData() throws Exception {
         ThingRegistry registry = mock(ThingRegistry.class);
         TedeeWebhookServlet servlet = new TedeeWebhookServlet(registry);
