@@ -157,8 +157,7 @@ public class TedeeApi implements TedeeClient {
         callback.addProperty("method", "POST");
 
         JsonObject header = new JsonObject();
-        header.addProperty("header_name", TedeeBindingConstants.WEBHOOK_SECRET_HEADER);
-        header.addProperty("header_value", webhookSecret);
+        header.addProperty(TedeeBindingConstants.WEBHOOK_SECRET_HEADER, webhookSecret);
         JsonArray headers = new JsonArray();
         headers.add(header);
         callback.add("headers", headers);
@@ -181,8 +180,7 @@ public class TedeeApi implements TedeeClient {
         callback.addProperty("method", "POST");
 
         JsonObject header = new JsonObject();
-        header.addProperty("header_name", TedeeBindingConstants.WEBHOOK_SECRET_HEADER);
-        header.addProperty("header_value", webhookSecret);
+        header.addProperty(TedeeBindingConstants.WEBHOOK_SECRET_HEADER, webhookSecret);
         JsonArray headers = new JsonArray();
         headers.add(header);
         callback.add("headers", headers);

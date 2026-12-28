@@ -110,11 +110,10 @@ public class TedeeWebhookServlet extends HttpServlet {
                 return;
             }
 
-            List<TedeeLockHandler> handlers = findAuthorizedLockHandlers(deviceId,
-                    request.getHeader(TedeeBindingConstants.WEBHOOK_SECRET_HEADER));
+            String webhookSecret = request.getHeader(TedeeBindingConstants.WEBHOOK_SECRET_HEADER);
+            List<TedeeLockHandler> handlers = findAuthorizedLockHandlers(deviceId, webhookSecret);
             if (handlers.isEmpty()) {
-                logger.debug("Rejected Tedee webhook for device {} because no authorized local handler was found",
-                        deviceId);
+                logger.debug("Rejected Tedee webhook for device {}: {}", deviceId, rejectionReason(webhookSecret));
                 response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid webhook secret");
                 return;
             }
@@ -230,6 +229,20 @@ public class TedeeWebhookServlet extends HttpServlet {
         } catch (RuntimeException e) {
             throw new IllegalStateException("Invalid webhook number: " + name, e);
         }
+    }
+
+    private String rejectionReason(@Nullable String webhookSecret) {
+        if (webhookSecret == null) {
+            return "the " + TedeeBindingConstants.WEBHOOK_SECRET_HEADER + " header is missing";
+        }
+
+        for (Thing thing : thingRegistry.getAll()) {
+            if (thing.getHandler() instanceof TedeeBridgeHandler bridgeHandler
+                    && bridgeHandler.isWebhookSecret(webhookSecret)) {
+                return "no active lock Thing with this device ID exists on the local bridge";
+            }
+        }
+        return "the webhook secret does not match any active local bridge";
     }
 
     private List<TedeeLockHandler> findAuthorizedLockHandlers(int deviceId, @Nullable String webhookSecret) {
