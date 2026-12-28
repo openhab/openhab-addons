@@ -80,6 +80,7 @@
 			<property>SoundVolume</property>
 		</tags>
 		<state min="-82" pattern="%+.1f %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 	<channel-type id="control" advanced="true">
 		<item-type>Player</item-type>

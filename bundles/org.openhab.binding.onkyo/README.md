@@ -102,6 +102,7 @@ onkyo:onkyoAVR:avr-livingroom [ipAddress="192.168.1.100", port=60128, refreshInt
 
 The maximum volume level can also be configured with the `volumeLimit` parameter.
 This prevents setting the receiver’s volume level too high, which could damage your speakers or receiver.
+This limit only applies to the `volume` (Dimmer) channel(s), and not to the `volume-db` (Number) channel(s).
 
 ```java
 onkyo:onkyoAVR:avr-livingroom [ipAddress="192.168.1.100", port=60128, volumeLimit=50]
