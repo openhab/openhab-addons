@@ -48,9 +48,13 @@ class VolumeCommandTest {
     }
 
     @Test
-    void incompatibleUnitIsRejected() {
+    void nonPositiveRatiosAndIncompatibleUnitsAreRejected() {
         StreamAvrConnection connection = mock(StreamAvrConnection.class, CALLS_REAL_METHODS);
 
+        assertThrows(CommandTypeNotSupportedException.class,
+                () -> connection.sendVolumeCommand(new QuantityType<>(0, Units.PERCENT), 1));
+        assertThrows(CommandTypeNotSupportedException.class,
+                () -> connection.sendVolumeCommand(new QuantityType<>(-1, Units.ONE), 1));
         assertThrows(CommandTypeNotSupportedException.class,
                 () -> connection.sendVolumeCommand(new QuantityType<>(20, Units.WATT), 1));
         verify(connection, never()).sendCommand(any(AvrCommand.class));

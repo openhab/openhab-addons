@@ -237,7 +237,12 @@ public abstract class StreamAvrConnection implements AvrConnection {
     @Override
     public boolean sendVolumeCommand(Command command, int zone) throws CommandTypeNotSupportedException {
         if (command instanceof QuantityType<?> quantity) {
-            QuantityType<?> decibels = quantity.toUnit(Units.DECIBEL);
+            QuantityType<?> decibels;
+            try {
+                decibels = quantity.toUnit(Units.DECIBEL);
+            } catch (NumberFormatException e) {
+                throw new CommandTypeNotSupportedException("Volume command must be convertible to dB.", e);
+            }
             if (decibels == null) {
                 throw new CommandTypeNotSupportedException("Volume command must be convertible to dB.");
             }
