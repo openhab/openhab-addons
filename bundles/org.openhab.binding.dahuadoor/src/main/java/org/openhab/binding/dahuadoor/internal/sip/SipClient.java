@@ -1144,12 +1144,20 @@ public class SipClient implements SipListener {
     }
 
     private static @Nullable String getCallId(@Nullable DialogTerminatedEvent event) {
-        Dialog dialog = event != null ? event.getDialog() : null;
+        return event != null ? getCallId(event.getDialog()) : null;
+    }
+
+    private static @Nullable String getCallId(@Nullable Dialog dialog) {
         CallIdHeader callIdHeader = dialog != null ? dialog.getCallId() : null;
         return callIdHeader != null ? callIdHeader.getCallId() : null;
     }
 
     private @Nullable String getCurrentCallIdLocked() {
+        // An incoming INVITE may overlap an outgoing call, so the stored request does not always belong to the dialog.
+        String dialogCallId = getCallId(activeDialog);
+        if (dialogCallId != null) {
+            return dialogCallId;
+        }
         Request localInviteRequest = inviteRequest;
         if (localInviteRequest != null
                 && localInviteRequest.getHeader(CallIdHeader.NAME) instanceof CallIdHeader callIdHeader) {
