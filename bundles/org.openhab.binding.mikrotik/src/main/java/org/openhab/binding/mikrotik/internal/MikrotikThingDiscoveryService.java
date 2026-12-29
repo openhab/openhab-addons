@@ -14,6 +14,7 @@ package org.openhab.binding.mikrotik.internal;
 
 import static org.openhab.binding.mikrotik.internal.MikrotikBindingConstants.*;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,31 +62,19 @@ public class MikrotikThingDiscoveryService extends AbstractThingHandlerDiscovery
         this.inbox = null;
     }
 
-    private void clearBridgeInboxEntries(ThingUID bridgeUid) {
-        Inbox localInbox = this.inbox;
-        if (localInbox == null) {
-            return;
-        }
-        // remove all entries that are not found in this current scan. Andriod can randomly change the MAC address of
-        // phones and clog up the INBOX.
-        Set<ThingTypeUID> supportedTypes = getSupportedThingTypes();
-        localInbox.stream().filter(result -> supportedTypes.contains(result.getThingTypeUID()))
-                .filter(result -> bridgeUid.equals(result.getBridgeUID())).map(DiscoveryResult::getThingUID).toList()
-                .forEach(localInbox::remove);
-    }
-
     @Override
     protected void startScan() {
+        Instant scanStartTime = Instant.now();
         MikrotikRouterosBridgeHandler handler = thingHandler;
-        clearBridgeInboxEntries(handler.getThing().getUID());
+        ThingUID bridgeUid = handler.getThing().getUID();
 
         Set<String> kids = handler.getKidControlNames();
         for (String kid : kids) {
             String cleanedKid = org.openhab.core.util.UIDUtils.encode(kid);
-            ThingUID thingUID = new ThingUID(THING_TYPE_KID_CONTROL, handler.getThing().getUID(), cleanedKid);
-            DiscoveryResult discoveryResult = DiscoveryResultBuilder.create(thingUID)
-                    .withBridge(handler.getThing().getUID()).withLabel("Kid Controls for " + kid)
-                    .withProperty("name", kid).withRepresentationProperty("name").build();
+            ThingUID thingUID = new ThingUID(THING_TYPE_KID_CONTROL, bridgeUid, cleanedKid);
+            DiscoveryResult discoveryResult = DiscoveryResultBuilder.create(thingUID).withBridge(bridgeUid)
+                    .withLabel("Kid Controls for " + kid).withProperty("name", kid).withRepresentationProperty("name")
+                    .build();
             thingDiscovered(discoveryResult);
         }
 
@@ -95,14 +84,17 @@ public class MikrotikThingDiscoveryService extends AbstractThingHandlerDiscovery
             String mac = device.get("mac-address");
             if (mac != null && !mac.isEmpty() && name != null && !name.isEmpty()) {
                 String cleanedName = name.replaceAll("[^a-zA-Z0-9]", "");
-                ThingUID thingUID = new ThingUID(THING_TYPE_DEVICE, handler.getThing().getUID(), cleanedName);
-                DiscoveryResult discoveryResult = DiscoveryResultBuilder.create(thingUID)
-                        .withBridge(handler.getThing().getUID()).withLabel(name)
-                        .withProperty(Thing.PROPERTY_MAC_ADDRESS, mac).withProperty(CONFIG_MAC_ADDRESS, mac)
-                        .withRepresentationProperty(Thing.PROPERTY_MAC_ADDRESS).build();
+                ThingUID thingUID = new ThingUID(THING_TYPE_DEVICE, bridgeUid, cleanedName);
+                DiscoveryResult discoveryResult = DiscoveryResultBuilder.create(thingUID).withBridge(bridgeUid)
+                        .withLabel(name).withProperty(Thing.PROPERTY_MAC_ADDRESS, mac)
+                        .withProperty(CONFIG_MAC_ADDRESS, mac).withRepresentationProperty(Thing.PROPERTY_MAC_ADDRESS)
+                        .build();
                 thingDiscovered(discoveryResult);
             }
         }
+        // remove all entries that are not found in this current scan. Andriod can randomly change the MAC address of
+        // phones and clog up the INBOX.
+        removeOlderResults(scanStartTime, bridgeUid);
     }
 
     @Override

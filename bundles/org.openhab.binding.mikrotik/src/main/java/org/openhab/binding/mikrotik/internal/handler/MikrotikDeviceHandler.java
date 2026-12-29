@@ -98,7 +98,7 @@ public class MikrotikDeviceHandler extends MikrotikBaseThingHandler<DeviceConfig
     private String getDevicesValue(List<Map<String, String>> devices, String key) {
         for (Map<String, String> device : devices) {
             String mac = device.get("mac-address");
-            if (mac != null && mac.contentEquals(config.mac)) {
+            if (mac != null && mac.equalsIgnoreCase(config.mac)) {
                 String value = device.get(key);
                 if (value != null && !value.isEmpty()) {
                     return value;

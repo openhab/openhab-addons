@@ -189,11 +189,10 @@ public class MikrotikKidControlHandler extends MikrotikBaseThingHandler<KidContr
     public void refresh(List<Map<String, String>> kids, List<Map<String, String>> devices) {
         this.devices = devices;
         for (Map<String, String> kid : kids) {
-            if (kid.containsKey("name")) {
-                String name = kid.get("name");
-                if (name != null && !name.isEmpty() && config.name.equals(name)) {
-                    this.kid = kid;
-                }
+            String name = kid.get("name");
+            if (config.name.equals(name)) {
+                this.kid = kid;
+                break;
             }
         }
     }

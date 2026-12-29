@@ -16,7 +16,6 @@ import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
-import java.net.SocketException;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Set;
@@ -30,6 +29,7 @@ import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.config.discovery.DiscoveryService;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.util.UIDUtils;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.slf4j.Logger;
@@ -54,57 +54,76 @@ public class MikrotikDiscoveryService extends AbstractDiscoveryService {
     }
 
     @Override
-    protected void startScan() {
-        removeOlderResults(Instant.now());
+    protected synchronized void startScan() {
         logger.debug("Starting MNDP discovery scan for MikroTik routers");
         stopAndCleanScan();
+        Instant scanStartTime = Instant.now();
+        listenerJob = scheduler.schedule(() -> listenForMndpPackets(scanStartTime), 0, TimeUnit.SECONDS);
+    }
 
-        // Broadcast the MNDP packet
-        try (DatagramSocket txSocket = new DatagramSocket()) {
-            txSocket.setBroadcast(true);
+    private void listenForMndpPackets(Instant scanStartTime) {
+        boolean scanCompleted = false;
+        DatagramSocket localSocket = null;
+        try {
+            localSocket = new DatagramSocket(MNDP_PORT);
+            synchronized (this) {
+                if (Thread.currentThread().isInterrupted()) {
+                    localSocket.close();
+                    return;
+                }
+                this.rxSocket = localSocket;
+            }
+            localSocket.setBroadcast(true);
+            localSocket.setSoTimeout(TIMEOUT_MS);
+
+            // Broadcast the MNDP packet after the listening socket is bound
             byte[] requestBytes = new byte[] { 0x00, 0x00, 0x00, 0x00, 0x00, 0x06, 0x00, 0x00 };
             DatagramPacket pingPacket = new DatagramPacket(requestBytes, requestBytes.length,
                     InetAddress.getByName("255.255.255.255"), MNDP_PORT);
-            txSocket.send(pingPacket);
-            scheduler.schedule(this::listenForMndpPackets, 0, TimeUnit.SECONDS);
-        } catch (IOException e) {
-            logger.error("Failed to send MNDP MikroTik discovery probe: {}", e.getMessage());
-        }
-    }
+            localSocket.send(pingPacket);
 
-    private void listenForMndpPackets() {
-        try {
-            rxSocket = new DatagramSocket(MNDP_PORT);
-            rxSocket.setSoTimeout(TIMEOUT_MS);
             byte[] receiveBuffer = new byte[2048];
-
-            while (rxSocket != null && !rxSocket.isClosed()) {
+            while (!localSocket.isClosed() && !Thread.currentThread().isInterrupted()) {
                 DatagramPacket responsePacket = new DatagramPacket(receiveBuffer, receiveBuffer.length);
                 try {
-                    rxSocket.receive(responsePacket);
+                    localSocket.receive(responsePacket);
                     parseMndpPacket(responsePacket.getAddress(), responsePacket.getData());
                 } catch (IOException e) {
                     logger.debug("MNDP discovery scan completed or socket closed.");
+                    scanCompleted = !Thread.currentThread().isInterrupted();
                     break;
                 }
             }
-        } catch (SocketException e) {
-            logger.error("MNDP Port 5678 access issue. Ensure another process isn't holding the port: {}",
+        } catch (IOException e) {
+            logger.warn("MNDP Port 5678 access or I/O issue. Ensure another process isn't holding the port: {}",
                     e.getMessage());
         } finally {
-            stopAndCleanScan();
+            if (localSocket != null && !localSocket.isClosed()) {
+                localSocket.close();
+            }
+            synchronized (this) {
+                if (this.rxSocket == localSocket) {
+                    this.rxSocket = null;
+                    this.listenerJob = null;
+                }
+            }
+            if (scanCompleted) {
+                removeOlderResults(scanStartTime);
+            }
         }
     }
 
     @Override
     protected void stopScan() {
         stopAndCleanScan();
+        super.stopScan();
     }
 
     @Override
     @Deactivate
     protected void deactivate() {
         stopAndCleanScan();
+        super.deactivate();
     }
 
     private synchronized void stopAndCleanScan() {
@@ -123,7 +142,7 @@ public class MikrotikDiscoveryService extends AbstractDiscoveryService {
     private void parseMndpPacket(InetAddress routerOsIp, byte[] data) {
         String ipString = routerOsIp.getHostAddress();
         logger.debug("Discovered MikroTik Router successfully at: {}", ipString);
-        String cleanedIP = ipString.replaceAll("[^a-zA-Z0-9]", "");
+        String cleanedIP = UIDUtils.encode(ipString);
         ThingUID thingUID = new ThingUID(MikrotikBindingConstants.THING_TYPE_ROUTEROS, cleanedIP);
         Map<String, Object> properties = Map.of(MikrotikBindingConstants.CONFIG_HOSTNAME, ipString);
         DiscoveryResult discoveryResult = DiscoveryResultBuilder.create(thingUID).withLabel("MikroTik " + ipString)
