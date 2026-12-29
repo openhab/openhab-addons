@@ -30,7 +30,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -89,8 +91,9 @@ public class NotificationHistoryService {
     /** a single thread: a cleanup never sees the file of a picture that is still being added */
     private final ScheduledExecutorService executor;
     private final AtomicLong pendingBytes = new AtomicLong();
+    private final AtomicBoolean cleanupWaiting = new AtomicBoolean();
     private long lastId;
-    private boolean closed;
+    private volatile boolean closed;
 
     private volatile boolean enabled = true;
     private volatile int maxEntries;
@@ -117,7 +120,7 @@ public class NotificationHistoryService {
     @Modified
     protected void modified(Map<String, Object> config) {
         applyConfig(config);
-        submit(this::cleanup);
+        requestCleanup();
     }
 
     @Deactivate
@@ -143,8 +146,12 @@ public class NotificationHistoryService {
         }
     }
 
-    /** @return the newest notifications first */
-    public synchronized List<NotificationRecord> getAll() {
+    /**
+     * Reads without the lock, a rule that sends a notification must not wait for it.
+     *
+     * @return the newest notifications first
+     */
+    public List<NotificationRecord> getAll() {
         return storage.getKeys().stream().sorted(Comparator.reverseOrder()).map(storage::get).filter(Objects::nonNull)
                 .toList();
     }
@@ -159,7 +166,7 @@ public class NotificationHistoryService {
         if (r == null) {
             return false;
         }
-        submit(this::cleanup);
+        requestCleanup();
         return true;
     }
 
@@ -203,7 +210,7 @@ public class NotificationHistoryService {
                 r.id = String.format(Locale.ROOT, "%013d", lastId);
                 storage.put(r.id, r);
                 if (storage.getKeys().size() > maxEntries) {
-                    submit(this::cleanup);
+                    requestCleanup();
                 }
             }
             if (mediaAttachmentUrl != null) {
@@ -260,19 +267,15 @@ public class NotificationHistoryService {
             String type = sniffType(bytes);
             Files.createDirectories(mediaDir);
             Files.write(mediaDir.resolve(id + extension(type)), bytes);
-            synchronized (this) {
-                NotificationRecord r = closed ? null : storage.get(id);
-                if (r != null) {
-                    r.mediaType = type;
-                    r.mediaSize = bytes.length;
-                    storage.put(id, r);
-                }
-            }
+            update(id, r -> {
+                r.mediaType = type;
+                r.mediaSize = bytes.length;
+            });
         } catch (IOException | RuntimeException e) {
             // the message can repeat a whole inline picture
             logger.warn("Could not keep the picture of notification {}: {}", id, e.getClass().getSimpleName());
         }
-        cleanup();
+        requestCleanup();
     }
 
     /** @param userId the only recipient it was hidden for, or null when it was hidden for everyone */
@@ -293,21 +296,44 @@ public class NotificationHistoryService {
             lastSent = String.format(Locale.ROOT, "%013d", lastId);
         }
         submit(() -> {
-            synchronized (this) {
-                for (NotificationRecord r : closed ? List.<NotificationRecord> of() : getAll()) {
-                    // a broadcast hidden for one user is still visible to the others
-                    if (r.sent && r.hiddenAt == null && r.id.compareTo(lastSent) <= 0
-                            && (userId == null || userId.equals(r.userId)) && filter.test(r)) {
-                        r.hiddenAt = now;
-                        storage.put(r.id, r);
-                    }
+            for (NotificationRecord r : getAll()) {
+                // a broadcast hidden for one user is still visible to the others
+                if (r.sent && r.hiddenAt == null && r.id.compareTo(lastSent) <= 0
+                        && (userId == null || userId.equals(r.userId)) && filter.test(r)) {
+                    update(r.id, kept -> kept.hiddenAt = now);
                 }
             }
         });
     }
 
-    /** Applies the limits, oldest first, and deletes the files that no notification refers to. */
-    synchronized void cleanup() {
+    /** Changes a notification unless it was deleted in the meantime. */
+    private synchronized void update(String id, Consumer<NotificationRecord> change) {
+        NotificationRecord r = closed ? null : storage.get(id);
+        if (r != null) {
+            change.accept(r);
+            storage.put(id, r);
+        }
+    }
+
+    /** A cleanup reads the whole history, so a burst of notifications shares one. */
+    private void requestCleanup() {
+        if (cleanupWaiting.compareAndSet(false, true)) {
+            try {
+                executor.schedule(() -> {
+                    cleanupWaiting.set(false);
+                    cleanup();
+                }, 1, TimeUnit.MINUTES);
+            } catch (RejectedExecutionException e) {
+                // stopped, the next start cleans up
+            }
+        }
+    }
+
+    /**
+     * Applies the limits, oldest first, and deletes the files that no notification refers to. Only the changes take
+     * the lock, a rule that sends a notification must not wait for the scan.
+     */
+    void cleanup() {
         if (closed) {
             return;
         }
@@ -323,13 +349,14 @@ public class NotificationHistoryService {
                     continue;
                 }
                 if (++count > maxEntries) {
-                    storage.remove(id);
+                    drop(id);
                 } else if (r.mediaType != null) {
                     mediaBytes += r.mediaSize;
                     if (mediaBytes > MEDIA_TOTAL_MAX_BYTES) {
-                        r.mediaType = null;
-                        r.mediaSize = 0;
-                        storage.put(id, r);
+                        update(id, kept -> {
+                            kept.mediaType = null;
+                            kept.mediaSize = 0;
+                        });
                     } else {
                         withPicture.add(id);
                     }
@@ -339,13 +366,26 @@ public class NotificationHistoryService {
                 try (DirectoryStream<Path> files = Files.newDirectoryStream(mediaDir)) {
                     for (Path file : files) {
                         if (!withPicture.contains(file.getFileName().toString().split("\\.")[0])) {
-                            Files.deleteIfExists(file);
+                            deleteFile(file);
                         }
                     }
                 }
             }
         } catch (IOException | RuntimeException e) {
             logger.warn("Could not clean up the notification history: {}", e.getMessage());
+        }
+    }
+
+    private synchronized void drop(String id) {
+        if (!closed) {
+            storage.remove(id);
+        }
+    }
+
+    private synchronized void deleteFile(Path file) throws IOException {
+        // after a restart it can be a picture of the next instance
+        if (!closed) {
+            Files.deleteIfExists(file);
         }
     }
 

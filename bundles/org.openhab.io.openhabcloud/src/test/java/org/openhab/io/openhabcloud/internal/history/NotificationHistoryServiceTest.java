@@ -13,7 +13,7 @@
 package org.openhab.io.openhabcloud.internal.history;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.io.IOException;
@@ -65,6 +65,10 @@ public class NotificationHistoryServiceTest {
     public void setUp() {
         doReturn(storage).when(storageService).getStorage(any(), any());
         doAnswer(i -> queued.add(i.getArgument(0))).when(executor).execute(any());
+        doAnswer(i -> {
+            queued.add(i.getArgument(0));
+            return null;
+        }).when(executor).schedule(any(Runnable.class), anyLong(), any());
     }
 
     private Path mediaDir() {
@@ -202,6 +206,42 @@ public class NotificationHistoryServiceTest {
         send(service, "latest", null);
         runQueued();
         assertEquals(List.of("latest", "newest"), messages(service));
+    }
+
+    @Test
+    public void aBurstOfPicturesSharesOneCleanup() {
+        NotificationHistoryService service = service(Map.of());
+        for (int burst = 1; burst <= 2; burst++) {
+            for (int i = 0; i < 5; i++) {
+                send(service, "Motion", INLINE);
+            }
+            runQueued();
+            verify(executor, times(burst)).schedule(any(Runnable.class), anyLong(), any());
+        }
+        assertEquals(10, service.getAll().stream().filter(r -> r.mediaType != null).count());
+    }
+
+    @Test
+    public void sendersDoNotWaitForAScan() throws IOException {
+        List<Boolean> locked = new ArrayList<>();
+        List<NotificationHistoryService> services = new ArrayList<>();
+        Storage<NotificationRecord> watched = new VolatileStorage<>() {
+            @Override
+            public @Nullable NotificationRecord get(String key) {
+                locked.add(Thread.holdsLock(services.get(0)));
+                return super.get(key);
+            }
+        };
+        doReturn(watched).when(storageService).getStorage(any(), any());
+        NotificationHistoryService service = service(Map.of());
+        services.add(service);
+        send(service, "Motion", null);
+
+        service.cleanup();
+        service.getAll();
+        service.recordHiddenByTag(null, "other");
+        runQueued();
+        assertEquals(List.of(false, false, false), locked);
     }
 
     @Test
