@@ -1279,6 +1279,97 @@ class OcppBootConfigTest {
                 org.mockito.ArgumentMatchers.anyInt());
     }
 
+    @Test
+    void aListVersionAnsweredAfterANewerBootDoesNotBringTheListTwice() {
+        chargerKeepingItsLocalList(0);
+        CompletableFuture<Confirmation> firstAnswer = new CompletableFuture<>();
+        when(transport.send(any(), argThat(OcppBootConfigTest::asksListVersion))).thenReturn(firstAnswer)
+                .thenReturn(CompletableFuture.completedFuture(
+                        new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0)));
+        handler.handleCommand(new org.openhab.core.thing.ChannelUID(CP_UID, "local-auth-list"),
+                new org.openhab.core.library.types.StringType("RFID-A"));
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(), argThat(OcppBootConfigTest::asksListVersion));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        firstAnswer.complete(new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0));
+
+        verify(transport, timeout(3000)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+        verify(transport, after(500).times(1)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+    }
+
+    @Test
+    void aListVersionRequestStillQueuedWhenANewerBootArrivesIsNotSent() {
+        chargerKeepingItsLocalList(0);
+        ChangeConfigurationRequest unrelated = new ChangeConfigurationRequest("Unrelated", "1");
+        CompletableFuture<Confirmation> unrelatedAnswer = new CompletableFuture<>();
+        CompletableFuture<Confirmation> firstRead = new CompletableFuture<>();
+        when(transport.send(any(), any(GetConfigurationRequest.class))).thenReturn(firstRead)
+                .thenReturn(CompletableFuture.completedFuture(
+                        configurationAnswer(Map.of("SupportedFeatureProfiles", "Core,LocalAuthListManagement"))));
+        when(transport.send(any(), eq(unrelated))).thenReturn(unrelatedAnswer);
+        handler.handleCommand(new org.openhab.core.thing.ChannelUID(CP_UID, "local-auth-list"),
+                new org.openhab.core.library.types.StringType("RFID-A"));
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(), any(GetConfigurationRequest.class));
+        handler.send(unrelated);
+        firstRead.complete(configurationAnswer(Map.of("SupportedFeatureProfiles", "Core,LocalAuthListManagement")));
+        verify(transport, timeout(3000)).send(any(), eq(unrelated));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        unrelatedAnswer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+        verify(transport, after(500).times(1)).send(any(), argThat(OcppBootConfigTest::asksListVersion));
+    }
+
+    @Test
+    void aListChangedByHandIsStillSentAfterANewerBoot() {
+        chargerKeepingItsLocalList(0);
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        // Asked for once the boot configuration is through, so the charger is ready and its list support known.
+        verify(connector, timeout(3000)).requestStatus();
+        CompletableFuture<Confirmation> answer = new CompletableFuture<>();
+        when(transport.send(any(), argThat(OcppBootConfigTest::asksListVersion))).thenReturn(answer);
+        // The newer boot finds no list support, so only the change itself can bring the list.
+        when(transport.send(any(), any(GetConfigurationRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(configurationAnswer(Map.of())));
+        handler.handleCommand(new org.openhab.core.thing.ChannelUID(CP_UID, "local-auth-list"),
+                new org.openhab.core.library.types.StringType("RFID-A"));
+        verify(transport, timeout(3000)).send(any(), argThat(OcppBootConfigTest::asksListVersion));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        answer.complete(new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0));
+
+        verify(transport, timeout(3000)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+    }
+
+    @Test
+    void aListWithdrawnByANewerBootIsSentEvenWhenThatBootCannotReadTheConfiguration() {
+        chargerKeepingItsLocalList(0);
+        CompletableFuture<Confirmation> firstAnswer = new CompletableFuture<>();
+        when(transport.send(any(), argThat(OcppBootConfigTest::asksListVersion))).thenReturn(firstAnswer)
+                .thenReturn(CompletableFuture.completedFuture(
+                        new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0)));
+        handler.handleCommand(new org.openhab.core.thing.ChannelUID(CP_UID, "local-auth-list"),
+                new org.openhab.core.library.types.StringType("RFID-A"));
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(), argThat(OcppBootConfigTest::asksListVersion));
+        when(transport.send(any(), any(GetConfigurationRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("no answer")));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        firstAnswer.complete(new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0));
+
+        verify(transport, timeout(3000)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+    }
+
+    private static boolean asksListVersion(Request request) {
+        return request instanceof eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionRequest;
+    }
+
     /** Supports a local list, holds {@code version}, and still reports the boot setting, so a reboot skips it. */
     private void chargerKeepingItsLocalList(int version) {
         when(transport.send(any(), any())).thenAnswer(invocation -> {
