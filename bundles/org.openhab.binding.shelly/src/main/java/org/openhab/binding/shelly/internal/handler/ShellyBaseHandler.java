@@ -139,9 +139,10 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     private final AtomicReference<String> lastWakeupReason = new AtomicReference<>("");
     private volatile boolean updateMarkerSet;
 
-    // TRV target temperature queued while the device is sleeping, applied once it wakes up again
+    // Latest TRV target temperature the device hasn't confirmed yet, retried once a sleeping device wakes up again
     private static final long TRV_PENDING_COMMAND_TIMEOUT_MS = TimeUnit.MINUTES.toMillis(30);
     private final AtomicReference<@Nullable PendingTrvTargetTemp> pendingTrvTargetTemp = new AtomicReference<>();
+    private final Object trvSetpointLock = new Object();
 
     private record PendingTrvTargetTemp(double temp, long deadline) {
     }
@@ -314,27 +315,46 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     }
 
     /**
-     * Apply a target temperature that was queued while the TRV was asleep/unreachable, now that it responded.
+     * Queue a target temperature, superseding an older one which didn't reach the TRV yet.
      */
-    private void applyPendingTrvTargetTemp() {
-        PendingTrvTargetTemp pending = pendingTrvTargetTemp.getAndSet(null);
-        if (pending == null) {
-            return;
-        }
-        double temp = pending.temp();
-        if (System.currentTimeMillis() > pending.deadline()) {
-            logger.debug("{}: Discarding queued target temperature {}, expired", thingName, temp);
-            return;
-        }
-        try {
-            logger.debug("{}: Applying queued target temperature {}", thingName, temp);
-            api.setValveTemperature(0, temp);
-        } catch (ShellyApiException e) {
-            logger.debug("{}: Failed to apply queued target temperature {}: {}", thingName, temp, e.toString());
-            if (e.isConnectionError() || e.isTimeout()) {
-                pendingTrvTargetTemp.compareAndSet(null, pending);
+    private PendingTrvTargetTemp queueTrvTargetTemp(double temp) {
+        PendingTrvTargetTemp pending = new PendingTrvTargetTemp(temp,
+                System.currentTimeMillis() + TRV_PENDING_COMMAND_TIMEOUT_MS);
+        pendingTrvTargetTemp.set(pending);
+        return pending;
+    }
+
+    /**
+     * Send the queued target temperature. It stays queued if the TRV is asleep/unreachable.
+     */
+    private void sendPendingTrvTargetTemp() throws ShellyApiException {
+        // Commands and the status job send from different threads, a newer setpoint has to reach the TRV last
+        synchronized (trvSetpointLock) {
+            PendingTrvTargetTemp pending = pendingTrvTargetTemp.get();
+            if (pending == null) {
+                return;
             }
+            double temp = pending.temp();
+            if (System.currentTimeMillis() > pending.deadline()) {
+                logger.debug("{}: Discarding queued target temperature {}, expired", thingName, temp);
+                pendingTrvTargetTemp.compareAndSet(pending, null);
+                return;
+            }
+            try {
+                logger.debug("{}: Applying target temperature {}", thingName, temp);
+                api.setValveTemperature(0, temp);
+            } catch (ShellyApiException e) {
+                if (!isDeviceUnreachable(e)) {
+                    pendingTrvTargetTemp.compareAndSet(pending, null);
+                }
+                throw e;
+            }
+            pendingTrvTargetTemp.compareAndSet(pending, null);
         }
+    }
+
+    private static boolean isDeviceUnreachable(ShellyApiException e) {
+        return e.isConnectionError() || e.isTimeout();
     }
 
     @Override
@@ -532,6 +552,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         String group = getString(channelUID.getGroupId());
         String channel = getString(channelUID.getIdWithoutGroup());
         State oldValue = getChannelValue(group, channel);
+        PendingTrvTargetTemp trvSetpoint = null;
         try {
             if (command instanceof RefreshType) {
                 String channelId = channelUID.getId();
@@ -540,6 +561,10 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                     updateState(channelId, value);
                 }
                 return;
+            }
+
+            if (profile.isTRV && CHANNEL_CONTROL_SETTEMP.equals(channel)) {
+                trvSetpoint = queueTrvTargetTemp(getNumber(command).doubleValue());
             }
 
             if (!profile.isInitialized()) {
@@ -626,7 +651,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                 case CHANNEL_CONTROL_SETTEMP:
                     logger.debug("{}: Set temperature to {}", thingName, command);
                     if (profile.isTRV) {
-                        api.setValveTemperature(0, getNumber(command).doubleValue());
+                        sendPendingTrvTargetTemp();
                     } else {
                         ShellyComponentThermostat.handleCommand(this, CHANNEL_CONTROL_SETTEMP, command);
                     }
@@ -700,6 +725,9 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                 requestUpdates(1, false);
             }
         } catch (ShellyApiException e) {
+            if (trvSetpoint != null && !isDeviceUnreachable(e)) {
+                pendingTrvTargetTemp.compareAndSet(trvSetpoint, null);
+            }
             if (!handleApiException(e)) {
                 return;
             }
@@ -708,13 +736,10 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             if (res.isNotCalibrated()) {
                 String key = profile.isDimmer ? "dimmer.not-calibrated" : "roller.calibrating";
                 logger.warn("{}: {}", thingName, messages.get(key));
-            } else if (profile.isTRV && CHANNEL_CONTROL_SETTEMP.equals(channel)
-                    && (e.isConnectionError() || e.isTimeout())) {
-                // TRV is asleep and unreachable via HTTP - queue the command, applied on the next successful poll
-                double temp = getNumber(command).doubleValue();
-                pendingTrvTargetTemp.set(
-                        new PendingTrvTargetTemp(temp, System.currentTimeMillis() + TRV_PENDING_COMMAND_TIMEOUT_MS));
-                logger.debug("{}: Device unreachable, queuing target temperature {} for next wake-up", thingName, temp);
+            } else if (trvSetpoint != null && isDeviceUnreachable(e)) {
+                // TRV is asleep and unreachable via HTTP, the queued setpoint is sent on the next successful poll
+                logger.debug("{}: Device unreachable, target temperature {} stays queued for next wake-up", thingName,
+                        trvSetpoint.temp());
                 return;
             } else if (e.isTimeout() && profile.isSensor) {
                 logger.debug(
@@ -795,7 +820,11 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                     return;
                 }
                 if (prf.isTRV) {
-                    applyPendingTrvTargetTemp();
+                    try {
+                        sendPendingTrvTargetTemp();
+                    } catch (ShellyApiException e) {
+                        logger.debug("{}: Failed to apply queued target temperature: {}", thingName, e.toString());
+                    }
                 }
                 if (restarted) {
                     logger.debug("{}: Device restart #{} detected", thingName, stats.restarts);
