@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -367,8 +368,9 @@ public class RoborockAccountHandler extends BaseBridgeHandler implements MqttCal
                 GetUrlByEmail getUrlByEmail = webTargets.getUrlByEmail(localConfig.email);
                 if (getUrlByEmail != null && getUrlByEmail.data != null) {
                     baseUri = getUrlByEmail.data.url;
-                    country = getUrlByEmail.data.country;
-                    countryCode = getUrlByEmail.data.countrycode;
+                    // the API returns an explicit null for accounts without a country
+                    country = Objects.requireNonNullElse(getUrlByEmail.data.country, "");
+                    countryCode = Objects.requireNonNullElse(getUrlByEmail.data.countrycode, "");
                     logger.trace("Country determined to be {} and code {}", country, countryCode);
                 } else {
                     baseUri = EU_IOT_BASE_URL;
