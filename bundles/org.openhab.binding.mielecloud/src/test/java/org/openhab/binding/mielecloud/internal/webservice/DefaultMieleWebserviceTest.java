@@ -895,6 +895,11 @@ public class DefaultMieleWebserviceTest {
         }
     }
 
+    private static ServerSentEvent actionsEvent(int processAction) {
+        return new ServerSentEvent(DefaultMieleWebservice.SSE_EVENT_TYPE_ACTIONS,
+                "{\"" + DEVICE_IDENTIFIER + "\": {\"processAction\": [" + processAction + "]}}");
+    }
+
     private static String devicesJson(String deviceIdentifier, int status, int temperature, int remainingMinutes) {
         return "{\"" + deviceIdentifier + "\": {\"ident\": {}, \"state\": {\"status\": {\"value_raw\": " + status
                 + "}, \"remainingTime\": [0, " + remainingMinutes + "], \"temperature\": [{\"value_raw\": "
@@ -1114,12 +1119,137 @@ public class DefaultMieleWebserviceTest {
             webservice.onServerSentEvent(devicesEvent(5, 100, 20));
 
             // when:
+            int task = 0;
+            while (!scheduler.delays.contains(60L)) {
+                scheduler.tasks.get(task++).run();
+            }
+
+            // then:
+            verify(request, times(3)).send();
+
+            // and when the later fetch fails as well:
+            while (task < scheduler.tasks.size()) {
+                scheduler.tasks.get(task++).run();
+            }
+
+            // then: nothing more follows
+            verify(request, times(6)).send();
+        }
+    }
+
+    @Test
+    public void staleActionsAreFetchedAgainWhenAChangedAnnouncementDisagrees() throws Exception {
+        // given: the fetch is answered with the actions the announcement had before
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var stale = createContentResponseMock(200, "{\"processAction\": [2]}");
+        var fresh = createContentResponseMock(200, "{\"processAction\": [1]}");
+        when(request.send()).thenReturn(stale).thenReturn(fresh);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(actionsEvent(2));
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            scheduler.tasks.get(0).run();
+
+            // when: the same announcement again, then a changed one
+            webservice.onServerSentEvent(actionsEvent(2));
+            assertEquals(1, scheduler.tasks.size());
+            webservice.onServerSentEvent(actionsEvent(1));
+            verify(request, times(1)).send();
+            scheduler.tasks.get(1).run();
+
+            // then:
+            verify(request, times(2)).send();
+        }
+    }
+
+    @Test
+    public void aFetchThatIsGivenUpIsFollowedByALaterOne() throws Exception {
+        // given: three timeouts, during which the announcement changes, then an answer
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var response = createContentResponseMock(200, "{}");
+        when(request.send()).thenThrow(new TimeoutException()).thenThrow(new TimeoutException())
+                .thenThrow(new TimeoutException()).thenReturn(response);
+        var dispatcher = mock(DeviceStateDispatcher.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
+                scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(actionsEvent(2));
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            webservice.onServerSentEvent(actionsEvent(1));
+
+            // when:
             for (int task = 0; task < scheduler.tasks.size(); task++) {
                 scheduler.tasks.get(task).run();
             }
 
             // then:
+            assertEquals(List.of(2L, 3L, 3L, 60L), scheduler.delays);
+            verify(dispatcher).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
+        }
+    }
+
+    @Test
+    public void theActionsAreFetchedOnceMoreSomeTimeAfterAStateChange() throws Exception {
+        // given: a state change whose fetch has been answered
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var response = createContentResponseMock(200, "{}");
+        when(request.send()).thenReturn(response);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            scheduler.tasks.get(0).run();
+            webservice.onServerSentEvent(devicesEvent(7, 100, 20));
+            scheduler.tasks.get(1).run();
+
+            // when:
+            assertEquals(List.of(2L, 2L, 60L), scheduler.delays);
+            scheduler.tasks.get(2).run();
+
+            // then: once, not again and again
             verify(request, times(3)).send();
+            assertEquals(3, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void anAnnouncementThatChangesWhileAFetchIsUnderWayIsChecked() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var response = createContentResponseMock(200, "{\"processAction\": [2]}");
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(actionsEvent(2));
+            when(request.send()).thenAnswer(invocation -> {
+                webservice.onServerSentEvent(actionsEvent(1));
+                return response;
+            });
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            scheduler.tasks.get(0).run();
+            scheduler.tasks.get(1).run();
+
+            // then:
+            verify(request, times(2)).send();
         }
     }
 
@@ -1316,7 +1446,7 @@ public class DefaultMieleWebserviceTest {
 
             // then:
             verify(request, times(3)).send();
-            assertEquals(3, scheduler.tasks.size());
+            assertEquals(List.of(2L, 3L, 3L, 60L), scheduler.delays);
         }
     }
 

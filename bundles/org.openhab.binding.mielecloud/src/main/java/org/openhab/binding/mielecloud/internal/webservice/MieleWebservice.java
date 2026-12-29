@@ -60,7 +60,8 @@ public interface MieleWebservice extends AutoCloseable {
 
     /**
      * Sets the policy that decides per device where its actions come from. If the policy returns {@code true} for a
-     * device, the actions announced via SSE are ignored for it and its actions are fetched from the REST endpoint (see
+     * device, the actions announced via SSE are not published for it and its actions are fetched from the REST endpoint
+     * (see
      * {@link #fetchActions(String)}) a moment after each state change of the device and when it is seen for the first
      * time, which costs a request from the budget. A fetch that is refused by the budget or fails for a passing
      * reason is tried again, a few times. Otherwise the payload of the announcement is used directly.
