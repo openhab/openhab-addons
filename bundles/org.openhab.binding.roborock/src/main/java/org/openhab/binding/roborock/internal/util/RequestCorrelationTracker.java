@@ -15,6 +15,7 @@ package org.openhab.binding.roborock.internal.util;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.IntSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -32,6 +33,25 @@ public class RequestCorrelationTracker {
     private final Map<String, Set<Integer>> requestIdsByMethod = new ConcurrentHashMap<>();
     private final Map<Integer, String> methodsByRequestId = new ConcurrentHashMap<>();
     private final Map<Integer, Long> requestTimestampsById = new ConcurrentHashMap<>();
+    private final Map<Integer, Long> reservationTimestampsById = new ConcurrentHashMap<>();
+
+    /**
+     * Atomically reserves a request id, so that concurrent requests never share one.
+     * Reservations are not released explicitly, they expire.
+     *
+     * @param candidates supplies candidate ids until an unreserved one is found
+     * @param timeoutMs time in milliseconds after which a reserved id may be used again
+     * @return the reserved request id
+     */
+    public int reserveRequestId(IntSupplier candidates, long timeoutMs) {
+        long now = System.currentTimeMillis();
+        reservationTimestampsById.values().removeIf(timestamp -> now - timestamp.longValue() >= timeoutMs);
+        int requestId;
+        do {
+            requestId = candidates.getAsInt();
+        } while (reservationTimestampsById.putIfAbsent(requestId, now) != null);
+        return requestId;
+    }
 
     public void register(String methodName, int requestId) {
         if (requestId <= 0) {

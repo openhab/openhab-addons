@@ -1328,9 +1328,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
                 return null;
             }
 
-            do {
-                requestId = secureRandom.nextInt(22767 + 1) + 10000;
-            } while (requestCorrelationTracker.isRequestIdInUse(requestId));
+            requestId = reserveRequestId();
 
             CompletableFuture<byte[]> rrMapFuture = new CompletableFuture<>();
             pendingRrMapDownloads.put(Integer.valueOf(requestId), rrMapFuture);
@@ -1541,15 +1539,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         try {
             requestCorrelationTracker.cleanupExpired(MAP_REQUEST_CORRELATION_TIMEOUT_MS);
             removeExpiredRawCommands();
-            @Nullable
-            String methodName = null;
-            int id;
-            do {
-                id = secureRandom.nextInt(22767 + 1) + 10000;
-                methodName = requestCorrelationTracker.isRequestIdInUse(id) || pendingRawCommands.containsKey(id)
-                        ? "inUse"
-                        : null;
-            } while (methodName != null);
+            int id = reserveRequestId();
             RoborockCommunicationMode selectedMode = RoborockTransportRouting.selectTransportMode(communicationMode,
                     method);
             RoborockCommandTransport selectedTransport = selectedMode == RoborockCommunicationMode.DIRECT
@@ -1580,7 +1570,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             }
             if (responseChannelId != null) {
                 // The response can arrive before sendCommand returns
-                registerRawCommand(responseChannelId, id);
+                registerRawCommand(responseChannelId, id, System.currentTimeMillis());
             }
             int requestId = selectedTransport.sendCommand(method, params, id);
             if (requestId <= 0) {
@@ -1600,13 +1590,22 @@ public class RoborockVacuumHandler extends BaseThingHandler {
         }
     }
 
-    void registerRawCommand(String channelId, int requestId) {
-        pendingRawCommands.put(requestId, new PendingRawCommand(channelId, System.currentTimeMillis()));
+    private int reserveRequestId() {
+        // Requests are registered after the reservation, so keep the id reserved for longer than a registration lasts
+        return requestCorrelationTracker.reserveRequestId(() -> secureRandom.nextInt(22767 + 1) + 10000,
+                2L * MAP_REQUEST_CORRELATION_TIMEOUT_MS);
+    }
+
+    void registerRawCommand(String channelId, int requestId, long createdAtMs) {
+        pendingRawCommands.put(requestId, new PendingRawCommand(channelId, createdAtMs));
     }
 
     private void removeExpiredRawCommands() {
-        long oldest = System.currentTimeMillis() - MAP_REQUEST_CORRELATION_TIMEOUT_MS;
-        pendingRawCommands.values().removeIf(pending -> pending.createdAtMs() < oldest);
+        pendingRawCommands.values().removeIf(this::isExpired);
+    }
+
+    private boolean isExpired(PendingRawCommand pending) {
+        return System.currentTimeMillis() - pending.createdAtMs() >= MAP_REQUEST_CORRELATION_TIMEOUT_MS;
     }
 
     /**
@@ -1618,7 +1617,7 @@ public class RoborockVacuumHandler extends BaseThingHandler {
             return;
         }
         PendingRawCommand pending = pendingRawCommands.remove(response.get("id").getAsInt());
-        if (pending != null) {
+        if (pending != null && !isExpired(pending)) {
             updateState(pending.channelId(), new StringType(response.toString()));
         }
     }

@@ -17,6 +17,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.IntStream;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 
@@ -142,5 +149,28 @@ class RequestCorrelationTrackerTest {
         // Cleanup should work correctly
         tracker.removeByRequestId(12345);
         assertFalse(tracker.isRequestIdInUse(12345));
+    }
+
+    @Test
+    void reservedRequestIdIsNotHandedOutAgainUntilItExpires() {
+        RequestCorrelationTracker tracker = new RequestCorrelationTracker();
+        Iterator<Integer> candidates = List.of(11111, 11111, 22222, 11111).iterator();
+
+        assertEquals(11111, tracker.reserveRequestId(candidates::next, 60000));
+        assertEquals(22222, tracker.reserveRequestId(candidates::next, 60000));
+        assertEquals(11111, tracker.reserveRequestId(candidates::next, 0));
+    }
+
+    @Test
+    void concurrentReservationsNeverShareARequestId() {
+        RequestCorrelationTracker tracker = new RequestCorrelationTracker();
+        AtomicInteger counter = new AtomicInteger();
+        Set<Integer> reserved = ConcurrentHashMap.newKeySet();
+
+        // Every candidate is offered twice
+        IntStream.range(0, 1000).parallel().forEach(
+                i -> reserved.add(tracker.reserveRequestId(() -> 10000 + counter.getAndIncrement() / 2, 60000)));
+
+        assertEquals(1000, reserved.size());
     }
 }

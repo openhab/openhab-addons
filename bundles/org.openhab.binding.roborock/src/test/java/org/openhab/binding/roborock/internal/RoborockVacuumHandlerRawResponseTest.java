@@ -62,7 +62,7 @@ class RoborockVacuumHandlerRawResponseTest {
             "{\"id\":12345,\"result\":[]}",
             "{\"id\":12345,\"error\":{\"code\":-10007,\"message\":\"invalid status\"}}" })
     void responseIsPublishedOnceOnTheChannelOfTheCommand(String response) {
-        handler.registerRawCommand(CHANNEL_RPC, 12345);
+        handler.registerRawCommand(CHANNEL_RPC, 12345, System.currentTimeMillis());
 
         handler.dispatchNormalisedResponse(response);
         handler.dispatchNormalisedResponse(response);
@@ -73,8 +73,8 @@ class RoborockVacuumHandlerRawResponseTest {
 
     @Test
     void outOfOrderResponsesAreMatchedByRequestId() {
-        handler.registerRawCommand(CHANNEL_RPC, 11111);
-        handler.registerRawCommand(CHANNEL_COMMAND, 22222);
+        handler.registerRawCommand(CHANNEL_RPC, 11111, System.currentTimeMillis());
+        handler.registerRawCommand(CHANNEL_COMMAND, 22222, System.currentTimeMillis());
 
         handler.dispatchNormalisedResponse("{\"id\":22222,\"result\":[2]}");
         handler.dispatchNormalisedResponse("{\"id\":11111,\"result\":[1]}");
@@ -85,9 +85,18 @@ class RoborockVacuumHandlerRawResponseTest {
 
     @Test
     void responsesToOtherRequestsAreNotPublished() {
-        handler.registerRawCommand(CHANNEL_RPC, 11111);
+        handler.registerRawCommand(CHANNEL_RPC, 11111, System.currentTimeMillis());
 
         handler.dispatchNormalisedResponse("{\"id\":33333,\"result\":[1]}");
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @Test
+    void lateResponsesAreNotPublished() {
+        handler.registerRawCommand(CHANNEL_RPC, 11111, System.currentTimeMillis() - MAP_REQUEST_CORRELATION_TIMEOUT_MS);
+
+        handler.dispatchNormalisedResponse("{\"id\":11111,\"result\":[1]}");
 
         verify(callback, never()).stateUpdated(any(), any());
     }
