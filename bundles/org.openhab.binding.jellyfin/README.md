@@ -34,21 +34,22 @@ Once a Jellyfin server bridge has been added, clients will be detected automatic
 
 ## Authentication
 
-To allow the server thing to go online, you must provide a valid access token for the user that the binding will use to interact with the server.
-Please note that the user should be allowed on the Jellyfin server to remote control devices.
+For a typical server configuration, provide an access token for the Jellyfin user that the binding will use.
+The token may be left empty only when the Jellyfin server allows the required API access without authentication.
+The Jellyfin user associated with the token must be allowed to remote control devices.
 
 You can generate an access token in the Jellyfin web UI under **Dashboard → API Keys**.
 
 ## Server Thing Configuration
 
-| Config         | Type    | Description                                     |
-| -------------- | ------- | ----------------------------------------------- |
-| hostname       | Text    | Hostname or IP address of the server (required) |
-| port           | Integer | Port of the server (required)                   |
-| ssl            | Boolean | Connect through https (required)                |
-| path           | Text    | Base path of the server                         |
-| refreshSeconds | Integer | Interval to pull devices state from the server  |
-| token          | Text    | The user access token                           |
+| Config         | Type    | Description                                |
+| -------------- | ------- | ------------------------------------------ |
+| hostname       | Text    | Hostname or IP address (required)          |
+| port           | Integer | Port of the server (required)              |
+| ssl            | Boolean | Connect through HTTPS (required)           |
+| path           | Text    | Base path of the server                    |
+| refreshSeconds | Integer | Polling/fallback interval (10–300 seconds) |
+| token          | Text    | Access token; optional with public access  |
 
 ### Advanced: Client Discovery Filters
 
@@ -74,7 +75,7 @@ This provides instant notifications when media playback state changes, with auto
 
 **WebSocket Connection Behavior:**
 
-- **Automatic connection**: WebSocket is always used when available (no configuration needed)
+- **Automatic connection**: WebSocket is attempted when the server is online and an access token is configured; no separate WebSocket setting is needed
 - **Automatic reconnection**: If the WebSocket connection is lost, the binding automatically attempts to reconnect
 - **Exponential backoff**: Reconnection attempts use increasing delays: 1s → 2s → 4s → 8s → 16s → 32s → 60s (capped)
 - **Maximum retries**: After 10 failed reconnection attempts, the binding falls back to polling mode
@@ -125,10 +126,12 @@ When enabled, a dynamic `Image` channel is created automatically with the channe
 | -------------------------- | ----------- | --------------------------------------------------------------------------------------------------------------- |
 | send-notification          | String      | Display message in client                                                                                       |
 | media-control              | Player      | Control media playback: play, pause, next, previous, fast-forward, rewind (standard openHAB Player channel)     |
+| user                       | String      | Name of the user associated with the client session (readonly)                                                  |
+| user-id                    | String      | Jellyfin ID of the user associated with the client session (readonly)                                           |
 | media-stop                 | Switch      | Stop playback: send ON to stop (complements media-control which doesn't have native stop command)               |
 | media-shuffle              | Switch      | Control shuffle mode (ON=random order, OFF=sequential order)                                                    |
 | media-repeat               | String      | Control repeat mode (off=play once, one=repeat item, all=repeat queue)                                          |
-| media-quality              | Number      | Set maximum streaming bitrate in Kbps (140-8000)                                                                |
+| media-quality              | String      | Set maximum streaming bitrate using one of `140000`, `500000`, `1500000`, `3000000`, or `8000000` bit/s         |
 | media-audio-track          | Number      | Select audio track by zero-based index                                                                          |
 | media-subtitle             | Number      | Select subtitle stream by index (-1=disable, 0+=track selection)                                                |
 | playing-item-id            | String      | Id of the item currently playing (readonly)                                                                     |
@@ -137,7 +140,7 @@ When enabled, a dynamic `Image` channel is created automatically with the channe
 | playing-item-season-name   | String      | Name of the item's season currently playing, only have value when item is an episode (readonly)                 |
 | playing-item-season        | Number      | Number of the item's season currently playing, only have value when item is an episode (readonly)               |
 | playing-item-episode       | Number      | Number of the episode item currently playing, only have value when item is an episode (readonly)                |
-| playing-item-genders       | String      | Comma-separated list of the item's genres currently playing (readonly)                                          |
+| playing-item-genres        | String      | Comma-separated list of the item's genres currently playing (readonly)                                          |
 | playing-item-type          | String      | Type of the item currently playing (readonly)                                                                   |
 | playing-item-percentage    | Dimmer      | Played percentage for the item currently playing, allow seek                                                    |
 | playing-item-second        | Number:Time | Current second for the item currently playing, allow seek                                                       |
@@ -159,6 +162,9 @@ When upgrading an existing setup, change any plain `Number` Items linked to thes
 Plain `Number` Items discard the time unit and cannot use the new display pattern.
 Remove any custom label or state-description pattern to inherit the channel's default time display.
 Seek commands accept time quantities such as `2 min`; commands without a unit are interpreted as seconds.
+
+The user channels reflect the session selected for the client, even when playback is stopped.
+They are set to `NULL` when the session ends or the client times out; if multiple sessions map to the same device, the binding reports the user of the session selected for playback.
 
 ### Image Channels (Dynamic)
 
@@ -234,7 +240,7 @@ INFO: WebSocket max retries exceeded, falling back to polling
 
 If you notice delayed state updates:
 
-- **Check `refreshSeconds`**: Lower values mean more frequent polling (minimum recommended: 5 seconds)
+- **Check `refreshSeconds`**: Lower values mean more frequent polling; the configured range is 10–300 seconds
 - **Verify WebSocket status**: Check logs to confirm WebSocket is connected (not in fallback mode)
 - **Network latency**: High network latency between openHAB and Jellyfin may cause delays
 
@@ -247,13 +253,13 @@ Bridge jellyfin:server:exampleServerId "Jellyfin Server" [
     hostname="192.168.1.177",
     port=8096,
     refreshSeconds=30,
-    ssl="false"
-    token=XXXXX # Optional, read below
-    userId=XXXXX # Optional, read below
+    ssl=false,
+    token="YOUR_API_KEY"
 ]
 ```
 
-The `token` can be obtained from the Jellyfin web UI under **Dashboard → API Keys**.
+Replace `YOUR_API_KEY` with a token from the Jellyfin web UI under **Dashboard → API Keys**.
+The `token` parameter may be omitted only if the server allows the required API access without authentication.
 
 ### Example Client - jellyfin_clients.things
 
@@ -270,13 +276,15 @@ To get the device ids manually, it is possible to use the Jellyfin web interface
 ```java
 String strJellyfinAndroidSendNotification      { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:send-notification" }
 Player plJellyfinAndroidMediaControl           { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:media-control" }
+Switch swJellyfinAndroidMediaStop              { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:media-stop" }
+String strJellyfinAndroidMediaQuality          { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:media-quality" }
 String strJellyfinAndroidPlayingItemId         { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-id" }
 String strJellyfinAndroidPlayingItemName       { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-name" }
 String strJellyfinAndroidPlayingItemSeriesName { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-series-name" }
 String strJellyfinAndroidPlayingItemSeasonName { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-season-name" }
 Number nJellyfinAndroidPlayingItemSeason       { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-season" }
 Number nJellyfinAndroidPlayingItemEpisode      { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-episode" }
-String strJellyfinAndroidPlayingItemGenders    { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-genders" }
+String strJellyfinAndroidPlayingItemGenres     { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-genres" }
 String strJellyfinAndroidPlayingItemType       { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-type" }
 Dimmer dJellyfinAndroidPlayingItemPercentage   { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-percentage" }
 Number:Time nJellyfinAndroidPlayingItemSecond       { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:playing-item-second", unit="s" }
@@ -285,6 +293,27 @@ String strJellyfinAndroidPlayByTerms           { channel="jellyfin:client:exampl
 String strJellyfinAndroidPlayByNextTerms       { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:play-next-by-terms" }
 String strJellyfinAndroidPlayByLastTerms       { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:play-last-by-terms" }
 String strJellyfinAndroidBrowseByTerms         { channel="jellyfin:client:exampleServerId:<JELLYFIN_DEVICE_ID>:browse-by-terms" }
+```
+
+### Example Sitemap - jellyfin.sitemap
+
+```java
+sitemap jellyfin label="Jellyfin" {
+    Frame label="Now Playing" {
+        Text item=strJellyfinAndroidPlayingItemName
+        Text item=strJellyfinAndroidPlayingItemSeriesName
+        Text item=strJellyfinAndroidPlayingItemSeasonName
+        Text item=nJellyfinAndroidPlayingItemEpisode
+        Text item=nJellyfinAndroidPlayingItemSecond
+        Text item=nJellyfinAndroidPlayingItemTotalSeconds
+        Slider item=dJellyfinAndroidPlayingItemPercentage label="Position [%d %%]"
+    }
+    Frame label="Playback" {
+        Switch item=plJellyfinAndroidMediaControl mappings=[PLAY="Play", PAUSE="Pause"]
+        Switch item=swJellyfinAndroidMediaStop mappings=[ON="Stop"]
+        Selection item=strJellyfinAndroidMediaQuality label="Streaming Quality"
+    }
+}
 ```
 
 ### Example Image Items (requires image types to be enabled in thing config)

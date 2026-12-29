@@ -70,6 +70,7 @@ import org.slf4j.LoggerFactory;
  * </ul>
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Expose active session user channels
  */
 @NonNullByDefault
 public class ClientHandler extends BaseThingHandler implements SessionEventListener {
@@ -308,7 +309,11 @@ public class ClientHandler extends BaseThingHandler implements SessionEventListe
             timeoutMonitor.recordActivity();
 
             updateClientState();
-            updateStateFromSession(session);
+            if (session == null) {
+                clearChannelStates();
+            } else {
+                updateStateFromSession(session);
+            }
 
             // Stop the previous extrapolation tick and restart from the fresh server position.
             PlaybackExtrapolator extrap = extrapolator;
@@ -450,7 +455,7 @@ public class ClientHandler extends BaseThingHandler implements SessionEventListe
         final String[] channels = { "playing-item-id", "playing-item-name", "playing-item-series-name",
                 "playing-item-season-name", "playing-item-season", "playing-item-episode", "playing-item-genres",
                 "playing-item-type", "playing-item-total-seconds", "media-control", "playing-item-percentage",
-                "playing-item-second" };
+                "playing-item-second", Constants.USER_CHANNEL, Constants.USER_ID_CHANNEL };
         for (String ch : channels) {
             updateState(new ChannelUID(thing.getUID(), ch), UnDefType.NULL);
         }
