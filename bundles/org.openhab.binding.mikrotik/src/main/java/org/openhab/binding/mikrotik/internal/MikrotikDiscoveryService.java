@@ -16,6 +16,8 @@ import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -140,15 +142,39 @@ public class MikrotikDiscoveryService extends AbstractDiscoveryService {
         }
     }
 
+    private @Nullable String extractID(byte[] data) {
+        int length = data.length;
+        ByteBuffer buf = ByteBuffer.wrap(data, 0, length);
+        if (buf.remaining() > 4) {
+            buf.position(4);
+        }
+        while (buf.remaining() >= 4) {
+            int type = Short.toUnsignedInt(buf.getShort());
+            int len = Short.toUnsignedInt(buf.getShort());
+            if (len > buf.remaining()) {
+                break;
+            }
+            if (type == 0x0005) {
+                return new String(data, buf.position(), len, StandardCharsets.UTF_8);
+            }
+            buf.position(buf.position() + len);
+        }
+        return null;
+    }
+
     private void parseMndpPacket(InetAddress routerOsIp, byte[] data) {
         String ipString = routerOsIp.getHostAddress();
-        logger.debug("Discovered MikroTik Router successfully at: {}", ipString);
+        String id = extractID(data);
+        if (id == null) {
+            return; // Ignores 4-byte self-probes and non-MNDP packets
+        }
+        logger.debug("Discovered MikroTik {} successfully at: {}", id, ipString);
         String cleanedIP = UIDUtils.encode(ipString);
         ThingUID thingUID = new ThingUID(MikrotikBindingConstants.THING_TYPE_ROUTEROS, cleanedIP);
         Map<String, Object> properties = Map.of(MikrotikBindingConstants.CONFIG_HOSTNAME, ipString);
-        DiscoveryResult discoveryResult = DiscoveryResultBuilder.create(thingUID).withLabel("MikroTik " + ipString)
-                .withProperties(properties).withRepresentationProperty(MikrotikBindingConstants.CONFIG_HOSTNAME)
-                .build();
+        DiscoveryResult discoveryResult = DiscoveryResultBuilder.create(thingUID)
+                .withLabel("MikroTik " + id + "@" + ipString).withProperties(properties)
+                .withRepresentationProperty(MikrotikBindingConstants.CONFIG_HOSTNAME).build();
         thingDiscovered(discoveryResult);
     }
 }
