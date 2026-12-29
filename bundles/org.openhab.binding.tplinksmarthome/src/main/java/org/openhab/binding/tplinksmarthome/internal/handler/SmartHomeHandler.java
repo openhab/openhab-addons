@@ -31,7 +31,6 @@ import org.openhab.binding.tplinksmarthome.internal.SecuredConnection;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkIpAddressService;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeConfiguration;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeThingType;
-import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeThingType.DeviceType;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkStateDescriptionProvider;
 import org.openhab.binding.tplinksmarthome.internal.UnsupportedProtocolException;
 import org.openhab.binding.tplinksmarthome.internal.device.BulbDevice;
@@ -117,9 +116,10 @@ public class SmartHomeHandler extends BaseThingHandler {
         this.thingRegistry = thingRegistry;
         this.smartHomeDevice = smartHomeDevice;
         this.ipAddressService = ipAddressService;
-        this.forceRefreshThreshold = type.getDeviceType() == DeviceType.SWITCH
-                || type.getDeviceType() == DeviceType.DIMMER ? FORCED_REFRESH_BOUNDERY_SWITCHED_SECONDS
-                        : FORCED_REFRESH_BOUNDERY_SECONDS;
+        this.forceRefreshThreshold = switch (type.getDeviceType()) {
+            case SWITCH, SWITCH_WITH_MOTION, DIMMER -> FORCED_REFRESH_BOUNDERY_SWITCHED_SECONDS;
+            default -> FORCED_REFRESH_BOUNDERY_SECONDS;
+        };
         this.stateDescriptionProvider = stateDescriptionProvider;
         this.smartSupported = type.supportsSmartProtocol();
     }

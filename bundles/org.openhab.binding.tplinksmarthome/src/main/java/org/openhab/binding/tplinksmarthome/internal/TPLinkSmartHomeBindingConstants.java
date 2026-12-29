@@ -82,6 +82,10 @@ public final class TPLinkSmartHomeBindingConstants {
     // List of all misc channel ids
     public static final String CHANNEL_RSSI = "rssi";
 
+    // Sensor channels of switches with a motion sensor
+    public static final String CHANNEL_MOTION_ENABLED = "motionEnabled";
+    public static final String CHANNEL_LIGHT_LEVEL = "lightLevel";
+
     // List of all group channel ids
     public static final String CHANNEL_SWITCH_GROUP = "group";
     public static final String CHANNEL_OUTLET_GROUP_PREFIX = "outlet";

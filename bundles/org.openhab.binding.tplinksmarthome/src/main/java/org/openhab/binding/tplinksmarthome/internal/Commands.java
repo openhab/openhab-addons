@@ -15,6 +15,7 @@ package org.openhab.binding.tplinksmarthome.internal;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.tplinksmarthome.internal.model.GetRealtime;
+import org.openhab.binding.tplinksmarthome.internal.model.GetSensors;
 import org.openhab.binding.tplinksmarthome.internal.model.GetSysinfo;
 import org.openhab.binding.tplinksmarthome.internal.model.GsonUtil;
 import org.openhab.binding.tplinksmarthome.internal.model.HasErrorResponse;
@@ -22,6 +23,7 @@ import org.openhab.binding.tplinksmarthome.internal.model.Realtime;
 import org.openhab.binding.tplinksmarthome.internal.model.SetBrightness;
 import org.openhab.binding.tplinksmarthome.internal.model.SetLedOff;
 import org.openhab.binding.tplinksmarthome.internal.model.SetLightState;
+import org.openhab.binding.tplinksmarthome.internal.model.SetMotionSensorEnabled;
 import org.openhab.binding.tplinksmarthome.internal.model.SetRelayState;
 import org.openhab.binding.tplinksmarthome.internal.model.SetSwitchState;
 import org.openhab.binding.tplinksmarthome.internal.model.Sysinfo;
@@ -52,6 +54,8 @@ public class Commands {
     private static final String GET_REALTIME_AND_SYSINFO = "{" + SYSTEM_GET_SYSINFO + ", " + REALTIME + "}";
     private static final String GET_REALTIME_BULB_AND_SYSINFO = "{" + SYSTEM_GET_SYSINFO
             + ", \"smartlife.iot.common.emeter\":{\"get_realtime\":{}}}";
+    private static final String GET_SENSORS_AND_SYSINFO = "{" + SYSTEM_GET_SYSINFO
+            + ", \"smartlife.iot.PIR\":{\"get_config\":{}}, \"smartlife.iot.LAS\":{\"get_current_brt\":{}}}";
 
     private final Gson gson = GsonUtil.createGson();
     private final Gson gsonWithExpose = GsonUtil.createGsonWithExpose();
@@ -115,6 +119,49 @@ public class Commands {
     public Sysinfo getSysinfoReponse(final String getSysinfoReponse) {
         final GetSysinfo getSysinfo = gson.fromJson(getSysinfoReponse, GetSysinfo.class);
         return getSysinfo == null ? new Sysinfo() : getSysinfo.getSysinfo();
+    }
+
+    /**
+     * Returns the json to get the motion sensor, light sensor and sys info data from a switch with these sensors.
+     *
+     * @return The json string of the command to send to the device
+     */
+    public static String getSensorsAndSysinfo() {
+        return GET_SENSORS_AND_SYSINFO;
+    }
+
+    /**
+     * Returns the json response with the motion sensor and light sensor data to the data object.
+     *
+     * @param sensorsResponse the json string
+     * @return The data object containing the sensor data from the json string
+     */
+    @SuppressWarnings("null")
+    public GetSensors getSensorsResponse(final String sensorsResponse) {
+        final GetSensors getSensors = gson.fromJson(sensorsResponse, GetSensors.class);
+        return getSensors == null ? new GetSensors() : getSensors;
+    }
+
+    /**
+     * Returns the json for the set_enable command to enable or disable the motion sensor.
+     *
+     * @param onOff the motion sensor state to set
+     * @return The json string of the command to send to the device
+     */
+    public String setMotionSensorEnabled(final OnOffType onOff) {
+        final SetMotionSensorEnabled motionSensorEnabled = new SetMotionSensorEnabled();
+        motionSensorEnabled.setEnabled(onOff);
+        return gsonWithExpose.toJson(motionSensorEnabled);
+    }
+
+    /**
+     * Returns the json response of the set_enable command of the motion sensor to the data object.
+     *
+     * @param motionSensorEnabledResponse the json string
+     * @return The data object containing the data from the json string
+     */
+    public @Nullable HasErrorResponse setMotionSensorEnabledResponse(final String motionSensorEnabledResponse) {
+        return gsonWithExpose.fromJson(motionSensorEnabledResponse, SetMotionSensorEnabled.class);
     }
 
     /**

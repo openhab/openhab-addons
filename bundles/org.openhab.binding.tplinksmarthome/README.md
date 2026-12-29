@@ -329,11 +329,13 @@ Switching, Brightness and Color is done using the `color` channel.
 ### KS200M Kasa Smart Wi-Fi Light Switch, Motion-Activated
 
 - Power On/Off
+- Motion Sensor On/Off
+- Ambient light level (readonly)
 - LED On/Off
 - Wi-Fi signal strength (RSSI)
 
-The binding doesn't read the motion sensor or the ambient light sensor.
-Rules that you set in the Kasa app for these sensors still switch the light, and the `switch` channel follows.
+The `motionEnabled` channel enables or disables the motion sensor, but the binding doesn't show whether there is motion.
+Rules that you set in the Kasa app for the sensors still switch the light, and the `switch` channel follows.
 
 ### KS230 Kasa Smart Wi-Fi Dimmer Switch 3-Way Kit
 
@@ -477,6 +479,8 @@ All devices support some of the following channels:
 | eneryUsage          | Number:Energy            | Energy Usage in kWh.                           | EP25, HS110, HS300, KP115, KP125                                                                                                                               |
 | current             | Number:ElectricCurrent   | Actual current usage in Ampere.                | HS110, HS300, KP115, KP125                                                                                                                                     |
 | voltage             | Number:ElectricPotential | Actual voltage usage in Volt.                  | HS110, HS300, KP115, KP125                                                                                                                                     |
+| motionEnabled       | Switch                   | Enable or disable the motion sensor.           | KS200M                                                                                                                                                         |
+| lightLevel          | Number:Dimensionless     | Ambient light in % of the sensor's range.      | KS200M                                                                                                                                                         |
 | led                 | Switch                   | Switch the status LED on the device on or off. | ES20M, EP10, EP40, HS100, HS103, HS105, HS107, HS110, HS200, HS210, HS220, HS300, KP100, KP105, KP115, KP125, KP303, KP200, KP400, KP401, KP405, KS200M, KS230 |
 | rssi                | Number:Power             | Wi-Fi signal strength indicator in dBm.        | All                                                                                                                                                            |
 

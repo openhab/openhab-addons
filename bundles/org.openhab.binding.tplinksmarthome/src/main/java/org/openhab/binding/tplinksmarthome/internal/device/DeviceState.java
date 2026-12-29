@@ -14,6 +14,7 @@ package org.openhab.binding.tplinksmarthome.internal.device;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.tplinksmarthome.internal.Commands;
+import org.openhab.binding.tplinksmarthome.internal.model.GetSensors;
 import org.openhab.binding.tplinksmarthome.internal.model.Realtime;
 import org.openhab.binding.tplinksmarthome.internal.model.Sysinfo;
 
@@ -28,6 +29,7 @@ public class DeviceState {
     private final Commands commands = new Commands();
     private final Realtime realtime;
     private final Sysinfo sysinfo;
+    private final GetSensors sensors;
 
     /**
      * Initializes the device state given the json response from the device.
@@ -37,6 +39,7 @@ public class DeviceState {
     public DeviceState(String state) {
         sysinfo = commands.getSysinfoReponse(state);
         realtime = commands.getRealtimeResponse(state);
+        sensors = commands.getSensorsResponse(state);
     }
 
     /**
@@ -44,6 +47,13 @@ public class DeviceState {
      */
     public Realtime getRealtime() {
         return realtime;
+    }
+
+    /**
+     * @return returns the motion sensor and light sensor data (if present)
+     */
+    public GetSensors getSensors() {
+        return sensors;
     }
 
     /**

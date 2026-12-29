@@ -69,7 +69,7 @@ public enum TPLinkSmartHomeThingType {
     // Switch Thing Type UIDs
     HS200("hs200", DeviceType.SWITCH),
     HS210("hs210", DeviceType.SWITCH),
-    KS200M("ks200m", DeviceType.SWITCH),
+    KS200M("ks200m", DeviceType.SWITCH_WITH_MOTION),
 
     // Dimmer Thing Type UIDs
     ES20M("es20m", DeviceType.DIMMER),
@@ -212,6 +212,10 @@ public enum TPLinkSmartHomeThingType {
         /**
          * Switch device.
          */
-        SWITCH
+        SWITCH,
+        /**
+         * Switch device with a motion sensor and an ambient light sensor.
+         */
+        SWITCH_WITH_MOTION
     }
 }

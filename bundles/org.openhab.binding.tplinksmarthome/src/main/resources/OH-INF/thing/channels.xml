@@ -73,6 +73,29 @@
 		<state readOnly="true" pattern="%.0f %unit%"></state>
 	</channel-type>
 
+	<!-- Sensor Channel types -->
+	<channel-type id="motion-enabled">
+		<item-type>Switch</item-type>
+		<label>Motion Sensor Enabled</label>
+		<description>Enable or disable the motion sensor. The channel doesn't show whether there is motion.</description>
+		<category>Switch</category>
+		<tags>
+			<point>Switch</point>
+			<property>Enabled</property>
+		</tags>
+	</channel-type>
+	<channel-type id="light-level">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Light Level</label>
+		<description>Ambient light as a percentage of the range of the light sensor.</description>
+		<category>Light</category>
+		<tags>
+			<point>Measurement</point>
+			<property>Illuminance</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"></state>
+	</channel-type>
+
 	<!-- Misc Channel types -->
 	<channel-type id="rssi" advanced="true">
 		<item-type unitHint="dBm">Number:Power</item-type>
