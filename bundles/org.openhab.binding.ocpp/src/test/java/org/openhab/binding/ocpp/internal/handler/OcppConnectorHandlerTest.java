@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.endsWith;
@@ -964,6 +965,44 @@ class OcppConnectorHandlerTest {
         endTransaction(7);
 
         assertChannel(CHANNEL_SESSION_ENERGY, wattHours(1500));
+    }
+
+    @Test
+    void aReadingFromBeforeTheMoveDoesNotStartTheSessionOfTheNewConnector() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        linkExternalMeter();
+        externalReading("1000 kWh");
+
+        moveToConnector(2);
+        startTransaction(7);
+        externalReading("1005 kWh");
+        endTransaction(7);
+
+        verify(chargePoint, never()).rememberExternalStart(anyInt(), anyDouble());
+        assertChannel(CHANNEL_SESSION_ENERGY, wattHours(1500));
+    }
+
+    @Test
+    void aReadingBeingTakenInWhileTheThingMovesDoesNotStartTheSessionOfTheNewConnector() {
+        OcppChargePointHandler chargePoint = attachReadyChargePoint();
+        when(chargePoint.getChargePointId()).thenReturn("charger");
+        when(chargePoint.recoverTransactionId(anyInt())).thenReturn(null);
+        handler.initialize();
+        linkExternalMeter();
+        QuantityType<?> reading = mock(QuantityType.class);
+        doAnswer(invocation -> {
+            moveToConnector(2);
+            return wattHours(1_000_000);
+        }).when(reading).toUnit(Units.WATT_HOUR);
+
+        command(CHANNEL_EXTERNAL_ENERGY, reading);
+        startTransaction(7);
+
+        verify(chargePoint).registerConnector(2, handler);
+        verify(chargePoint, never()).rememberExternalStart(anyInt(), anyDouble());
     }
 
     @Test

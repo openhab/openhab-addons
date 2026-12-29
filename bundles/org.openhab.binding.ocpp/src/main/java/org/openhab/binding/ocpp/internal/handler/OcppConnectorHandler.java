@@ -337,6 +337,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
         transactionId = null;
         pendingStop.set(null);
         meterStart = null;
+        externalEnergyWh = null;
         externalStartWh = null;
         forgotten = null;
         currentLimitAmps = Double.NaN;
@@ -540,7 +541,7 @@ public class OcppConnectorHandler extends BaseThingHandler {
             case CHANNEL_EXTERNAL_ENERGY:
                 Double wattHours = toWattHours(command);
                 if (wattHours != null) {
-                    externalEnergyWh = wattHours;
+                    record(outlet, () -> externalEnergyWh = wattHours);
                 }
                 break;
             default:
