@@ -18,6 +18,7 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -102,7 +103,7 @@ public class MikrotikDiscoveryService extends AbstractDiscoveryService {
                 localSocket.close();
             }
             synchronized (this) {
-                if (this.rxSocket == localSocket) {
+                if (Objects.equals(this.rxSocket, localSocket)) {
                     this.rxSocket = null;
                     this.listenerJob = null;
                 }

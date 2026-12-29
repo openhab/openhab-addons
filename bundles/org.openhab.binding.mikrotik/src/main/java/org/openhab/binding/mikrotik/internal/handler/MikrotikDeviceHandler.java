@@ -37,6 +37,7 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -164,12 +165,13 @@ public class MikrotikDeviceHandler extends MikrotikBaseThingHandler<DeviceConfig
                 break;
             case CHANNEL_RX_DATA_RATE:
                 String rxRate = getDevicesValue(devices, "rate-down");
-                updateState(CHANNEL_RX_DATA_RATE, rxRate.isEmpty() ? org.openhab.core.types.UnDefType.UNDEF
+                updateState(CHANNEL_RX_DATA_RATE, rxRate.isEmpty() ? UnDefType.UNDEF
                         : new QuantityType<>(new BigInteger(rxRate), Units.BIT_PER_SECOND));
                 break;
             case CHANNEL_TX_DATA_RATE:
-                BigInteger txTotalBps = new BigInteger(getDevicesValue(devices, "rate-up"));
-                updateState(CHANNEL_TX_DATA_RATE, new QuantityType<>(txTotalBps, Units.BIT_PER_SECOND));
+                String txRate = getDevicesValue(devices, "rate-up");
+                updateState(CHANNEL_TX_DATA_RATE, txRate.isEmpty() ? UnDefType.UNDEF
+                        : new QuantityType<>(new BigInteger(txRate), Units.BIT_PER_SECOND));
                 break;
             default:
                 logger.debug("Failed when trying to refresh an unsupported kid control channel {}", channelUID);

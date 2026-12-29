@@ -187,18 +187,15 @@ The name can be auto detected if you first setup a kid and their devices in the 
 
 ## Device Thing Configuration
 
-Is designed to control the internet access to your kids devices, but can also be setup to block internet to any type of device on your LAN with a MAC address.
 It can enable or disable the LAN device and report its transmit and receive rates.
 
-> Thing type: `kidControl`
+> Thing type: `device`
 
 ### Device Thing Configuration
 
-| Name | Type | Required | Default | Description                            |
-|------|------|----------|---------|----------------------------------------|
-| name | text | Yes      |         | Name of the kid (i.e. Bobby)           |
-
-The name can be auto detected if you first setup a kid and their devices in the routerOS device, and then press the SCAN button in the openHAB INBOX.
+| Name  | Type | Required | Default | Description                            |
+|------ |------|----------|---------|----------------------------------------|
+| mac   | text | Yes      |         | MAC address of the device              |
 
 ### Device Thing Channels
 
