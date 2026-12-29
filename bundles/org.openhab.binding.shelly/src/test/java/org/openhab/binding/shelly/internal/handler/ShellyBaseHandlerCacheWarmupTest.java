@@ -168,7 +168,7 @@ class ShellyBaseHandlerCacheWarmupTest {
                 ShellySettingsStatus.class);
         updateAllChannels.setAccessible(true);
 
-        try (MockedStatic<ShellyComponents> components = mockStatic(ShellyComponents.class)) {
+        try (MockedStatic<ShellyComponents> ignored = mockStatic(ShellyComponents.class)) {
             updateAllChannels.invoke(handler, new ShellySettingsStatus());
             assertTrue(handler.areChannelsCreated());
 

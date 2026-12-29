@@ -524,7 +524,7 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
     }
 
     public <T> T apiRequest(String method, @Nullable Object params, Class<T> classOfT) throws ShellyApiException {
-        // TODO: Unification with the method of the same name in Shelly2ApiRpc should be done. This is now a slightly
+        // Note: Unification with the method of the same name in Shelly2ApiRpc should be done. This is now a slightly
         // modified version suitable for discovery only.
         String json = "";
         Shelly2RpcBaseMessage req = buildRequest(method, params);

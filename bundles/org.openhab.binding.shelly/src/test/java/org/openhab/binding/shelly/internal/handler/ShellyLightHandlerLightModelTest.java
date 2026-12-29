@@ -891,7 +891,6 @@ class ShellyLightHandlerLightModelTest {
             int expectedApiLightIndex, @Nullable String profileOverride, String commandGroup, String commandChannel,
             Command command, ShellyLightModel.Mode expectedMode, Map<String, State> expectedUpdates)
             throws ShellyApiException {
-
         ShellyTestLightHandler handler = ShellyTestLightHandler.create(thingTypeUID);
         handler.profile.device.profile = profileOverride;
         handler.profile.maxTemp = 6500;
