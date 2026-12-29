@@ -288,8 +288,7 @@ public class MiCloudConnector {
             // the response itself is logged above at trace level
             logger.warn("Error while parsing rooms: {}", e.getMessage());
         } catch (MiCloudException e) {
-            logger.warn("Error while getting rooms from server '{}': {}", country, e.getMessage());
-            loginFailedCounter++;
+            logger.debug("Error while getting rooms from server '{}': {}", country, e.getMessage());
         }
         return new JsonObject();
     }
@@ -317,18 +316,14 @@ public class MiCloudConnector {
                 logger.debug("Response is not a json object: '{}'", Utils.sanitizeForLog(response));
             }
         } catch (MiCloudException e) {
-            // loginFailedCounter is already managed by request() for network and authentication failures;
-            // do not double-count here
             logger.debug("Could not retrieve device list from server {}: {}", country, e.getMessage());
         } catch (JsonSyntaxException | IllegalStateException | ClassCastException e) {
-            loginFailedCounter++;
             logger.info("Error while parsing devices: {}", e.getMessage());
         }
         return devicesList;
     }
 
     public String getDeviceString(String country) throws MiCloudException {
-        // Let request() exceptions propagate directly; request() manages loginFailedCounter for network failures.
         String resp = request("/home/device_list_page", country, "{\"getVirtualModel\":true,\"getHuamiDevices\":1}");
         if (logger.isTraceEnabled()) {
             logger.trace("Get devices response: {}", Utils.maskSecrets(resp));
@@ -358,7 +353,6 @@ public class MiCloudConnector {
         if (this.serviceToken.isEmpty() || this.userId.isEmpty()) {
             throw new MiCloudException("Cannot execute request. service token or userId missing");
         }
-        loginFailedCounterCheck();
         startClient();
         logger.debug("Send request to {} with data '{}'", url, params.get("data"));
         Request request = httpClient.newRequest(url).timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
@@ -399,38 +393,41 @@ public class MiCloudConnector {
 
             logger.trace("fieldcontent: {}", fields.toString());
             final ContentResponse response = request.send();
-            if (response.getStatus() >= HttpStatus.BAD_REQUEST_400
-                    && response.getStatus() < HttpStatus.INTERNAL_SERVER_ERROR_500) {
+            if (isAuthenticationRejected(response.getStatus())) {
+                logger.debug("Xiaomi cloud rejected the service token for request to {} (HTTP {})", url,
+                        response.getStatus());
                 handleAuthenticationRejected();
+                throw new MiCloudException(
+                        "Xiaomi cloud rejected the service token (HTTP " + response.getStatus() + ")");
             }
             return response.getContentAsString();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            loginFailedCounter++;
             throw new MiCloudException("Request interrupted: " + e.getMessage(), e);
         } catch (ExecutionException e) {
             // Jetty's authentication protocol handler fails a 401 without WWW-Authenticate header with an
             // HttpResponseException, which send() delivers wrapped in an ExecutionException.
             if (e.getCause() instanceof HttpResponseException hre) {
                 int status = hre.getResponse().getStatus();
-                if (status == HttpStatus.UNAUTHORIZED_401 || status == HttpStatus.FORBIDDEN_403) {
+                if (isAuthenticationRejected(status)) {
                     logger.debug("Xiaomi cloud rejected the service token for request to {} (HTTP {})", url, status);
                     handleAuthenticationRejected();
                     throw new MiCloudException("Xiaomi cloud rejected the service token (HTTP " + status + ")", e);
                 }
             }
             logger.debug("Error while executing request to {} :{}", url, e.getMessage());
-            loginFailedCounter++;
             throw new MiCloudException("Error while executing request: " + e.getMessage(), e);
         } catch (TimeoutException | IOException e) {
             logger.debug("Error while executing request to {} :{}", url, e.getMessage());
-            loginFailedCounter++;
             throw new MiCloudException("Error while executing request: " + e.getMessage(), e);
         } catch (MiIoCryptoException e) {
             logger.debug("Error while decrypting response of request to {} :{}", url, e.getMessage(), e);
-            loginFailedCounter++;
             throw new MiCloudException("Error decrypting response: " + e.getMessage(), e);
         }
+    }
+
+    private static boolean isAuthenticationRejected(int status) {
+        return status == HttpStatus.UNAUTHORIZED_401 || status == HttpStatus.FORBIDDEN_403;
     }
 
     private void handleAuthenticationRejected() {
