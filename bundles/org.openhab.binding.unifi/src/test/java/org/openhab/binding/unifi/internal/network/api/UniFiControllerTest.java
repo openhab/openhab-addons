@@ -16,12 +16,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.lang.reflect.Array;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.Test;
@@ -47,6 +49,9 @@ public class UniFiControllerTest {
 
     private final UniFiController controller = new UniFiController(mock(HttpClient.class), mock(UniFiSession.class),
             true, 5);
+
+    private UniFiClient[] connectedClients = {};
+    private UniFiClient[] knownClients = {};
 
     @Test
     public void getRequestIsRetriedAfterServerError() throws UniFiException {
@@ -135,6 +140,130 @@ public class UniFiControllerTest {
             assertNotNull(controller.getCache().getSite("site1"));
             assertSame(client, controller.getCache().getClient("client1"));
         }
+    }
+
+    @Test
+    public void disconnectedClientIsStillFoundByItsIpAddress() throws UniFiException {
+        UniFiClient connected = client("client1", "aa:bb:cc:dd:ee:01", "192.168.0.28", null, null);
+        // the controller returns known clients without their IP address
+        UniFiClient known = client("client1", "aa:bb:cc:dd:ee:01", null, null, null);
+        try (MockedConstruction<UniFiControllerRequest> requests = mockClientRequests()) {
+            refreshWith(List.of(connected), List.of(known));
+            assertSame(connected, controller.getCache().getClient("192.168.0.28"));
+
+            refreshWith(List.of(), List.of(known));
+            assertSame(known, controller.getCache().getClient("192.168.0.28"));
+
+            // also after more than one refresh without the client
+            refreshWith(List.of(), List.of(known));
+            assertSame(known, controller.getCache().getClient("192.168.0.28"));
+        }
+    }
+
+    @Test
+    public void connectedClientWithoutIpAddressIsStillFoundByItsLastOne() throws UniFiException {
+        UniFiClient withIp = client("client1", "aa:bb:cc:dd:ee:01", "192.168.0.28", null, null);
+        UniFiClient withoutIp = client("client1", "aa:bb:cc:dd:ee:01", null, null, null);
+        try (MockedConstruction<UniFiControllerRequest> requests = mockClientRequests()) {
+            refreshWith(List.of(withIp), List.of());
+            refreshWith(List.of(withoutIp), List.of());
+
+            assertSame(withoutIp, controller.getCache().getClient("192.168.0.28"));
+        }
+    }
+
+    @Test
+    public void clientIsNotFoundByAnIpAddressItNoLongerHas() throws UniFiException {
+        UniFiClient before = client("client1", "aa:bb:cc:dd:ee:01", "192.168.0.28", null, null);
+        UniFiClient after = client("client1", "aa:bb:cc:dd:ee:01", "192.168.0.31", null, null);
+        try (MockedConstruction<UniFiControllerRequest> requests = mockClientRequests()) {
+            refreshWith(List.of(before), List.of());
+            refreshWith(List.of(after), List.of());
+
+            assertNull(controller.getCache().getClient("192.168.0.28"));
+            assertSame(after, controller.getCache().getClient("192.168.0.31"));
+        }
+    }
+
+    @Test
+    public void ipAddressRefersToTheClientThatTookItOver() throws UniFiException {
+        UniFiClient first = client("client1", "aa:bb:cc:dd:ee:01", "192.168.0.28", null, null);
+        UniFiClient firstKnown = client("client1", "aa:bb:cc:dd:ee:01", null, null, null);
+        UniFiClient second = client("client2", "aa:bb:cc:dd:ee:02", "192.168.0.28", null, null);
+        try (MockedConstruction<UniFiControllerRequest> requests = mockClientRequests()) {
+            refreshWith(List.of(first), List.of(firstKnown));
+            refreshWith(List.of(second), List.of(firstKnown));
+
+            assertSame(second, controller.getCache().getClient("192.168.0.28"));
+        }
+    }
+
+    @Test
+    public void formerHostnameDoesNotHideTheClientWithThatName() throws UniFiException {
+        UniFiClient replaced = client("client1", "aa:bb:cc:dd:ee:01", "192.168.0.28", "phone", null);
+        UniFiClient replacement = client("client2", "aa:bb:cc:dd:ee:02", "192.168.0.29", "other", "phone");
+        try (MockedConstruction<UniFiControllerRequest> requests = mockClientRequests()) {
+            refreshWith(List.of(replaced), List.of());
+            refreshWith(List.of(replacement), List.of());
+
+            assertSame(replacement, controller.getCache().getClient("phone"));
+        }
+    }
+
+    @Test
+    public void disconnectedClientWithANewIdIsFoundByItsMacAddress() throws UniFiException {
+        UniFiClient connected = client("client1", "aa:bb:cc:dd:ee:01", "192.168.0.28", null, null);
+        UniFiClient addedAgain = client("client2", "aa:bb:cc:dd:ee:01", null, null, null);
+        try (MockedConstruction<UniFiControllerRequest> requests = mockClientRequests()) {
+            refreshWith(List.of(connected), List.of());
+            refreshWith(List.of(), List.of(addedAgain));
+
+            assertSame(addedAgain, controller.getCache().getClient("aa:bb:cc:dd:ee:01"));
+        }
+    }
+
+    private void refreshWith(List<UniFiClient> connected, List<UniFiClient> known) throws UniFiException {
+        connectedClients = connected.toArray(UniFiClient[]::new);
+        knownClients = known.toArray(UniFiClient[]::new);
+        controller.refresh();
+    }
+
+    private static UniFiClient client(String id, String mac, @Nullable String ip, @Nullable String hostname,
+            @Nullable String name) {
+        UniFiClient client = mock(UniFiClient.class);
+        when(client.getId()).thenReturn(id);
+        when(client.getMac()).thenReturn(mac);
+        when(client.getIp()).thenReturn(ip);
+        when(client.getHostname()).thenReturn(hostname);
+        when(client.getName()).thenReturn(name);
+        return client;
+    }
+
+    /**
+     * Mocks a controller with one site that returns {@link #connectedClients} and {@link #knownClients}.
+     */
+    private MockedConstruction<UniFiControllerRequest> mockClientRequests() {
+        UniFiSite site = mock(UniFiSite.class);
+        when(site.getId()).thenReturn("site1");
+        when(site.getName()).thenReturn("default");
+        return mockConstruction(UniFiControllerRequest.class, (request, context) -> {
+            Class<?> type = (Class<?>) Objects.requireNonNull(context.arguments().getFirst());
+            AtomicReference<String> path = new AtomicReference<>("");
+            doAnswer(invocation -> {
+                path.set(invocation.getArgument(0));
+                return null;
+            }).when(request).setAPIPath(anyString());
+            when(request.execute()).thenAnswer(invocation -> {
+                if (type == UniFiSite[].class) {
+                    return new UniFiSite[] { site };
+                } else if (path.get().endsWith("/stat/sta")) {
+                    return connectedClients;
+                } else if (path.get().endsWith("/stat/alluser")) {
+                    return knownClients;
+                }
+                return Array.newInstance(type.getComponentType(), 0);
+            });
+        });
     }
 
     @Test
