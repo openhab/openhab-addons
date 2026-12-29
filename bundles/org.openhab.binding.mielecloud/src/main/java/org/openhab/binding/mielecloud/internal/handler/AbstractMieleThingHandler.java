@@ -213,12 +213,12 @@ public abstract class AbstractMieleThingHandler extends BaseThingHandler {
     }
 
     /**
-     * Gets whether the actions of this device are fetched from the REST endpoint after each announcement received via
-     * SSE ({@code true}) or taken from the announcement itself ({@code false}, the default).
+     * Gets whether the actions of this device are fetched from the REST endpoint after its state changes
+     * ({@code true}, the default) or taken from the announcements received via SSE ({@code false}).
      */
     final boolean isFetchingActions() {
         Object fetchActions = getConfig().get(MieleCloudBindingConstants.CONFIG_PARAM_FETCH_ACTIONS);
-        return fetchActions != null && Boolean.parseBoolean(fetchActions.toString());
+        return fetchActions == null || Boolean.parseBoolean(fetchActions.toString());
     }
 
     /**

@@ -204,8 +204,8 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
                     // https://github.com/openhab/openhab-addons/issues/12500
                     // Announcements arrive after every state change of any device, every few seconds while an
                     // appliance works, so fetching the endpoint for each of them exceeds the cloud's request limit.
-                    // Therefore the payload is used by default. For the devices the policy names it is not used at
-                    // all: their actions are fetched after the state changes of the device itself, see
+                    // Therefore the payload is used for the devices the policy does not name. For the others it is not
+                    // used at all: their actions are fetched after the state changes of the device itself, see
                     // scheduleFetchesForChangedDevices.
                     ActionsCollection announced = ActionsCollection.fromJson(event.getData());
                     for (String deviceIdentifier : announced.getDeviceIdentifiers()) {

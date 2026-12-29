@@ -75,12 +75,12 @@ public class MieleBridgeHandlerFetchActionsTest {
     }
 
     @Test
-    public void aDeviceThatLeftTheParameterOutIsNotFetching() {
+    public void aDeviceThatLeftTheParameterOutIsFetching() {
         // given:
         var bridge = bridgeWith(hoodWithoutTheParameter(DEVICE_IDENTIFIER));
 
         // when/then:
-        assertFalse(bridge.isFetchingActions(DEVICE_IDENTIFIER));
+        assertTrue(bridge.isFetchingActions(DEVICE_IDENTIFIER));
     }
 
     @Test
@@ -105,7 +105,7 @@ public class MieleBridgeHandlerFetchActionsTest {
     @Test
     public void theOptInOfOneDeviceDoesNotApplyToTheOthers() {
         // given:
-        var bridge = bridgeWith(hood(DEVICE_IDENTIFIER, true), hoodWithoutTheParameter(OTHER_DEVICE_IDENTIFIER));
+        var bridge = bridgeWith(hood(DEVICE_IDENTIFIER, true), hood(OTHER_DEVICE_IDENTIFIER, false));
 
         // when/then:
         assertTrue(bridge.isFetchingActions(DEVICE_IDENTIFIER));

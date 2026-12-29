@@ -9,7 +9,7 @@
 			<description>@text/thing-type.config.mielecloud.device.deviceIdentifier.description</description>
 		</parameter>
 		<parameter name="fetchActions" type="boolean">
-			<default>false</default>
+			<default>true</default>
 			<label>@text/thing-type.config.mielecloud.device.fetchActions.label</label>
 			<description>@text/thing-type.config.mielecloud.device.fetchActions.description</description>
 			<advanced>true</advanced>

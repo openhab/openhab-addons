@@ -463,8 +463,9 @@ public class MieleBridgeHandler extends BaseBridgeHandler
     }
 
     /**
-     * Gets whether the thing of the given device has the opt-in for fetching its actions from the REST endpoint.
-     * This is looked up whenever an announcement arrives, so a changed thing configuration takes effect at once.
+     * Gets whether there is a thing for the given device whose actions are fetched from the REST endpoint. This is
+     * looked
+     * up whenever an event arrives, so a changed thing configuration takes effect at once.
      */
     boolean isFetchingActions(String deviceIdentifier) {
         return getThing().getThings().stream().map(Thing::getHandler)

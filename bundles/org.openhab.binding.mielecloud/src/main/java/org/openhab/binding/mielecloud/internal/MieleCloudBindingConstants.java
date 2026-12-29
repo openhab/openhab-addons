@@ -140,7 +140,7 @@ public final class MieleCloudBindingConstants {
 
     /**
      * Name of the configuration parameter of a device that makes the binding fetch its actions from the REST endpoint
-     * after each actions announcement instead of using the announcement's payload.
+     * after its state changes instead of using the payload of the actions announcements. This is the default.
      */
     public static final String CONFIG_PARAM_FETCH_ACTIONS = "fetchActions";
 

@@ -103,23 +103,23 @@ All Miele cloud appliance things have the following parameters:
 | Name             | Type     | Description                                                                                                                                                                                                        |
 | ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | deviceIdentifier | required | Technical device identifier uniquely identifying the Miele appliance. Use the discovery result or the things-file template to obtain it.                                                                           |
-| fetchActions     | optional | Fetch the actions of this appliance from the Miele cloud after each state change of the appliance, instead of using the announcements of the cloud. Default is `false`. See [Fetching Actions](#fetching-actions). |
+| fetchActions     | optional | Fetch the actions of this appliance from the Miele cloud after each state change of the appliance, instead of using the announcements of the cloud. Default is `true`. See [Fetching Actions](#fetching-actions).  |
 
 ### Fetching Actions
 
 The remote control channels (for example `remote_control_can_be_started`) show what the Miele cloud announces an appliance can do right now.
 After a state change the cloud sometimes keeps announcing the old actions for a minute or more, until the next announcement arrives (see [issue #12500](https://github.com/openhab/openhab-addons/issues/12500)).
-With `fetchActions=true` the binding ignores the announcements for that appliance.
-Instead it asks the cloud for the actions two seconds after each state change of the appliance and when it first sees the appliance, and the answer is up to date.
+With `fetchActions=true`, the default, the binding ignores the announcements for that appliance.
+Instead it asks the cloud for the actions two seconds after each state change of the appliance and when it first sees the appliance.
 Changes that only tick while an appliance works, such as the temperature or the remaining time, do not count as a state change.
 Each fetch is one request from the budget described under [Binding Configuration](#binding-configuration), which keeps the last slot free for commands.
 If the budget is used up, or the request fails for a passing reason (a timeout, a connection error, an unreadable answer, HTTP 500 or 503), the fetch is tried again as soon as the budget allows it, with at most three requests in all. A refusal by the budget does not count.
-Turn it on only for an appliance whose remote control channels you rely on and which shows outdated values.
-Without it the binding uses the announcements as they are and sends no request.
+Set `fetchActions=false` for an appliance whose remote control channels you do not rely on.
+The binding then uses the announcements as they are and sends no request for it, which leaves more of the budget to the others.
 
 ```java
 Bridge mielecloud:account:home [ email="me@openhab.org" ] {
-    Thing oven Oven "Oven" [ deviceIdentifier="000123456789", fetchActions=true ]
+    Thing oven Oven "Oven" [ deviceIdentifier="000123456789", fetchActions=false ]
 }
 ```
 

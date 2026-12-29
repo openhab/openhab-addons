@@ -63,7 +63,7 @@ public interface MieleWebservice extends AutoCloseable {
      * device, the actions announced via SSE are ignored for it and its actions are fetched from the REST endpoint (see
      * {@link #fetchActions(String)}) a moment after each state change of the device and when it is seen for the first
      * time, which costs a request from the budget. A fetch that is refused by the budget or fails for a passing
-     * reason is tried again, a few times. Otherwise (the default) the payload of the announcement is used directly.
+     * reason is tried again, a few times. Otherwise the payload of the announcement is used directly.
      *
      * @param policy Takes a device ID and returns whether to fetch the actions of that device.
      */
