@@ -1653,7 +1653,10 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             String previous = getString(lastWakeupReason.getAndSet(newVal));
             changed |= !previous.isEmpty() && !previous.equals(newVal);
             if (changed) {
-                postEvent(reason.toUpperCase(Locale.ROOT), true);
+                String event = reason.toUpperCase(Locale.ROOT);
+                // the Plus Smoke also sends alarm/alarm_test as NotifyEvent, which already triggered the channel
+                boolean force = !ALARM_TYPE_ALARM.equals(event) && !ALARM_TYPE_ALARM_TEST.equals(event);
+                postEvent(event, force);
             }
             updated |= changed;
         }

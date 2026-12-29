@@ -190,7 +190,7 @@ class ShellyBaseHandlerCacheWarmupTest {
 
         handler.updateWakeupReason(List.of("alarm"));
         handler.updateWakeupReason(List.of("alarm"));
-        verify(handler, times(1)).postEvent("ALARM", true);
+        verify(handler, times(1)).postEvent("ALARM", false);
 
         handler.updateWakeupReason(List.of("sensor"));
         verify(handler, times(1)).postEvent("SENSOR", true);
