@@ -27,7 +27,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.hue.internal.api.dto.clip2.Resource;
-import org.openhab.binding.hue.internal.api.dto.clip2.Resources;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Channel;
@@ -41,6 +40,8 @@ import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 import org.openhab.core.types.UnDefType;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 /**
  * Tests for the initial state of the scene channel of {@link Clip2ThingHandler}.
@@ -78,42 +79,59 @@ class Clip2ThingHandlerSceneTest {
         handler.initialize();
     }
 
-    private Resource scene(String name, String active) {
-        Resource resource = GSON.fromJson("{\"type\":\"scene\",\"id\":\"" + name + "\",\"metadata\":{\"name\":\"" + name
-                + "\"},\"group\":{\"rid\":\"" + ROOM_ID + "\",\"rtype\":\"room\"},\"status\":{\"active\":\"" + active
-                + "\"}}", Resource.class);
+    /**
+     * Load the first resource from the given test JSON payload file.
+     */
+    private JsonObject load(String fileName) throws IOException {
+        String json = Files.readString(Path.of("src/test/resources", fileName + ".json"));
+        return JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("data").get(0).getAsJsonObject();
+    }
+
+    private Resource toResource(JsonObject json) {
+        Resource resource = GSON.fromJson(json, Resource.class);
         assertNotNull(resource);
         return resource;
     }
 
     /**
-     * Load the "Natural light" smart scene from smart_scene.json, where it is inactive, and apply the given state.
+     * Load the "Energize" scene, move it to the room of the smart scene, and add the given status, which is missing in
+     * the file.
+     */
+    private Resource scene(String active) throws IOException {
+        JsonObject status = new JsonObject();
+        status.addProperty("active", active);
+        JsonObject scene = load("scene");
+        scene.getAsJsonObject("group").addProperty("rid", ROOM_ID);
+        scene.add("status", status);
+        return toResource(scene);
+    }
+
+    /**
+     * Load the "Natural light" smart scene and apply the given state.
      */
     private Resource smartScene(String state) throws IOException {
-        String json = Files.readString(Path.of("src/test/resources/smart_scene.json"));
-        Resources resources = GSON.fromJson(json.replace("\"state\": \"inactive\"", "\"state\": \"" + state + "\""),
-                Resources.class);
-        assertNotNull(resources);
-        return resources.getResources().get(0);
+        JsonObject smartScene = load("smart_scene");
+        smartScene.addProperty("state", state);
+        return toResource(smartScene);
     }
 
     @Test
     void testActiveSmartSceneIsShown() throws IOException {
-        handler.updateSceneContributors(List.of(scene("Relax", "inactive"), smartScene("active")));
+        handler.updateSceneContributors(List.of(scene("inactive"), smartScene("active")));
 
         verify(callback).stateUpdated(SCENE_CHANNEL_UID, new StringType("Natural light"));
     }
 
     @Test
     void testActiveNormalSceneIsPreferredOverActiveSmartScene() throws IOException {
-        handler.updateSceneContributors(List.of(smartScene("active"), scene("Relax", "static")));
+        handler.updateSceneContributors(List.of(smartScene("active"), scene("static")));
 
-        verify(callback).stateUpdated(SCENE_CHANNEL_UID, new StringType("Relax"));
+        verify(callback).stateUpdated(SCENE_CHANNEL_UID, new StringType("Energize"));
     }
 
     @Test
     void testNoActiveSceneIsUndefined() throws IOException {
-        handler.updateSceneContributors(List.of(scene("Relax", "inactive"), smartScene("inactive")));
+        handler.updateSceneContributors(List.of(scene("inactive"), smartScene("inactive")));
 
         verify(callback).stateUpdated(SCENE_CHANNEL_UID, UnDefType.UNDEF);
         verify(callback, never()).stateUpdated(any(), any(StringType.class));
