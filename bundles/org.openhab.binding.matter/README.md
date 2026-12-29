@@ -454,6 +454,18 @@ ON, OFF and 0% brightness commands to lights use the device's ON or OFF transiti
 openHAB writes its Device Default Transition Time to the device when it connects.
 This replaces any change made by another controller while openHAB was disconnected.
 
+## Time Synchronization
+
+openHAB automatically sets the clock of devices that support the Matter Time Synchronization cluster.
+Devices that also support time zones get the time zone configured in the openHAB regional settings, including upcoming daylight saving changes.
+
+The time is sent when a device connects, when it reports that it lost its time, once a day, after a daylight saving change, and when the time zone of openHAB changes.
+Battery-powered devices that sleep most of the time are updated when they wake up.
+Only devices that were added as a Thing are updated.
+A device can ignore the time from openHAB if it has a time source it prefers.
+
+Make sure that the clock of the openHAB host is correct, for example by using NTP.
+
 ## Door Lock Management
 
 Matter door locks support user and credential management directly from openHAB.
