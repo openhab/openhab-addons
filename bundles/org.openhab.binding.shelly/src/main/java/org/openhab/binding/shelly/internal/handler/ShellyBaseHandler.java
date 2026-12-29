@@ -149,6 +149,8 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     private volatile boolean stopping = false;
     private final AtomicInteger vibrationFilter = new AtomicInteger();
     private final AtomicReference<String> lastWakeupReason = new AtomicReference<>("");
+    static final int ALARM_REPORT_WINDOW_SEC = 30; // max. delay between event and wakeup reason of the same alarm
+    private final AtomicReference<@Nullable AlarmReport> lastAlarmReport = new AtomicReference<>();
     private volatile boolean updateMarkerSet;
 
     // Scheduler
@@ -1194,6 +1196,28 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         }
     }
 
+    @Override
+    public void reportAlarm(String event, boolean fromWakeup) {
+        AlarmReport report = new AlarmReport(event, fromWakeup, now());
+        // A matched pair is dropped, so the next report counts as a new alarm
+        AlarmReport previous = lastAlarmReport.getAndUpdate(last -> report.isSameAlarm(last) ? null : report);
+        if (report.isSameAlarm(previous)) {
+            logger.debug("{}: {} was already reported, ignore", thingName, event);
+            return;
+        }
+        postEvent(event, true);
+    }
+
+    record AlarmReport(String event, boolean fromWakeup, double timestamp) {
+        /**
+         * Two reports from the same source are always separate alarms.
+         */
+        boolean isSameAlarm(@Nullable AlarmReport other) {
+            return other != null && fromWakeup != other.fromWakeup && event.equals(other.event)
+                    && Math.abs(timestamp - other.timestamp) <= ALARM_REPORT_WINDOW_SEC;
+        }
+    }
+
     static boolean isAlarmEvent(String event) {
         return !NON_ALARM_EVENTS.contains(event.toUpperCase(Locale.ROOT));
     }
@@ -1654,9 +1678,12 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             changed |= !previous.isEmpty() && !previous.equals(newVal);
             if (changed) {
                 String event = reason.toUpperCase(Locale.ROOT);
-                // the Plus Smoke also sends alarm/alarm_test as NotifyEvent, which already triggered the channel
-                boolean force = !ALARM_TYPE_ALARM.equals(event) && !ALARM_TYPE_ALARM_TEST.equals(event);
-                postEvent(event, force);
+                if (ALARM_TYPE_ALARM.equals(event) || ALARM_TYPE_ALARM_TEST.equals(event)) {
+                    // the Plus Smoke also sends these as NotifyEvent
+                    reportAlarm(event, true);
+                } else {
+                    postEvent(event, true);
+                }
             }
             updated |= changed;
         }

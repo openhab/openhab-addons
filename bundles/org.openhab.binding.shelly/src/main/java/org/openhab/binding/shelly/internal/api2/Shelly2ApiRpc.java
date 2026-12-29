@@ -768,11 +768,11 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                     break;
                 case SHELLY2_EVENT_SMOKE_ALARM:
                     logger.debug("{}: Smoke alarm triggered", thingName);
-                    getThing().postEvent(ALARM_TYPE_ALARM, true);
+                    getThing().reportAlarm(ALARM_TYPE_ALARM, false);
                     break;
                 case SHELLY2_EVENT_SMOKE_ALARM_TEST:
                     logger.debug("{}: Smoke alarm test", thingName);
-                    getThing().postEvent(ALARM_TYPE_ALARM_TEST, true);
+                    getThing().reportAlarm(ALARM_TYPE_ALARM_TEST, false);
                     break;
                 case SHELLY2_EVENT_SMOKE_ALARM_OFF:
                     logger.debug("{}: Smoke alarm cleared", thingName);

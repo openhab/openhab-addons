@@ -105,6 +105,15 @@ public interface ShellyThingInterface {
 
     void postEvent(String event, boolean force);
 
+    /**
+     * Post an alarm which the device reports twice, as event and as wakeup reason, in either order. Only the first of
+     * both reports triggers the alarm channel.
+     *
+     * @param event Alarm message
+     * @param fromWakeup true: reported as wakeup reason, false: reported as event
+     */
+    void reportAlarm(String event, boolean fromWakeup);
+
     void triggerChannel(String group, String channelID, String event);
 
     void triggerButton(String group, int idx, String value);

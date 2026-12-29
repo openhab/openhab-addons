@@ -107,14 +107,14 @@ public class Shelly2FloodNotifyEventTest {
     void smokeAlarmTestPostsAlarmTest() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(componentEventJson("smoke:0", "alarm_test"));
-        verify(f.thing).postEvent(ALARM_TYPE_ALARM_TEST, true);
+        verify(f.thing).reportAlarm(ALARM_TYPE_ALARM_TEST, false);
     }
 
     @Test
     void smokeAlarmPostsAlarm() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(componentEventJson("smoke:0", "alarm"));
-        verify(f.thing).postEvent(ALARM_TYPE_ALARM, true);
+        verify(f.thing).reportAlarm(ALARM_TYPE_ALARM, false);
     }
 
     @Test
