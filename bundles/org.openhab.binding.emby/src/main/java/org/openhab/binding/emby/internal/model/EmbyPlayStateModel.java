@@ -86,14 +86,30 @@ public class EmbyPlayStateModel {
         return (item != null) ? item.getName() : "";
     }
 
+    /**
+     * Series name for episodes; otherwise the item name (movie, song, live TV).
+     */
+    public String getShowTitle() {
+        final EmbyNowPlayingItem item = this.nowPlayingItem;
+        if (item == null) {
+            return "";
+        }
+        String seriesName = item.getSeriesName();
+        return seriesName.isEmpty() ? item.getName() : seriesName;
+    }
+
+    public boolean isStopped() {
+        return nowPlayingItem == null;
+    }
+
     public BigDecimal getNowPlayingTime() {
         final EmbyPlayState state = this.playState;
         return (state != null) ? state.getPositionTicks() : BigDecimal.ZERO;
     }
 
-    public BigDecimal getNowPlayingTotalTime() {
+    public @Nullable BigDecimal getNowPlayingTotalTime() {
         final EmbyNowPlayingItem item = this.nowPlayingItem;
-        return (item != null) ? item.getRunTimeTicks() : BigDecimal.ZERO;
+        return (item != null) ? item.getRunTimeTicks() : null;
     }
 
     public String getNowPlayingMediaType() {
@@ -114,11 +130,11 @@ public class EmbyPlayStateModel {
         final EmbyNowPlayingItem item = this.nowPlayingItem;
 
         BigDecimal positionTicks = (state != null) ? state.getPositionTicks() : BigDecimal.ZERO;
-        BigDecimal runTimeTicks = (item != null) ? item.getRunTimeTicks() : BigDecimal.ZERO;
+        BigDecimal runTimeTicks = (item != null) ? item.getRunTimeTicks() : null;
 
         logger.debug("The play state position is {}", positionTicks);
 
-        if (BigDecimal.ZERO.equals(runTimeTicks)) {
+        if (runTimeTicks == null || BigDecimal.ZERO.equals(runTimeTicks)) {
             return BigDecimal.ZERO;
         }
         return positionTicks.divide(runTimeTicks, 2, RoundingMode.HALF_UP);
@@ -163,15 +179,16 @@ public class EmbyPlayStateModel {
         return supportsRemoteControl;
     }
 
-    public URI getPrimaryImageURL(String embyHost, int embyPort, String embyType, String maxWidth, String maxHeight)
-            throws URISyntaxException {
-        logger.debug("Received an image URL request for: {} , port: {}, type: {}, max: {}/{} , percentPlayed: {}",
-                embyHost, embyPort, embyType, maxWidth, maxHeight, getPercentPlayed());
+    public URI getPrimaryImageURL(String embyHost, int embyPort, String embyType, String maxWidth, String maxHeight,
+            boolean useHttps) throws URISyntaxException {
+        logger.debug("Received an image URL request for: {} , port: {}, type: {}, max: {}/{}", embyHost, embyPort,
+                embyType, maxWidth, maxHeight);
 
+        final String scheme = useHttps ? "https" : "http";
         final EmbyNowPlayingItem item = this.nowPlayingItem;
         if (item == null) {
             // no media playing → special URI
-            return new URI("http", null, "NotPlaying", 8096, null, null, null);
+            return new URI(scheme, null, "NotPlaying", 8096, null, null, null);
         }
 
         // build path based on media type
@@ -186,6 +203,6 @@ public class EmbyPlayStateModel {
 
         query.append("MaxHeight=").append(maxHeight).append("&");
 
-        return new URI("http", null, embyHost, embyPort, imagePath, query.toString(), null);
+        return new URI(scheme, null, embyHost, embyPort, imagePath, query.toString(), null);
     }
 }
