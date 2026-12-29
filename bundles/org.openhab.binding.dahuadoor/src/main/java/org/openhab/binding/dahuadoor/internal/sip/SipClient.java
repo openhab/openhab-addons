@@ -655,7 +655,9 @@ public class SipClient implements SipListener {
             cancelAnsweringTimeout();
             currentCallerId = callerId;
             inviteRequest = request;
-            inviteLocalTag = UUID.randomUUID().toString().substring(0, 8);
+            String requestTag = request.getHeader(ToHeader.NAME) instanceof ToHeader toHeader ? toHeader.getTag()
+                    : null;
+            inviteLocalTag = requestTag != null ? requestTag : UUID.randomUUID().toString().substring(0, 8);
             inviteServerTransaction = serverTransaction;
             byte[] inviteSdpRaw = request.getRawContent();
             currentInviteSdp = inviteSdpRaw != null && inviteSdpRaw.length > 0
