@@ -572,6 +572,7 @@ public class HueLightHandler extends BaseThingHandler implements HueLightActions
         if (handler != null) {
             FullLight light = handler.getLightById(lightId);
             if (light != null) {
+                lastFullLight = null;
                 onLightStateChanged(light);
             }
         }
