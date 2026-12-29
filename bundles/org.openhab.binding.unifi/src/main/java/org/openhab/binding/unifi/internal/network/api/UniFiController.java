@@ -133,6 +133,7 @@ public class UniFiController {
             refreshWlans(sites, target, parser);
             refreshDevices(sites, target, previous, parser);
             refreshClients(sites, target, parser);
+            target.keepClientIpAddressesOf(previous);
             refreshInsights(sites, target, parser);
             refreshVouchers(sites, target, parser);
             cache = target;

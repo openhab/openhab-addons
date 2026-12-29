@@ -66,6 +66,24 @@ abstract class UniFiCache<T extends @Nullable HasId> {
         map.clear();
     }
 
+    /**
+     * Keeps the ids the previous cache knows for keys with the given prefix, except for keys that now belong to another
+     * object and for objects that now have another value for the prefix.
+     */
+    final void keepIdsOf(final UniFiCache<T> previous, final Prefix prefix) {
+        final String keyPrefix = key(prefix, "");
+        previous.mapToId.forEach((key, id) -> {
+            if (key.startsWith(keyPrefix)) {
+                final @Nullable T value = map.get(id);
+                final String suffix = value == null ? null : getSuffix(value, prefix);
+
+                if (suffix == null || suffix.isBlank()) {
+                    mapToId.putIfAbsent(key, id);
+                }
+            }
+        });
+    }
+
     public final @Nullable T get(final @Nullable String cid) {
         final @Nullable T value;
 
