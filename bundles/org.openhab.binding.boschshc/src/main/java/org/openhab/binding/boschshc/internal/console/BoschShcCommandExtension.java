@@ -81,12 +81,12 @@ public class BoschShcCommandExtension extends AbstractConsoleCommandExtension im
      * <code>src/main/java/org/openhab/binding/boschshc/internal/services</code>.
      */
     List<String> getAllBoschShcServices() {
-        return List.of("airqualitylevel", "alarm", "batterylevel", "binaryswitch", "bypass", "cameranotification",
-                "childlock", "childprotection", "communicationquality", "displaydirection",
-                "displayedtemperatureconfiguration", "hsbcoloractuator", "humiditylevel", "illuminance",
-                "impulseswitch", "intrusion", "keypad", "latestmotion", "multilevelswitch", "powermeter", "powerswitch",
-                "presence", "privacymode", "roomclimatecontrol", "shuttercontact", "shuttercontrol", "silentmode",
-                "smokedetectorcheck", "temperaturelevel", "temperatureoffset", "userstate", "valvetappet",
+        return List.of("airqualitylevel", "alarm", "batterylevel", "binaryswitch", "bypass", "cameraambientlight",
+                "camerafrontlight", "cameranotification", "childlock", "childprotection", "communicationquality",
+                "displaydirection", "displayedtemperatureconfiguration", "hsbcoloractuator", "humiditylevel",
+                "illuminance", "impulseswitch", "intrusion", "keypad", "latestmotion", "multilevelswitch", "powermeter",
+                "powerswitch", "presence", "privacymode", "roomclimatecontrol", "shuttercontact", "shuttercontrol",
+                "silentmode", "smokedetectorcheck", "temperaturelevel", "temperatureoffset", "userstate", "valvetappet",
                 "vibrationsensor", "waterleakagesensor", "waterleakagesensorcheck", "waterleakagesensortilt");
     }
 

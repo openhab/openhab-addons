@@ -26,6 +26,7 @@ Binding for Bosch Smart Home devices.
     - [Relay](#relay)
     - [Security Camera 360](#security-camera-360)
     - [Security Camera Eyes](#security-camera-eyes)
+    - [Eyes Outdoor Camera II](#eyes-outdoor-camera-ii)
     - [Intrusion Detection System](#intrusion-detection-system)
     - [Smart Bulb](#smart-bulb)
     - [Smoke Detector](#smoke-detector)
@@ -355,6 +356,19 @@ Outdoor security camera with motion detection and light.
 | ------------------- | -------------------- | :------: | ------------------------------------------------------------------ |
 | privacy-mode        | Switch               | yes      | If privacy mode is enabled, the camera is disabled and vice versa. |
 | camera-notification | Switch               | yes      | Enables or disables notifications for the camera.                  |
+
+### Eyes Outdoor Camera II
+
+Second generation outdoor security camera with ambient light and front light.
+
+**Thing Type ID**: `eyes-outdoor-camera-2`
+
+| Channel ID          | Item Type | Writable | Description                                                        |
+| ------------------- | ----------| :------: | ------------------------------------------------------------------ |
+| privacy-mode        | Switch    | yes      | If privacy mode is enabled, the camera is disabled and vice versa. |
+| camera-notification | Switch    | yes      | Enables or disables notifications for the camera.                  |
+| ambient-light       | Switch    | yes      | Channel to switch the ambient light of the camera on or off.       |
+| front-light         | Switch    | yes      | Channel to switch the front light of the camera on or off.         |
 
 ### Intrusion Detection System
 

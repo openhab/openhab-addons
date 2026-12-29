@@ -442,6 +442,26 @@
 
 	</thing-type>
 
+	<thing-type id="eyes-outdoor-camera-2">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="shc"/>
+		</supported-bridge-type-refs>
+
+		<label>Eyes Outdoor Camera II</label>
+		<description>Second generation outdoor security camera with ambient light and front light.</description>
+		<semantic-equipment-tag>Camera</semantic-equipment-tag>
+
+		<channels>
+			<channel id="privacy-mode" typeId="privacy-mode"/>
+			<channel id="camera-notification" typeId="camera-notification"/>
+			<channel id="ambient-light" typeId="ambient-light"/>
+			<channel id="front-light" typeId="front-light"/>
+		</channels>
+
+		<config-description-ref uri="thing-type:boschshc:device"/>
+
+	</thing-type>
+
 	<thing-type id="intrusion-detection-system">
 		<supported-bridge-type-refs>
 			<bridge-type-ref id="shc"/>
@@ -1242,6 +1262,30 @@
 			<options>
 				<option value="ON">Setpoint</option>
 				<option value="OFF">Measured</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="ambient-light">
+		<item-type>Switch</item-type>
+		<label>Ambient Light</label>
+		<description>Channel to switch the ambient light of the camera on or off.</description>
+		<state>
+			<options>
+				<option value="ON">On</option>
+				<option value="OFF">Off</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="front-light">
+		<item-type>Switch</item-type>
+		<label>Front Light</label>
+		<description>Channel to switch the front light of the camera on or off.</description>
+		<state>
+			<options>
+				<option value="ON">On</option>
+				<option value="OFF">Off</option>
 			</options>
 		</state>
 	</channel-type>
