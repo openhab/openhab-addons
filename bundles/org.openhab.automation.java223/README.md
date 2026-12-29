@@ -219,6 +219,7 @@ Be careful though, do not use the variable names `items`, `things`, or `actions`
 As a reference or example, in the Java223Script helper abstract class, the following variables are used for them:  `_items`, `_things`, `_actions`.
 
 **Note about the generated member names**: the item names and the thing UIDs are used as Java member names in the generated classes, so they are sanitized to always remain valid Java identifiers.
+A name is also adjusted when it would collide with an existing member of the generated class (like `itemRegistry` in the `Items` class), with a method inherited from `Object` (like `getClass`), or with a Java keyword (like `class` or `_`): in that case, a trailing underscore is appended to the name.
 
 **Tip: all your scripts, _including libraries_, can extend the `Java223Script` class.
 This way they will automatically obtain easy access to all openHAB inputs, to some shortcuts, etc.**

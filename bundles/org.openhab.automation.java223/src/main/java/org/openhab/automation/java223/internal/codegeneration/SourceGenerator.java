@@ -92,13 +92,41 @@ public class SourceGenerator {
     /**
      * The Java reserved keywords and literals. Such a name cannot be used as a member name in the generated source
      * code, so it has to be sanitized.
+     * <p>
+     * The underscore alone is a reserved keyword since Java 9, and cannot be used as an identifier anymore.
      */
-    private static final Set<String> JAVA_RESERVED_KEYWORDS = Set.of("abstract", "assert", "boolean", "break", "byte",
-            "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends",
-            "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface",
-            "long", "native", "new", "package", "private", "protected", "public", "return", "short", "static",
-            "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void",
-            "volatile", "while", "true", "false", "null");
+    private static final Set<String> JAVA_RESERVED_KEYWORDS = Set.of("_", "abstract", "assert", "boolean", "break",
+            "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum",
+            "extends", "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
+            "interface", "long", "native", "new", "package", "private", "protected", "public", "return", "short",
+            "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try",
+            "void", "volatile", "while", "true", "false", "null");
+
+    /**
+     * The names of the methods inherited from {@link Object}: an accessor generated with one of those names would
+     * override the inherited method, which is either forbidden (the method is final) or incompatible (the return
+     * types do not match).
+     * <p>
+     * The list is computed from the {@link Object} class itself, as it is the only reliable way to know the members
+     * inherited by every generated class.
+     */
+    private static final Set<String> INHERITED_OBJECT_MEMBERS = Stream
+            .concat(Stream.of(Object.class.getDeclaredMethods()), Stream.of(Object.class.getMethods()))
+            .map(Method::getName).collect(Collectors.toUnmodifiableSet());
+
+    /**
+     * The names which cannot be used by the generated {@code Items} class: the members it declares itself (see
+     * {@code Items.ftl}) and the members it inherits from {@link Object}.
+     */
+    protected static final Set<String> ITEMS_RESERVED_NAMES = reservedNames(INHERITED_OBJECT_MEMBERS, "itemRegistry",
+            "getItem");
+
+    /**
+     * The names which cannot be used by the generated {@code Things} class: the members it declares itself (see
+     * {@code Things.ftl}) and the members it inherits from {@link Object}.
+     */
+    protected static final Set<String> THINGS_RESERVED_NAMES = reservedNames(INHERITED_OBJECT_MEMBERS, "things",
+            "getThing");
 
     Configuration cfg = new Configuration(Configuration.VERSION_2_3_32);
 
@@ -596,8 +624,9 @@ public class SourceGenerator {
         context.put("itemImports",
                 items.stream().map(item -> item.getClass().getCanonicalName()).collect(Collectors.toSet()));
         // the item names are used as Java member names, so they have to be sanitized
-        Map<String, String> sanitizedNames = buildSanitizedNames(items.stream().map(Item::getName).toList());
-        context.put("sanitizedName", createSanitizedNameFunction(sanitizedNames));
+        Map<String, String> sanitizedNames = buildSanitizedNames(items.stream().map(Item::getName).toList(),
+                ITEMS_RESERVED_NAMES);
+        context.put("sanitizedName", createSanitizedNameFunction(sanitizedNames, ITEMS_RESERVED_NAMES));
         // the labels are inserted inside Java comments, so they have to be sanitized too
         context.put("sanitizedComment", createSanitizedCommentFunction());
 
@@ -629,8 +658,8 @@ public class SourceGenerator {
 
         // the thing UIDs are used as Java member names, so they have to be sanitized
         Map<String, String> sanitizedNames = buildSanitizedNames(
-                things.stream().map(thing -> thing.getUID().toString()).toList());
-        context.put("sanitizedName", createSanitizedNameFunction(sanitizedNames));
+                things.stream().map(thing -> thing.getUID().toString()).toList(), THINGS_RESERVED_NAMES);
+        context.put("sanitizedName", createSanitizedNameFunction(sanitizedNames, THINGS_RESERVED_NAMES));
         // the labels are inserted inside Java comments, so they have to be sanitized too
         context.put("sanitizedComment", createSanitizedCommentFunction());
 
@@ -656,10 +685,12 @@ public class SourceGenerator {
      * covers the {@code :} and {@code -} characters found in thing UIDs.</li>
      * <li>If the resulting name starts with a digit, an underscore is prepended, as a Java identifier cannot start
      * with a digit.</li>
-     * <li>If the resulting name is a Java reserved keyword or literal, a trailing underscore is appended.</li>
+     * <li>If the resulting name is a Java reserved keyword or literal, a trailing underscore is appended. Note that
+     * the underscore alone is a reserved keyword since Java 9.</li>
      * </ul>
      * Note that this method does not guarantee the uniqueness of the returned name: two distinct names may sanitize
-     * to the same value. Use {@link #buildSanitizedNames(Collection)} to get collision-free names.
+     * to the same value, and the returned name may clash with an existing member of the generated class. Use
+     * {@link #buildSanitizedNames(Collection, Set)} to get collision-free names.
      *
      * @param name The name to sanitize
      * @return A name which can be used as a Java member name
@@ -671,7 +702,7 @@ public class SourceGenerator {
             builder.append(Character.isLetterOrDigit(c) || c == '_' ? c : '_');
         }
         if (builder.isEmpty()) {
-            return "_";
+            builder.append('_');
         }
         if (Character.isDigit(builder.charAt(0))) {
             builder.insert(0, '_');
@@ -704,47 +735,79 @@ public class SourceGenerator {
     /**
      * Computes a collision-free Java member name for each of the given names.
      * <p>
-     * Names are sanitized with {@link #sanitizeNameToJava(String)}. When two different names sanitize to the same
-     * value, a numeric suffix ({@code _2}, {@code _3}, ...) is appended to the colliding ones, so that the generated
-     * code stays valid and every name remains accessible.
+     * Names are sanitized with {@link #sanitizeNameToJava(String)}. A name which is already used by the generated
+     * class (a member declared by this class, or a member inherited from {@link Object}) gets a trailing underscore.
+     * A name which is already allocated to another name gets a numeric suffix ({@code _2}, {@code _3}, ...). This
+     * way, the generated code stays valid and every name remains accessible.
      *
      * @param names The original names, in the order they must be processed
+     * @param reservedNames The names which cannot be allocated, because the generated class already uses them
      * @return A map of original name to unique Java member name
      */
-    protected static Map<String, String> buildSanitizedNames(Collection<String> names) {
+    protected static Map<String, String> buildSanitizedNames(Collection<String> names, Set<String> reservedNames) {
         Map<String, String> sanitizedNames = new LinkedHashMap<>();
-        Set<String> usedNames = new HashSet<>();
+        Set<String> allocatedNames = new HashSet<>();
         for (String name : names) {
             // the same name may be provided several times (for example when two registries hold the same object): in
             // that case, the name computed during the first occurrence must be kept
             if (sanitizedNames.containsKey(name)) {
                 continue;
             }
-            String base = sanitizeNameToJava(name);
+            String base = sanitizeSingleName(name, reservedNames);
             String candidate = base;
             int counter = 2;
-            while (!usedNames.add(candidate)) {
+            while (reservedNames.contains(candidate) || allocatedNames.contains(candidate)) {
                 candidate = base + "_" + counter++;
             }
+            allocatedNames.add(candidate);
             sanitizedNames.put(name, candidate);
         }
         return sanitizedNames;
     }
 
     /**
+     * Computes the Java member name of a single name, without taking the other names into account.
+     *
+     * @param name The name to sanitize
+     * @param reservedNames The names which cannot be allocated, because the generated class already uses them
+     * @return The sanitized name
+     */
+    private static String sanitizeSingleName(String name, Set<String> reservedNames) {
+        String sanitized = sanitizeNameToJava(name);
+        // the generated class already uses this name: a trailing underscore makes it different
+        return reservedNames.contains(sanitized) ? sanitized + "_" : sanitized;
+    }
+
+    /**
+     * Builds the set of the names which cannot be allocated to the members generated for the items or the things.
+     *
+     * @param inheritedMembers The names of the members inherited from {@link Object}
+     * @param declaredMembers The names of the members declared by the generated class
+     * @return The reserved names
+     */
+    private static Set<String> reservedNames(Set<String> inheritedMembers, String... declaredMembers) {
+        Set<String> reservedNames = new HashSet<>(inheritedMembers);
+        reservedNames.addAll(List.of(declaredMembers));
+        return Set.copyOf(reservedNames);
+    }
+
+    /**
      * Creates the template function used by the templates to retrieve the sanitized (and unique) Java member name
      * matching an original name.
      *
-     * @param sanitizedNames The map computed by {@link #buildSanitizedNames(Collection)}
+     * @param sanitizedNames The map computed by {@link #buildSanitizedNames(Collection, Set)}
+     * @param reservedNames The names which cannot be allocated, because the generated class already uses them
      * @return The template method, to be exposed to the template under the {@code sanitizedName} name
      */
-    private static TemplateMethodModelEx createSanitizedNameFunction(Map<String, String> sanitizedNames) {
+    private static TemplateMethodModelEx createSanitizedNameFunction(Map<String, String> sanitizedNames,
+            Set<String> reservedNames) {
         @SuppressWarnings("unchecked")
         TemplateMethodModelEx tmm = (args) -> {
             Object argument = ((List<Object>) args).getFirst();
             String name = extractName(argument);
             // fall back on a plain sanitization if the name is unknown, to never generate an invalid identifier
-            return sanitizedNames.getOrDefault(name, sanitizeNameToJava(name));
+            String sanitizedName = sanitizedNames.get(name);
+            return sanitizedName != null ? sanitizedName : sanitizeSingleName(name, reservedNames);
         };
         return tmm;
     }

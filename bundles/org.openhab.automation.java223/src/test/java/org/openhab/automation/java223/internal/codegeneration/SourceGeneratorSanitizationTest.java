@@ -39,12 +39,17 @@ public class SourceGeneratorSanitizationTest {
      * The complete list of the Java reserved keywords (JLS 3.9) and literals (JLS 3.10). None of them can be used as
      * a member name.
      */
-    private static final List<String> JAVA_RESERVED_KEYWORDS = List.of("abstract", "assert", "boolean", "break", "byte",
-            "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends",
-            "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface",
-            "long", "native", "new", "package", "private", "protected", "public", "return", "short", "static",
-            "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try", "void",
-            "volatile", "while", "true", "false", "null");
+    private static final List<String> JAVA_RESERVED_KEYWORDS = List.of("_", "abstract", "assert", "boolean", "break",
+            "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum",
+            "extends", "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int",
+            "interface", "long", "native", "new", "package", "private", "protected", "public", "return", "short",
+            "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "try",
+            "void", "volatile", "while", "true", "false", "null");
+
+    /**
+     * No name is reserved when the sanitization is tested alone.
+     */
+    private static final Set<String> NO_RESERVED_NAME = Set.of();
 
     @Test
     public void validNameIsNotModified() {
@@ -68,14 +73,17 @@ public class SourceGeneratorSanitizationTest {
         assertEquals("_42", SourceGenerator.sanitizeNameToJava("42"));
     }
 
+    /**
+     * An empty name cannot be used as is, and the underscore alone is a reserved keyword since Java 9.
+     */
     @Test
-    public void emptyNameIsSanitizedToUnderscore() {
-        assertEquals("_", SourceGenerator.sanitizeNameToJava(""));
+    public void emptyNameIsSanitizedToUnderscores() {
+        assertEquals("__", SourceGenerator.sanitizeNameToJava(""));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "class", "int", "new", "static", "public", "true", "false", "null", "while", "package",
-            "this", "void", "enum", "instanceof" })
+    @ValueSource(strings = { "_", "class", "int", "new", "static", "public", "true", "false", "null", "while",
+            "package", "this", "void", "enum", "instanceof" })
     public void reservedKeywordsAreSuffixedByUnderscore(String keyword) {
         assertEquals(keyword + "_", SourceGenerator.sanitizeNameToJava(keyword));
     }
@@ -153,7 +161,7 @@ public class SourceGeneratorSanitizationTest {
     @Test
     public void collidingNamesGetAUniqueSuffix() {
         Map<String, String> sanitizedNames = SourceGenerator
-                .buildSanitizedNames(List.of("my-item", "my_item", "my.item", "other"));
+                .buildSanitizedNames(List.of("my-item", "my_item", "my.item", "other"), NO_RESERVED_NAME);
 
         assertEquals("my_item", sanitizedNames.get("my-item"));
         assertEquals("my_item_2", sanitizedNames.get("my_item"));
@@ -164,7 +172,7 @@ public class SourceGeneratorSanitizationTest {
     @Test
     public void collidingNamesDoNotProduceDuplicates() {
         Map<String, String> sanitizedNames = SourceGenerator
-                .buildSanitizedNames(List.of("a-b", "a_b", "a b", "a.b", "a:b"));
+                .buildSanitizedNames(List.of("a-b", "a_b", "a b", "a.b", "a:b"), NO_RESERVED_NAME);
 
         Set<String> values = Set.copyOf(sanitizedNames.values());
         assertEquals(sanitizedNames.size(), values.size(), "All the sanitized names must be unique");
@@ -177,7 +185,8 @@ public class SourceGeneratorSanitizationTest {
 
     @Test
     public void reservedKeywordCollisionIsAlsoResolved() {
-        Map<String, String> sanitizedNames = SourceGenerator.buildSanitizedNames(List.of("class", "class_", "class"));
+        Map<String, String> sanitizedNames = SourceGenerator.buildSanitizedNames(List.of("class", "class_", "class"),
+                NO_RESERVED_NAME);
 
         assertEquals("class_", sanitizedNames.get("class"));
         assertEquals("class__2", sanitizedNames.get("class_"));
@@ -191,10 +200,62 @@ public class SourceGeneratorSanitizationTest {
     @Test
     public void duplicatedNamesKeepTheFirstComputedName() {
         Map<String, String> sanitizedNames = SourceGenerator
-                .buildSanitizedNames(List.of("my_item", "other_item", "my_item", "my_item"));
+                .buildSanitizedNames(List.of("my_item", "other_item", "my_item", "my_item"), NO_RESERVED_NAME);
 
         assertEquals(2, sanitizedNames.size());
         assertEquals("my_item", sanitizedNames.get("my_item"));
         assertEquals("other_item", sanitizedNames.get("other_item"));
+    }
+
+    /**
+     * A name which is already used by the generated class cannot be allocated: the generated member would either be
+     * a duplicate of an existing field, or would override an inherited method.
+     */
+    @Test
+    public void reservedNamesAreNeverAllocated() {
+        Map<String, String> sanitizedNames = SourceGenerator.buildSanitizedNames(
+                List.of("itemRegistry", "getClass", "toString", "my_item"), SourceGenerator.ITEMS_RESERVED_NAMES);
+
+        assertEquals("itemRegistry_", sanitizedNames.get("itemRegistry"));
+        assertEquals("getClass_", sanitizedNames.get("getClass"));
+        assertEquals("toString_", sanitizedNames.get("toString"));
+        assertEquals("my_item", sanitizedNames.get("my_item"));
+
+        for (String allocatedName : sanitizedNames.values()) {
+            assertFalse(SourceGenerator.ITEMS_RESERVED_NAMES.contains(allocatedName),
+                    "The reserved name '" + allocatedName + "' must not be allocated");
+        }
+    }
+
+    /**
+     * The members declared by the generated classes must be reserved, and so must the members inherited from
+     * {@link Object}.
+     */
+    @Test
+    public void generatedClassesReserveTheirOwnMembersAndTheInheritedOnes() {
+        assertTrue(SourceGenerator.ITEMS_RESERVED_NAMES.contains("itemRegistry"));
+        assertTrue(SourceGenerator.ITEMS_RESERVED_NAMES.contains("getItem"));
+        assertTrue(SourceGenerator.THINGS_RESERVED_NAMES.contains("things"));
+        assertTrue(SourceGenerator.THINGS_RESERVED_NAMES.contains("getThing"));
+
+        for (String inheritedMember : List.of("getClass", "hashCode", "equals", "toString", "clone", "finalize",
+                "notify", "notifyAll", "wait")) {
+            assertTrue(SourceGenerator.ITEMS_RESERVED_NAMES.contains(inheritedMember),
+                    "The inherited member '" + inheritedMember + "' must be reserved");
+            assertTrue(SourceGenerator.THINGS_RESERVED_NAMES.contains(inheritedMember),
+                    "The inherited member '" + inheritedMember + "' must be reserved");
+        }
+    }
+
+    /**
+     * A name which is already reserved must not be allocated, even when the collision resolution kicks in.
+     */
+    @Test
+    public void reservedNamesAreNotAllocatedEvenAfterCollisionResolution() {
+        Map<String, String> sanitizedNames = SourceGenerator.buildSanitizedNames(List.of("class", "class_"),
+                Set.of("class_"));
+
+        assertEquals(2, sanitizedNames.size());
+        assertFalse(sanitizedNames.containsValue("class_"), "The reserved name must not be allocated");
     }
 }
