@@ -1817,12 +1817,17 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
-     * Returns the camera's IP address; a bridged accessory has none of its own, so it uses the bridge's.
+     * Returns the camera's IP address: that of the current connection, which a bridged accessory shares with its
+     * bridge. The address may be found via mDNS rather than configured, so the configuration is only a fallback.
      */
     private @Nullable String remoteIpAddress() {
+        String connected = connectedIpAddress();
+        if (connected != null) {
+            return connected;
+        }
         Configuration config = isBridgedAccessory && getBridge() instanceof Bridge bridge ? bridge.getConfiguration()
                 : getConfig();
-        return config.get(CONFIG_IP_ADDRESS) instanceof String ip ? ip : null;
+        return config.get(CONFIG_IP_ADDRESS) instanceof String ip && !ip.isBlank() ? ip : null;
     }
 
     /**

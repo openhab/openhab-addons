@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -104,6 +105,9 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
     private final Map<String, DiscoveryInfo> pendingDiscoveryResults = new ConcurrentHashMap<>();
 
     private final Map<String, HomekitEndpoint> endpoints = new ConcurrentHashMap<>();
+    // per accessory, the announced endpoints that failed since each of them was last tried; guarded by endpointLock
+    private final Map<String, Set<HomekitEndpoint>> failedEndpoints = new HashMap<>();
+    private final Object endpointLock = new Object();
     private final Map<String, Set<Consumer<HomekitEndpoint>>> endpointListeners = new ConcurrentHashMap<>();
 
     private final MacResolver macResolver;
@@ -192,7 +196,10 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
     protected void deactivate() {
         pendingDiscoveryResults.clear();
         mappedThingIdCache.clear();
-        endpoints.clear();
+        synchronized (endpointLock) {
+            endpoints.clear();
+            failedEndpoints.clear();
+        }
         endpointListeners.clear();
     }
 
@@ -272,7 +279,8 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
      *
      * @param uniqueId the accessory's unique id
      * @param failed an endpoint of the accessory that could not be connected to, or null; if the accessory announces
-     *            other addresses, one of those is returned instead
+     *            other addresses, one that has not failed yet is returned instead, so that each of them is tried before
+     *            a failed one is tried again
      * @return the endpoint of the accessory, or null if this query did not find it
      */
     public @Nullable HomekitEndpoint lookupEndpoint(String uniqueId, @Nullable HomekitEndpoint failed) {
@@ -287,9 +295,12 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
             }
         }
         String key = endpointKey(uniqueId);
-        found.forEach((k, candidates) -> updateEndpoint(k, candidates, k.equals(key) ? failed : null));
+        found.forEach((k, candidates) -> updateEndpoint(k, candidates, k.equals(key) ? failed : null, true));
         if (!found.containsKey(key)) {
-            endpoints.remove(key); // no longer reachable via mDNS
+            synchronized (endpointLock) {
+                endpoints.remove(key); // no longer reachable via mDNS
+                failedEndpoints.remove(key);
+            }
             return null;
         }
         return endpoints.get(key);
@@ -329,7 +340,7 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
         if (info.port <= 0) {
             return; // the accessory protocol always runs on an announced port; ignore incomplete records
         }
-        updateEndpoint(endpointKey(info.uniqueId), getEndpoints(info, service).toList(), null);
+        updateEndpoint(endpointKey(info.uniqueId), getEndpoints(info, service).toList(), null, false);
     }
 
     private Stream<HomekitEndpoint> getEndpoints(DiscoveryInfo info, ServiceInfo service) {
@@ -340,23 +351,57 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
     /**
      * Selects one of the announced endpoints of an accessory and notifies the listeners if it changed. An accessory
      * with several addresses may announce them in any order, so the known endpoint is kept while it is announced,
-     * unless it failed.
+     * unless it failed. Endpoints that failed are skipped until every announced endpoint has been tried.
+     * <p>
+     * A single unsolicited record may list the addresses of only one network interface. So unless the record lists
+     * the known endpoint, it replaces the known endpoint only if that has failed or is gone: the accessory announces
+     * another port, which it does after a restart. A query collects the records of all interfaces, so it is complete.
+     *
+     * @param complete true if the candidates are all endpoints that the accessory announces
      */
-    private void updateEndpoint(String key, List<HomekitEndpoint> candidates, @Nullable HomekitEndpoint failed) {
+    private void updateEndpoint(String key, List<HomekitEndpoint> candidates, @Nullable HomekitEndpoint failed,
+            boolean complete) {
         if (candidates.isEmpty()) {
             return;
         }
-        HomekitEndpoint known = endpoints.get(key);
-        HomekitEndpoint endpoint = known != null && !known.equals(failed) && candidates.contains(known) ? known
-                : candidates.stream().filter(e -> !e.equals(failed)).findFirst().orElse(candidates.getFirst());
-        if (endpoint.equals(endpoints.put(key, endpoint))) {
-            return;
+        HomekitEndpoint endpoint;
+        synchronized (endpointLock) {
+            Set<HomekitEndpoint> failedSet = failedEndpoints.computeIfAbsent(key, k -> new HashSet<>());
+            if (failed != null) {
+                failedSet.add(failed);
+            }
+            HomekitEndpoint known = endpoints.get(key);
+            if (known != null && !complete && !failedSet.contains(known) && !candidates.contains(known)
+                    && candidates.stream().allMatch(e -> port(e).equals(port(known)))) {
+                logger.trace("Accessory {} also announced at {}; keeping {}", key, candidates, known.ipAddress());
+                return;
+            }
+            if (complete) {
+                failedSet.retainAll(candidates); // forget endpoints that are no longer announced
+            }
+            if (failedSet.containsAll(candidates)) {
+                // every endpoint failed; start another round, beginning with those that did not fail last
+                failedSet.clear();
+                if (failed != null && candidates.size() > 1) {
+                    failedSet.add(failed);
+                }
+            }
+            endpoint = known != null && !failedSet.contains(known) && candidates.contains(known) ? known
+                    : candidates.stream().filter(e -> !failedSet.contains(e)).findFirst().orElse(candidates.getFirst());
+            if (endpoint.equals(endpoints.put(key, endpoint))) {
+                return;
+            }
         }
         logger.debug("Accessory {} announced at {} ({})", key, endpoint.ipAddress(), endpoint.hostName());
         Set<Consumer<HomekitEndpoint>> listeners = endpointListeners.get(key);
         if (listeners != null) {
             listeners.forEach(listener -> listener.accept(endpoint));
         }
+    }
+
+    private static String port(HomekitEndpoint endpoint) {
+        String address = endpoint.ipAddress();
+        return address.substring(address.lastIndexOf(':') + 1);
     }
 
     private static String endpointKey(String uniqueId) {

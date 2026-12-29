@@ -22,6 +22,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -51,9 +52,11 @@ import org.openhab.binding.homekit.internal.discovery.HomekitMdnsDiscoveryPartic
 import org.openhab.binding.homekit.internal.dto.Characteristic;
 import org.openhab.binding.homekit.internal.persistence.HomekitKeyStore;
 import org.openhab.binding.homekit.internal.persistence.HomekitTypeProvider;
+import org.openhab.binding.homekit.internal.transport.IpTransport;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.mac.MacResolver;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -88,6 +91,9 @@ class TestAccessoryEndpointSelection {
     private @Nullable ServerSocket server;
 
     static class TestHandler extends HomekitBaseAccessoryHandler {
+        Runnable onAccessoriesLoaded = () -> {
+        };
+
         TestHandler(Thing thing, HomekitKeyStore keyStore, HomekitMdnsDiscoveryParticipant participant,
                 MacResolver macResolver) {
             super(thing, mock(HomekitTypeProvider.class), keyStore, mock(TranslationProvider.class), mock(Bundle.class),
@@ -96,6 +102,7 @@ class TestAccessoryEndpointSelection {
 
         @Override
         protected void onConnectedThingAccessoriesLoaded() {
+            onAccessoriesLoaded.run();
         }
 
         @Override
@@ -158,6 +165,10 @@ class TestAccessoryEndpointSelection {
     private TestHandler createHandler(Configuration configuration) throws Exception {
         Thing thing = ThingBuilder.create(THING_TYPE_ACCESSORY, new ThingUID(THING_TYPE_ACCESSORY, "test"))
                 .withConfiguration(configuration).build();
+        return createHandler(thing);
+    }
+
+    private TestHandler createHandler(Thing thing) throws Exception {
         TestHandler handler = new TestHandler(thing, keyStore, participant, macResolver);
         Field schedulerField = org.openhab.core.thing.binding.BaseThingHandler.class.getDeclaredField("scheduler");
         schedulerField.setAccessible(true);
@@ -409,9 +420,10 @@ class TestAccessoryEndpointSelection {
         listener.accept(announced);
         assertTrue(scheduled.isEmpty(), "a reconnect would be skipped during the upgrade");
 
-        Method fetch = HomekitBaseAccessoryHandler.class.getDeclaredMethod("fetchAccessoriesAfterUpgrade", int.class);
+        Method fetch = HomekitBaseAccessoryHandler.class.getDeclaredMethod("fetchAccessoriesAfterUpgrade", int.class,
+                IpTransport.class);
         fetch.setAccessible(true);
-        fetch.invoke(handler, 0);
+        fetch.invoke(handler, 0, mock(IpTransport.class));
 
         assertEquals(List.of(2L), delays, "reconnect once the upgrade has finished");
     }
@@ -514,5 +526,139 @@ class TestAccessoryEndpointSelection {
             release.countDown();
             attempt.join(30_000);
         }
+    }
+
+    @Test
+    void pairingFallsBackToTheAnnouncedEndpointWhenTheConfiguredAddressRefuses() throws Exception {
+        when(keyStore.getAccessoryKey(UNIQUE_ID)).thenReturn(null);
+        ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        this.server = server;
+        CompletableFuture<Boolean> connected = startFakeAccessory(server);
+        HomekitEndpoint announced = new HomekitEndpoint("127.0.0.1:" + server.getLocalPort(), "fake.local");
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenReturn(announced);
+
+        // the configured port is stale; nothing listens there
+        TestHandler handler = createHandler(config("127.0.0.1:1"));
+        handler.initialize();
+        scheduled.clear();
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30), () -> handler.pair("123-45-678", false));
+
+        assertTrue(connected.get(1, TimeUnit.SECONDS), "pairing must use the endpoint announced via mDNS");
+        verify(participant).lookupEndpoint(UNIQUE_ID, new HomekitEndpoint("127.0.0.1:1", ""));
+    }
+
+    @Test
+    void connectedAddressIsThatOfTheCurrentConnection() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        assertNull(handler.connectedIpAddress());
+
+        Field transportEndpoint = HomekitBaseAccessoryHandler.class.getDeclaredField("transportEndpoint");
+        transportEndpoint.setAccessible(true);
+        transportEndpoint.set(handler, new HomekitEndpoint("10.0.0.20:51827", "fake.local"));
+
+        assertEquals("10.0.0.20:51827", handler.connectedIpAddress());
+    }
+
+    @Test
+    void bridgedAccessoryUsesTheAddressOfTheBridgeConnection() throws Exception {
+        Thing bridgeThing = ThingBuilder.create(THING_TYPE_BRIDGE, new ThingUID(THING_TYPE_BRIDGE, "bridge"))
+                .withConfiguration(config(null)).build();
+        HomekitBridgeHandler bridgeHandler = mock(HomekitBridgeHandler.class);
+        when(bridgeHandler.connectedIpAddress()).thenReturn("10.0.0.21:51827");
+        Bridge bridge = mock(Bridge.class);
+        when(bridge.getHandler()).thenReturn(bridgeHandler);
+        when(callback.getBridge(bridgeThing.getUID())).thenReturn(bridge);
+
+        Configuration configuration = new Configuration();
+        configuration.put(CONFIG_ACCESSORY_ID, BigDecimal.valueOf(2));
+        Thing thing = ThingBuilder
+                .create(THING_TYPE_BRIDGED_ACCESSORY, new ThingUID(THING_TYPE_BRIDGED_ACCESSORY, "camera"))
+                .withBridge(bridgeThing.getUID()).withConfiguration(configuration).build();
+        TestHandler handler = createHandler(thing);
+        handler.initialize();
+
+        assertEquals("10.0.0.21:51827", handler.connectedIpAddress());
+    }
+
+    private void startSessionUpgrade(TestHandler handler, IpTransport transport) throws Exception {
+        Field ipTransport = HomekitBaseAccessoryHandler.class.getDeclaredField("ipTransport");
+        ipTransport.setAccessible(true);
+        ipTransport.set(handler, transport);
+        Field upgrade = HomekitBaseAccessoryHandler.class.getDeclaredField("sessionUpgradeInProgress");
+        upgrade.setAccessible(true);
+        ((AtomicBoolean) upgrade.get(handler)).set(true);
+    }
+
+    private void finishSessionUpgrade(TestHandler handler, IpTransport upgradedTransport) throws Exception {
+        Field lifecycle = HomekitBaseAccessoryHandler.class.getDeclaredField("lifecycle");
+        lifecycle.setAccessible(true);
+        Method fetch = HomekitBaseAccessoryHandler.class.getDeclaredMethod("fetchAccessoriesAfterUpgrade", int.class,
+                IpTransport.class);
+        fetch.setAccessible(true);
+        assertTimeoutPreemptively(Duration.ofSeconds(30),
+                () -> fetch.invoke(handler, lifecycle.get(handler), upgradedTransport));
+    }
+
+    private static IpTransport transportWithoutAccessories() throws Exception {
+        IpTransport transport = mock(IpTransport.class);
+        when(transport.get(any(), any())).thenReturn("{\"accessories\":[]}".getBytes(StandardCharsets.UTF_8));
+        return transport;
+    }
+
+    @Test
+    void readinessWorkFinishesBeforeADeferredReconnect() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        runScheduled(); // accessory not found yet
+        scheduled.clear();
+        delays.clear();
+        IpTransport transport = transportWithoutAccessories();
+        startSessionUpgrade(handler, transport);
+        HomekitEndpoint announced = new HomekitEndpoint("127.0.0.1:2", "fake.local:2");
+        when(participant.getEndpoint(UNIQUE_ID)).thenReturn(announced);
+        endpointListener().accept(announced);
+        List<Integer> scheduledWhenReady = new ArrayList<>();
+        handler.onAccessoriesLoaded = () -> scheduledWhenReady.add(scheduled.size());
+
+        finishSessionUpgrade(handler, transport);
+
+        assertEquals(List.of(0), scheduledWhenReady, "the readiness work runs once, before the reconnect");
+        assertEquals(List.of(2L), delays, "the deferred reconnect follows the readiness work");
+    }
+
+    @Test
+    void readinessWorkIsSkippedWhenTheSessionWasReplaced() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        IpTransport upgraded = transportWithoutAccessories();
+        startSessionUpgrade(handler, upgraded);
+        AtomicBoolean ready = new AtomicBoolean();
+        handler.onAccessoriesLoaded = () -> ready.set(true);
+        IpTransport replacement = mock(IpTransport.class);
+        when(upgraded.get(any(), any())).thenAnswer(invocation -> {
+            startSessionUpgrade(handler, replacement); // replaced while fetching
+            return "{\"accessories\":[]}".getBytes(StandardCharsets.UTF_8);
+        });
+
+        finishSessionUpgrade(handler, upgraded);
+
+        assertFalse(ready.get(), "a replaced session must not mark the Thing ready");
+    }
+
+    @Test
+    void reconnectDueDuringTheSessionUpgradeRunsAfterwards() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        IpTransport transport = transportWithoutAccessories();
+        startSessionUpgrade(handler, transport);
+        runScheduled(); // the attempt is due during the upgrade, so it is skipped
+        when(futures.getFirst().isDone()).thenReturn(true);
+        verify(participant, never()).lookupEndpoint(any(), any());
+
+        finishSessionUpgrade(handler, transport);
+
+        assertEquals(1, scheduled.size(), "the skipped reconnect must be scheduled again");
     }
 }

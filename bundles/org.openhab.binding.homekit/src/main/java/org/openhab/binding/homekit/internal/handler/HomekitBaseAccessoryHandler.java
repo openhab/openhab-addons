@@ -152,6 +152,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
     private volatile boolean connectionAttemptRunning;
     private volatile boolean pairingInProgress;
     private volatile boolean endpointChangeDeferred;
+    private volatile boolean connectionAttemptDeferred; // skipped during a session upgrade; run when it finishes
     private volatile boolean active;
     private volatile int lifecycle; // incremented by dispose(), so that work started before can tell it is stale
     /*
@@ -247,6 +248,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             ipTransport = null;
             transportEndpoint = null;
             endpointChangeDeferred = false;
+            connectionAttemptDeferred = false;
         }
         if (attemptTask != null) {
             attemptTask.cancel(true);
@@ -271,31 +273,47 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
     }
 
     /**
-     * Fetches accessories after a secure session upgrade has completed, ensuring that the
-     * sessionUpgradeInProgress flag is reset afterwards.
+     * Fetches accessories after a secure session upgrade has completed and completes the session's readiness work,
+     * ensuring that the sessionUpgradeInProgress flag is reset afterwards. The readiness work runs in this task, so
+     * that a reconnect announced meanwhile is only processed once it has finished, and it is skipped if the session
+     * was replaced or the handler disposed meanwhile.
      */
-    private void fetchAccessoriesAfterUpgrade(int upgradeLifecycle) {
+    private void fetchAccessoriesAfterUpgrade(int upgradeLifecycle, IpTransport upgradedTransport) {
         if (upgradeLifecycle != lifecycle) {
             return; // disposed since the upgrade; the flag belongs to a newer session now
         }
         try {
-            fetchAccessories();
+            if (fetchAccessories() && isCurrentSession(upgradeLifecycle, upgradedTransport)) {
+                onConnectedThingAccessoriesLoaded();
+            }
         } finally {
+            boolean attemptDeferred;
             synchronized (connectionLock) {
                 fetchAfterUpgradeTask = null;
+                sessionUpgradeInProgress.set(false);
+                attemptDeferred = connectionAttemptDeferred;
+                connectionAttemptDeferred = false;
             }
-            sessionUpgradeInProgress.set(false);
+            if (attemptDeferred) {
+                scheduleConnectionAttempt();
+            }
             reconnectIfEndpointChangeDeferred();
+        }
+    }
+
+    private boolean isCurrentSession(int sessionLifecycle, IpTransport transport) {
+        synchronized (connectionLock) {
+            return active && sessionLifecycle == lifecycle && transport.equals(ipTransport);
         }
     }
 
     /**
      * Get information about embedded accessories and their respective channels from the /accessories endpoint.
      *
-     * @return list of accessories (may be empty)
+     * @return true if the accessories were fetched
      * @see <a href="https://datatracker.ietf.org/doc/html/draft-ietf-homekit-http">HomeKit HTTP</a>
      */
-    private void fetchAccessories() {
+    private boolean fetchAccessories() {
         try {
             accessories.clear();
             String json = throttler.call(() -> new String(getIpTransport().get(ENDPOINT_ACCESSORIES, CONTENT_TYPE_HAP),
@@ -306,12 +324,13 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                         .collect(Collectors.toMap(a -> a.aid, Function.identity())));
             }
             logger.debug("{} fetched {} accessories", thing.getUID(), accessories.size());
-            scheduler.submit(this::onConnectedThingAccessoriesLoaded);
+            return true;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // shutting down; restore interrupt flag and do nothing
         } catch (Exception e) {
             onCommunicationError(e, I18N_SUFFIX_ACCESSORY_FETCH_ERROR);
         }
+        return false;
     }
 
     /**
@@ -509,7 +528,8 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                 }
             }
 
-            getIpTransport().setSessionKeys(client.verify());
+            IpTransport upgradedTransport = getIpTransport();
+            upgradedTransport.setSessionKeys(client.verify());
             rwService = new CharacteristicReadWriteClient(getIpTransport());
             throttler.reset();
 
@@ -518,7 +538,8 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             int upgradeLifecycle = attemptLifecycle;
             synchronized (connectionLock) {
                 if (active) {
-                    fetchAfterUpgradeTask = scheduler.schedule(() -> fetchAccessoriesAfterUpgrade(upgradeLifecycle),
+                    fetchAfterUpgradeTask = scheduler.schedule(
+                            () -> fetchAccessoriesAfterUpgrade(upgradeLifecycle, upgradedTransport),
                             MIN_CONNECTION_ATTEMPT_DELAY_SECONDS, TimeUnit.SECONDS);
                 }
             }
@@ -597,8 +618,9 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                 return;
             }
             if (sessionUpgradeInProgress.get()) {
-                // an endpoint change announced meanwhile is handled when the upgrade has finished
-                logger.debug("{} skipping reconnect during session upgrade", thing.getUID());
+                // run when the upgrade has finished, like an endpoint change announced meanwhile
+                logger.debug("{} deferring reconnect until the session upgrade has finished", thing.getUID());
+                connectionAttemptDeferred = true;
                 return;
             }
             connectionAttemptRunning = true;
@@ -724,6 +746,23 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
         logger.debug("{} accessory {} not found via mDNS and no IP address configured", thing.getUID(), uniqueId);
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/error.accessory-not-found");
         return null;
+    }
+
+    /**
+     * Returns the address of the current connection to the accessory, in the form {@code 192.168.1.2:51827}. A bridged
+     * accessory is reached through its bridge's connection.
+     *
+     * @return the address, or null if there is no connection
+     */
+    protected @Nullable String connectedIpAddress() {
+        if (isBridgedAccessory) {
+            return getBridge() instanceof Bridge bridge
+                    && bridge.getHandler() instanceof HomekitBaseAccessoryHandler bridgeHandler
+                            ? bridgeHandler.connectedIpAddress()
+                            : null;
+        }
+        HomekitEndpoint endpoint = transportEndpoint;
+        return endpoint != null ? endpoint.ipAddress() : null;
     }
 
     /**
@@ -858,9 +897,19 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             return ACTION_RESULT_ERROR_FORMAT.formatted(isConfigured ? "accessory not found" : "config error");
         }
 
-        // create new transport
+        // create new transport; if the endpoint cannot be connected to, try the one announced via mDNS instead
         if (checkedCreateIpTransport(endpoint) == null) {
-            return ACTION_RESULT_ERROR_FORMAT.formatted("no transport");
+            if (isStale()) {
+                return ACTION_RESULT_ERROR_FORMAT.formatted("no transport");
+            }
+            failedEndpoint = endpoint;
+            HomekitEndpoint other = checkedEndpoint(uniqueId, true);
+            if (other == null || other.equals(endpoint) || checkedCreateIpTransport(other) == null) {
+                if (other != null && !isStale()) {
+                    failedEndpoint = other;
+                }
+                return ACTION_RESULT_ERROR_FORMAT.formatted("no transport");
+            }
         }
 
         ThingStatusDetail detail;
