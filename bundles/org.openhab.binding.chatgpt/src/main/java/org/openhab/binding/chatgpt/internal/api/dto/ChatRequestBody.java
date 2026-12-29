@@ -36,6 +36,8 @@ public class ChatRequestBody {
     private String toolChoice;
     @JsonProperty("reasoning_effort")
     private String reasoningEffort;
+    // always sent explicitly, as some OpenAI API-compatible services stream the response by default
+    private final boolean stream = false;
 
     public String getModel() {
         return model;
@@ -71,6 +73,10 @@ public class ChatRequestBody {
 
     public String getReasoningEffort() {
         return reasoningEffort;
+    }
+
+    public boolean isStream() {
+        return stream;
     }
 
     public void setModel(String model) {

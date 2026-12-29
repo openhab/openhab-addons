@@ -126,7 +126,7 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(OcppChargePointHandler.class);
     private final Map<Integer, OcppConnectorHandler> connectors = new ConcurrentHashMap<>();
-    private final Map<Integer, OcppConnectorHandler> transactions = new ConcurrentHashMap<>();
+    private final Map<Integer, Route> transactions = new ConcurrentHashMap<>();
     private final ConcurrentLinkedDeque<PendingSend> pendingSends = new ConcurrentLinkedDeque<>();
     private final Object dispatchLock = new Object();
     private final Deque<PendingSend> outbound = new ArrayDeque<>();
@@ -336,6 +336,8 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
 
     public void registerConnector(int connectorId, OcppConnectorHandler handler) {
         connectors.put(connectorId, handler);
+        // A Thing serves one connector, also when a bridge update halfway through an edit registered its old id again.
+        connectors.entrySet().removeIf(e -> e.getKey() != connectorId && handler.equals(e.getValue()));
     }
 
     public void unregisterConnector(int connectorId, OcppConnectorHandler handler) {
@@ -723,7 +725,10 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
         OcppConnectorHandler connector = connectors.get(connectorId);
         if (connector != null) {
-            connector.onStatusNotification(request);
+            int outlet = connector.outlet();
+            if (connector.equals(connectors.get(connectorId))) {
+                connector.onStatusNotification(request, outlet);
+            }
         } else {
             OcppServerBridgeHandler serverHandler = server;
             if (serverHandler != null) {
@@ -740,7 +745,10 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
         OcppConnectorHandler connector = connectors.get(connectorId);
         if (connector != null) {
-            connector.onMeterValues(request);
+            int outlet = connector.outlet();
+            if (connector.equals(connectors.get(connectorId))) {
+                connector.onMeterValues(request, outlet);
+            }
         } else {
             logger.debug("MeterValues for {} connector {} with no matching thing", chargePointId, connectorId);
         }
@@ -763,9 +771,12 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         int connectorId = request.getConnectorId() == null ? 0 : request.getConnectorId();
         OcppConnectorHandler connector = connectors.get(connectorId);
         if (connector != null) {
-            transactions.values().remove(connector);
-            transactions.put(transactionId, connector);
-            connector.onTransactionStarted(request, transactionId);
+            int outlet = connector.outlet();
+            if (connector.equals(connectors.get(connectorId))) {
+                transactions.values().removeIf(route -> connector.equals(route.connector()));
+                transactions.put(transactionId, new Route(connector, outlet));
+                connector.onTransactionStarted(request, transactionId, outlet);
+            }
         }
     }
 
@@ -775,23 +786,26 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         if (transactionId == null) {
             return;
         }
-        OcppConnectorHandler connector = transactions.remove(transactionId);
+        Route route = transactions.remove(transactionId);
         OcppServerBridgeHandler serverHandler = server;
         // The only trace of it after a restart mid-transaction.
         Integer storedConnectorId = serverHandler != null
                 ? serverHandler.transactionConnector(transactionId, chargePointId)
                 : null;
-        if (serverHandler != null && (connector != null || storedConnectorId != null)) {
+        if (serverHandler != null && (route != null || storedConnectorId != null)) {
             serverHandler.forgetTransaction(transactionId);
         }
         if (storedConnectorId != null) {
             // Looked up after the release: a connector that still recovered the transaction is registered by now, and
             // may have replaced the handler that saw it start.
             OcppConnectorHandler registered = connectors.get(storedConnectorId);
-            connector = registered != null ? registered : connector;
+            int current = registered != null ? registered.outlet() : 0;
+            if (registered != null && registered.equals(connectors.get(storedConnectorId))) {
+                route = new Route(registered, current);
+            }
         }
-        if (connector != null) {
-            connector.onTransactionStopped(request);
+        if (route != null) {
+            route.connector().onTransactionStopped(request, route.outlet());
         }
     }
 
@@ -1271,6 +1285,10 @@ public class OcppChargePointHandler extends BaseBridgeHandler {
         }
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "No messages received (liveness timeout)");
         updateState(CHANNEL_CONNECTED, OnOffType.OFF);
+    }
+
+    /** The outlet as it was at the start, so a stop does not follow a Thing that has moved since. */
+    private record Route(OcppConnectorHandler connector, int outlet) {
     }
 
     private static void cancel(@Nullable ScheduledFuture<?> task) {

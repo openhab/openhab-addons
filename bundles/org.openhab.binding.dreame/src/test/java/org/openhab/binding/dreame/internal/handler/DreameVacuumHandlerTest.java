@@ -15,6 +15,7 @@ package org.openhab.binding.dreame.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
@@ -24,6 +25,7 @@ import java.util.function.BooleanSupplier;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.openhab.binding.dreame.internal.DreameStateDescriptionProvider;
 import org.openhab.binding.dreame.internal.api.DreameCloudException;
 import org.openhab.binding.dreame.internal.model.DreameDevice;
 import org.openhab.binding.dreame.internal.model.DreameVacuumProperties;
@@ -40,6 +42,7 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.StateOption;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -68,7 +71,7 @@ class DreameVacuumHandlerTest {
         doReturn(mock(Channel.class)).when(thing).getChannel(anyString());
         when(thing.getConfiguration()).thenReturn(new Configuration());
         ThingHandlerCallback callback = Objects.requireNonNull(mock(ThingHandlerCallback.class));
-        DreameVacuumHandler handler = new DreameVacuumHandler(thing);
+        DreameVacuumHandler handler = new DreameVacuumHandler(thing, provider());
         handler.setCallback(callback);
         handler.initialize();
         ChannelUID battery = new ChannelUID(uid, "battery-level");
@@ -201,10 +204,101 @@ class DreameVacuumHandlerTest {
         assertTrue(DreameVacuumHandler.isNewMapListRevision(null, first));
     }
 
+    @Test
+    void offersMoppingAfterSweepingOnlyWhereSupported() {
+        assertTrue(DreameVacuumHandler.moppingAfterSweepingAllowed(device("dreame.vacuum.r2538a"), null, null, false,
+                null));
+        // Mop-pad lifting without the mode, a non-lifting model, and a model that needs firmware build 1513.
+        assertFalse(DreameVacuumHandler.moppingAfterSweepingAllowed(device("dreame.vacuum.p2114a"), null, null, false,
+                null));
+        assertFalse(DreameVacuumHandler.moppingAfterSweepingAllowed(device("dreame.vacuum.p2008"), null, null, false,
+                null));
+        assertFalse(DreameVacuumHandler.moppingAfterSweepingAllowed(
+                new DreameDevice("test", "test", "dreame.vacuum.r2215", "4.1.9_1512", "", "", ""), null, null, false,
+                null));
+        assertTrue(DreameVacuumHandler.moppingAfterSweepingAllowed(
+                new DreameDevice("test", "test", "dreame.vacuum.r2215", "4.1.9_1513", "", "", ""), null, null, false,
+                null));
+        assertEquals(List.of("SWEEPING", "MOPPING", "SWEEPING_AND_MOPPING", "MOPPING_AFTER_SWEEPING"),
+                optionValues(true));
+        assertEquals(List.of("SWEEPING", "MOPPING", "SWEEPING_AND_MOPPING"), optionValues(false));
+    }
+
+    @Test
+    void hidesMoppingAfterSweepingDuringOtherRunningTask() {
+        DreameDevice x50 = device("dreame.vacuum.r2538a");
+        StringType mopping = new StringType("MOPPING");
+        assertTrue(DreameVacuumHandler.moppingAfterSweepingAllowed(x50, new StringType("COMPLETED"), null, false,
+                mopping));
+        assertTrue(DreameVacuumHandler.moppingAfterSweepingAllowed(x50, new StringType("DOCKING_PAUSED"), null, false,
+                mopping));
+        assertFalse(DreameVacuumHandler.moppingAfterSweepingAllowed(x50, new StringType("AUTO_CLEANING"), null, false,
+                mopping));
+        assertFalse(DreameVacuumHandler.moppingAfterSweepingAllowed(x50, new StringType("UNKNOWN_99"), null, false,
+                mopping));
+        assertFalse(
+                DreameVacuumHandler.moppingAfterSweepingAllowed(x50, null, new StringType("CLEANING"), false, mopping));
+        // An already active mode stays available.
+        assertTrue(DreameVacuumHandler.moppingAfterSweepingAllowed(x50, new StringType("AUTO_CLEANING"), null, false,
+                new StringType("MOPPING_AFTER_SWEEPING")));
+        // Docked to recharge, but the clean will resume.
+        assertFalse(DreameVacuumHandler.moppingAfterSweepingAllowed(x50, new StringType("DOCKING_PAUSED"),
+                new StringType("CHARGING"), true, mopping));
+        assertTrue(DreameVacuumHandler.moppingAfterSweepingAllowed(x50, new StringType("DOCKING_PAUSED"),
+                new StringType("CHARGING"), true, new StringType("MOPPING_AFTER_SWEEPING")));
+    }
+
+    @Test
+    void updatesModeOptionsWhenCleanIsPausedForRecharging() throws Exception {
+        SnapshotFixture f = new SnapshotFixture();
+        DreameDevice x50 = device("dreame.vacuum.r2538a");
+        ChannelUID cleaningMode = new ChannelUID(f.uid, "cleaning-mode");
+        Map<String, Integer> docked = Map.of("4/1", 6, "4/7", 11, "4/23", 5121);
+        when(f.account.getVacuumProperties(any(), any(), any()))
+                .thenReturn(new DreameVacuumProperties(docked, Map.of()))
+                .thenReturn(new DreameVacuumProperties(Map.of("4/1", 6, "4/7", 11, "4/17", 1), Map.of()))
+                .thenAnswer(invocation -> {
+                    // A push received during the request is newer than the snapshot.
+                    f.handler.receiveProperties(1, 1, Map.of("4/17", 1));
+                    return new DreameVacuumProperties(Map.of("4/7", 11, "4/17", 0), Map.of());
+                }).thenReturn(new DreameVacuumProperties(Map.of("4/7", 11, "4/17", 0), Map.of()));
+
+        f.handler.refreshProperties(f.account, x50, 1);
+        verify(f.provider).setStateOptions(cleaningMode, DreameVacuumHandler.cleaningModeOptions(true));
+        clearInvocations(f.provider);
+        f.handler.refreshProperties(f.account, x50, 1);
+        verify(f.provider).setStateOptions(cleaningMode, DreameVacuumHandler.cleaningModeOptions(false));
+        clearInvocations(f.provider);
+        f.handler.refreshProperties(f.account, x50, 1);
+        verifyNoInteractions(f.provider);
+        f.handler.refreshProperties(f.account, x50, 1);
+        verify(f.provider).setStateOptions(cleaningMode, DreameVacuumHandler.cleaningModeOptions(true));
+        f.handler.dispose();
+    }
+
+    @Test
+    void removesDynamicOptionsOnDispose() {
+        SnapshotFixture f = new SnapshotFixture();
+
+        f.handler.dispose();
+
+        verify(f.provider).removeDescriptionsForThing(f.uid);
+    }
+
+    private static List<String> optionValues(boolean withMoppingAfterSweeping) {
+        return DreameVacuumHandler.cleaningModeOptions(withMoppingAfterSweeping).stream().map(StateOption::getValue)
+                .toList();
+    }
+
+    private static DreameStateDescriptionProvider provider() {
+        return Objects.requireNonNull(mock(DreameStateDescriptionProvider.class));
+    }
+
     private static class SnapshotFixture {
         final ThingUID uid = new ThingUID("dreame:vacuum:test");
         final ThingHandlerCallback callback = Objects.requireNonNull(mock(ThingHandlerCallback.class));
         final DreameAccountHandler account = Objects.requireNonNull(mock(DreameAccountHandler.class));
+        final DreameStateDescriptionProvider provider = provider();
         final DreameVacuumHandler handler;
 
         SnapshotFixture() {
@@ -213,7 +307,7 @@ class DreameVacuumHandlerTest {
             when(thing.getChannels()).thenReturn(java.util.List.of());
             when(thing.getConfiguration()).thenReturn(new Configuration());
             doReturn(mock(Channel.class)).when(thing).getChannel(anyString());
-            handler = new DreameVacuumHandler(thing);
+            handler = new DreameVacuumHandler(thing, provider);
             handler.setCallback(callback);
             handler.initialize();
             clearInvocations(callback);

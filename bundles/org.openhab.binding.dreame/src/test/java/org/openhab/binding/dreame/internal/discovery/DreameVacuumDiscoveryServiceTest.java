@@ -37,6 +37,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.dreame.internal.DreameBindingConstants;
+import org.openhab.binding.dreame.internal.DreameStateDescriptionProvider;
 import org.openhab.binding.dreame.internal.api.DreameCloudException;
 import org.openhab.binding.dreame.internal.api.DreameMowerApi;
 import org.openhab.binding.dreame.internal.api.DreameVacuumApi;
@@ -128,7 +129,8 @@ class DreameVacuumDiscoveryServiceTest {
             ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
             when(callback.getBridge(bridgeUID)).thenReturn(bridge);
 
-            DreameVacuumHandler vacuum = new DreameVacuumHandler(thing);
+            DreameVacuumHandler vacuum = new DreameVacuumHandler(thing,
+                    Objects.requireNonNull(mock(DreameStateDescriptionProvider.class)));
             vacuum.setCallback(callback);
             try {
                 vacuum.initialize();

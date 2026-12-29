@@ -16,6 +16,7 @@ import java.util.EventListener;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.emby.internal.model.EmbyPlayStateModel;
+import org.openhab.binding.emby.internal.protocol.EmbyConnection;
 
 /**
  * Interface which has to be implemented by a class in order to get status
@@ -40,6 +41,7 @@ public interface EmbyBridgeListener extends EventListener {
      * @param playstate the {@link EmbyPlayStateModel} containing details about the current playback state
      * @param hostname the hostname or IP address of the Emby server that sent the event
      * @param embyport the port number on which the Emby server is running
+     * @param source the connection that received the event
      */
-    void handleEvent(EmbyPlayStateModel playstate, String hostname, int embyport);
+    void handleEvent(EmbyPlayStateModel playstate, String hostname, int embyport, EmbyConnection source);
 }
