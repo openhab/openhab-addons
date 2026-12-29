@@ -22,6 +22,8 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @NonNullByDefault
 public class XSenseCognitoSrpTest {
@@ -89,6 +91,20 @@ public class XSenseCognitoSrpTest {
         Map<String, String> challenge = challengeParameters();
         challenge.put(XSenseCognitoSrp.PARAM_SRP_B, "0");
         assertThrows(XSenseApiException.class, () -> srp.processChallenge(challenge, "password123"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "SRP_B,not-hex", "SRP_B,-5a7b", "SALT,not-hex", "SALT,-a1b2", "SECRET_BLOCK,%%%" })
+    public void malformedChallengeParameterThrowsWithoutExposingItsValue(String name, String value) throws Exception {
+        XSenseCognitoSrp srp = new XSenseCognitoSrp(USER_POOL_ID, CLIENT_ID, CLIENT_SECRET, FIXED_SMALL_A);
+        Map<String, String> challenge = challengeParameters();
+        challenge.put(name, value);
+        XSenseApiException e = assertThrows(XSenseApiException.class,
+                () -> srp.processChallenge(challenge, "password123"));
+        assertFalse(e.isAuthenticationFailure());
+        String message = String.valueOf(e.getMessage());
+        assertTrue(message.contains(name), message);
+        assertFalse(message.contains(value), message);
     }
 
     private static Map<String, String> challengeParameters() {

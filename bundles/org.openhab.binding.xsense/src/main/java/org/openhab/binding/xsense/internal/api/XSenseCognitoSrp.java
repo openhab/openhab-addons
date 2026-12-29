@@ -24,6 +24,7 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -57,6 +58,7 @@ public class XSenseCognitoSrp {
     private static final byte[] DERIVED_KEY_INFO = "Caldera Derived Key".getBytes(StandardCharsets.UTF_8);
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter
             .ofPattern("EEE MMM d HH:mm:ss 'UTC' yyyy", Locale.US).withZone(ZoneOffset.UTC);
+    private static final Pattern HEX_PATTERN = Pattern.compile("[0-9a-fA-F]+");
 
     public static final String PARAM_USERNAME = "USERNAME";
     public static final String PARAM_SRP_A = "SRP_A";
@@ -126,12 +128,17 @@ public class XSenseCognitoSrp {
             String timestamp) throws XSenseApiException {
         String username = getParameter(challengeParameters, PARAM_USERNAME);
         String userIdForSrp = getParameter(challengeParameters, PARAM_USER_ID_FOR_SRP);
-        String saltHex = getParameter(challengeParameters, PARAM_SALT);
-        String srpBHex = getParameter(challengeParameters, PARAM_SRP_B);
+        String saltHex = getHexParameter(challengeParameters, PARAM_SALT);
+        String srpBHex = getHexParameter(challengeParameters, PARAM_SRP_B);
         String secretBlock = getParameter(challengeParameters, PARAM_SECRET_BLOCK);
 
+        byte[] secretBlockBytes;
+        try {
+            secretBlockBytes = Base64.getDecoder().decode(secretBlock);
+        } catch (IllegalArgumentException e) {
+            throw new XSenseApiException("Cognito challenge parameter is not Base64 encoded: " + PARAM_SECRET_BLOCK, e);
+        }
         byte[] hkdf = passwordAuthenticationKey(userIdForSrp, password, new BigInteger(srpBHex, 16), saltHex);
-        byte[] secretBlockBytes = Base64.getDecoder().decode(secretBlock);
 
         byte[] message = concat(poolName.getBytes(StandardCharsets.UTF_8),
                 userIdForSrp.getBytes(StandardCharsets.UTF_8), secretBlockBytes,
@@ -186,6 +193,18 @@ public class XSenseCognitoSrp {
         String value = parameters.get(name);
         if (value == null || value.isEmpty()) {
             throw new XSenseApiException("Cognito challenge parameter missing: " + name);
+        }
+        return value;
+    }
+
+    /**
+     * Returns a hexadecimal challenge parameter. The error message contains only the name, as the
+     * challenge itself must not end up in the thing status or the log.
+     */
+    private static String getHexParameter(Map<String, String> parameters, String name) throws XSenseApiException {
+        String value = getParameter(parameters, name);
+        if (!HEX_PATTERN.matcher(value).matches()) {
+            throw new XSenseApiException("Cognito challenge parameter is not a hexadecimal value: " + name);
         }
         return value;
     }

@@ -22,10 +22,12 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -37,6 +39,7 @@ import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.ApiResponse;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.ClientInfo;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
+import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -65,6 +68,9 @@ public class XSenseApiClient {
     private static final String COGNITO_TARGET_PREFIX = "AWSCognitoIdentityProviderService.";
     private static final String COGNITO_CONTENT_TYPE = "application/x-amz-json-1.1";
 
+    // The region becomes part of the host name the login is sent to
+    private static final Pattern REGION_PATTERN = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
+
     private static final String CLIENT_TYPE_ANDROID = "2";
     private static final String APP_VERSION = "v1.36.0_20260130";
     private static final String APP_CODE = "1360";
@@ -80,6 +86,9 @@ public class XSenseApiClient {
 
     private static final int REQUEST_TIMEOUT_SEC = 15;
     private static final long TOKEN_EXPIRY_MARGIN_SEC = 60;
+    private static final long TOKEN_VALIDITY_DEFAULT_SEC = 3600;
+    // Cognito limits the validity of access tokens to one day
+    private static final long TOKEN_VALIDITY_MAX_SEC = 86400;
 
     private final Logger logger = LoggerFactory.getLogger(XSenseApiClient.class);
     private final HttpClient httpClient;
@@ -128,6 +137,7 @@ public class XSenseApiClient {
     public List<House> getHouses() throws XSenseApiException {
         JsonElement data = apiCall(BIZCODE_QUERY_HOUSES, orderedParams("utctimestamp", "0"));
         List<House> houses = fromJson(data, TypeToken.getParameterized(List.class, House.class).getType());
+        requireNoNullEntries(houses, "house");
         return houses != null ? houses : new ArrayList<>();
     }
 
@@ -137,7 +147,26 @@ public class XSenseApiClient {
     public StationList getStations(String houseId) throws XSenseApiException {
         JsonElement data = apiCall(BIZCODE_QUERY_STATIONS, orderedParams("houseId", houseId, "utctimestamp", "0"));
         StationList stations = fromJson(data, StationList.class);
-        return stations != null ? stations : new StationList();
+        if (stations == null) {
+            return new StationList();
+        }
+        List<Station> stationList = stations.stations;
+        requireNoNullEntries(stationList, "station");
+        if (stationList != null) {
+            for (Station station : stationList) {
+                requireNoNullEntries(station.devices, "device");
+            }
+        }
+        return stations;
+    }
+
+    /**
+     * Gson accepts null as a list entry, which callers iterating over the inventory don't expect.
+     */
+    private static void requireNoNullEntries(@Nullable List<?> list, String name) throws XSenseApiException {
+        if (list != null && list.stream().anyMatch(Objects::isNull)) {
+            throw new XSenseApiException("API response contains an empty " + name + " entry");
+        }
     }
 
     // === bizCode application API ===
@@ -151,6 +180,9 @@ public class XSenseApiClient {
         String poolId = info != null ? info.userPoolId : null;
         if (info == null || clientId == null || encodedSecret == null || region == null || poolId == null) {
             throw new XSenseApiException("Incomplete client info response (bizCode 101001)");
+        }
+        if (!REGION_PATTERN.matcher(region).matches()) {
+            throw new XSenseApiException("Client info response contains an invalid region");
         }
         cognitoClientId = clientId;
         clientSecret = decodeClientSecret(encodedSecret);
@@ -324,19 +356,39 @@ public class XSenseApiClient {
         }
     }
 
+    /**
+     * Takes over a new session. The result is validated completely before the first field is
+     * assigned, so a malformed response leaves the previous session untouched. It is not reported as
+     * authentication failure: the credentials were accepted, so a later retry can succeed.
+     */
     private void parseAuthenticationResult(JsonObject result) throws XSenseApiException {
         JsonElement token = result.get("AccessToken");
-        if (token == null || !token.isJsonPrimitive()) {
-            throw new XSenseApiException("Cognito response misses AccessToken", true);
+        if (token == null || !token.isJsonPrimitive() || token.getAsString().isBlank()) {
+            throw new XSenseApiException("Cognito response misses AccessToken");
         }
+        long validity = tokenValidity(result.get("ExpiresIn"));
         accessToken = token.getAsString();
         JsonElement refresh = result.get("RefreshToken");
         if (refresh != null && refresh.isJsonPrimitive()) {
             refreshToken = refresh.getAsString();
         }
-        JsonElement expiresIn = result.get("ExpiresIn");
-        long expirySeconds = expiresIn != null && expiresIn.isJsonPrimitive() ? expiresIn.getAsLong() : 3600;
-        accessTokenExpiry = Instant.now().plusSeconds(expirySeconds);
+        accessTokenExpiry = Instant.now().plusSeconds(validity);
+    }
+
+    private static long tokenValidity(@Nullable JsonElement expiresIn) throws XSenseApiException {
+        if (expiresIn == null || !expiresIn.isJsonPrimitive()) {
+            return TOKEN_VALIDITY_DEFAULT_SEC;
+        }
+        long seconds;
+        try {
+            seconds = expiresIn.getAsLong();
+        } catch (NumberFormatException e) {
+            throw new XSenseApiException("Cognito response contains an invalid ExpiresIn", e);
+        }
+        if (seconds <= 0) {
+            throw new XSenseApiException("Cognito response contains an ExpiresIn out of range: " + seconds);
+        }
+        return Math.min(seconds, TOKEN_VALIDITY_MAX_SEC);
     }
 
     private JsonObject cognitoCall(String target, JsonObject request) throws XSenseApiException {
@@ -353,7 +405,13 @@ public class XSenseApiClient {
         }
         JsonElement type = response.get("__type");
         if (type != null) {
-            String message = response.has("message") ? response.get("message").getAsString() : "";
+            if (!type.isJsonPrimitive()) {
+                throw new XSenseApiException("Cognito error without a valid type for " + target);
+            }
+            // The message is informational only, the type alone decides about the authentication failure
+            JsonElement messageElement = response.get("message");
+            String message = messageElement != null && messageElement.isJsonPrimitive() ? messageElement.getAsString()
+                    : "";
             boolean authFailure = type.getAsString().contains("NotAuthorized")
                     || type.getAsString().contains("UserNotFound");
             throw new XSenseApiException("Cognito error " + type.getAsString() + ": " + message, authFailure);
@@ -368,7 +426,9 @@ public class XSenseApiClient {
         try {
             var request = httpClient.newRequest(url).method(HttpMethod.POST)
                     .body(new StringRequestContent(contentType, body, StandardCharsets.UTF_8))
-                    .timeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS);
+                    .timeout(REQUEST_TIMEOUT_SEC, TimeUnit.SECONDS)
+                    // The requests carry credentials, which must not be forwarded to another location
+                    .followRedirects(false);
             if (authToken != null) {
                 request.headers(h -> h.put(HttpHeader.AUTHORIZATION, authToken));
             }
@@ -377,7 +437,7 @@ public class XSenseApiClient {
             }
             ContentResponse response = request.send();
             String content = response.getContentAsString();
-            if (response.getStatus() >= 400 && !isCognitoError(content)) {
+            if (response.getStatus() >= 300 && !isCognitoError(content)) {
                 throw new XSenseApiException("HTTP " + response.getStatus() + " from " + url);
             }
             return content;
