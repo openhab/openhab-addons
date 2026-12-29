@@ -51,17 +51,18 @@ public class Util {
     }
 
     public static State getParameterAsState(ParameterMetadata metadata, BigDecimal value) {
-        if (metadata.missingValue().equals(value)) {
-            value = getMissingValue(metadata);
-        }
         Unit<?> unit = UNIT_MAP.get(metadata.unit());
 
-        value = switch (metadata.unit()) {
-            case "fraction" -> value.multiply(FRACTION_TO_PERCENT);
-            case "octas" -> value.multiply(OCTAS_TO_PERCENT);
-            case "percent" -> value.intValue() == -9 ? BigDecimal.valueOf(-1) : value;
-            default -> value;
-        };
+        if (metadata.missingValue().equals(value)) {
+            value = getMissingValue(metadata);
+        } else {
+            value = switch (metadata.unit()) {
+                case "fraction" -> value.multiply(FRACTION_TO_PERCENT);
+                case "octas", "oktas" -> value.multiply(OCTAS_TO_PERCENT);
+                case "percent" -> value.intValue() == -9 ? BigDecimal.valueOf(-1) : value;
+                default -> value;
+            };
+        }
 
         if (unit != null) {
             return new QuantityType<>(value, unit);
@@ -98,6 +99,7 @@ public class Util {
             case "m s**-1":
             case "km":
             case "octas":
+            case "oktas":
             case "hPa":
             case "kg/m2":
                 builder.withPattern("%.1f %unit%");
