@@ -45,6 +45,7 @@ import org.openhab.binding.mielecloud.internal.webservice.api.json.ProcessAction
 import org.openhab.binding.mielecloud.internal.webservice.exception.AuthorizationFailedException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceTransientException;
+import org.openhab.binding.mielecloud.internal.webservice.exception.RequestBudgetExhaustedException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.TooManyRequestsException;
 import org.openhab.binding.mielecloud.internal.webservice.language.LanguageProvider;
 import org.openhab.binding.mielecloud.internal.webservice.request.RequestFactory;
@@ -853,36 +854,29 @@ public class DefaultMieleWebserviceTest {
     }
 
     @Test
-    public void aCommandWaitsForAFreeSlotInTheBudget() throws Exception {
-        // given:
-        var putRequest = mock(Request.class);
-        var response = createContentResponseMock(204, "");
-        when(putRequest.send()).thenReturn(response);
+    public void aCommandTheBudgetRefusesIsNotWaitedForAndSendsNothing() throws Exception {
+        // given: the only slot of the budget is taken
         var requestFactory = mock(RequestFactory.class);
-        when(requestFactory.createPutRequest(eq(ENDPOINT_ACTIONS), eq(ACCESS_TOKEN), anyString()))
-                .thenReturn(putRequest);
         var scheduler = mock(ScheduledExecutorService.class);
-        var budget = new RequestBudget(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()), 1,
-                Duration.ofMillis(400));
+        var budget = new RequestBudget(1);
+        assertTrue(budget.tryAcquire());
 
         try (var webservice = new DefaultMieleWebservice(requestFactory, retryStrategy, new DeviceStateDispatcher(),
                 scheduler, budget)) {
             webservice.setAccessToken(ACCESS_TOKEN);
 
             // when:
-            long start = System.nanoTime();
-            webservice.putLight(DEVICE_IDENTIFIER, true);
-            webservice.putLight(DEVICE_IDENTIFIER, false);
-            long waitedMillis = (System.nanoTime() - start) / 1_000_000;
+            var refusal = assertThrows(RequestBudgetExhaustedException.class,
+                    () -> webservice.putLight(DEVICE_IDENTIFIER, true));
 
             // then:
-            verify(putRequest, times(2)).send();
-            assertTrue(waitedMillis >= 300, "The second command did not wait for the budget: " + waitedMillis + " ms");
+            assertTrue(refusal.getWait().toSeconds() >= 50);
+            verifyNoInteractions(requestFactory);
         }
     }
 
     @Test
-    public void aCommandFailsWithTooManyRequestsWhileTheBudgetIsPausedAndSendsNothing() throws Exception {
+    public void aCommandIsRefusedWhileTheBudgetIsPausedAndSendsNothing() throws Exception {
         // given:
         var requestFactory = mock(RequestFactory.class);
         var scheduler = mock(ScheduledExecutorService.class);
@@ -894,7 +888,7 @@ public class DefaultMieleWebserviceTest {
             webservice.setAccessToken(ACCESS_TOKEN);
 
             // when:
-            assertThrows(TooManyRequestsException.class, () -> webservice.putLight(DEVICE_IDENTIFIER, true));
+            assertThrows(RequestBudgetExhaustedException.class, () -> webservice.putLight(DEVICE_IDENTIFIER, true));
 
             // then:
             verify(requestFactory, never()).createPutRequest(anyString(), anyString(), anyString());

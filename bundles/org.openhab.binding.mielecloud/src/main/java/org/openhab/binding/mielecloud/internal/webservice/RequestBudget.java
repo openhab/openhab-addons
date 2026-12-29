@@ -102,35 +102,6 @@ public final class RequestBudget {
     }
 
     /**
-     * Takes a request from the budget, waiting up to {@code timeout} for one to become free.
-     *
-     * @return {@code true} if the request may be sent, {@code false} if no slot became free in time or the thread was
-     *         interrupted.
-     */
-    public boolean acquire(Duration timeout) {
-        long deadline = clock.getAsLong() + timeout.toMillis();
-        while (true) {
-            long wait;
-            synchronized (this) {
-                long now = clock.getAsLong();
-                if (grant(now, limit)) {
-                    return true;
-                }
-                wait = millisUntilFree(now, limit);
-                if (now + wait > deadline) {
-                    return false;
-                }
-            }
-            try {
-                Thread.sleep(Math.max(1, wait));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
-        }
-    }
-
-    /**
      * Gets the number of seconds until a request would be granted, rounded up. This is 0 if one is free now.
      */
     public synchronized long secondsUntilFree() {

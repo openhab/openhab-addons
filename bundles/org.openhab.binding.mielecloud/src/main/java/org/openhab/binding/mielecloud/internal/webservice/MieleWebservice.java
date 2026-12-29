@@ -18,6 +18,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.ProcessAction;
 import org.openhab.binding.mielecloud.internal.webservice.exception.AuthorizationFailedException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceException;
+import org.openhab.binding.mielecloud.internal.webservice.exception.RequestBudgetExhaustedException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.TooManyRequestsException;
 
 /**
@@ -76,6 +77,7 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
+     * @throws RequestBudgetExhaustedException if the request budget does not allow the request yet.
      */
     void putProcessAction(String deviceId, ProcessAction processAction);
 
@@ -87,6 +89,7 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
+     * @throws RequestBudgetExhaustedException if the request budget does not allow the request yet.
      */
     void putLight(String deviceId, boolean enabled);
 
@@ -98,6 +101,7 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
+     * @throws RequestBudgetExhaustedException if the request budget does not allow the request yet.
      */
     void putPowerState(String deviceId, boolean enabled);
 
@@ -109,6 +113,7 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
+     * @throws RequestBudgetExhaustedException if the request budget does not allow the request yet.
      */
     void putProgram(String deviceId, long programId);
 

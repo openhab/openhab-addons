@@ -15,7 +15,6 @@ package org.openhab.binding.mielecloud.internal.webservice;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.Duration;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongSupplier;
 
@@ -199,52 +198,6 @@ public class RequestBudgetTest {
         assertEquals(1, budget.getLimit());
         assertTrue(budget.tryAcquire());
         assertFalse(budget.tryAcquire());
-    }
-
-    @Test
-    public void acquireReturnsAtOnceWhenASlotIsFree() {
-        // given:
-        var budget = new RequestBudget(clock, 1, WINDOW);
-
-        // when/then:
-        assertTrue(budget.acquire(Duration.ofSeconds(30)));
-    }
-
-    @Test
-    public void acquireFailsAtOnceWhenTheNextSlotComesAfterTheTimeout() {
-        // given:
-        var budget = new RequestBudget(clock, 1, WINDOW);
-        assertTrue(budget.tryAcquire());
-
-        // when/then: the slot frees in 60 s, the caller waits at most 30 s
-        assertFalse(budget.acquire(Duration.ofSeconds(30)));
-    }
-
-    @Test
-    public void acquireFailsAtOnceWhileAPauseOutlastsTheTimeout() {
-        // given:
-        var budget = new RequestBudget(clock, 5, WINDOW);
-        budget.rateLimited();
-
-        // when/then:
-        assertFalse(budget.acquire(Duration.ofSeconds(30)));
-    }
-
-    @Test
-    public void acquireWaitsForASlotThatFreesWithinTheTimeout() {
-        // given: a short real window, because acquire sleeps
-        var budget = new RequestBudget(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()), 1,
-                Duration.ofMillis(200));
-        assertTrue(budget.tryAcquire());
-
-        // when:
-        long start = System.nanoTime();
-        boolean acquired = budget.acquire(Duration.ofSeconds(5));
-        long waitedMillis = (System.nanoTime() - start) / 1_000_000;
-
-        // then:
-        assertTrue(acquired);
-        assertTrue(waitedMillis >= 150, "acquire did not wait for the window: " + waitedMillis + " ms");
     }
 
     @Test

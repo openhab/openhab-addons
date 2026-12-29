@@ -12,11 +12,14 @@
  */
 package org.openhab.binding.mielecloud.internal.webservice.exception;
 
+import java.time.Duration;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
 /**
  * {@link RuntimeException} indicating that a request was not sent because the binding's own request budget for the
- * Miele cloud is used up. Unlike {@link TooManyRequestsException} the cloud was not asked, so this is never retried.
+ * Miele cloud is used up. Unlike {@link TooManyRequestsException} the cloud was not asked, so the request can be made
+ * again once a slot is free.
  *
  * @author Lukas Brinias - Initial contribution
  */
@@ -24,7 +27,19 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 public class RequestBudgetExhaustedException extends RuntimeException {
     private static final long serialVersionUID = -4120834962817334125L;
 
+    private final Duration wait;
+
     public RequestBudgetExhaustedException(String message) {
+        this(message, Duration.ZERO);
+    }
+
+    public RequestBudgetExhaustedException(String message, Duration wait) {
         super(message);
+        this.wait = wait;
+    }
+
+    /** Gets the time until the budget can let the request through. */
+    public Duration getWait() {
+        return wait;
     }
 }

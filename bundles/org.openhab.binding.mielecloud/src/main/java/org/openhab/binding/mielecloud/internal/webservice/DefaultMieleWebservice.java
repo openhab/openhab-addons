@@ -80,9 +80,6 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
     private static final String SSE_EVENT_TYPE_DEVICES = "devices";
     public static final String SSE_EVENT_TYPE_ACTIONS = "actions";
 
-    /** How long a command (PUT) waits for a free slot in the request budget before it fails. */
-    private static final Duration COMMAND_WAIT = Duration.ofSeconds(30);
-
     /**
      * Slots of the request budget that fetches leave free, so that a command finds one. The delay after a state change
      * lets the endpoint settle: the cloud itself announces the change about 2,3 s after it happened.
@@ -586,9 +583,9 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
                 throw new MieleWebserviceException("Missing access token.", ConnectionError.AUTHORIZATION_FAILED);
             }
 
-            if (!requestBudget.acquire(COMMAND_WAIT)) {
-                throw new TooManyRequestsException("The budget of REST requests is used up.",
-                        Long.toString(requestBudget.secondsUntilFree()));
+            if (!requestBudget.tryAcquire()) {
+                throw new RequestBudgetExhaustedException("The budget of REST requests is used up.",
+                        Duration.ofSeconds(Math.max(1, requestBudget.secondsUntilFree())));
             }
 
             Request request = requestFactory.createPutRequest(String.format(ENDPOINT_ACTIONS, deviceId),
