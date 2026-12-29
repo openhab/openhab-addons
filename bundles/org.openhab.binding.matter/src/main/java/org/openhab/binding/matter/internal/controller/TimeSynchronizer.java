@@ -64,7 +64,8 @@ public class TimeSynchronizer {
     public synchronized void start(ScheduledExecutorService scheduler) {
         stop();
         started = true;
-        checkFuture = scheduler.scheduleAtFixedRate(this::syncDueNodes, CHECK_SECONDS, CHECK_SECONDS, TimeUnit.SECONDS);
+        checkFuture = scheduler.scheduleWithFixedDelay(this::syncDueNodes, CHECK_SECONDS, CHECK_SECONDS,
+                TimeUnit.SECONDS);
     }
 
     /**
@@ -74,7 +75,7 @@ public class TimeSynchronizer {
         started = false;
         var checkFuture = this.checkFuture;
         if (checkFuture != null) {
-            checkFuture.cancel(true);
+            checkFuture.cancel(false);
             this.checkFuture = null;
         }
         nodes.values().forEach(NodeTimeSync::close);
@@ -93,10 +94,7 @@ public class TimeSynchronizer {
     }
 
     public void nodeRemoved(BigInteger nodeId) {
-        NodeTimeSync node;
-        synchronized (this) {
-            node = nodes.remove(nodeId);
-        }
+        NodeTimeSync node = nodes.remove(nodeId);
         if (node != null) {
             node.close();
         }
@@ -125,7 +123,7 @@ public class TimeSynchronizer {
      * @see org.openhab.binding.matter.internal.client.MatterClientListener#onEvent(EventTriggeredMessage)
      */
     public void onEvent(EventTriggeredMessage message) {
-        if (started && message.path.clusterId == TimeSynchronizationCluster.CLUSTER_ID
+        if (message.path.clusterId == TimeSynchronizationCluster.CLUSTER_ID
                 && EVENT_TIME_FAILURE.equals(message.path.eventName)) {
             executeIfNode(message.path.nodeId, NodeTimeSync::lostTime);
         }
