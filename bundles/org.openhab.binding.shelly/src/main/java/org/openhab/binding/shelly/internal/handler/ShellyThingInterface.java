@@ -90,10 +90,10 @@ public interface ShellyThingInterface {
     State getChannelValue(String group, String channel);
 
     /**
-     * Forget the last published value of a channel, so the next value reported by the device is published even if it
-     * did not change.
+     * Publish the next value the device reports for a channel even if it did not change. Until then, the last value
+     * stays available, e.g. for a refresh.
      */
-    void resetChannelValue(String group, String channel);
+    void publishNextUpdate(String group, String channel);
 
     boolean updateInputs(ShellySettingsStatus status);
 

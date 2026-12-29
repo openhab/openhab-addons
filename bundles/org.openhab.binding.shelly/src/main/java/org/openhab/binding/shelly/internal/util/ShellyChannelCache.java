@@ -15,6 +15,7 @@ package org.openhab.binding.shelly.internal.util;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.mkChannelId;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -44,6 +45,7 @@ public class ShellyChannelCache {
 
     private final ShellyThingInterface thingHandler;
     private final Map<String, State> channelData = new ConcurrentHashMap<>();
+    private final Set<String> pendingPublish = ConcurrentHashMap.newKeySet();
     private String thingName = "";
     private volatile boolean enabled;
 
@@ -79,6 +81,7 @@ public class ShellyChannelCache {
      * @return true, if successful
      */
     public boolean updateChannel(String channelId, State newValue, Boolean forceUpdate) {
+        boolean force = pendingPublish.remove(channelId) || forceUpdate;
         try {
             State current = null;
             if (channelData.containsKey(channelId)) {
@@ -86,7 +89,7 @@ public class ShellyChannelCache {
             }
             // While the cache is disabled every value passes through, so a state that could not be delivered during
             // initialization (e.g. the channel was not created or linked yet) is published again.
-            if (!enabled || forceUpdate || (current == null) || !current.equals(newValue)) {
+            if (!enabled || force || (current == null) || !current.equals(newValue)) {
                 // For channels that support multiple types (like brightness) a suffix is added
                 // this gets removed to get the channelId for updateState
                 thingHandler.publishState(channelId, newValue);
@@ -129,11 +132,21 @@ public class ShellyChannelCache {
         return st != null ? st : UnDefType.NULL;
     }
 
+    /**
+     * Publish the next value of a channel even if it did not change. The cached value stays available.
+     *
+     * @param channelId Channel id
+     */
+    public void publishNextUpdate(String channelId) {
+        pendingPublish.add(channelId);
+    }
+
     public void resetChannel(String channelId) {
         channelData.remove(channelId);
     }
 
     public void clear() {
         channelData.clear();
+        pendingPublish.clear();
     }
 }

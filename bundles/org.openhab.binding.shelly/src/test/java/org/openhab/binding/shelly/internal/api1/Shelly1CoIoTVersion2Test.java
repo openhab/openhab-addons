@@ -107,7 +107,7 @@ public class Shelly1CoIoTVersion2Test {
     }
 
     @Test
-    void lastRollerPositionIsForgottenWhileMoving() {
+    void nextRollerPositionIsPublishedAfterMoving() {
         ShellyThingInterface handler = mock(ShellyThingInterface.class);
         Shelly1CoIoTVersion2 v2 = newProtocol(handler);
         CoIotSensor posSensor = rollerPosSensor(100);
@@ -115,12 +115,12 @@ public class Shelly1CoIoTVersion2Test {
 
         v2.handleStatusUpdate(List.of(rollerStateSensor("stop"), posSensor), rollerPosDesc(), 0, posSensor,
                 new HashMap<>(), lightModel);
-        verify(handler, never()).resetChannelValue(anyString(), anyString());
+        verify(handler, never()).publishNextUpdate(anyString(), anyString());
 
         v2.handleStatusUpdate(List.of(rollerStateSensor("close"), posSensor), rollerPosDesc(), 0, posSensor,
                 new HashMap<>(), lightModel);
-        verify(handler).resetChannelValue(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_CONTROL);
-        verify(handler).resetChannelValue(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_POS);
+        verify(handler).publishNextUpdate(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_CONTROL);
+        verify(handler).publishNextUpdate(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_POS);
     }
 
     @Test

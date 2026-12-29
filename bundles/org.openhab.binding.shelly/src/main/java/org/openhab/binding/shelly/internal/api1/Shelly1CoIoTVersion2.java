@@ -177,8 +177,8 @@ public class Shelly1CoIoTVersion2 extends Shelly1CoIoTProtocol implements Shelly
                     // and forth between the old and new position on every CoIoT update.
                     // Publish the position once the roller stopped, even if it is the pre-move position again:
                     // a command already changed the state of the linked Items.
-                    thingHandler.resetChannelValue(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_CONTROL);
-                    thingHandler.resetChannelValue(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_POS);
+                    thingHandler.publishNextUpdate(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_CONTROL);
+                    thingHandler.publishNextUpdate(CHANNEL_GROUP_ROL_CONTROL, CHANNEL_ROL_CONTROL_POS);
                     break;
                 }
                 int pos = Math.max(SHELLY_MIN_ROLLER_POS, Math.min((int) value, SHELLY_MAX_ROLLER_POS));

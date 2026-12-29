@@ -32,7 +32,11 @@ import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.BaseThingHandler;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -76,6 +80,24 @@ class ShellyRollerPositionTest {
 
         verify(handler, never()).publishState(eq(CONTROL), any(State.class));
         verify(handler, never()).publishState(eq(POSITION), any(State.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { CHANNEL_ROL_CONTROL_CONTROL, CHANNEL_ROL_CONTROL_POS })
+    void refreshWhileMovingStillReturnsLastReportedPosition(String channel) throws Exception {
+        ShellyRelayHandler handler = prepareHandler();
+        Thing thing = mock(Thing.class);
+        when(thing.getUID()).thenReturn(THING_UID);
+        setField(BaseThingHandler.class, handler, "thing", thing);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        handler.setCallback(callback);
+        reports(handler, SHELLY_ALWD_ROLLER_TURN_STOP, 100);
+        reports(handler, SHELLY_RSTATE_CLOSE, 100);
+
+        ChannelUID channelUID = new ChannelUID(THING_UID, GROUP, channel);
+        handler.handleCommand(channelUID, RefreshType.REFRESH);
+
+        verify(callback).stateUpdated(eq(channelUID), eq(percent(CHANNEL_ROL_CONTROL_POS.equals(channel) ? 100 : 0)));
     }
 
     @Test
