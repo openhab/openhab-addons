@@ -17,7 +17,6 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.mielecloud.internal.util.ReflectionUtil.getPrivate;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -863,7 +862,8 @@ public class DefaultMieleWebserviceTest {
         when(requestFactory.createPutRequest(eq(ENDPOINT_ACTIONS), eq(ACCESS_TOKEN), anyString()))
                 .thenReturn(putRequest);
         var scheduler = mock(ScheduledExecutorService.class);
-        var budget = new RequestBudget(Clock.systemUTC(), 1, Duration.ofMillis(400));
+        var budget = new RequestBudget(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()), 1,
+                Duration.ofMillis(400));
 
         try (var webservice = new DefaultMieleWebservice(requestFactory, retryStrategy, new DeviceStateDispatcher(),
                 scheduler, budget)) {
@@ -1151,11 +1151,9 @@ public class DefaultMieleWebserviceTest {
         var dispatcher = mock(DeviceStateDispatcher.class);
         var scheduler = new RecordingScheduler();
         var now = new AtomicLong();
-        var clock = mock(Clock.class);
-        when(clock.millis()).thenAnswer(invocation -> now.get());
 
         try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(1), dispatcher,
-                scheduler.scheduler, new RequestBudget(clock, 5, Duration.ofMinutes(1)))) {
+                scheduler.scheduler, new RequestBudget(now::get, 5, Duration.ofMinutes(1)))) {
             webservice.setAccessToken(ACCESS_TOKEN);
             webservice.setFetchActionsPolicy(deviceId -> true);
             webservice.onServerSentEvent(devicesEvent(5, 100, 20));

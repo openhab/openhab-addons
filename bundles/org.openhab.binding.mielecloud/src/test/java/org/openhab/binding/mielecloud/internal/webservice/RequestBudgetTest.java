@@ -13,14 +13,13 @@
 package org.openhab.binding.mielecloud.internal.webservice;
 
 import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
-import java.time.Clock;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -31,12 +30,7 @@ public class RequestBudgetTest {
     private static final Duration WINDOW = Duration.ofMinutes(1);
 
     private final AtomicLong now = new AtomicLong(1_000_000);
-    private final Clock clock = mock(Clock.class);
-
-    @BeforeEach
-    public void setUp() {
-        when(clock.millis()).thenAnswer(invocation -> now.get());
-    }
+    private final LongSupplier clock = now::get;
 
     private void advanceSeconds(long seconds) {
         now.addAndGet(seconds * 1000);
@@ -239,7 +233,8 @@ public class RequestBudgetTest {
     @Test
     public void acquireWaitsForASlotThatFreesWithinTheTimeout() {
         // given: a short real window, because acquire sleeps
-        var budget = new RequestBudget(Clock.systemUTC(), 1, Duration.ofMillis(200));
+        var budget = new RequestBudget(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()), 1,
+                Duration.ofMillis(200));
         assertTrue(budget.tryAcquire());
 
         // when:

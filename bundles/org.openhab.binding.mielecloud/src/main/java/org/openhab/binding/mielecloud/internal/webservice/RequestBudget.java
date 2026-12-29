@@ -12,10 +12,11 @@
  */
 package org.openhab.binding.mielecloud.internal.webservice;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
@@ -36,7 +37,7 @@ public final class RequestBudget {
     private static final Duration FIRST_PAUSE = Duration.ofMinutes(1);
     private static final Duration MAXIMUM_PAUSE = Duration.ofMinutes(10);
 
-    private final Clock clock;
+    private final LongSupplier clock;
     private final long windowMillis;
     private final List<Long> granted = new ArrayList<>();
 
@@ -48,13 +49,14 @@ public final class RequestBudget {
      * Creates a budget of {@code requestsPerMinute} requests per minute.
      */
     public RequestBudget(int requestsPerMinute) {
-        this(Clock.systemUTC(), requestsPerMinute, Duration.ofMinutes(1));
+        // Monotonic, so that a correction of the system clock neither frees nor blocks slots.
+        this(() -> TimeUnit.NANOSECONDS.toMillis(System.nanoTime()), requestsPerMinute, Duration.ofMinutes(1));
     }
 
     /**
      * This constructor only exists for testing.
      */
-    RequestBudget(Clock clock, int limit, Duration window) {
+    RequestBudget(LongSupplier clock, int limit, Duration window) {
         this.clock = clock;
         this.limit = Math.max(1, limit);
         this.windowMillis = window.toMillis();
@@ -84,7 +86,7 @@ public final class RequestBudget {
      * @return {@code true} if the request may be sent.
      */
     public synchronized boolean tryAcquire() {
-        return grant(clock.millis(), limit);
+        return grant(clock.getAsLong(), limit);
     }
 
     /**
@@ -96,7 +98,7 @@ public final class RequestBudget {
      * @return {@code true} if the request may be sent.
      */
     public synchronized boolean tryAcquireKeepingFree(int reserved) {
-        return grant(clock.millis(), Math.max(1, limit - Math.max(0, reserved)));
+        return grant(clock.getAsLong(), Math.max(1, limit - Math.max(0, reserved)));
     }
 
     /**
@@ -106,11 +108,11 @@ public final class RequestBudget {
      *         interrupted.
      */
     public boolean acquire(Duration timeout) {
-        long deadline = clock.millis() + timeout.toMillis();
+        long deadline = clock.getAsLong() + timeout.toMillis();
         while (true) {
             long wait;
             synchronized (this) {
-                long now = clock.millis();
+                long now = clock.getAsLong();
                 if (grant(now, limit)) {
                     return true;
                 }
@@ -132,14 +134,14 @@ public final class RequestBudget {
      * Gets the number of seconds until a request would be granted, rounded up. This is 0 if one is free now.
      */
     public synchronized long secondsUntilFree() {
-        return (millisUntilFree(clock.millis(), limit) + 999) / 1000;
+        return (millisUntilFree(clock.getAsLong(), limit) + 999) / 1000;
     }
 
     /**
      * Gets the number of seconds until {@link #tryAcquireKeepingFree(int)} would grant a request, rounded up.
      */
     public synchronized long secondsUntilFreeKeeping(int reserved) {
-        return (millisUntilFree(clock.millis(), Math.max(1, limit - Math.max(0, reserved))) + 999) / 1000;
+        return (millisUntilFree(clock.getAsLong(), Math.max(1, limit - Math.max(0, reserved))) + 999) / 1000;
     }
 
     /**
@@ -150,7 +152,7 @@ public final class RequestBudget {
      * @return The remaining pause.
      */
     public synchronized Duration rateLimited() {
-        long now = clock.millis();
+        long now = clock.getAsLong();
         if (now < pausedUntil) {
             return Duration.ofMillis(pausedUntil - now);
         }
