@@ -1,7 +1,7 @@
 import { Logger } from "@matter/general";
 import { AttributeId, ClusterId, EndpointNumber, ValidationError } from "@matter/main/types";
 import { ClusterModel, MatterModel } from "@matter/model";
-import { ClusterBehavior, Endpoint } from "@matter/node";
+import { ClusterBehavior, Endpoint, IcdClient } from "@matter/node";
 import { convertJsonDataWithModel, toJSON } from "../../util/Json";
 import { capitalize } from "../../util/String";
 import { ControllerNode } from "../ControllerNode";
@@ -43,6 +43,18 @@ export class Clusters {
 
         const commands = endpoint.commandsOf(type) as Record<string, (request?: any) => Promise<any>>;
         return commands[commandName](convertedArgs);
+    }
+
+    /**
+     * Executes a command like {@link command}, but fails if the node is asleep. Otherwise matter.js holds the command
+     * until the node wakes up, which is of no use for a command with time-critical arguments.
+     */
+    async commandIfAwake(nodeId: number, endpointId: number, clusterName: string, commandName: string, args: any) {
+        const node = this.controllerNode.getNode(nodeId);
+        if (node.behaviors.has(IcdClient) && !(await node.act(agent => agent.get(IcdClient).awake))) {
+            throw new Error(`Node ${nodeId} is asleep`);
+        }
+        return this.command(nodeId, endpointId, clusterName, commandName, args);
     }
 
     /**
