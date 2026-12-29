@@ -12,10 +12,14 @@
  */
 package org.openhab.binding.amazonechocontrol.internal.connection;
 
+import static java.lang.Thread.State.BLOCKED;
+import static java.lang.Thread.State.TERMINATED;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.oneOf;
 import static org.mockito.Answers.RETURNS_SELF;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -26,6 +30,7 @@ import static org.mockito.Mockito.when;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -175,6 +180,33 @@ public class ConnectionVolumeTest extends JavaTest {
         waitForAssert(() -> assertThat(failingConnection.queuedSequenceNodeCount(), is(2)));
         commandDone.countDown();
         failingConnection.logout(false);
+    }
+
+    @Test
+    public void aCommandCannotSlipInWhileVolumesAreQueued() throws Exception {
+        List<String> queued = Collections.synchronizedList(new ArrayList<>());
+        Connection interruptedConnection = new Connection(null, gson, httpClient) {
+            @Override
+            void executeSequenceNode(List<String> serialNumbers, JsonObject nodeToExecute, long generation) {
+                if (serialNumbers.size() > 1) {
+                    Thread command = new Thread(() -> {
+                        super.executeSequenceNode(List.of("KITCHEN"), new JsonObject(), generation);
+                        queued.add("command");
+                    });
+                    command.start();
+                    waitForAssert(() -> assertThat(command.getState(), is(oneOf(BLOCKED, TERMINATED))));
+                }
+                super.executeSequenceNode(serialNumbers, nodeToExecute, generation);
+                queued.add("volumes");
+            }
+        };
+
+        interruptedConnection.setVolume(device("KITCHEN"), 20);
+        interruptedConnection.setVolume(device("OFFICE"), 35);
+
+        waitForAssert(() -> assertThat(queued, hasSize(2)));
+        assertThat(queued, contains("volumes", "command"));
+        interruptedConnection.logout(false);
     }
 
     private static DeviceTO device(String serialNumber) {
