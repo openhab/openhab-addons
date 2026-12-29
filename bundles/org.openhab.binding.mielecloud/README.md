@@ -113,7 +113,7 @@ With `fetchActions=true` the binding ignores the announcements for that applianc
 Instead it asks the cloud for the actions two seconds after each state change of the appliance and when it first sees the appliance, and the answer is up to date.
 Changes that only tick while an appliance works, such as the temperature or the remaining time, do not count as a state change.
 Each fetch is one request from the budget described under [Binding Configuration](#binding-configuration), which keeps the last slot free for commands.
-If the budget is used up, or the request fails for a passing reason (a timeout, a connection error, an unreadable answer, HTTP 500 or 503), the fetch is tried again as soon as the budget allows it, up to three attempts in all.
+If the budget is used up, or the request fails for a passing reason (a timeout, a connection error, an unreadable answer, HTTP 500 or 503), the fetch is tried again as soon as the budget allows it, with at most three requests in all. A refusal by the budget does not count.
 Turn it on only for an appliance whose remote control channels you rely on and which shows outdated values.
 Without it the binding uses the announcements as they are and sends no request.
 

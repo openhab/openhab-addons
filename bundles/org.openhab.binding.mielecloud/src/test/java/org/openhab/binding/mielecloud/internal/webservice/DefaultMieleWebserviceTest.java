@@ -1050,12 +1050,16 @@ public class DefaultMieleWebserviceTest {
     }
 
     @Test
-    public void aFetchTheBudgetRefusesIsTriedAgainWhenASlotFreesAndGivenUpAfterThreeAttempts() throws Exception {
+    public void aFetchTheBudgetRefusesStaysQueuedUntilASlotIsFree() throws Exception {
         // given: the only slot of the budget is taken
         var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var response = createContentResponseMock(200, "{}");
+        when(request.send()).thenReturn(response);
         var dispatcher = mock(DeviceStateDispatcher.class);
         var scheduler = new RecordingScheduler();
-        var budget = new RequestBudget(1);
+        var now = new AtomicLong();
+        var budget = new RequestBudget(now::get, 1, Duration.ofMinutes(1));
         assertTrue(budget.tryAcquire());
 
         try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
@@ -1064,21 +1068,104 @@ public class DefaultMieleWebserviceTest {
             webservice.setFetchActionsPolicy(deviceId -> true);
             webservice.onServerSentEvent(devicesEvent(5, 100, 20));
 
+            // when: refused more often than a fetch may send requests
+            for (int task = 0; task < 5; task++) {
+                scheduler.tasks.get(task).run();
+            }
+            verifyNoInteractions(requestFactory);
+
+            // and the slot frees up
+            now.set(61_000);
+            scheduler.tasks.get(5).run();
+
+            // then:
+            verify(dispatcher).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
+            assertEquals(6, scheduler.tasks.size());
+        }
+    }
+
+    @Test
+    public void aFetchThatFailsUnexpectedlyIsNotServedAgain() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenThrow(new IllegalStateException());
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
             // when:
             scheduler.tasks.get(0).run();
 
-            // then: tried again once a slot frees up (a minute after the grant), not at once
-            assertEquals(2, scheduler.tasks.size());
-            assertTrue(scheduler.delays.get(1) >= 50, "The retry came too early: " + scheduler.delays.get(1) + " s");
+            // then:
+            assertEquals(1, scheduler.tasks.size());
+        }
+    }
 
-            // and when it is refused again twice more:
-            scheduler.tasks.get(1).run();
+    @Test
+    public void aFetchSendsAtMostThreeRequests() throws Exception {
+        // given: every request times out
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        when(request.send()).thenThrow(new TimeoutException());
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(1),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            for (int task = 0; task < scheduler.tasks.size(); task++) {
+                scheduler.tasks.get(task).run();
+            }
+
+            // then:
+            verify(request, times(3)).send();
+        }
+    }
+
+    @Test
+    public void aResponseThatANewerStateChangeHasOvertakenIsNotDispatched() throws Exception {
+        // given: the state changes again while the first request is in flight
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var response = createContentResponseMock(200, "{}");
+        var dispatcher = mock(DeviceStateDispatcher.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0), dispatcher,
+                scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            var changed = new AtomicBoolean();
+            when(request.send()).thenAnswer(invocation -> {
+                if (!changed.getAndSet(true)) {
+                    webservice.onServerSentEvent(devicesEvent(7, 100, 20));
+                    // its delay passes while the first request is still in flight
+                    scheduler.tasks.get(1).run();
+                    verify(request, times(1)).send();
+                }
+                return response;
+            });
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+
+            // when:
+            scheduler.tasks.get(0).run();
+
+            // then: the first response is dropped
+            verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
+
+            // and when the queue is served again:
             scheduler.tasks.get(2).run();
 
-            // then: three attempts in all, nothing sent, nothing dispatched
-            assertEquals(3, scheduler.tasks.size());
-            verifyNoInteractions(requestFactory);
-            verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
+            // then:
+            verify(request, times(2)).send();
+            verify(dispatcher, times(1)).dispatchActionStateUpdates(eq(DEVICE_IDENTIFIER), any());
         }
     }
 

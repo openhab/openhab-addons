@@ -16,6 +16,7 @@ import java.net.URI;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -110,8 +111,15 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
     private volatile Predicate<String> fetchActionsPolicy = deviceId -> false;
     private final ScheduledExecutorService scheduler;
     private final Map<String, State> lastDiscreteStates = new ConcurrentHashMap<>();
-    /** The fetches waiting for their delay to pass, by device. Guards itself and {@link #closed}. */
+    /**
+     * The fetches waiting for their delay to pass, by device. Guards itself, {@link #fetchQueue},
+     * {@link #drainScheduled}, {@link #drainFuture} and {@link #closed}.
+     */
     private final Map<String, PendingFetch> pendingFetches = new HashMap<>();
+    /** The fetches that are due, by device, in the order they are served. One request at a time is in flight. */
+    private final Map<String, FetchJob> fetchQueue = new LinkedHashMap<>();
+    private boolean drainScheduled;
+    private @Nullable ScheduledFuture<?> drainFuture;
     private boolean closed;
 
     private final SseConnection sseConnection;
@@ -250,12 +258,12 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
 
             State previous = lastDiscreteStates.put(deviceIdentifier, state.get());
             if (previous == null || !previous.hasSameDiscreteStateAs(state.get())) {
-                scheduleFetch(deviceIdentifier, FETCH_DELAY_SECONDS, 1);
+                scheduleFetch(deviceIdentifier);
             }
         }
     }
 
-    private void scheduleFetch(String deviceId, long delaySeconds, int attempt) {
+    private void scheduleFetch(String deviceId) {
         synchronized (pendingFetches) {
             if (closed) {
                 return;
@@ -265,88 +273,162 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
             if (replaced != null) {
                 replaced.cancel();
             }
-            fetch.future = scheduler.schedule(() -> fetchActionsAfterStateChange(deviceId, attempt, fetch),
-                    delaySeconds, TimeUnit.SECONDS);
+            fetch.future = scheduler.schedule(() -> enqueueFetch(deviceId, fetch), FETCH_DELAY_SECONDS,
+                    TimeUnit.SECONDS);
         }
     }
 
-    private void fetchActionsAfterStateChange(String deviceId, int attempt, PendingFetch fetch) {
+    private void enqueueFetch(String deviceId, PendingFetch fetch) {
         synchronized (pendingFetches) {
             if (!pendingFetches.remove(deviceId, fetch)) {
                 // Replaced by a newer fetch or dropped by close() when it was too late to cancel it.
                 return;
             }
+            // A device that is queued already keeps its place.
+            fetchQueue.put(deviceId, new FetchJob());
+            if (drainScheduled) {
+                return;
+            }
+            drainScheduled = true;
         }
+        drainFetchQueue();
+    }
+
+    /**
+     * Serves the fetch at the head of the queue and schedules itself for the next one. There is never more than one of
+     * these running, so responses cannot overtake each other.
+     */
+    private void drainFetchQueue() {
+        String deviceId;
+        FetchJob job;
+        synchronized (pendingFetches) {
+            var queued = fetchQueue.entrySet().iterator();
+            if (closed || !queued.hasNext()) {
+                drainScheduled = false;
+                return;
+            }
+            var head = queued.next();
+            deviceId = head.getKey();
+            job = head.getValue();
+        }
+
+        long delay = 0;
+        try {
+            delay = serve(deviceId, job);
+        } finally {
+            synchronized (pendingFetches) {
+                if (closed || fetchQueue.isEmpty()) {
+                    drainScheduled = false;
+                } else {
+                    drainFuture = scheduler.schedule(this::drainFetchQueue, delay, TimeUnit.SECONDS);
+                }
+            }
+        }
+    }
+
+    /**
+     * Fetches the actions of one queued device.
+     *
+     * @return The seconds to wait before the queue is served again.
+     */
+    private long serve(String deviceId, FetchJob job) {
         if (!fetchActionsPolicy.test(deviceId)) {
             // The device is not fetched anymore. Its state is forgotten, so that the next event counts as the first one
             // in case its thing was only missing for a moment.
             lastDiscreteStates.remove(deviceId);
-            return;
+            drop(deviceId, job);
+            return 0;
         }
         try {
-            if (!fetchActionsWithinBudget(deviceId)) {
-                retryOrGiveUp(deviceId, attempt, true, "The budget of REST requests is used up.");
-            }
+            Actions actions = retryStrategy.performRetryableOperation(() -> {
+                if (job.requests >= FETCH_ATTEMPTS) {
+                    throw new MieleWebserviceException("All requests of this fetch are used up.",
+                            ConnectionError.TIMEOUT);
+                }
+                return getActions(deviceId, () -> job.requests++);
+            }, e -> logger.debug("Cannot poll action state, retrying: {}", e.getMessage()));
+            publish(deviceId, job, actions);
+        } catch (RequestBudgetExhaustedException e) {
+            // Nothing was sent, so this costs nothing and the device keeps its place.
+            logger.debug("Not fetching the actions of Miele device {} yet: {}", deviceId, e.getMessage());
+            return secondsUntilNextFetch();
         } catch (MieleWebserviceException e) {
             logger.debug("Failed to fetch action state for device {}: {} - {}", deviceId, e.getConnectionError(),
                     e.getMessage());
-            retryOrGiveUp(deviceId, attempt, PASSING_ERRORS.contains(e.getConnectionError()), e.getMessage());
+            if (PASSING_ERRORS.contains(e.getConnectionError()) && job.requests < FETCH_ATTEMPTS) {
+                return retryLater(deviceId, job) ? secondsUntilNextFetch() : 0;
+            }
+            drop(deviceId, job);
+            logger.debug(
+                    "Giving up fetching the actions of Miele device {}, they can be outdated until its next state change.",
+                    deviceId);
         } catch (AuthorizationFailedException e) {
+            drop(deviceId, job);
             logger.warn("Failed to fetch action state for device {}: {}", deviceId, e.getMessage());
             onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
         } catch (TooManyRequestsException e) {
+            drop(deviceId, job);
             logger.warn("Failed to fetch action state for device {}: {}", deviceId, e.getMessage());
+        } catch (RuntimeException e) {
+            // Left in the queue, it would be served again and again.
+            drop(deviceId, job);
+            logger.warn("Failed to fetch action state for device {}: {}", deviceId, e.getMessage(), e);
+        }
+        return 0;
+    }
+
+    /** Dispatches the result of a fetch, unless a state change since then has a fetch of its own pending. */
+    private void publish(String deviceId, FetchJob job, @Nullable Actions actions) {
+        synchronized (pendingFetches) {
+            boolean current = fetchQueue.remove(deviceId, job);
+            if (closed || !current || pendingFetches.containsKey(deviceId)) {
+                return;
+            }
+        }
+        if (actions == null) {
+            logger.warn("Cannot poll action state. Response is missing actions.");
+        } else if (fetchActionsPolicy.test(deviceId)) {
+            deviceStateDispatcher.dispatchActionStateUpdates(deviceId, actions);
+        }
+    }
+
+    private void drop(String deviceId, FetchJob job) {
+        synchronized (pendingFetches) {
+            fetchQueue.remove(deviceId, job);
         }
     }
 
     /**
-     * Schedules the next attempt of a fetch that did not get through, after the pause of the request budget if one is
-     * running, or logs that the actions stay unfetched. Neither happens after {@link #close()} or when a newer state
-     * change has its own fetch pending.
+     * Moves the fetch to the end of the queue, unless a newer state change has replaced it.
+     *
+     * @return {@code true} if it is queued again.
      */
-    private void retryOrGiveUp(String deviceId, int attempt, boolean worthRetrying, @Nullable String reason) {
-        long delay = Math.max(FETCH_DELAY_SECONDS, requestBudget.secondsUntilFreeKeeping(SLOTS_RESERVED_FOR_COMMANDS))
-                + 1;
+    private boolean retryLater(String deviceId, FetchJob job) {
         synchronized (pendingFetches) {
-            if (closed || pendingFetches.containsKey(deviceId)) {
-                return;
+            if (!fetchQueue.remove(deviceId, job) || pendingFetches.containsKey(deviceId)) {
+                return false;
             }
-            if (!worthRetrying || attempt >= FETCH_ATTEMPTS) {
-                logger.debug(
-                        "Giving up fetching the actions of Miele device {}, they can be outdated until its next state change: {}",
-                        deviceId, reason);
-                return;
-            }
-
-            logger.debug("Fetching the actions of Miele device {} again in {} s (attempt {} of {}).", deviceId, delay,
-                    attempt + 1, FETCH_ATTEMPTS);
-            scheduleFetch(deviceId, delay, attempt + 1);
+            fetchQueue.put(deviceId, job);
+            return true;
         }
+    }
+
+    private long secondsUntilNextFetch() {
+        return Math.max(FETCH_DELAY_SECONDS, requestBudget.secondsUntilFreeKeeping(SLOTS_RESERVED_FOR_COMMANDS)) + 1;
     }
 
     @Override
     public void fetchActions(String deviceId) {
-        fetchActionsWithinBudget(deviceId);
-    }
-
-    /**
-     * Fetches the actions of the device unless the request budget is used up.
-     *
-     * @return {@code false} if the budget did not allow the request, otherwise {@code true}.
-     */
-    private boolean fetchActionsWithinBudget(String deviceId) {
         try {
-            Actions actions = retryStrategy.performRetryableOperation(() -> getActions(deviceId),
-                    e -> logger.debug("Cannot poll action state, retrying: {}", e.getMessage()));
+            Actions actions = retryStrategy.performRetryableOperation(() -> getActions(deviceId, () -> {
+            }), e -> logger.debug("Cannot poll action state, retrying: {}", e.getMessage()));
             if (actions != null) {
                 deviceStateDispatcher.dispatchActionStateUpdates(deviceId, actions);
             } else {
                 logger.warn("Cannot poll action state. Response is missing actions.");
             }
-            return true;
         } catch (RequestBudgetExhaustedException e) {
             logger.debug("Not fetching the actions of Miele device {}: {}", deviceId, e.getMessage());
-            return false;
         }
     }
 
@@ -447,6 +529,7 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
      * Gets all available device actions.
      *
      * @param deviceId The unique device ID.
+     * @param onRequest Run when the request budget lets the request through.
      *
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws MieleWebserviceTransientException if an error occurs during webservice requests or content parsing that
@@ -454,7 +537,7 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
      */
-    private Actions getActions(String deviceId) {
+    private Actions getActions(String deviceId, Runnable onRequest) {
         Optional<String> accessToken = this.accessToken;
         if (accessToken.isEmpty()) {
             throw new MieleWebserviceException("Missing access token.", ConnectionError.AUTHORIZATION_FAILED);
@@ -465,6 +548,7 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
                     "The budget of REST requests is used up, next request possible in "
                             + requestBudget.secondsUntilFreeKeeping(SLOTS_RESERVED_FOR_COMMANDS) + " s.");
         }
+        onRequest.run();
 
         try {
             logger.debug("Fetch action state description for Miele device {}", deviceId);
@@ -569,8 +653,19 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
             closed = true;
             pendingFetches.values().forEach(PendingFetch::cancel);
             pendingFetches.clear();
+            fetchQueue.clear();
+            ScheduledFuture<?> scheduled = drainFuture;
+            if (scheduled != null) {
+                scheduled.cancel(false);
+            }
         }
         requestFactory.close();
+    }
+
+    /** A fetch in the queue. A newer state change replaces it by a new one. */
+    private static final class FetchJob {
+        /** The requests sent for it. Only the one running drain touches this. */
+        private int requests;
     }
 
     /**
