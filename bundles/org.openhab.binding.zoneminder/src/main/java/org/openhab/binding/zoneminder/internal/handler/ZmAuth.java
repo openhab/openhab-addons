@@ -44,6 +44,13 @@ public class ZmAuth {
     private long refreshTokenExpiresAt;
     private @Nullable String accessToken;
     private long accessTokenExpiresAt;
+    private volatile AuthSnapshot snapshot = AuthSnapshot.unusable();
+
+    private record AuthSnapshot(boolean authorized, String accessToken, long accessTokenExpiresAt) {
+        static AuthSnapshot unusable() {
+            return new AuthSnapshot(false, "", 0);
+        }
+    }
 
     public ZmAuth(ZmBridgeHandler handler) {
         this(handler, null, null);
@@ -68,8 +75,10 @@ public class ZmAuth {
     }
 
     public String getAccessToken() {
-        String localAccessToken = accessToken;
-        return localAccessToken != null ? localAccessToken : "";
+        if (!usingAuthorization) {
+            return "";
+        }
+        return snapshot.accessToken();
     }
 
     public boolean usingAuthorization() {
@@ -84,14 +93,15 @@ public class ZmAuth {
     }
 
     /**
-     * Cached login state without contacting ZoneMinder. Token renewal stays on the refresh job.
+     * Cached login state without contacting ZoneMinder or taking the renewal lock.
+     * Token renewal stays on the refresh job.
      */
-    public synchronized boolean hasCachedAuthorization() {
+    public boolean hasCachedAuthorization() {
         if (!usingAuthorization) {
             return true;
         }
-        String token = accessToken;
-        return isAuthorized && token != null && !token.isEmpty() && !isExpired(accessTokenExpiresAt);
+        AuthSnapshot local = snapshot;
+        return local.authorized() && !local.accessToken().isEmpty() && !isExpired(local.accessTokenExpiresAt());
     }
 
     private void checkTokens() {
@@ -118,10 +128,12 @@ public class ZmAuth {
                 updateRefreshToken(auth);
                 updateAccessToken(auth);
                 isAuthorized = true;
+                publishSnapshot();
                 return;
             }
         }
         isAuthorized = false;
+        publishSnapshot();
     }
 
     @SuppressWarnings("null")
@@ -139,10 +151,12 @@ public class ZmAuth {
             if (auth != null && auth.exception == null && auth.accessToken != null) {
                 updateAccessToken(auth);
                 isAuthorized = true;
+                publishSnapshot();
                 return;
             }
         }
         isAuthorized = false;
+        publishSnapshot();
     }
 
     private void updateAccessToken(AuthResponseDTO auth) {
@@ -157,6 +171,11 @@ public class ZmAuth {
         refreshTokenExpiresAt = getExpiresAt(auth.refreshTokenExpires);
         logger.trace("ZmAuth: New refresh token: {}", refreshToken);
         logger.trace("ZmAuth: New refresh token expires in {} sec", getExpiresIn(refreshTokenExpiresAt));
+    }
+
+    private void publishSnapshot() {
+        String token = accessToken;
+        snapshot = new AuthSnapshot(isAuthorized, token != null ? token : "", accessTokenExpiresAt);
     }
 
     private boolean isExpired(long expiresAt) {
