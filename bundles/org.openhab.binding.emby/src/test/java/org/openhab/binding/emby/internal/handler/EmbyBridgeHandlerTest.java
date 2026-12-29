@@ -112,6 +112,33 @@ public class EmbyBridgeHandlerTest {
     }
 
     @Test
+    public void checkerOfflineSerializesWithReconnectOnline() throws Exception {
+        Bridge bridge = BridgeBuilder.create(THING_TYPE_EMBY_CONTROLLER, "test")
+                .withConfiguration(new Configuration(
+                        Map.of("api", "secret-key", "ipAddress", "127.0.0.1", "port", 8096, "refreshInterval", 10000)))
+                .build();
+        EmbyBridgeHandler handler = new EmbyBridgeHandler(bridge, new WebSocketClient(), new HttpClient(),
+                silentI18n());
+        NoopCallback callback = new NoopCallback();
+        handler.setCallback(callback);
+
+        handler.initialize();
+        EmbyBridgeConfiguration cfg = new EmbyBridgeConfiguration();
+        cfg.api = "secret-key";
+        cfg.ipAddress = "127.0.0.1";
+        EmbyHTTPUtils http = new EmbyHTTPUtils(new HttpClient(), 30, "secret-key", "127.0.0.1", 8096, false);
+        EmbyConnection conn = new EmbyConnection(handler, new WebSocketClient());
+        assertThat(handler.installConnection(1, conn, cfg, http), is(true));
+
+        handler.updateConnectionState(true);
+        assertThat(callback.lastStatus, is(ThingStatus.ONLINE));
+        handler.recoverDisconnectedConnection(1, conn);
+        assertThat(callback.lastStatus, is(ThingStatus.OFFLINE));
+        handler.dispose();
+        conn.dispose();
+    }
+
+    @Test
     public void checkerDoesNotMarkOfflineForASupersededConnection() throws Exception {
         Bridge bridge = BridgeBuilder.create(THING_TYPE_EMBY_CONTROLLER, "test")
                 .withConfiguration(new Configuration(

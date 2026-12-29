@@ -60,12 +60,12 @@ public class EmbyClientSocket {
     private final Gson mapper = new Gson();
     private final EmbyClientSocketEventListener eventHandler;
     private final ClientUpgradeRequest request = new ClientUpgradeRequest();
-    private final EmbyWebSocketListener socket = new EmbyWebSocketListener();
 
     private @Nullable URI uri;
     private volatile @Nullable Session session;
     private @Nullable ScheduledFuture<?> reconnectJob;
     private @Nullable Future<Session> connectFuture;
+    private @Nullable EmbyWebSocketListener connectingEndpoint;
     private final long requestTimeoutMs;
 
     private volatile boolean shouldReconnect = true;
@@ -103,6 +103,7 @@ public class EmbyClientSocket {
 
     public void open() throws Exception {
         Future<Session> future;
+        EmbyWebSocketListener endpoint = new EmbyWebSocketListener();
         synchronized (this) {
             if (closing || !shouldReconnect) {
                 logger.debug("open() skipped, socket is closing");
@@ -113,9 +114,10 @@ public class EmbyClientSocket {
                 return;
             }
             URI dest = requireNonNull(uri, "websocket URI");
-            future = requireNonNull(upgrade.connect(socket, dest, request),
+            future = requireNonNull(upgrade.connect(endpoint, dest, request),
                     "WebSocketClient.connect returned null Future<Session>");
             connectFuture = future;
+            connectingEndpoint = endpoint;
         }
 
         Session wsSession;
@@ -124,19 +126,23 @@ public class EmbyClientSocket {
                     "Future<Session>.get returned null Session");
         } catch (CancellationException e) {
             logger.debug("WebSocket upgrade cancelled");
+            endpoint.abandon();
             return;
         } catch (TimeoutException e) {
             logger.debug("WebSocket upgrade timed out after {}ms", requestTimeoutMs);
-            abandonUpgrade(future);
+            abandonUpgrade(future, endpoint);
             throw e;
         } catch (InterruptedException e) {
-            abandonUpgrade(future);
+            abandonUpgrade(future, endpoint);
             Thread.currentThread().interrupt();
             throw e;
         } finally {
             synchronized (this) {
                 if (Objects.equals(connectFuture, future)) {
                     connectFuture = null;
+                }
+                if (Objects.equals(connectingEndpoint, endpoint)) {
+                    connectingEndpoint = null;
                 }
             }
         }
@@ -163,6 +169,7 @@ public class EmbyClientSocket {
 
     public void close() {
         Future<Session> inFlight;
+        EmbyWebSocketListener endpoint;
         Session s;
         synchronized (this) {
             shouldReconnect = false;
@@ -172,11 +179,16 @@ public class EmbyClientSocket {
             reconnectAttempts = 0;
             inFlight = connectFuture;
             connectFuture = null;
+            endpoint = connectingEndpoint;
+            connectingEndpoint = null;
             s = session;
             session = null;
         }
         if (inFlight != null) {
             inFlight.cancel(true);
+        }
+        if (endpoint != null) {
+            endpoint.abandon();
         }
         closeQuietly(s);
     }
@@ -230,10 +242,14 @@ public class EmbyClientSocket {
     }
 
     /**
-     * Cancels a timed-out or interrupted upgrade and closes a session that completes
-     * after cancellation so a retry cannot leave two sockets open.
+     * Cancels a timed-out or interrupted upgrade and closes any session Jetty
+     * already opened. {@code Future.get()} is not enough: Jetty can complete its
+     * core upgrade before the public future, so cancel between those two points
+     * throws {@link CancellationException} while the socket stays live. The
+     * per-upgrade listener closes from {@code @OnWebSocketOpen} in that case.
      */
-    private void abandonUpgrade(Future<Session> future) {
+    private void abandonUpgrade(Future<Session> future, EmbyWebSocketListener endpoint) {
+        endpoint.abandon();
         future.cancel(true);
         scheduler.execute(() -> {
             try {
@@ -245,6 +261,7 @@ public class EmbyClientSocket {
             } catch (ExecutionException e) {
                 logger.debug("Abandoned websocket upgrade failed: {}", e.getMessage());
             }
+            closeQuietly(endpoint.openedSession());
         });
     }
 
@@ -289,8 +306,30 @@ public class EmbyClientSocket {
 
     @WebSocket
     public class EmbyWebSocketListener {
+        private volatile boolean abandoned;
+        private volatile @Nullable Session opened;
+
+        void abandon() {
+            synchronized (this) {
+                abandoned = true;
+                closeQuietly(opened);
+            }
+        }
+
+        @Nullable
+        Session openedSession() {
+            return opened;
+        }
+
         @OnWebSocketOpen
         public void onConnect(Session wssession) {
+            synchronized (this) {
+                opened = wssession;
+                if (abandoned) {
+                    logger.debug("Closing websocket session from an abandoned upgrade");
+                    closeQuietly(wssession);
+                }
+            }
         }
 
         @OnWebSocketMessage

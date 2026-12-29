@@ -242,10 +242,12 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
      * {@code OFFLINE}.
      */
     void recoverDisconnectedConnection(int id, EmbyConnection conn) {
-        if (!isCurrentInitialization(id) || !Objects.equals(this.connection, conn) || conn.isConnected()) {
-            return;
+        synchronized (connectionLock) {
+            if (!isCurrentInitialization(id) || !Objects.equals(this.connection, conn) || conn.isConnected()) {
+                return;
+            }
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionLost");
         }
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionLost");
         if (!isCurrentInitialization(id) || !Objects.equals(this.connection, conn) || conn.isConnected()) {
             return;
         }
@@ -254,53 +256,50 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
 
     @Override
     public void handleEvent(EmbyPlayStateModel playstate, String hostname, int embyport, EmbyConnection source) {
-        if (!Objects.equals(this.connection, source)) {
-            logger.debug("Ignoring playback event from superseded Emby connection");
-            return;
-        }
-        final EmbyClientDiscoveryService service = this.clientDiscoveryService;
-        final EmbyBridgeConfiguration cfg = requireNonNull(this.config, "config must not be null");
-
-        if (service != null && cfg.discovery) {
-            service.addDeviceIDDiscover(playstate);
-        }
-
-        getThing().getThings().forEach(thing -> {
-            try {
-                if (thing.getHandler() instanceof EmbyDeviceHandler handler) {
-                    handler.handleEvent(playstate, hostname, embyport);
-                    logger.trace("Dispatched event to {}", thing.getLabel());
-                } else {
-                    logger.trace("No handler for {}", thing.getLabel());
-                }
-            } catch (RuntimeException e) {
-                logger.warn("Failed to dispatch event to {}: {}", thing.getUID(), e.getMessage(), e);
+        synchronized (connectionLock) {
+            if (!Objects.equals(this.connection, source)) {
+                logger.debug("Ignoring playback event from superseded Emby connection");
+                return;
             }
-        });
+            final EmbyClientDiscoveryService service = this.clientDiscoveryService;
+            final EmbyBridgeConfiguration cfg = requireNonNull(this.config, "config must not be null");
+
+            if (service != null && cfg.discovery) {
+                service.addDeviceIDDiscover(playstate);
+            }
+
+            getThing().getThings().forEach(thing -> {
+                try {
+                    if (thing.getHandler() instanceof EmbyDeviceHandler handler) {
+                        handler.handleEvent(playstate, hostname, embyport);
+                        logger.trace("Dispatched event to {}", thing.getLabel());
+                    } else {
+                        logger.trace("No handler for {}", thing.getLabel());
+                    }
+                } catch (RuntimeException e) {
+                    logger.warn("Failed to dispatch event to {}: {}", thing.getUID(), e.getMessage(), e);
+                }
+            });
+        }
     }
 
     @Override
     public void updateConnectionState(boolean connected) {
-        // Grab current status and the last detail message
-        ThingStatusInfo info = getThing().getStatusInfo();
-        ThingStatus currentStatus = info.getStatus();
+        synchronized (connectionLock) {
+            ThingStatusInfo info = getThing().getStatusInfo();
+            ThingStatus currentStatus = info.getStatus();
 
-        if (connected) {
-            // Only transition to ONLINE if we weren’t already
-            if (currentStatus != ThingStatus.ONLINE) {
-                reconnectionCount = 0;
-                updateStatus(ThingStatus.ONLINE);
-            }
-        } else {
-            // We’ve gone offline: increment retry count and build new detail text
-            reconnectionCount++;
-            logger.debug("Retrying Emby connection, attempt {}", reconnectionCount);
-
-            // Only emit a new OFFLINE event if status changed, or the message changed
-            boolean statusChanged = currentStatus != ThingStatus.OFFLINE;
-
-            if (statusChanged) {
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionRetry");
+            if (connected) {
+                if (currentStatus != ThingStatus.ONLINE) {
+                    reconnectionCount = 0;
+                    updateStatus(ThingStatus.ONLINE);
+                }
+            } else {
+                reconnectionCount++;
+                logger.debug("Retrying Emby connection, attempt {}", reconnectionCount);
+                if (currentStatus != ThingStatus.OFFLINE) {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/thing.status.bridge.connectionRetry");
+                }
             }
         }
     }
@@ -331,11 +330,9 @@ public class EmbyBridgeHandler extends BaseBridgeHandler implements EmbyBridgeLi
     private EmbyBridgeConfiguration checkConfiguration() throws ConfigValidationException {
         EmbyBridgeConfiguration embyConfig = getConfigAs(EmbyBridgeConfiguration.class);
         if (embyConfig.api.isEmpty()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/thing.status.bridge.missingAPI");
             throwValidationError("api", "@text/thing.status.bridge.missingAPI");
         }
         if (embyConfig.ipAddress.isEmpty()) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Missing server address");
             throwValidationError("ipAddress", "@text/thing.status.bridge.missingIP");
         }
         return embyConfig;

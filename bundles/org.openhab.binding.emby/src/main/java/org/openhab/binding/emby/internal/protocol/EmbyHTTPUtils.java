@@ -134,7 +134,9 @@ public class EmbyHTTPUtils {
         }
         logger.debug("POST {}", uri);
         try {
-            ContentResponse response = httpClient.newRequest(uri).method(HttpMethod.POST)
+            // Authenticated POSTs must not follow redirects: Jetty copies
+            // X-Emby-Token onto the redirected request.
+            ContentResponse response = httpClient.newRequest(uri).method(HttpMethod.POST).followRedirects(false)
                     .timeout(requestTimeout, TimeUnit.MILLISECONDS)
                     .headers(headers -> headers.put("X-Emby-Token", apiKey))
                     .body(new StringRequestContent("application/json", payload, StandardCharsets.UTF_8)).send();

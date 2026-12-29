@@ -144,6 +144,38 @@ public class EmbyHTTPUtilsTest {
     }
 
     @Test
+    public void authenticatedPostDoesNotFollowRedirects() throws Exception {
+        AtomicInteger authedHits = new AtomicInteger();
+        AtomicInteger leakedHits = new AtomicInteger();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/Sessions/x/Playing/Pause", exchange -> {
+            authedHits.incrementAndGet();
+            exchange.getResponseHeaders().add("Location",
+                    "http://127.0.0.1:" + server.getAddress().getPort() + "/leaked");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
+        server.createContext("/leaked", exchange -> {
+            leakedHits.incrementAndGet();
+            exchange.sendResponseHeaders(204, -1);
+            exchange.close();
+        });
+        server.start();
+        HttpClient client = new HttpClient();
+        client.start();
+        try {
+            EmbyHTTPUtils utils = new EmbyHTTPUtils(client, 5, "token", "127.0.0.1", server.getAddress().getPort(),
+                    false);
+            assertThrows(EmbyHttpRetryExceeded.class, () -> utils.doPost("/Sessions/x/Playing/Pause", "", 0));
+            assertThat(authedHits.get(), is(1));
+            assertThat(leakedHits.get(), is(0));
+        } finally {
+            client.stop();
+            server.stop(0);
+        }
+    }
+
+    @Test
     public void pauseStillRetriesAfterReadTimeout() throws Exception {
         AtomicInteger hits = new AtomicInteger();
         withHangingServer(hits, (host, port) -> {

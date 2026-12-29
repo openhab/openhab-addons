@@ -14,6 +14,7 @@ package org.openhab.binding.emby.internal.protocol;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -148,13 +150,21 @@ public class EmbyClientSocketTest {
     public void timedOutUpgradeClosesALateSession() throws Exception {
         CountDownLatch closed = new CountDownLatch(1);
         DelayedSessionFuture pending = new DelayedSessionFuture();
+        AtomicReference<EmbyClientSocket.EmbyWebSocketListener> endpoint = new AtomicReference<>();
         RecordingListener listener = new RecordingListener(new CountDownLatch(1), new AtomicBoolean());
         EmbyClientSocket socket = new EmbyClientSocket(listener, URI.create("ws://127.0.0.1:8096"), requireScheduler(),
-                (websocket, uri, request) -> pending, 50);
+                (websocket, uri, request) -> {
+                    endpoint.set((EmbyClientSocket.EmbyWebSocketListener) websocket);
+                    return pending;
+                }, 50);
 
         assertThrows(TimeoutException.class, socket::open);
 
-        pending.complete(openSession(new AtomicBoolean(true), new AtomicInteger(), closed));
+        Session late = openSession(new AtomicBoolean(true), new AtomicInteger(), closed);
+        EmbyClientSocket.EmbyWebSocketListener connecting = endpoint.get();
+        assertNotNull(connecting);
+        connecting.onConnect(late);
+        pending.complete(late);
 
         assertTrue(closed.await(2, TimeUnit.SECONDS), "late upgrade session should be closed");
         assertThat(socket.isConnected(), is(false));
@@ -287,8 +297,8 @@ public class EmbyClientSocketTest {
     }
 
     /**
-     * Future that can complete after {@code cancel(true)}, matching Jetty upgrades
-     * that ignore cancellation.
+     * Future that throws {@link CancellationException} after {@code cancel(true)},
+     * matching Jetty's public upgrade future when cancel races the core complete.
      */
     private static final class DelayedSessionFuture implements Future<Session> {
         private final CountDownLatch done = new CountDownLatch(1);
@@ -303,6 +313,7 @@ public class EmbyClientSocketTest {
         @Override
         public boolean cancel(boolean mayInterruptIfRunning) {
             cancelled = true;
+            done.countDown();
             return true;
         }
 
@@ -319,6 +330,9 @@ public class EmbyClientSocketTest {
         @Override
         public Session get() throws InterruptedException {
             done.await();
+            if (cancelled) {
+                throw new CancellationException();
+            }
             Session local = session;
             if (local == null) {
                 throw new CancellationException();
