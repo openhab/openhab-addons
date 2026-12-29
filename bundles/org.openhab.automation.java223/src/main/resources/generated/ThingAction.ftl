@@ -35,9 +35,9 @@ public class ${simpleClassName} {
 
 <#list methods as method>
     /**
-    * ${method.description()}<#list method.parameters() as parameter>
-    * @param ${parameter.name()} ${parameter.description()}</#list><#if (method.returnValueType() != "void")>
-    * @return <#list method.outputs() as output> ${output.name} - ${output.description}<#sep> # </#list></#if>
+    * ${sanitizedComment(method.description())}<#list method.parameters() as parameter>
+    * @param ${parameter.name()} ${sanitizedComment(parameter.description())}</#list><#if (method.returnValueType() != "void")>
+    * @return <#list method.outputs() as output> ${sanitizedComment(output.name)} - ${sanitizedComment(output.description)}<#sep> # </#list></#if>
     */<#if (method.returnValueType() != "void") && method.returnValueType()?contains("<")>
     @SuppressWarnings("unchecked")</#if>
     public ${method.returnValueType()} ${method.name()}(<#list method.parameters() as parameter>${parameter.type()} ${parameter.name()}<#sep>, </#list>) {

@@ -21,22 +21,11 @@ import static org.mockito.Mockito.when;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
-import java.util.stream.Collectors;
-
-import javax.tools.Diagnostic;
-import javax.tools.DiagnosticCollector;
-import javax.tools.JavaCompiler;
-import javax.tools.JavaFileObject;
-import javax.tools.StandardJavaFileManager;
-import javax.tools.StandardLocation;
-import javax.tools.ToolProvider;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.AfterAll;
@@ -49,8 +38,6 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingRegistry;
 import org.openhab.core.thing.ThingUID;
 import org.osgi.framework.BundleContext;
-
-import standalone.com.sun.tools.javac.api.JavacTool;
 
 /**
  * End to end test of the code generation of the {@code Items} and {@code Things} helper classes, with item names
@@ -247,41 +234,7 @@ public class SourceGeneratorEndToEndTest {
      * @param className The name of the generated class to compile
      */
     private void compileGeneratedSource(String className) throws IOException {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        if (compiler == null) {
-            // the JVM running the tests may not provide a compiler (JRE): use the one shipped with the bundle
-            compiler = JavacTool.create();
-        }
-
-        Path output = tempDir.resolve("compiled");
-        Files.createDirectories(output);
-
-        DiagnosticCollector<JavaFileObject> diagnostics = new DiagnosticCollector<>();
-        try (StandardJavaFileManager fileManager = compiler.getStandardFileManager(diagnostics, null,
-                StandardCharsets.UTF_8)) {
-            fileManager.setLocation(StandardLocation.CLASS_OUTPUT, List.of(output.toFile()));
-            fileManager.setLocation(StandardLocation.CLASS_PATH, compilationClassPath());
-            Iterable<? extends JavaFileObject> compilationUnits = fileManager
-                    .getJavaFileObjectsFromFiles(List.of(generatedSourcePath(className).toFile()));
-            boolean success = compiler
-                    .getTask(null, fileManager, diagnostics, List.of("-proc:none"), null, compilationUnits).call();
-            assertTrue(success, () -> "The generated " + className + " class must be valid Java:\n"
-                    + formatDiagnostics(diagnostics));
-        }
-    }
-
-    /**
-     * The classpath of the test JVM, which contains the openHAB core classes needed by the generated code.
-     */
-    private List<File> compilationClassPath() {
-        return Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator)).map(File::new).toList();
-    }
-
-    /**
-     * Formats the compilation diagnostics, to be able to understand why the compilation failed.
-     */
-    private String formatDiagnostics(DiagnosticCollector<JavaFileObject> diagnostics) {
-        return diagnostics.getDiagnostics().stream().map(Diagnostic::toString).collect(Collectors.joining("\n"));
+        GeneratedSourceCompiler.compile(generatedSourcePath(className), tempDir.resolve("compiled"));
     }
 
     private SourceGenerator newGenerator(ItemRegistry itemRegistry, ThingRegistry thingRegistry) {

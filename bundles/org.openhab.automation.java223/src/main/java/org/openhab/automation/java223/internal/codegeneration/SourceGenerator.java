@@ -103,6 +103,13 @@ public class SourceGenerator {
             "void", "volatile", "while", "true", "false", "null");
 
     /**
+     * The names of the members declared by the generated action classes (see {@code ThingAction.ftl}). A parameter
+     * with one of these names would shadow the member used in the body of the generated method.
+     */
+    private static final Set<String> ACTION_RESERVED_NAMES = Set.of("logger", "SCOPE", "thingActions",
+            "scriptThingActions", "thingUID");
+
+    /**
      * The names of the methods inherited from {@link Object}: an accessor generated with one of those names would
      * override the inherited method, which is either forbidden (the method is final) or incompatible (the return
      * types do not match).
@@ -407,6 +414,8 @@ public class SourceGenerator {
             context.put("classesToImport", classesToImport);
             context.put("simpleClassName", simpleClassName);
             context.put("methods", methodsDTO);
+            // the descriptions are inserted inside Java comments, so they have to be sanitized
+            context.put("sanitizedComment", createSanitizedCommentFunction());
 
             StringWriter writer = new StringWriter();
             templateAction.process(context, writer);
@@ -490,7 +499,8 @@ public class SourceGenerator {
                             + method.getName());
         }
 
-        List<ParameterDTO> parameters = new ArrayList<>(parametersType.size());
+        List<String> parameterNames = new ArrayList<>(parametersType.size());
+        List<String> parameterDescriptions = new ArrayList<>(parametersType.size());
         for (int i = 0; i < parametersType.size(); i++) {
             String name = "param" + i;
             String description = "";
@@ -503,8 +513,18 @@ public class SourceGenerator {
                             "Inputs found in module registry and real Action class doesn't have the same parameter number!");
                 }
             }
-            parameters.add(
-                    new ParameterDTO(parametersType.get(i), parametersClass.get(i), safe(name), safe(description)));
+            parameterNames.add(name);
+            parameterDescriptions.add(safe(description));
+        }
+
+        // the input names are provided by the bindings and are used as Java parameter names in the generated code:
+        // they are not necessarily valid Java identifiers, so they have to be sanitized
+        List<String> sanitizedNames = buildSanitizedParameterNames(parameterNames);
+
+        List<ParameterDTO> parameters = new ArrayList<>(parametersType.size());
+        for (int i = 0; i < parametersType.size(); i++) {
+            parameters.add(new ParameterDTO(parametersType.get(i), parametersClass.get(i), sanitizedNames.get(i),
+                    parameterDescriptions.get(i)));
         }
 
         return parameters;
@@ -753,16 +773,47 @@ public class SourceGenerator {
             if (sanitizedNames.containsKey(name)) {
                 continue;
             }
-            String base = sanitizeSingleName(name, reservedNames);
-            String candidate = base;
-            int counter = 2;
-            while (reservedNames.contains(candidate) || allocatedNames.contains(candidate)) {
-                candidate = base + "_" + counter++;
-            }
-            allocatedNames.add(candidate);
-            sanitizedNames.put(name, candidate);
+            String sanitizedName = allocateName(sanitizeSingleName(name, reservedNames), reservedNames, allocatedNames);
+            sanitizedNames.put(name, sanitizedName);
         }
         return sanitizedNames;
+    }
+
+    /**
+     * Computes a valid and unique Java parameter name for each of the given names.
+     * <p>
+     * The names of the action inputs are provided by the bindings, and they are used as Java parameter names in the
+     * generated code: they are not necessarily valid Java identifiers (for example "Device Id").
+     *
+     * @param names The original names, in the order they must be processed
+     * @return The sanitized names, in the same order
+     */
+    private static List<String> buildSanitizedParameterNames(List<String> names) {
+        List<String> sanitizedNames = new ArrayList<>(names.size());
+        Set<String> allocatedNames = new HashSet<>();
+        for (String name : names) {
+            sanitizedNames.add(allocateName(sanitizeSingleName(name, ACTION_RESERVED_NAMES), ACTION_RESERVED_NAMES,
+                    allocatedNames));
+        }
+        return sanitizedNames;
+    }
+
+    /**
+     * Allocates a name which is not used yet: a numeric suffix is appended if the name is already taken.
+     *
+     * @param base The name to allocate
+     * @param reservedNames The names which cannot be allocated, because the generated class already uses them
+     * @param allocatedNames The names which are already allocated to another name
+     * @return The allocated name
+     */
+    private static String allocateName(String base, Set<String> reservedNames, Set<String> allocatedNames) {
+        String candidate = base;
+        int counter = 2;
+        while (reservedNames.contains(candidate) || allocatedNames.contains(candidate)) {
+            candidate = base + "_" + counter++;
+        }
+        allocatedNames.add(candidate);
+        return candidate;
     }
 
     /**
