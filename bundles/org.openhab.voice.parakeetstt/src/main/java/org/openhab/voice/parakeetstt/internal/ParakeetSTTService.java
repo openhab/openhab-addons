@@ -15,6 +15,8 @@ package org.openhab.voice.parakeetstt.internal;
 import static org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants.*;
 
 import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -38,6 +40,7 @@ import org.openhab.core.config.core.ConfigurableService;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.voice.stt.RecognitionStartEvent;
 import org.openhab.core.voice.stt.RecognitionStopEvent;
 import org.openhab.core.voice.stt.STTException;
@@ -82,6 +85,7 @@ public class ParakeetSTTService implements STTService {
     private final Path parakeetFolder;
     private final GgufMetadataReader ggufMetadataReader;
     private final ParakeetModelManager modelManager;
+    private final ParakeetModelDownloader modelDownloader;
 
     private final ScheduledExecutorService executor = ThreadPoolManager.getScheduledPool(THREAD_POOL);
 
@@ -92,27 +96,30 @@ public class ParakeetSTTService implements STTService {
     private final Map<AtomicBoolean, AudioStream> activeRecognitions = new ConcurrentHashMap<>();
 
     private volatile ParakeetSTTConfiguration config = new ParakeetSTTConfiguration();
-    private @Nullable Future<?> backgroundTask;
+    private @Nullable Future<?> libraryTask;
+
+    // Guarded by this
+    private boolean active;
+    private @Nullable Future<?> downloadTask;
+    private List<String> downloadingModels = List.of();
 
     @Activate
     public ParakeetSTTService(final @Reference LocaleProvider localeProvider,
-            final @Reference TranslationProvider i18nProvider, BundleContext bundleContext) {
-        this(localeProvider, i18nProvider, bundleContext.getBundle(), PARAKEET_FOLDER, new GgufMetadataReader());
+            final @Reference TranslationProvider i18nProvider, final @Reference HttpClientFactory httpClientFactory,
+            BundleContext bundleContext) {
+        this(localeProvider, i18nProvider, bundleContext.getBundle(), PARAKEET_FOLDER,
+                new ParakeetModelDownloader(httpClientFactory.getCommonHttpClient()));
     }
 
     // Constructor for unit tests
     ParakeetSTTService(LocaleProvider localeProvider, TranslationProvider i18nProvider, Bundle bundle,
-            Path parakeetFolder) {
-        this(localeProvider, i18nProvider, bundle, parakeetFolder, new GgufMetadataReader());
-    }
-
-    private ParakeetSTTService(LocaleProvider localeProvider, TranslationProvider i18nProvider, Bundle bundle,
-            Path parakeetFolder, GgufMetadataReader ggufMetadataReader) {
+            Path parakeetFolder, ParakeetModelDownloader modelDownloader) {
         this.localeProvider = localeProvider;
         this.i18nProvider = i18nProvider;
         this.bundle = bundle;
         this.parakeetFolder = parakeetFolder;
-        this.ggufMetadataReader = ggufMetadataReader;
+        this.ggufMetadataReader = new GgufMetadataReader();
+        this.modelDownloader = modelDownloader;
         this.modelManager = new ParakeetModelManager(parakeetFolder);
     }
 
@@ -122,17 +129,19 @@ public class ParakeetSTTService implements STTService {
         ParakeetSTTConfiguration newConfig = parseConfig(config);
         this.config = newConfig;
         modelManager.activate(newConfig);
-        backgroundTask = executor.submit(() -> {
+        synchronized (this) {
+            active = true;
+        }
+        libraryTask = executor.submit(() -> {
             try {
                 Parakeet.loadLibrary();
                 logger.debug("Using parakeet.cpp version {} (ABI {})", Parakeet.version(), Parakeet.abiVersion());
             } catch (RuntimeException | IOException | LinkageError e) {
                 logger.warn("Unable to initialize Parakeet native library: {}", e.getMessage());
                 logger.debug("Stack trace:", e);
-                return;
             }
-            modelManager.preload(newConfig);
         });
+        prepareModels();
     }
 
     @Modified
@@ -140,21 +149,69 @@ public class ParakeetSTTService implements STTService {
         ParakeetSTTConfiguration newConfig = parseConfig(config);
         this.config = newConfig;
         modelManager.updateConfig(newConfig);
-        if (newConfig.preloadModel && !newConfig.modelName.isBlank()) {
-            backgroundTask = executor.submit(() -> modelManager.preload(newConfig));
-        }
+        prepareModels();
     }
 
     @Deactivate
     protected void deactivate() {
-        Future<?> backgroundTask = this.backgroundTask;
-        if (backgroundTask != null && !backgroundTask.isDone()) {
-            backgroundTask.cancel(true);
+        Future<?> libraryTask = this.libraryTask;
+        if (libraryTask != null) {
+            libraryTask.cancel(true);
+        }
+        synchronized (this) {
+            active = false;
+            Future<?> downloadTask = this.downloadTask;
+            if (downloadTask != null) {
+                downloadTask.cancel(true);
+            }
         }
 
         activeRecognitions.forEach(this::abortRecognition);
         activeRecognitions.clear();
         modelManager.deactivate();
+    }
+
+    /**
+     * Downloads the missing models of the current configuration in the background and then preloads the models if
+     * enabled. A running download is kept if it is for the same models and canceled otherwise.
+     */
+    private synchronized void prepareModels() {
+        List<String> modelNames = config.modelNames();
+        Future<?> downloadTask = this.downloadTask;
+        if (!active) {
+            return;
+        }
+        if (downloadTask != null && !downloadTask.isDone()) {
+            if (modelNames.equals(downloadingModels)) {
+                return;
+            }
+            downloadTask.cancel(true);
+        }
+        downloadingModels = modelNames;
+        this.downloadTask = executor.submit(() -> downloadModels(modelNames));
+    }
+
+    private void downloadModels(List<String> modelNames) {
+        try {
+            for (String modelName : modelNames) {
+                modelDownloader.ensureAvailable(modelManager.getModelPath(modelName));
+            }
+            // Preload the latest configuration, as it may have changed during the download
+            executor.submit(() -> modelManager.preload(config));
+        } catch (InterruptedException | InterruptedIOException | ClosedByInterruptException e) {
+            logger.debug("Download of Parakeet models {} was canceled", modelNames);
+        } catch (IOException e) {
+            logger.warn("Unable to download Parakeet models: {}", e.getMessage());
+        }
+    }
+
+    private boolean isModelMissing(ParakeetSTTConfiguration config) throws IOException {
+        for (String modelName : config.modelNames()) {
+            if (!Files.isRegularFile(modelManager.getModelPath(modelName))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void ensureModelDirectoryExists() {
@@ -318,6 +375,13 @@ public class ParakeetSTTService implements STTService {
             if (AudioFormat.CONTAINER_WAVE.equals(audioStream.getFormat().getContainer())) {
                 AudioWaveUtils.removeFMT(audioStream);
             }
+            if (isModelMissing(currentConfig)) {
+                // Downloading takes too long to wait for, but ensure it is running in case it failed before
+                logger.info("Skipping speech recognition, as the Parakeet models are not downloaded yet");
+                prepareModels();
+                sttListener.sttEventReceived(new SpeechRecognitionErrorEvent(modelUnavailableMessage(locale)));
+                return;
+            }
             String language = resolveLanguage(currentConfig.modelName, locale);
             if (language != null) {
                 logger.debug("Transcribing in language '{}' for locale '{}'", language, locale);
@@ -377,6 +441,13 @@ public class ParakeetSTTService implements STTService {
      */
     private String errorMessage(Locale locale) {
         return getText(MESSAGE_ERROR, "Speech recognition failed", locale);
+    }
+
+    /**
+     * Returns the message sent when the models are not downloaded yet, translated to the locale of the recognition.
+     */
+    private String modelUnavailableMessage(Locale locale) {
+        return getText(MESSAGE_MODEL_UNAVAILABLE, "The speech recognition model is not available yet", locale);
     }
 
     private String getText(String key, String defaultText, Locale locale) {

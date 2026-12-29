@@ -38,6 +38,8 @@ public class ParakeetSTTConstants {
 
     public static final Path PARAKEET_FOLDER = Path.of(OpenHAB.getUserDataFolder(), "parakeet");
     public static final String MODEL_EXTENSION = ".gguf";
+    public static final String MODEL_REPOSITORY_URL = "https://huggingface.co/mudler/parakeet-cpp-gguf";
+    public static final String DEFAULT_VAD_MODEL = "silero-vad-f32.gguf";
     public static final String BUNDLE_VAD_COMPONENT = "vad";
 
     public static final String THREAD_POOL = "ParakeetSTT";
@@ -45,6 +47,7 @@ public class ParakeetSTTConstants {
     // Translation keys of the error messages sent to the dialog processor
     public static final String MESSAGE_NO_RESULTS = "message.no-results";
     public static final String MESSAGE_ERROR = "message.error";
+    public static final String MESSAGE_MODEL_UNAVAILABLE = "message.model-unavailable";
 
     public static final int SAMPLE_RATE = 16000;
     public static final AudioFormat AUDIO_FORMAT_PCM = new AudioFormat(AudioFormat.CONTAINER_NONE,

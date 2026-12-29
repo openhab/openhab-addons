@@ -32,7 +32,8 @@
 
 		<parameter name="modelName" type="text" groupName="model" required="true">
 			<label>Model Name</label>
-			<description><![CDATA[ASR model or bundle GGUF file inside <code>$OPENHAB_USERDATA/parakeet/</code>]]></description>
+			<description><![CDATA[ASR model or bundle GGUF file inside <code>$OPENHAB_USERDATA/parakeet/</code>.
+				Enter the name of any file from <a href="https://huggingface.co/mudler/parakeet-cpp-gguf" target="_blank">huggingface.co/mudler/parakeet-cpp-gguf</a> to download it automatically.]]></description>
 			<limitToOptions>false</limitToOptions>
 		</parameter>
 		<parameter name="preloadModel" type="boolean" groupName="model">
@@ -104,8 +105,10 @@
 
 		<parameter name="vadModelName" type="text" groupName="vad">
 			<label>VAD Model Name</label>
-			<description><![CDATA[Standalone Silero VAD GGUF file inside <code>$OPENHAB_USERDATA/parakeet/</code>. Optional if the main model is a
-				bundle GGUF containing a 'vad' component or when using streaming mode without VAD.]]></description>
+			<description><![CDATA[Standalone Silero VAD GGUF file inside <code>$OPENHAB_USERDATA/parakeet/</code>.
+				Enter the name of any VAD file from <a href="https://huggingface.co/mudler/parakeet-cpp-gguf" target="_blank">huggingface.co/mudler/parakeet-cpp-gguf</a> to download it automatically.
+				If empty, the 'vad' component of a bundle GGUF is used, or streaming mode runs without VAD.]]></description>
+			<default>silero-vad-f32.gguf</default>
 			<limitToOptions>false</limitToOptions>
 			<advanced>true</advanced>
 		</parameter>

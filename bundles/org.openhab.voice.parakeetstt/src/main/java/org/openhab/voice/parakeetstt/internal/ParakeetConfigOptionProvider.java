@@ -38,14 +38,20 @@ import io.github.jvoiceproject.parakeet.util.GgufMetadata;
 import io.github.jvoiceproject.parakeet.util.GgufMetadataReader;
 
 /**
- * The {@link ParakeetConfigOptionProvider} provides the models in the Parakeet model directory as options for the
- * ASR and VAD model configuration parameters.
+ * The {@link ParakeetConfigOptionProvider} provides the models in the Parakeet model directory and the built-in
+ * models available for download as options for the ASR and VAD model configuration parameters.
  *
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
 @Component(service = ConfigOptionProvider.class)
 public class ParakeetConfigOptionProvider implements ConfigOptionProvider {
+    private static final List<DownloadableModel> DOWNLOADABLE_MODELS = List.of(
+            new DownloadableModel(PARAM_MODEL_NAME, "nemotron-3.5-asr-streaming-0.6b-q8_0.gguf",
+                    "Nemotron 3.5 ASR Streaming 0.6B (984 MB download)"),
+            new DownloadableModel(PARAM_MODEL_NAME, "tdt-0.6b-v3-q8_0.gguf", "Parakeet TDT 0.6B v3 (941 MB download)"),
+            new DownloadableModel(PARAM_VAD_MODEL_NAME, DEFAULT_VAD_MODEL, "Silero VAD (2 MB download)"));
+
     private final Logger logger = LoggerFactory.getLogger(ParakeetConfigOptionProvider.class);
     private final Path parakeetFolder;
     private final GgufMetadataReader ggufMetadataReader;
@@ -70,6 +76,14 @@ public class ParakeetConfigOptionProvider implements ConfigOptionProvider {
         if (!PARAM_MODEL_NAME.equals(param) && !PARAM_VAD_MODEL_NAME.equals(param)) {
             return null;
         }
+        Stream<ParameterOption> downloadableOptions = DOWNLOADABLE_MODELS.stream() //
+                .filter(model -> model.param().equals(param)) //
+                .filter(model -> !Files.exists(parakeetFolder.resolve(model.filename()))) //
+                .map(model -> new ParameterOption(model.filename(), model.label()));
+        return Stream.concat(getLocalOptions(param).stream(), downloadableOptions).toList();
+    }
+
+    private List<ParameterOption> getLocalOptions(String param) {
         if (!Files.isDirectory(parakeetFolder)) {
             return List.of();
         }
@@ -110,6 +124,9 @@ public class ParakeetConfigOptionProvider implements ConfigOptionProvider {
             return !metadata.isAsr();
         }
         return true;
+    }
+
+    private record DownloadableModel(String param, String filename, String label) {
     }
 
     private record ModelOptionCandidate(String filename, @Nullable GgufMetadata metadata) {

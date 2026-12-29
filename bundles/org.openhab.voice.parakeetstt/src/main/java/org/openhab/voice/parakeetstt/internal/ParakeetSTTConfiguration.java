@@ -12,6 +12,9 @@
  */
 package org.openhab.voice.parakeetstt.internal;
 
+import java.util.List;
+import java.util.stream.Stream;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
@@ -54,7 +57,7 @@ public class ParakeetSTTConfiguration {
     public double maxSilenceSeconds = 1.0;
 
     // Voice Activity Detection
-    public String vadModelName = "";
+    public String vadModelName = ParakeetSTTConstants.DEFAULT_VAD_MODEL;
     public double vadThreshold = 0.5;
     public double minSpeechSeconds = 0.25;
     public double speechPadSeconds = 1.0;
@@ -62,6 +65,15 @@ public class ParakeetSTTConfiguration {
     // CPU Performance
     public int threads = 0;
     public int backends = 1;
+
+    /**
+     * Returns the names of the configured models.
+     *
+     * @return the names of the VAD and ASR model, without those not configured
+     */
+    List<String> modelNames() {
+        return Stream.of(vadModelName, modelName).filter(name -> !name.isBlank()).toList();
+    }
 
     /**
      * Constructs the {@link VadOptions} of this configuration.

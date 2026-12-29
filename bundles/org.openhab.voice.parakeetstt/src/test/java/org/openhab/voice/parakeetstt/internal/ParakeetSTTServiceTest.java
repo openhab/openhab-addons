@@ -21,7 +21,10 @@ import static org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants.*;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,10 +71,11 @@ class ParakeetSTTServiceTest {
     private @NonNullByDefault({}) FakeParakeetBinding fakeBinding;
     private @NonNullByDefault({}) TranslationProvider i18nProvider;
     private @NonNullByDefault({}) Bundle bundle;
+    private @NonNullByDefault({}) ModelTestServer server;
     private @NonNullByDefault({}) ParakeetSTTService service;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         fakeBinding = new FakeParakeetBinding();
         FakeParakeetBinding.setParakeetInstance(fakeBinding);
 
@@ -82,13 +86,51 @@ class ParakeetSTTServiceTest {
         when(i18nProvider.getText(any(), anyString(), anyString(), any()))
                 .thenAnswer(invocation -> invocation.getArgument(2));
         bundle = mock(Bundle.class);
-        service = new ParakeetSTTService(localeProvider, i18nProvider, bundle, tempDir);
+        server = new ModelTestServer();
+        service = new ParakeetSTTService(localeProvider, i18nProvider, bundle, tempDir,
+                server.createDownloader(Duration.ofSeconds(30)));
     }
 
     @AfterEach
-    void tearDown() {
+    void tearDown() throws Exception {
         service.deactivate();
+        server.close();
         FakeParakeetBinding.setParakeetInstance(null);
+    }
+
+    private void activate(Map<String, Object> config) {
+        service.activate(withoutDefaultVadModel(config));
+    }
+
+    private void modified(Map<String, Object> config) {
+        service.modified(withoutDefaultVadModel(config));
+    }
+
+    /**
+     * Only tests configuring a VAD model depend on one.
+     */
+    private static Map<String, Object> withoutDefaultVadModel(Map<String, Object> config) {
+        Map<String, Object> result = new HashMap<>(config);
+        result.putIfAbsent("vadModelName", "");
+        return result;
+    }
+
+    /**
+     * Creates a model file that is not in the model directory, but available for download.
+     */
+    private void provideDownload(String filename, String architecture) throws IOException {
+        Path path = createGgufModelFile(filename, null, architecture, null);
+        server.files.put(filename, Files.readAllBytes(path));
+        Files.delete(path);
+    }
+
+    private STTEvent recognize() throws Exception {
+        RecordingListener listener = new RecordingListener();
+        try (AudioStream audioStream = createAudioStream(SAMPLE_RATE / 10)) {
+            service.recognize(listener, audioStream, Locale.ENGLISH);
+            assertTrue(listener.awaitTerminalEvent());
+        }
+        return listener.events.getLast();
     }
 
     private Path createGgufModelFile(String filename, @Nullable String name, @Nullable String architecture,
@@ -117,7 +159,7 @@ class ParakeetSTTServiceTest {
 
     @Test
     void getSupportedLocalesAndFormats() {
-        service.activate(Map.of());
+        activate(Map.of());
         assertEquals(Set.of(Locale.ENGLISH), service.getSupportedLocales());
 
         assertEquals(2, service.getSupportedFormats().size());
@@ -139,7 +181,7 @@ class ParakeetSTTServiceTest {
         fakeBinding.streamFeedJsonResponses.add("{\"text\":\"ght\",\"eou\":true,\"eob\":false,\"frame_sec\":0.2}");
         fakeBinding.streamFinishJson = "{\"text\":\".\",\"eou\":true,\"eob\":false,\"frame_sec\":0.2}";
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "streaming-model.gguf", //
                 "mode", "STREAMING", //
                 "stepSeconds", 0.1, //
@@ -173,7 +215,7 @@ class ParakeetSTTServiceTest {
                 "{\"frame_sec\":0.032,\"first_frame\":3,\"events\":[{\"type\":\"end\",\"time\":0.2}],\"probabilities\":[]}");
         fakeBinding.batchTranscript = "Kitchen light off";
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "offline-asr", //
                 "vadModelName", "silero-vad", //
                 "mode", "OFFLINE", //
@@ -204,7 +246,7 @@ class ParakeetSTTServiceTest {
         fakeBinding.vadFinalFeedJson = "{\"frame_sec\":0.032,\"first_frame\":0,\"events\":[{\"type\":\"start\",\"time\":0.0},{\"type\":\"end\",\"time\":0.2}],\"probabilities\":[]}";
         fakeBinding.batchTranscript = "Lights on";
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "offline-asr", //
                 "vadModelName", "silero-vad", //
                 "mode", "OFFLINE", //
@@ -230,7 +272,7 @@ class ParakeetSTTServiceTest {
                 "{\"frame_sec\":0.032,\"first_frame\":0,\"events\":[{\"type\":\"start\",\"time\":0.0},{\"type\":\"end\",\"time\":0.1}],\"probabilities\":[]}");
         fakeBinding.batchTranscript = "Set temperature to twenty";
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "bundle-model.gguf", //
                 "mode", "AUTO", //
                 "stepSeconds", 0.1));
@@ -253,7 +295,7 @@ class ParakeetSTTServiceTest {
         fakeBinding.streamingSupported = true;
         fakeBinding.streamFinishJson = "{\"text\":\"Hello\",\"eou\":true,\"eob\":false,\"frame_sec\":0.1}";
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "preloaded.gguf", //
                 "preloadModel", true, //
                 "mode", "STREAMING", //
@@ -280,12 +322,12 @@ class ParakeetSTTServiceTest {
         createGgufModelFile("first.gguf", null, "parakeet", null);
         createGgufModelFile("second.gguf", null, "parakeet", null);
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "first.gguf", //
                 "preloadModel", true));
         waitFor(() -> fakeBinding.modelInitCount.get() == 1);
 
-        service.modified(Map.of( //
+        modified(Map.of( //
                 "modelName", "second.gguf", //
                 "preloadModel", true));
         waitFor(() -> fakeBinding.modelFreeCount.get() == 1);
@@ -296,12 +338,12 @@ class ParakeetSTTServiceTest {
     void modifiedKeepsPreloadedModelWhenModelSettingsAreUnchanged() throws Exception {
         createGgufModelFile("preloaded.gguf", null, "parakeet", null);
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "preloaded.gguf", //
                 "preloadModel", true));
         waitFor(() -> fakeBinding.modelInitCount.get() == 1);
 
-        service.modified(Map.of( //
+        modified(Map.of( //
                 "modelName", "preloaded.gguf", //
                 "preloadModel", true, //
                 "vadThreshold", 0.7));
@@ -323,7 +365,7 @@ class ParakeetSTTServiceTest {
         CountDownLatch slowLoadGate = new CountDownLatch(1);
         fakeBinding.slowLoadGate = slowLoadGate;
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "slow-model.gguf", //
                 "mode", "STREAMING"));
 
@@ -346,7 +388,7 @@ class ParakeetSTTServiceTest {
         when(i18nProvider.getText(bundle, MESSAGE_NO_RESULTS, "No speech recognized", Locale.GERMAN))
                 .thenReturn("Keine Sprache erkannt");
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "silence-model.gguf", //
                 "mode", "STREAMING", //
                 "initSilenceSeconds", 0.2));
@@ -368,7 +410,7 @@ class ParakeetSTTServiceTest {
         when(i18nProvider.getText(bundle, MESSAGE_ERROR, "Speech recognition failed", Locale.GERMAN))
                 .thenReturn("Spracherkennung fehlgeschlagen");
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "fail-streaming.gguf", //
                 "mode", "STREAMING"));
 
@@ -388,7 +430,7 @@ class ParakeetSTTServiceTest {
         fakeBinding.streamingSupported = true;
         fakeBinding.streamFeedThrows = true;
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "throwing.gguf", //
                 "mode", "STREAMING", //
                 "stepSeconds", 0.1));
@@ -415,7 +457,7 @@ class ParakeetSTTServiceTest {
         fakeBinding.streamFeedJsonResponses
                 .add("{\"text\":\" the light\",\"eou\":false,\"eob\":false,\"frame_sec\":0.1}");
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "streaming-model.gguf", //
                 "mode", "STREAMING", //
                 "stepSeconds", 0.1, //
@@ -437,7 +479,7 @@ class ParakeetSTTServiceTest {
         fakeBinding.streamingSupported = true;
         fakeBinding.streamFinishJson = "{\"text\":\"Hello\",\"eou\":false,\"eob\":false,\"frame_sec\":0.1}";
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "streaming-model.gguf", //
                 "mode", "STREAMING", //
                 "stepSeconds", 0.3, //
@@ -458,7 +500,7 @@ class ParakeetSTTServiceTest {
         createGgufModelFile("streaming-model.gguf", null, "parakeet", null);
         fakeBinding.streamingSupported = true;
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "streaming-model.gguf", //
                 "mode", "STREAMING"));
 
@@ -479,7 +521,7 @@ class ParakeetSTTServiceTest {
         createGgufModelFile("silence-model.gguf", null, "parakeet", null);
         fakeBinding.streamingSupported = true;
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "silence-model.gguf", //
                 "mode", "STREAMING", //
                 "stepSeconds", 0.1, //
@@ -500,7 +542,7 @@ class ParakeetSTTServiceTest {
     void getSupportedLocalesExtractsLanguagesFromModelGgufMetadata() throws IOException {
         createGgufModelFile("canary-multilingual.gguf", "nvidia/canary-1b", "canary", List.of("en", "de", "es", "fr"));
 
-        service.activate(Map.of("modelName", "canary-multilingual.gguf"));
+        activate(Map.of("modelName", "canary-multilingual.gguf"));
         assertEquals(Set.of(Locale.ENGLISH, Locale.GERMAN, Locale.forLanguageTag("es"), Locale.FRENCH),
                 service.getSupportedLocales());
     }
@@ -512,7 +554,7 @@ class ParakeetSTTServiceTest {
                 List.of("en-US", "en", "de-DE", "de", "pt-BR", "pt-PT", "th-TH"));
         fakeBinding.streamFinishJson = "{\"text\":\"Hallo\",\"eou\":true,\"eob\":false,\"frame_sec\":0.1}";
 
-        service.activate(Map.of("modelName", "multilingual.gguf", "mode", "STREAMING"));
+        activate(Map.of("modelName", "multilingual.gguf", "mode", "STREAMING"));
 
         RecordingListener listener = new RecordingListener();
         try (AudioStream audioStream = createAudioStream(SAMPLE_RATE / 10)) {
@@ -532,7 +574,7 @@ class ParakeetSTTServiceTest {
         fakeBinding.vadFinalFeedJson = "{\"frame_sec\":0.032,\"first_frame\":0,\"events\":[{\"type\":\"start\",\"time\":0.0},{\"type\":\"end\",\"time\":0.1}],\"probabilities\":[]}";
         fakeBinding.batchTranscript = "Licht an";
 
-        service.activate(Map.of("modelName", "multilingual.gguf", "vadModelName", "silero-vad.gguf"));
+        activate(Map.of("modelName", "multilingual.gguf", "vadModelName", "silero-vad.gguf"));
 
         RecordingListener listener = new RecordingListener();
         try (AudioStream audioStream = createAudioStream(SAMPLE_RATE / 10)) {
@@ -548,7 +590,7 @@ class ParakeetSTTServiceTest {
     void localeNotSupportedByModelEmitsErrorEventWithoutLoadingModel() throws Exception {
         createGgufModelFile("multilingual.gguf", null, "parakeet", List.of("en", "de"));
 
-        service.activate(Map.of("modelName", "multilingual.gguf"));
+        activate(Map.of("modelName", "multilingual.gguf"));
 
         RecordingListener listener = new RecordingListener();
         try (AudioStream audioStream = createAudioStream(SAMPLE_RATE / 10)) {
@@ -565,7 +607,7 @@ class ParakeetSTTServiceTest {
         createGgufModelFile("fail-streaming.gguf", null, "parakeet", null);
         fakeBinding.streamingSupported = false; // startTranscribeStream will fail
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "fail-streaming.gguf", //
                 "mode", "STREAMING"));
 
@@ -589,7 +631,7 @@ class ParakeetSTTServiceTest {
         fakeBinding.vadFeedJsonResponses.add(
                 "{\"frame_sec\":0.032,\"first_frame\":0,\"events\":[{\"type\":\"start\",\"time\":0.0},{\"type\":\"end\",\"time\":0.1}],\"probabilities\":[]}");
 
-        service.activate(Map.of( //
+        activate(Map.of( //
                 "modelName", "offline-fail", //
                 "vadModelName", "silero-vad", //
                 "mode", "OFFLINE"));
@@ -604,6 +646,102 @@ class ParakeetSTTServiceTest {
         assertThat(listener.events.get(1), instanceOf(SpeechRecognitionErrorEvent.class));
         SpeechRecognitionErrorEvent errorEvent = (SpeechRecognitionErrorEvent) listener.events.get(1);
         assertEquals("Speech recognition failed", errorEvent.getMessage());
+    }
+
+    @Test
+    void activateDownloadsDefaultVadModel() throws Exception {
+        provideDownload(DEFAULT_VAD_MODEL, "silero_vad");
+
+        service.activate(Map.of());
+
+        waitFor(() -> Files.exists(tempDir.resolve(DEFAULT_VAD_MODEL)));
+    }
+
+    @Test
+    void modifiedDownloadsAndPreloadsSelectedModel() throws Exception {
+        provideDownload("selected.gguf", "parakeet");
+        activate(Map.of());
+
+        modified(Map.of("modelName", "selected", "preloadModel", true));
+
+        waitFor(() -> fakeBinding.modelInitCount.get() == 1);
+        assertTrue(Files.exists(tempDir.resolve("selected.gguf")));
+    }
+
+    @Test
+    void recognitionFailsWithoutWaitingForRunningDownload() throws Exception {
+        provideDownload("large.gguf", "parakeet");
+        server.stalledFile = "large.gguf";
+        fakeBinding.streamFinishJson = "{\"text\":\"Hello\",\"eou\":true,\"eob\":false,\"frame_sec\":0.1}";
+        activate(Map.of("modelName", "large.gguf", "mode", "STREAMING"));
+        assertTrue(server.stalled.await(5, TimeUnit.SECONDS));
+
+        SpeechRecognitionErrorEvent errorEvent = assertInstanceOf(SpeechRecognitionErrorEvent.class, recognize());
+        assertEquals("The speech recognition model is not available yet", errorEvent.getMessage());
+
+        server.resume.countDown();
+        waitFor(() -> Files.exists(tempDir.resolve("large.gguf")));
+        assertInstanceOf(SpeechRecognitionEvent.class, recognize());
+        assertEquals(List.of("large.gguf"), server.requests);
+    }
+
+    @Test
+    void recognitionRetriesFailedDownload() throws Exception {
+        activate(Map.of("modelName", "late.gguf"));
+        waitFor(() -> server.requests.size() == 1);
+        provideDownload("late.gguf", "parakeet");
+
+        // The failed download may still be finishing when the first recognition runs
+        waitFor(() -> {
+            try {
+                recognize();
+            } catch (Exception e) {
+                throw new IllegalStateException(e);
+            }
+            return Files.exists(tempDir.resolve("late.gguf"));
+        });
+    }
+
+    @Test
+    void modifiedKeepsRunningDownloadOfSameModelAndUsesNewConfiguration() throws Exception {
+        provideDownload("large.gguf", "parakeet");
+        server.stalledFile = "large.gguf";
+        activate(Map.of("modelName", "large.gguf"));
+        assertTrue(server.stalled.await(5, TimeUnit.SECONDS));
+
+        modified(Map.of("modelName", "large.gguf", "preloadModel", true));
+        server.resume.countDown();
+
+        waitFor(() -> fakeBinding.modelInitCount.get() == 1);
+        assertEquals(List.of("large.gguf"), server.requests);
+    }
+
+    @Test
+    void modifiedCancelsDownloadOfReplacedModel() throws Exception {
+        provideDownload("large.gguf", "parakeet");
+        provideDownload("other.gguf", "parakeet");
+        server.stalledFile = "large.gguf";
+        activate(Map.of("modelName", "large.gguf"));
+        assertTrue(server.stalled.await(5, TimeUnit.SECONDS));
+
+        modified(Map.of("modelName", "other.gguf"));
+
+        waitFor(() -> Files.exists(tempDir.resolve("other.gguf")));
+        assertFalse(Files.exists(tempDir.resolve("large.gguf")));
+        assertFalse(Files.exists(tempDir.resolve("large.gguf.part")));
+    }
+
+    @Test
+    void deactivateCancelsDownload() throws Exception {
+        provideDownload("large.gguf", "parakeet");
+        server.stalledFile = "large.gguf";
+        activate(Map.of("modelName", "large.gguf"));
+        assertTrue(server.stalled.await(5, TimeUnit.SECONDS));
+
+        service.deactivate();
+
+        waitFor(() -> !Files.exists(tempDir.resolve("large.gguf.part")));
+        assertFalse(Files.exists(tempDir.resolve("large.gguf")));
     }
 
     /**

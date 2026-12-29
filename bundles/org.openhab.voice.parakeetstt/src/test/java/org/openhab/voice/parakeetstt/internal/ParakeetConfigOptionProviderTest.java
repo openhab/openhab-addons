@@ -57,12 +57,13 @@ class ParakeetConfigOptionProviderTest {
                 Locale.ENGLISH);
         assertNotNull(modelOptions);
         List<String> values = modelOptions.stream().map(ParameterOption::getValue).toList();
-        assertEquals(List.of("parakeet-tdt-0.6b.gguf", "silero-vad-f16.gguf"), values);
+        assertEquals(List.of("parakeet-tdt-0.6b.gguf", "silero-vad-f16.gguf",
+                "nemotron-3.5-asr-streaming-0.6b-q8_0.gguf", "tdt-0.6b-v3-q8_0.gguf"), values);
 
         Collection<ParameterOption> vadOptions = optionProvider.getParameterOptions(uri, PARAM_VAD_MODEL_NAME, null,
                 Locale.ENGLISH);
         assertNotNull(vadOptions);
-        assertEquals(List.of("parakeet-tdt-0.6b.gguf", "silero-vad-f16.gguf"),
+        assertEquals(List.of("parakeet-tdt-0.6b.gguf", "silero-vad-f16.gguf", DEFAULT_VAD_MODEL),
                 vadOptions.stream().map(ParameterOption::getValue).toList());
 
         assertNull(optionProvider.getParameterOptions(uri, "otherParam", null, Locale.ENGLISH));
@@ -82,8 +83,9 @@ class ParakeetConfigOptionProviderTest {
         assertNotNull(modelOptions);
         // VAD-only model should be filtered out from modelName options
         List<String> modelValues = modelOptions.stream().map(ParameterOption::getValue).toList();
-        assertEquals(List.of("custom-model.gguf", "parakeet-tdt-0.6b.gguf"), modelValues);
-        List<String> modelLabels = modelOptions.stream().map(ParameterOption::getLabel).toList();
+        assertEquals(List.of("custom-model.gguf", "parakeet-tdt-0.6b.gguf", "nemotron-3.5-asr-streaming-0.6b-q8_0.gguf",
+                "tdt-0.6b-v3-q8_0.gguf"), modelValues);
+        List<String> modelLabels = modelOptions.stream().limit(2).map(ParameterOption::getLabel).toList();
         assertEquals(List.of("custom-model.gguf", "nvidia/parakeet-tdt-0.6b"), modelLabels);
 
         Collection<ParameterOption> vadOptions = optionProvider.getParameterOptions(uri, PARAM_VAD_MODEL_NAME, null,
@@ -91,17 +93,30 @@ class ParakeetConfigOptionProviderTest {
         assertNotNull(vadOptions);
         // ASR-only model should be filtered out from vadModelName options
         List<String> vadValues = vadOptions.stream().map(ParameterOption::getValue).toList();
-        assertEquals(List.of("custom-model.gguf", "silero-vad-f16.gguf"), vadValues);
-        List<String> vadLabels = vadOptions.stream().map(ParameterOption::getLabel).toList();
+        assertEquals(List.of("custom-model.gguf", "silero-vad-f16.gguf", DEFAULT_VAD_MODEL), vadValues);
+        List<String> vadLabels = vadOptions.stream().limit(2).map(ParameterOption::getLabel).toList();
         assertEquals(List.of("custom-model.gguf", "Silero VAD v4"), vadLabels);
     }
 
     @Test
-    void getParameterOptionsReturnsNoOptionsWithoutModelFolder() {
+    void getParameterOptionsOffersDownloadableModelsWithoutModelFolder() {
         ParakeetConfigOptionProvider missingFolderProvider = new ParakeetConfigOptionProvider(
                 tempDir.resolve("missing"), new GgufMetadataReader());
 
-        assertEquals(List.of(), missingFolderProvider.getParameterOptions(URI.create(CONFIG_URI), PARAM_MODEL_NAME,
-                null, Locale.ENGLISH));
+        Collection<ParameterOption> options = missingFolderProvider.getParameterOptions(URI.create(CONFIG_URI),
+                PARAM_MODEL_NAME, null, Locale.ENGLISH);
+        assertNotNull(options);
+        assertEquals(List.of("nemotron-3.5-asr-streaming-0.6b-q8_0.gguf", "tdt-0.6b-v3-q8_0.gguf"),
+                options.stream().map(ParameterOption::getValue).toList());
+    }
+
+    @Test
+    void getParameterOptionsListsDownloadedModelOnce() throws IOException {
+        GgufTestFiles.create(tempDir, DEFAULT_VAD_MODEL, "Silero VAD v5", "silero_vad", null);
+
+        Collection<ParameterOption> options = optionProvider.getParameterOptions(URI.create(CONFIG_URI),
+                PARAM_VAD_MODEL_NAME, null, Locale.ENGLISH);
+        assertNotNull(options);
+        assertEquals(List.of("Silero VAD v5"), options.stream().map(ParameterOption::getLabel).toList());
     }
 }

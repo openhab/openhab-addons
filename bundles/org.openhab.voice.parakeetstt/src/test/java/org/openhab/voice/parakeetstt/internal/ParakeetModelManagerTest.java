@@ -71,6 +71,7 @@ class ParakeetModelManagerTest {
     private static ParakeetSTTConfiguration config(String modelName, boolean preloadModel) {
         ParakeetSTTConfiguration config = new ParakeetSTTConfiguration();
         config.modelName = modelName;
+        config.vadModelName = "";
         config.preloadModel = preloadModel;
         return config;
     }

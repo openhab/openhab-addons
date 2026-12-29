@@ -302,13 +302,13 @@ class ParakeetModelManager {
     }
 
     /**
-     * Resolves and validates a model filename within the Parakeet model storage directory.
+     * Determines the path of a model within the Parakeet model storage directory, whether it exists or not.
      *
      * @param modelName filename or relative name of the model
-     * @return resolved absolute {@link Path} to the model file
-     * @throws IOException if the model name is empty, escapes the base directory, or does not exist
+     * @return absolute {@link Path} of the model file
+     * @throws IOException if the model name is empty or escapes the base directory
      */
-    Path resolveModelPath(String modelName) throws IOException {
+    Path getModelPath(String modelName) throws IOException {
         String filename = modelName.trim();
         if (filename.isEmpty()) {
             throw new IOException("Model name must not be empty");
@@ -321,6 +321,18 @@ class ParakeetModelManager {
         if (!modelPath.startsWith(baseFolder)) {
             throw new IOException("Invalid model path outside Parakeet directory: " + modelName);
         }
+        return modelPath;
+    }
+
+    /**
+     * Resolves and validates a model filename within the Parakeet model storage directory.
+     *
+     * @param modelName filename or relative name of the model
+     * @return resolved absolute {@link Path} to the model file
+     * @throws IOException if the model name is empty, escapes the base directory, or does not exist
+     */
+    Path resolveModelPath(String modelName) throws IOException {
+        Path modelPath = getModelPath(modelName);
         if (!Files.isRegularFile(modelPath)) {
             throw new IOException("Missing model file: " + modelPath);
         }
