@@ -561,13 +561,11 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
 
     @Override
     public void onConnect(InetSocketAddress deviceSocketAddr, boolean connected) {
-        ShellyThingInterface thing = thingTable.getThing(deviceSocketAddr);
-        if (thing.isStopping()) {
+        if (owner.isStopping()) {
             logger.debug("{}: Thing is shutting down, ignore WebSocket connect", thingName);
             return;
         }
-        this.thing = thing;
-        logger.debug("{}: Get thing from thingTable for {}", thingName, deviceSocketAddr);
+        reattachThing();
 
         if (profile.initialized && alwaysOn) {
             // The periodic-status-push request is only sent once, during the initial getDeviceProfile() call, and

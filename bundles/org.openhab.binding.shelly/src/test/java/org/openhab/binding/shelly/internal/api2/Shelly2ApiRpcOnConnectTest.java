@@ -99,6 +99,22 @@ public class Shelly2ApiRpcOnConnectTest {
         verify(thing, never()).requestUpdates(anyInt(), anyBoolean());
     }
 
+    @Test
+    void connectKeepsTheOwningThingWhenAnotherThingSharesItsIpAddress() throws Exception {
+        ShellyThingInterface extender = mock(ShellyThingInterface.class);
+        ShellyThingInterface client = mock(ShellyThingInterface.class);
+        ShellyThingTable thingTable = mock(ShellyThingTable.class);
+        when(thingTable.getThing(any(InetSocketAddress.class))).thenReturn(client);
+
+        Shelly2ApiRpc api = buildApi(extender, thingTable, true, true);
+        setField(api, "rpcSocket", mock(Shelly2RpcSocket.class));
+
+        api.onConnect(new InetSocketAddress("127.0.0.1", 80), true);
+
+        verify(extender).requestUpdates(1, false);
+        verify(client, never()).requestUpdates(anyInt(), anyBoolean());
+    }
+
     private Shelly2ApiRpc buildApi(ShellyThingInterface thing, ShellyThingTable thingTable, boolean initialized,
             boolean alwaysOn) throws Exception {
         ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUS1PM);
