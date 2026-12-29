@@ -129,7 +129,8 @@ In case your vacuum does not support one of these commands, it will show "unsupp
 ### Raw Commands
 
 Send a method name, optionally followed by a comma and its parameters as a JSON array, to `actions#rpc` or `actions#commands`, for example `get_sound_volume` or `change_sound_volume,[70]`.
-The channel is then updated with the JSON response of the vacuum, for example `{"id":12345,"result":[70]}`, or with an `error` object if the vacuum rejects the command.
+The channel is then updated with the JSON response of the vacuum, for example `{"id":12345,"result":[70]}`.
+If the vacuum rejects the command, the response contains an `error` object or a result such as `"unknown_method"`.
 Responses that arrive more than two minutes after the command are ignored.
 Map data is not returned this way.
 
