@@ -132,7 +132,8 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
         PushSessionHandler sessionHandler = new PushSessionHandler(this);
         Promise.Completable<Session> sessionPromise = new Promise.Completable<>();
         pendingSession = sessionPromise;
-        sessionPromise.orTimeout(CONNECTION_TIMEOUT, TimeUnit.SECONDS).handle((newSession, throwable) -> {
+        scheduler.schedule(() -> onConnectTimeout(sessionPromise), CONNECTION_TIMEOUT, TimeUnit.SECONDS);
+        sessionPromise.handle((newSession, throwable) -> {
             if (throwable != null) {
                 onConnectFailed(sessionPromise, throwable.toString());
             } else if (acceptSession(sessionPromise, newSession)) {
@@ -151,7 +152,14 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
         }
         logger.trace("Created session with hash {}.", newSession.hashCode());
         this.session = newSession;
+        pendingSession = null;
         return true;
+    }
+
+    private synchronized void onConnectTimeout(Promise<Session> sessionPromise) {
+        if (sessionPromise.equals(pendingSession)) {
+            onConnectFailed(sessionPromise, "connection timeout");
+        }
     }
 
     private synchronized void onConnectFailed(Promise<Session> sessionPromise, String reason) {
@@ -207,7 +215,8 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
 
         PushStreamAdapter eventListener = new PushStreamAdapter(gson, session, this);
         Promise.Completable<Stream> streamPromise = new Promise.Completable<>();
-        streamPromise.orTimeout(CONNECTION_TIMEOUT, TimeUnit.SECONDS).handle((stream, throwable) -> {
+        scheduler.schedule(() -> onStreamTimeout(session), CONNECTION_TIMEOUT, TimeUnit.SECONDS);
+        streamPromise.handle((stream, throwable) -> {
             if (throwable != null) {
                 onStreamEnded(session.hashCode(), throwable.toString());
             } else {
@@ -216,6 +225,12 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
             return null;
         });
         session.newStream(headers, streamPromise, eventListener);
+    }
+
+    private synchronized void onStreamTimeout(Session session) {
+        if (state == State.CONNECTING) {
+            onStreamEnded(session.hashCode(), "stream timeout");
+        }
     }
 
     private synchronized void onStreamOpened(Session session, Stream stream) {
@@ -292,9 +307,9 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
 
     @Override
     public synchronized void onSessionClosed(int sessionHashCode) {
-        cancelWaitForPing();
         Session currentSession = session;
         if (currentSession != null && currentSession.hashCode() == sessionHashCode) {
+            cancelWaitForPing();
             cancelScheduledClose();
             updateReconnectPause("session closed");
             setState(CLOSED);

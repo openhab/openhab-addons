@@ -16,11 +16,14 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -194,9 +197,7 @@ public class PushConnectionTest {
         PushConnection connection = openConnection();
 
         connection.sendPing();
-        ArgumentCaptor<Runnable> pingTimeout = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).schedule(pingTimeout.capture(), anyLong(), eq(TimeUnit.SECONDS));
-        pingTimeout.getValue().run();
+        timeouts().getLast().run();
 
         assertClosed(connection);
         reopen(connection, State.CLOSED);
@@ -298,6 +299,71 @@ public class PushConnectionTest {
     }
 
     @Test
+    public void aSessionThatOpensAfterTheTimeoutIsClosed() {
+        PushConnection connection = createConnection();
+        Promise<Session> lateConnect = startConnect(connection);
+        timeouts().getLast().run();
+        assertThat(connection.getFailure(), is("connection timeout"));
+
+        lateConnect.succeeded(session);
+
+        assertThat(connection.getState(), is(State.CLOSED));
+        verify(session).close(anyInt(), any(), any());
+        verify(session, never()).newStream(any(), any(), any());
+    }
+
+    @Test
+    public void aStreamThatOpensAfterTheTimeoutIsReset() {
+        PushConnection connection = createConnection();
+        answerConnectWith(session);
+        ArgumentCaptor<Promise<Stream>> lateStream = ArgumentCaptor.captor();
+        doNothing().when(session).newStream(any(), lateStream.capture(), any());
+        reopen(connection, State.CONNECTING);
+        timeouts().getLast().run();
+        assertThat(connection.getFailure(), is("stream timeout"));
+
+        lateStream.getValue().succeeded(stream);
+
+        assertClosed(connection);
+    }
+
+    @Test
+    public void theTimeoutsLeaveAnOpenConnectionAlone() {
+        PushConnection connection = openConnection();
+
+        timeouts().forEach(Runnable::run);
+
+        assertThat(connection.getState(), is(State.CONNECTED));
+        verify(session, never()).close(anyInt(), any(), any());
+    }
+
+    @Test
+    public void staleTimeoutsLeaveTheNextConnectAlone() {
+        PushConnection connection = openConnection();
+        List<Runnable> staleTimeouts = timeouts();
+        connection.close();
+        doNothing().when(http2Client).connect(nullable(Client.class), any(), any(), any());
+        reopen(connection, State.CONNECTING);
+
+        staleTimeouts.forEach(Runnable::run);
+
+        assertThat(connection.getState(), is(State.CONNECTING));
+    }
+
+    @Test
+    public void theCloseOfAnOldSessionKeepsThePingTimeout() {
+        PushConnection connection = openConnection();
+        ScheduledFuture<?> pingTimeout = mock(ScheduledFuture.class);
+        doReturn(pingTimeout).when(scheduler).schedule(any(Runnable.class), anyLong(), any());
+        connection.sendPing();
+        verify(session).ping(any(), any());
+
+        connection.onSessionClosed(session.hashCode() + 1);
+
+        verify(pingTimeout, never()).cancel(anyBoolean());
+    }
+
+    @Test
     public void aFailureIsReportedUntilTheNextConnection() {
         PushConnection connection = openConnection();
         connection.onStreamEnded(session.hashCode(), REASON);
@@ -374,6 +440,12 @@ public class PushConnectionTest {
     private void receiveGoAway(PushConnection connection) {
         when(session.isClosed()).thenReturn(true);
         new PushSessionHandler(connection).onGoAway(session, GO_AWAY);
+    }
+
+    private List<Runnable> timeouts() {
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler, atLeastOnce()).schedule(task.capture(), anyLong(), eq(TimeUnit.SECONDS));
+        return task.getAllValues();
     }
 
     private ScheduledClose scheduledClose() {
