@@ -12,7 +12,6 @@ public class MemoryClassLoader extends ClassLoader {
 
     /**
      * URL used to identify the {@link CodeSource} of the {@link ProtectionDomain} used by this class loader.
-     *
      * This is useful to identify classes loaded by this class loader in a policy file.
      * <pre>
 grant codeBase "jrt:/ch.obermuhlner.scriptengine.java/memory-class" {
@@ -22,8 +21,8 @@ grant codeBase "jrt:/ch.obermuhlner.scriptengine.java/memory-class" {
      */
     public static final String MEMORY_CLASS_URL = "http://ch.obermuhlner/ch.obermuhlner.scriptengine.java/memory-class";
 
-    private ProtectionDomain protectionDomain;
-    private Map<String, byte[]> mapClassBytes;
+    private final ProtectionDomain protectionDomain;
+    private final Map<String, byte[]> mapClassBytes;
 
     /**
      * Creates a {@link MemoryClassLoader}.
@@ -45,14 +44,30 @@ grant codeBase "jrt:/ch.obermuhlner.scriptengine.java/memory-class" {
         }
     }
 
+    /**
+     * Loads a class, looking it up in the in-memory classes first, then delegating to the parent class loader.
+     *
+     * <p>
+     * A class already defined by this loader is returned as is: defining it a second time would fail with
+     * {@link LinkageError} ("attempted duplicate class definition"). This happens as soon as the class has been
+     * resolved implicitly by the JVM (which goes through this method) and is then looked up again explicitly.
+     */
+    // JAVA223 modification: return the already loaded class, and synchronize the check/definition
     @Override
     public Class<?> loadClass(String name) throws ClassNotFoundException {
-        byte[] bytes = mapClassBytes.get(name);
-        if (bytes == null) {
-            return super.loadClass(name);
-        }
+        synchronized (getClassLoadingLock(name)) {
+            Class<?> loadedClass = findLoadedClass(name);
+            if (loadedClass != null) {
+                return loadedClass;
+            }
 
-        return defineClass(name, bytes, 0, bytes.length, protectionDomain);
+            byte[] bytes = mapClassBytes.get(name);
+            if (bytes == null) {
+                return super.loadClass(name);
+            }
+
+            return defineClass(name, bytes, 0, bytes.length, protectionDomain);
+        }
     }
 
     // JAVA223 modification: new method
