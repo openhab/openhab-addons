@@ -55,7 +55,7 @@ public class Commands {
     private static final String GET_REALTIME_BULB_AND_SYSINFO = "{" + SYSTEM_GET_SYSINFO
             + ", \"smartlife.iot.common.emeter\":{\"get_realtime\":{}}}";
     private static final String GET_SENSORS_AND_SYSINFO = "{" + SYSTEM_GET_SYSINFO
-            + ", \"smartlife.iot.PIR\":{\"get_config\":{}}, \"smartlife.iot.LAS\":{\"get_current_brt\":{}}}";
+            + ", \"smartlife.iot.PIR\":{\"get_config\":{},\"get_adc_value\":{}}, \"smartlife.iot.LAS\":{\"get_current_brt\":{}}}";
 
     private final Gson gson = GsonUtil.createGson();
     private final Gson gsonWithExpose = GsonUtil.createGsonWithExpose();

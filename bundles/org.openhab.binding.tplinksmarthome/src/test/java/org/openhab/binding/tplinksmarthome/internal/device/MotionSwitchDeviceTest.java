@@ -16,9 +16,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.tplinksmarthome.internal.ChannelUIDConstants.*;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.openhab.binding.tplinksmarthome.internal.model.ModelTestUtil;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -36,8 +41,61 @@ import com.google.gson.JsonParser;
 @NonNullByDefault
 public class MotionSwitchDeviceTest extends DeviceTestBase<MotionSwitchDevice> {
 
+    private static final AtomicReference<Instant> NOW = new AtomicReference<>(Instant.EPOCH);
+
     public MotionSwitchDeviceTest() throws IOException {
-        super(new MotionSwitchDevice(), "ks200m_get_sensors_response");
+        super(new MotionSwitchDevice(NOW::get), "ks200m_get_sensors_response");
+    }
+
+    /**
+     * Reads the device state as a poll does, with the given value of the motion sensor.
+     */
+    private DeviceState poll(final int motionValue) throws IOException {
+        final DeviceState state = new DeviceState(
+                ModelTestUtil.readJson("ks200m_get_sensors_response").replace("2028", String.valueOf(motionValue)));
+        device.refreshedDeviceState(state);
+        return state;
+    }
+
+    private void advance(final Duration duration) {
+        NOW.updateAndGet(instant -> instant.plus(duration));
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2028,OFF", "1992,OFF", "2034,OFF", "2497,ON", "1525,ON", "2290,ON", "1843,OFF", "1842,ON", "2252,OFF",
+            "2253,ON" })
+    public void testMotion(final int motionValue, final OnOffType expected) throws IOException {
+        assertEquals(expected, device.updateChannel(CHANNEL_UID_MOTION, poll(motionValue)));
+    }
+
+    @Test
+    public void testMotionStaysOnUntilHoldTimeEnds() throws IOException {
+        assertEquals(OnOffType.ON, device.updateChannel(CHANNEL_UID_MOTION, poll(2497)));
+
+        advance(MotionSwitchDevice.MOTION_HOLD_TIME.minusMillis(1));
+        assertEquals(OnOffType.ON, device.updateChannel(CHANNEL_UID_MOTION, poll(2028)));
+
+        advance(Duration.ofMillis(1));
+        assertEquals(OnOffType.OFF, device.updateChannel(CHANNEL_UID_MOTION, poll(2028)));
+    }
+
+    @Test
+    public void testNewMotionExtendsHoldTime() throws IOException {
+        poll(2497);
+        advance(Duration.ofSeconds(8));
+        poll(1525);
+        advance(Duration.ofSeconds(8));
+
+        assertEquals(OnOffType.ON, device.updateChannel(CHANNEL_UID_MOTION, poll(2028)));
+    }
+
+    @Test
+    public void testMotionIsUndefWhenSensorIsDisabled() throws IOException {
+        poll(2497);
+        final DeviceState disabled = new DeviceState(
+                ModelTestUtil.readJson("ks200m_get_sensors_response").replaceFirst("\"enable\":\\s*1", "\"enable\":0"));
+
+        assertEquals(UnDefType.UNDEF, device.updateChannel(CHANNEL_UID_MOTION, disabled));
     }
 
     @Test
@@ -46,6 +104,7 @@ public class MotionSwitchDeviceTest extends DeviceTestBase<MotionSwitchDevice> {
 
         assertTrue(command.getAsJsonObject("system").has("get_sysinfo"));
         assertTrue(command.getAsJsonObject("smartlife.iot.PIR").has("get_config"));
+        assertTrue(command.getAsJsonObject("smartlife.iot.PIR").has("get_adc_value"));
         assertTrue(command.getAsJsonObject("smartlife.iot.LAS").has("get_current_brt"));
     }
 
@@ -94,6 +153,7 @@ public class MotionSwitchDeviceTest extends DeviceTestBase<MotionSwitchDevice> {
         final DeviceState noSensors = new DeviceState(ModelTestUtil.readJson("ks200m_get_sysinfo_response"));
 
         assertEquals(OnOffType.ON, device.updateChannel(CHANNEL_UID_SWITCH, noSensors));
+        assertEquals(UnDefType.UNDEF, device.updateChannel(CHANNEL_UID_MOTION, noSensors));
         assertEquals(UnDefType.UNDEF, device.updateChannel(CHANNEL_UID_MOTION_ENABLED, noSensors));
         assertEquals(UnDefType.UNDEF, device.updateChannel(CHANNEL_UID_LIGHT_LEVEL, noSensors));
     }

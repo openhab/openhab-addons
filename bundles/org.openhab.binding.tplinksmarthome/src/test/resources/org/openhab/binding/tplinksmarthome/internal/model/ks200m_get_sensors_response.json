@@ -30,6 +30,10 @@
       "max_adc": 4095,
       "array": [80, 50, 20, 0],
       "err_code": 0
+    },
+    "get_adc_value": {
+      "value": 2028,
+      "err_code": 0
     }
   },
   "smartlife.iot.LAS": {

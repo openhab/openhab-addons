@@ -77,7 +77,7 @@
 	<channel-type id="motion-enabled">
 		<item-type>Switch</item-type>
 		<label>Motion Sensor Enabled</label>
-		<description>Enable or disable the motion sensor. The channel doesn't show whether there is motion.</description>
+		<description>Enable or disable the motion sensor.</description>
 		<category>Switch</category>
 		<tags>
 			<point>Switch</point>

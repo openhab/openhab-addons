@@ -15,8 +15,12 @@ package org.openhab.binding.tplinksmarthome.internal.device;
 import static org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeBindingConstants.*;
 
 import java.io.IOException;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.tplinksmarthome.internal.Commands;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -34,6 +38,23 @@ import org.openhab.core.types.UnDefType;
 @NonNullByDefault
 public class MotionSwitchDevice extends SwitchDevice {
 
+    /**
+     * The sensor value swings through its middle during motion, so a single reading without motion doesn't mean that
+     * the motion ended.
+     */
+    static final Duration MOTION_HOLD_TIME = Duration.ofSeconds(10);
+
+    private final InstantSource clock;
+    private volatile Instant motionHoldEnd = Instant.MIN;
+
+    public MotionSwitchDevice() {
+        this(InstantSource.system());
+    }
+
+    MotionSwitchDevice(final InstantSource clock) {
+        this.clock = clock;
+    }
+
     @Override
     public String getUpdateCommand() {
         return Commands.getSensorsAndSysinfo();
@@ -50,8 +71,20 @@ public class MotionSwitchDevice extends SwitchDevice {
     }
 
     @Override
+    public void refreshedDeviceState(@Nullable DeviceState deviceState) {
+        if (deviceState != null && Boolean.TRUE.equals(deviceState.getSensors().isMotionDetected())) {
+            motionHoldEnd = clock.instant().plus(MOTION_HOLD_TIME);
+        }
+    }
+
+    @Override
     public State updateChannel(ChannelUID channelUid, DeviceState deviceState) {
         return switch (channelUid.getId()) {
+            case CHANNEL_MOTION -> {
+                final Boolean motion = deviceState.getSensors().isMotionDetected();
+                yield motion == null ? UnDefType.UNDEF
+                        : OnOffType.from(motion || clock.instant().isBefore(motionHoldEnd));
+            }
             case CHANNEL_MOTION_ENABLED -> {
                 final Boolean enabled = deviceState.getSensors().isMotionSensorEnabled();
                 yield enabled == null ? UnDefType.UNDEF : OnOffType.from(enabled);

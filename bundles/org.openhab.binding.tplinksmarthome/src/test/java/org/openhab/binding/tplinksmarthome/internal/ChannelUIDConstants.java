@@ -37,6 +37,7 @@ public final class ChannelUIDConstants {
     public static final ChannelUID CHANNEL_UID_ENERGY_VOLTAGE = createChannel(HS110, CHANNEL_ENERGY_VOLTAGE);
     public static final ChannelUID CHANNEL_UID_LED = createChannel(HS100, CHANNEL_LED);
     public static final ChannelUID CHANNEL_UID_LIGHT_LEVEL = createChannel(KS200M, CHANNEL_LIGHT_LEVEL);
+    public static final ChannelUID CHANNEL_UID_MOTION = createChannel(KS200M, CHANNEL_MOTION);
     public static final ChannelUID CHANNEL_UID_MOTION_ENABLED = createChannel(KS200M, CHANNEL_MOTION_ENABLED);
     public static final ChannelUID CHANNEL_UID_OTHER = createChannel(HS100, "OTHER");
     public static final ChannelUID CHANNEL_UID_RSSI = createChannel(HS100, CHANNEL_RSSI);

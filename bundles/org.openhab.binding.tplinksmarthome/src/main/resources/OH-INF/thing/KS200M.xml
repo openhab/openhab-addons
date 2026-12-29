@@ -11,6 +11,7 @@
 		<semantic-equipment-tag>WallSwitch</semantic-equipment-tag>
 		<channels>
 			<channel id="switch" typeId="system.power"/>
+			<channel id="motion" typeId="system.motion"/>
 			<channel id="motionEnabled" typeId="motion-enabled"/>
 			<channel id="lightLevel" typeId="light-level"/>
 			<channel id="led" typeId="led"/>

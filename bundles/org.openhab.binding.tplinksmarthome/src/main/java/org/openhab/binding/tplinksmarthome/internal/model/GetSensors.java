@@ -26,20 +26,29 @@ import com.google.gson.annotations.SerializedName;
 @NonNullByDefault
 public class GetSensors {
 
+    /**
+     * Distance from the middle of the range that counts as motion, as a percentage of half the range. Readings of a
+     * KS200M stay below 3% without motion and are above 11% with motion.
+     */
+    private static final int MOTION_THRESHOLD_PERCENT = 10;
+
     private static class MotionConfig {
         private @Nullable Integer enable;
+        private @Nullable Integer minAdc;
+        private @Nullable Integer maxAdc;
+    }
+
+    private static class SensorValue {
+        private @Nullable Integer value;
     }
 
     private static class MotionSensor {
         private MotionConfig getConfig = new MotionConfig();
-    }
-
-    private static class Brightness {
-        private @Nullable Integer value;
+        private SensorValue getAdcValue = new SensorValue();
     }
 
     private static class LightSensor {
-        private Brightness getCurrentBrt = new Brightness();
+        private SensorValue getCurrentBrt = new SensorValue();
     }
 
     @SerializedName("smartlife.iot.PIR")
@@ -56,6 +65,24 @@ public class GetSensors {
     }
 
     /**
+     * The sensor reports the middle of its range without motion. Motion moves the value up or down.
+     *
+     * @return whether the sensor sees motion at the moment of the reading, or null if the motion sensor is disabled or
+     *         the device doesn't report it
+     */
+    public @Nullable Boolean isMotionDetected() {
+        final Integer value = motionSensor.getAdcValue.value;
+        final Integer min = motionSensor.getConfig.minAdc;
+        final Integer max = motionSensor.getConfig.maxAdc;
+        if (!Boolean.TRUE.equals(isMotionSensorEnabled()) || value == null || min == null || max == null
+                || max <= min) {
+            return null;
+        }
+        final double middle = (min + max) / 2.0;
+        return Math.abs(value - middle) * 100 >= MOTION_THRESHOLD_PERCENT * (max - middle);
+    }
+
+    /**
      * @return the light level as a percentage of the range of the sensor, or null if the device doesn't report it
      */
     public @Nullable Integer getLightLevel() {
@@ -64,6 +91,7 @@ public class GetSensors {
 
     @Override
     public String toString() {
-        return "GetSensors {motionSensorEnabled:" + isMotionSensorEnabled() + ", lightLevel:" + getLightLevel() + "}";
+        return "GetSensors {motionSensorEnabled:" + isMotionSensorEnabled() + ", motionDetected:" + isMotionDetected()
+                + ", lightLevel:" + getLightLevel() + "}";
     }
 }

@@ -83,6 +83,7 @@ public final class TPLinkSmartHomeBindingConstants {
     public static final String CHANNEL_RSSI = "rssi";
 
     // Sensor channels of switches with a motion sensor
+    public static final String CHANNEL_MOTION = "motion";
     public static final String CHANNEL_MOTION_ENABLED = "motionEnabled";
     public static final String CHANNEL_LIGHT_LEVEL = "lightLevel";
 
