@@ -55,6 +55,7 @@ import org.openhab.core.voice.stt.STTListener;
 import org.openhab.core.voice.stt.STTServiceHandle;
 import org.openhab.core.voice.stt.SpeechRecognitionErrorEvent;
 import org.openhab.core.voice.stt.SpeechRecognitionEvent;
+import org.openhab.voice.parakeetstt.internal.util.ModelTestServer;
 import org.osgi.framework.Bundle;
 
 /**

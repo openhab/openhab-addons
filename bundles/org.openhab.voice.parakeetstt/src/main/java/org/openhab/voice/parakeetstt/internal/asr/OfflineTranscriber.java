@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.parakeetstt.internal;
+package org.openhab.voice.parakeetstt.internal.asr;
 
 import static org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants.SAMPLE_RATE;
 
@@ -22,6 +22,9 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.audio.AudioStream;
 import org.openhab.core.voice.stt.STTException;
+import org.openhab.voice.parakeetstt.internal.LoadedModels;
+import org.openhab.voice.parakeetstt.internal.ParakeetSTTConfiguration;
+import org.openhab.voice.parakeetstt.internal.util.AudioSampleReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,7 +42,7 @@ import io.github.jvoiceproject.parakeet.vad.VadStreamResult;
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-class OfflineTranscriber {
+public class OfflineTranscriber {
     private final Logger logger = LoggerFactory.getLogger(OfflineTranscriber.class);
     private final ParakeetSTTConfiguration config;
     private final LoadedModels models;
@@ -54,7 +57,7 @@ class OfflineTranscriber {
      * @param language language tag to transcribe in, or null for the default of the model
      * @param aborted cancellation flag of the recognition
      */
-    OfflineTranscriber(ParakeetSTTConfiguration config, LoadedModels models, AudioStream audioStream,
+    public OfflineTranscriber(ParakeetSTTConfiguration config, LoadedModels models, AudioStream audioStream,
             @Nullable String language, AtomicBoolean aborted) {
         this.config = config;
         this.models = models;
@@ -69,7 +72,7 @@ class OfflineTranscriber {
      * @return transcribed text
      * @throws STTException if reading audio fails, the VAD model is missing or transcription fails
      */
-    String transcribe() throws STTException {
+    public String transcribe() throws STTException {
         ParakeetModel vadModel = models.vadModel();
         if (vadModel == null) {
             throw new STTException(

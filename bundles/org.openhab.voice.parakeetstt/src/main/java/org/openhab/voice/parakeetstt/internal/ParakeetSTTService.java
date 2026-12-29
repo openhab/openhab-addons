@@ -16,7 +16,6 @@ import static org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants.*;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
-import java.nio.channels.ClosedByInterruptException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -50,6 +49,9 @@ import org.openhab.core.voice.stt.STTServiceHandle;
 import org.openhab.core.voice.stt.SpeechRecognitionErrorEvent;
 import org.openhab.core.voice.stt.SpeechRecognitionEvent;
 import org.openhab.voice.parakeetstt.internal.ParakeetSTTConfiguration.Mode;
+import org.openhab.voice.parakeetstt.internal.asr.OfflineTranscriber;
+import org.openhab.voice.parakeetstt.internal.asr.StreamingTranscriber;
+import org.openhab.voice.parakeetstt.internal.util.ModelDownloader;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.Constants;
@@ -86,7 +88,7 @@ public class ParakeetSTTService implements STTService {
     private final Path parakeetFolder;
     private final GgufMetadataReader ggufMetadataReader;
     private final ParakeetModelManager modelManager;
-    private final ParakeetModelDownloader modelDownloader;
+    private final ModelDownloader modelDownloader;
 
     private final ScheduledExecutorService executor = ThreadPoolManager.getScheduledPool(THREAD_POOL);
 
@@ -108,12 +110,12 @@ public class ParakeetSTTService implements STTService {
             final @Reference TranslationProvider i18nProvider, final @Reference HttpClientFactory httpClientFactory,
             BundleContext bundleContext) {
         this(localeProvider, i18nProvider, bundleContext.getBundle(), PARAKEET_FOLDER,
-                new ParakeetModelDownloader(httpClientFactory.getCommonHttpClient()));
+                new ModelDownloader(httpClientFactory.getCommonHttpClient()));
     }
 
     // Constructor for unit tests
     ParakeetSTTService(LocaleProvider localeProvider, TranslationProvider i18nProvider, Bundle bundle,
-            Path parakeetFolder, ParakeetModelDownloader modelDownloader) {
+            Path parakeetFolder, ModelDownloader modelDownloader) {
         this.localeProvider = localeProvider;
         this.i18nProvider = i18nProvider;
         this.bundle = bundle;
@@ -193,7 +195,7 @@ public class ParakeetSTTService implements STTService {
             }
             // Preload the latest configuration, as it may have changed during the download
             executor.submit(() -> modelManager.preload(config));
-        } catch (InterruptedException | InterruptedIOException | ClosedByInterruptException e) {
+        } catch (InterruptedIOException e) {
             logger.debug("Download of Parakeet models {} was canceled", modelNames);
         } catch (IOException e) {
             logger.warn("Unable to download Parakeet models: {}", e.getMessage());

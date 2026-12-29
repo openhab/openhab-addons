@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.parakeetstt.internal;
+package org.openhab.voice.parakeetstt.internal.util;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -28,7 +28,7 @@ import org.openhab.core.audio.AudioStream;
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-class AudioSampleReader {
+public class AudioSampleReader {
     private final AudioStream audioStream;
     private final AtomicBoolean aborted;
     private final ByteBuffer captureBuffer;
@@ -39,7 +39,7 @@ class AudioSampleReader {
      * @param stepSamples maximum number of samples read at once
      * @param aborted cancellation flag that stops reading
      */
-    AudioSampleReader(AudioStream audioStream, int stepSamples, AtomicBoolean aborted) {
+    public AudioSampleReader(AudioStream audioStream, int stepSamples, AtomicBoolean aborted) {
         this.audioStream = audioStream;
         this.aborted = aborted;
         this.captureBuffer = ByteBuffer.allocate(stepSamples * Short.BYTES).order(ByteOrder.LITTLE_ENDIAN);
@@ -55,7 +55,7 @@ class AudioSampleReader {
      *         step is returned in a buffer that is overwritten by the next read
      * @throws IOException if an I/O error occurs
      */
-    short[] read(int maxSamples) throws IOException {
+    public short[] read(int maxSamples) throws IOException {
         int bytesToRead = maxSamples * Short.BYTES;
         captureBuffer.clear();
 

@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.parakeetstt.internal;
+package org.openhab.voice.parakeetstt.internal.util;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -38,21 +38,21 @@ import com.sun.net.httpserver.HttpServer;
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-final class ModelTestServer implements AutoCloseable {
+public final class ModelTestServer implements AutoCloseable {
     /** Contents of the files available for download by filename. */
-    final Map<String, byte[]> files = new ConcurrentHashMap<>();
+    public final Map<String, byte[]> files = new ConcurrentHashMap<>();
     /** Filenames requested from the server. */
-    final List<String> requests = new CopyOnWriteArrayList<>();
+    public final List<String> requests = new CopyOnWriteArrayList<>();
     /** Filename whose response stalls after the first half until {@link #resume} is counted down. */
-    volatile String stalledFile = "";
-    final CountDownLatch stalled = new CountDownLatch(1);
-    final CountDownLatch resume = new CountDownLatch(1);
+    public volatile String stalledFile = "";
+    public final CountDownLatch stalled = new CountDownLatch(1);
+    public final CountDownLatch resume = new CountDownLatch(1);
 
     private final HttpServer server;
     private final ExecutorService executor = Executors.newCachedThreadPool();
     private final HttpClient httpClient = new HttpClient();
 
-    ModelTestServer() throws Exception {
+    public ModelTestServer() throws Exception {
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.setExecutor(executor);
         server.createContext("/files/", this::handleFile);
@@ -72,9 +72,9 @@ final class ModelTestServer implements AutoCloseable {
         httpClient.start();
     }
 
-    ParakeetModelDownloader createDownloader(Duration idleTimeout) {
+    public ModelDownloader createDownloader(Duration idleTimeout) {
         String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/resolve/";
-        return new ParakeetModelDownloader(httpClient, baseUrl, idleTimeout);
+        return new ModelDownloader(httpClient, baseUrl, idleTimeout);
     }
 
     private static String filename(HttpExchange exchange) {

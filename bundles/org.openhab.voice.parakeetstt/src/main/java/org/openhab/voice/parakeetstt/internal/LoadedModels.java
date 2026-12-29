@@ -30,7 +30,7 @@ import io.github.jvoiceproject.parakeet.ParakeetModel;
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-record LoadedModels(LoadSettings settings, ParakeetModel asrModel, @Nullable ParakeetModel vadModel,
+public record LoadedModels(LoadSettings settings, ParakeetModel asrModel, @Nullable ParakeetModel vadModel,
         AtomicInteger consumers) implements AutoCloseable {
 
     /**
@@ -39,7 +39,7 @@ record LoadedModels(LoadSettings settings, ParakeetModel asrModel, @Nullable Par
      * @param config the configuration to compare against
      * @return whether the models were loaded with the same model parameters
      */
-    boolean matches(ParakeetSTTConfiguration config) {
+    public boolean matches(ParakeetSTTConfiguration config) {
         return settings.equals(LoadSettings.of(config));
     }
 
@@ -58,7 +58,7 @@ record LoadedModels(LoadSettings settings, ParakeetModel asrModel, @Nullable Par
     /**
      * The settings applied when loading models, which require reloading the models when changed.
      */
-    record LoadSettings(String modelName, String vadModelName, int backends, int threads) {
+    public record LoadSettings(String modelName, String vadModelName, int backends, int threads) {
         static LoadSettings of(ParakeetSTTConfiguration config) {
             return new LoadSettings(config.modelName, config.vadModelName, config.backends, config.threads);
         }

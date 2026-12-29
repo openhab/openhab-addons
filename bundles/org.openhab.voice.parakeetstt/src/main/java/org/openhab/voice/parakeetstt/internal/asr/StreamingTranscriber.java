@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.parakeetstt.internal;
+package org.openhab.voice.parakeetstt.internal.asr;
 
 import static org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants.SAMPLE_RATE;
 
@@ -20,6 +20,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.audio.AudioStream;
 import org.openhab.core.voice.stt.STTException;
+import org.openhab.voice.parakeetstt.internal.LoadedModels;
+import org.openhab.voice.parakeetstt.internal.ParakeetSTTConfiguration;
+import org.openhab.voice.parakeetstt.internal.util.AudioSampleReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -37,7 +40,7 @@ import io.github.jvoiceproject.parakeet.vad.VadStreamResult;
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-class StreamingTranscriber {
+public class StreamingTranscriber {
     private final Logger logger = LoggerFactory.getLogger(StreamingTranscriber.class);
     private final ParakeetSTTConfiguration config;
     private final LoadedModels models;
@@ -50,7 +53,7 @@ class StreamingTranscriber {
      * @param audioStream incoming audio stream
      * @param aborted cancellation flag of the recognition
      */
-    StreamingTranscriber(ParakeetSTTConfiguration config, LoadedModels models, AudioStream audioStream,
+    public StreamingTranscriber(ParakeetSTTConfiguration config, LoadedModels models, AudioStream audioStream,
             AtomicBoolean aborted) {
         this.config = config;
         this.models = models;
@@ -65,7 +68,7 @@ class StreamingTranscriber {
      * @return transcribed text
      * @throws STTException if reading audio fails
      */
-    String transcribe(TranscribeStream transcribeStream) throws STTException {
+    public String transcribe(TranscribeStream transcribeStream) throws STTException {
         StoppingLimits limits = StoppingLimits.from(config);
         StringBuilder transcript = new StringBuilder();
         ParakeetModel vadModel = models.vadModel();

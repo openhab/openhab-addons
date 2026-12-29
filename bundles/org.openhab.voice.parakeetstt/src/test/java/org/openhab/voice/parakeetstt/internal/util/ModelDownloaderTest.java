@@ -10,7 +10,7 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.parakeetstt.internal;
+package org.openhab.voice.parakeetstt.internal.util;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -29,19 +29,20 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants;
 
 /**
- * Unit tests for {@link ParakeetModelDownloader}.
+ * Unit tests for {@link ModelDownloader}.
  *
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-class ParakeetModelDownloaderTest {
+class ModelDownloaderTest {
     private static final byte[] CONTENT = "model content".getBytes();
 
     private @TempDir @NonNullByDefault({}) Path tempDir;
     private @NonNullByDefault({}) ModelTestServer server;
-    private @NonNullByDefault({}) ParakeetModelDownloader downloader;
+    private @NonNullByDefault({}) ModelDownloader downloader;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -105,7 +106,7 @@ class ParakeetModelDownloaderTest {
     void abortsStalledDownload() throws Exception {
         server.files.put("model.gguf", CONTENT);
         server.stalledFile = "model.gguf";
-        ParakeetModelDownloader impatient = server.createDownloader(Duration.ofSeconds(1));
+        ModelDownloader impatient = server.createDownloader(Duration.ofSeconds(1));
 
         assertTimeoutPreemptively(Duration.ofSeconds(20),
                 () -> assertThrows(IOException.class, () -> impatient.ensureAvailable(tempDir.resolve("model.gguf"))));
@@ -121,7 +122,7 @@ class ParakeetModelDownloaderTest {
             try {
                 downloader.ensureAvailable(tempDir.resolve("model.gguf"));
                 result.complete(new AssertionError("Download was not cancelled"));
-            } catch (IOException | InterruptedException e) {
+            } catch (IOException e) {
                 result.complete(e);
             }
         });

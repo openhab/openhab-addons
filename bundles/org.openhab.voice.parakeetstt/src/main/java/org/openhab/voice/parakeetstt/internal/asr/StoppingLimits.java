@@ -10,11 +10,12 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.parakeetstt.internal;
+package org.openhab.voice.parakeetstt.internal.asr;
 
 import static org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants.SAMPLE_RATE;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.voice.parakeetstt.internal.ParakeetSTTConfiguration;
 
 /**
  * Audio chunking and stopping limits of a recognition, in samples.

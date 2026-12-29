@@ -80,7 +80,7 @@ public class ParakeetSTTConfiguration {
      *
      * @return configured {@link VadOptions}
      */
-    VadOptions vadOptions() {
+    public VadOptions vadOptions() {
         return VadOptions.builder() //
                 .threshold(vadThreshold) //
                 .minPause(maxSilenceSeconds) //
@@ -95,7 +95,7 @@ public class ParakeetSTTConfiguration {
      * @param language language tag to transcribe in, or null for the default of the model
      * @return configured {@link TranscribeOptions}
      */
-    TranscribeOptions transcribeOptions(@Nullable String language) {
+    public TranscribeOptions transcribeOptions(@Nullable String language) {
         TranscribeOptions.Decoder transcribeDecoder = switch (decoder) {
             case DEFAULT -> TranscribeOptions.Decoder.DEFAULT;
             case CTC -> TranscribeOptions.Decoder.CTC;

@@ -10,13 +10,15 @@
  *
  * SPDX-License-Identifier: EPL-2.0
  */
-package org.openhab.voice.parakeetstt.internal;
+package org.openhab.voice.parakeetstt.internal.util;
 
 import static org.openhab.voice.parakeetstt.internal.ParakeetSTTConstants.MODEL_REPOSITORY_URL;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.net.URLEncoder;
+import java.nio.channels.ClosedByInterruptException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,24 +36,24 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@link ParakeetModelDownloader} downloads missing GGUF model files from the parakeet.cpp model repository on
+ * The {@link ModelDownloader} downloads missing GGUF model files from the parakeet.cpp model repository on
  * Hugging Face.
  *
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-class ParakeetModelDownloader {
-    private final Logger logger = LoggerFactory.getLogger(ParakeetModelDownloader.class);
+public class ModelDownloader {
+    private final Logger logger = LoggerFactory.getLogger(ModelDownloader.class);
     private final HttpClient httpClient;
     private final String baseUrl;
     private final Duration idleTimeout;
 
-    ParakeetModelDownloader(HttpClient httpClient) {
+    public ModelDownloader(HttpClient httpClient) {
         this(httpClient, MODEL_REPOSITORY_URL + "/resolve/main/", Duration.ofSeconds(60));
     }
 
     // Constructor for unit tests
-    ParakeetModelDownloader(HttpClient httpClient, String baseUrl, Duration idleTimeout) {
+    ModelDownloader(HttpClient httpClient, String baseUrl, Duration idleTimeout) {
         this.httpClient = httpClient;
         this.baseUrl = baseUrl;
         this.idleTimeout = idleTimeout;
@@ -64,10 +66,10 @@ class ParakeetModelDownloader {
      * Synchronized, as a canceled download may still be cleaning up when the next one starts.
      *
      * @param modelPath path of the model file
-     * @throws IOException if the download fails or is interrupted
-     * @throws InterruptedException if interrupted while waiting for the response
+     * @throws InterruptedIOException if the download is interrupted
+     * @throws IOException if the download fails
      */
-    synchronized void ensureAvailable(Path modelPath) throws IOException, InterruptedException {
+    public synchronized void ensureAvailable(Path modelPath) throws IOException {
         if (Files.isRegularFile(modelPath)) {
             return;
         }
@@ -93,6 +95,13 @@ class ParakeetModelDownloader {
             long bytes = Files.copy(in, partialPath, StandardCopyOption.REPLACE_EXISTING);
             Files.move(partialPath, modelPath);
             logger.info("Downloaded Parakeet model {} ({} bytes)", filename, bytes);
+        } catch (InterruptedException | ClosedByInterruptException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            InterruptedIOException interrupted = new InterruptedIOException("Download of " + url + " was interrupted");
+            interrupted.initCause(e);
+            throw interrupted;
         } catch (ExecutionException | TimeoutException e) {
             throw new IOException("No response for " + url + ": " + e.getMessage(), e);
         } finally {
