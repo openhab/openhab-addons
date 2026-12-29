@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -136,6 +137,29 @@ class DreameVacuumCommandHandlerTest {
         f.command("START");
         f.work.removeFirst().run();
         verify(f.account, never()).executeVacuumAction(any(), any(), any());
+        f.handler.dispose();
+    }
+
+    @Test
+    void taskStartingDuringTheModeReadStopsTheWrite() throws Exception {
+        Fixture f = new Fixture();
+        DreameDevice x50 = new DreameDevice("test", "", "dreame.vacuum.r2538a", "4.3.9_2199", "", "", "");
+        when(f.account.getVacuumDevices()).thenReturn(List.of(x50));
+        f.handler.receiveProperties(1, 1, Map.of("4/7", 0, "4/23", 5121));
+        List<Boolean> guardResults = new ArrayList<>();
+        doAnswer(invocation -> {
+            BooleanSupplier guard = invocation.getArgument(3);
+            guardResults.add(guard.getAsBoolean());
+            // MQTT reports an auto clean in mopping mode while the API client reads 4/23.
+            f.handler.receiveProperties(1, 1, Map.of("4/7", 1));
+            guardResults.add(guard.getAsBoolean());
+            return null;
+        }).when(f.account).setVacuumSetting(any(), any(), anyInt(), any());
+
+        f.handler.handleCommand(new ChannelUID(f.uid, "cleaning-mode"), new StringType("MOPPING_AFTER_SWEEPING"));
+        f.work.removeFirst().run();
+
+        assertEquals(List.of(true, false), guardResults);
         f.handler.dispose();
     }
 

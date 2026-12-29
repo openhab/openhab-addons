@@ -416,10 +416,11 @@ public class DreameApiClient implements DreameMowerApi, DreameVacuumApi {
             if (current == null) {
                 throw new DreameCloudException("Vacuum did not report its current cleaning mode");
             }
+            // A reported 4/25 confirms a self-wash base. Its absence in this small read proves nothing (the response
+            // can
+            // be partial), so a base seen before keeps its encoding; without one the direct encoding stays.
             if (reported.containsKey("4/25")) {
                 vacuumSelfWashBases.add(device.id());
-            } else {
-                vacuumSelfWashBases.remove(device.id());
             }
             if (!isCurrent.getAsBoolean()) {
                 throw new DreameCloudException("Vacuum setting cancelled before dispatch");

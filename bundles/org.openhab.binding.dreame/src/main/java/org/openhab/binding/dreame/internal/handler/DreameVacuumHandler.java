@@ -383,6 +383,10 @@ public class DreameVacuumHandler extends BaseThingHandler {
                 cleaningModeOptions(offered));
     }
 
+    private synchronized boolean stillAllowsMoppingAfterSweeping(DreameDevice device) {
+        return moppingAfterSweepingAllowed(device);
+    }
+
     private boolean moppingAfterSweepingAllowed(DreameDevice device) {
         return moppingAfterSweepingAllowed(device, states.get("task-status"), states.get("operating-status"),
                 cleaningPaused, states.get("cleaning-mode"));
@@ -584,9 +588,12 @@ public class DreameVacuumHandler extends BaseThingHandler {
                         return;
                     }
                 }
+                // The API client reads the device before it writes; a task that starts meanwhile must stop the write.
+                boolean moppingAfterSweeping = setting == DreameVacuumSetting.CLEANING_MODE && value == 3;
                 try {
                     account.setVacuumSetting(device, setting, value,
-                            () -> generation.get() == currentGeneration && bridge.getStatus() == ThingStatus.ONLINE);
+                            () -> generation.get() == currentGeneration && bridge.getStatus() == ThingStatus.ONLINE
+                                    && (!moppingAfterSweeping || stillAllowsMoppingAfterSweeping(device)));
                     String state = setting.state(value);
                     if (state != null) {
                         publishCommandState(setting.channelId(), state, currentGeneration);

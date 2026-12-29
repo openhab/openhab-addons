@@ -168,6 +168,32 @@ class DreameVacuumCommandTest {
     }
 
     @Test
+    void keepsConfirmedSelfWashBaseAcrossPartialModeRead() throws Exception {
+        Fixture f = new Fixture();
+        List<String> bodies = new ArrayList<>();
+        doAnswer(invocation -> {
+            Request.Content content = invocation.getArgument(0);
+            bodies.add(Content.Source.asString(content, StandardCharsets.UTF_8));
+            return f.request;
+        }).when(f.request).body(any(Request.Content.class));
+        // The poll confirms the self-wash base (4/25); the read before the write returns 4/23 only.
+        doReturn(response(
+                "{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":2},{\"siid\":4,\"piid\":25,\"code\":0,\"value\":0}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":2}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0}]}}")).when(f.request)
+                .send();
+        DreameDevice device = device("dreame.vacuum.p2008");
+
+        f.client.getVacuumProperties(device, channel -> false, () -> true);
+        f.client.setVacuumSetting(device, DreameVacuumSetting.CLEANING_MODE, 0, () -> true);
+
+        // With a self-wash base, SWEEPING uses the reversed encoding (2) on this non-lifting model.
+        var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
+                .getAsJsonArray("params").get(0).getAsJsonObject();
+        assertEquals(2, property.get("value").getAsInt());
+    }
+
+    @Test
     void keepsDirectCleaningModeEncodingForNonLiftingModels() throws Exception {
         Fixture f = new Fixture();
         List<String> bodies = new ArrayList<>();
