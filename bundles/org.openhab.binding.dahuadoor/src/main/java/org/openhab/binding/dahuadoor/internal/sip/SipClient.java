@@ -97,6 +97,9 @@ public class SipClient implements SipListener {
     private final Logger logger = LoggerFactory.getLogger(SipClient.class);
     private static final String BINDING_PREFIX = "dahuadoor";
     private static final String USER_AGENT = "openHAB";
+    // If several extensions ring, the VTO2202 only sends the ACK if the answering side identifies as VTH (indoor
+    // monitor)
+    private static final String INVITE_RESPONSE_USER_AGENT = "openHAB VTH";
 
     // Configuration
     private final String vtoIp;
@@ -136,6 +139,7 @@ public class SipClient implements SipListener {
 
     private @Nullable ServerTransaction inviteServerTransaction;
     private @Nullable Request inviteRequest;
+    private String inviteLocalTag = "";
     private @Nullable ClientTransaction inviteClientTransaction;
     private @Nullable String currentInviteSdp;
     private @Nullable Dialog activeDialog;
@@ -651,6 +655,7 @@ public class SipClient implements SipListener {
             cancelAnsweringTimeout();
             currentCallerId = callerId;
             inviteRequest = request;
+            inviteLocalTag = UUID.randomUUID().toString().substring(0, 8);
             inviteServerTransaction = serverTransaction;
             byte[] inviteSdpRaw = request.getRawContent();
             currentInviteSdp = inviteSdpRaw != null && inviteSdpRaw.length > 0
@@ -683,12 +688,23 @@ public class SipClient implements SipListener {
         Address contactAddress = addrFactory.createAddress(contactURI);
         ContactHeader contactHeader = hdrFactory.createContactHeader(contactAddress);
         ringing.addHeader(contactHeader);
+        setLocalTag(ringing);
+        ringing.addHeader(hdrFactory.createUserAgentHeader(List.of(INVITE_RESPONSE_USER_AGENT)));
 
         serverTransaction.sendResponse(ringing);
         logger.debug("Sent 180 Ringing");
 
         // Trigger callback
         listener.onInviteReceived(callerId);
+    }
+
+    /**
+     * Sets the To tag, which has to be the same in all responses to an INVITE except 100 Trying (RFC 3261, 8.2.6.2).
+     */
+    private synchronized void setLocalTag(Response response) throws ParseException {
+        if (response.getHeader(ToHeader.NAME) instanceof ToHeader toHeader) {
+            toHeader.setTag(inviteLocalTag);
+        }
     }
 
     private void handleCancel(Request request, @Nullable ServerTransaction serverTransaction)
@@ -938,6 +954,8 @@ public class SipClient implements SipListener {
             Address contactAddress = addrFactory.createAddress(contactURI);
             ContactHeader contactHeader = hdrFactory.createContactHeader(contactAddress);
             ok.addHeader(contactHeader);
+            setLocalTag(ok);
+            ok.addHeader(hdrFactory.createUserAgentHeader(List.of(INVITE_RESPONSE_USER_AGENT)));
 
             String inviteSdp = currentInviteSdp;
             if (inviteSdp != null && !inviteSdp.isBlank()) {
@@ -1001,6 +1019,7 @@ public class SipClient implements SipListener {
                     return true;
                 }
                 Response decline = msgFactory.createResponse(Response.BUSY_HERE, localInviteRequest);
+                setLocalTag(decline);
                 localInviteServerTransaction.sendResponse(decline);
                 cancelAnsweringTimeout();
                 clearAudioPath("ringing-rejected");
