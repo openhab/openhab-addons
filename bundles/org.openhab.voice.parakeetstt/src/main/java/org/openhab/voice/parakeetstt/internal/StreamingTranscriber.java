@@ -101,14 +101,10 @@ class StreamingTranscriber {
                             stepHadActivity = true;
                         } else if ("end".equals(event.type())) {
                             vadSpeechActive = false;
-                            if (speechDetected && config.singleUtteranceMode) {
-                                vadEndedUtterance = true;
-                            }
+                            vadEndedUtterance = config.singleUtteranceMode;
                         }
                     }
-                    if (vadSpeechActive) {
-                        stepHadActivity = true;
-                    }
+                    stepHadActivity |= vadSpeechActive;
                 }
 
                 // In streaming mode, chunks must be fed continuously to maintain acoustic streaming context and avoid

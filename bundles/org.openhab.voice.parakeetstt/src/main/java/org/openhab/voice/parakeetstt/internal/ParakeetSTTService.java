@@ -49,6 +49,7 @@ import org.openhab.core.voice.stt.STTService;
 import org.openhab.core.voice.stt.STTServiceHandle;
 import org.openhab.core.voice.stt.SpeechRecognitionErrorEvent;
 import org.openhab.core.voice.stt.SpeechRecognitionEvent;
+import org.openhab.voice.parakeetstt.internal.ParakeetSTTConfiguration.Mode;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.Constants;
@@ -96,7 +97,6 @@ public class ParakeetSTTService implements STTService {
     private final Map<AtomicBoolean, AudioStream> activeRecognitions = new ConcurrentHashMap<>();
 
     private volatile ParakeetSTTConfiguration config = new ParakeetSTTConfiguration();
-    private @Nullable Future<?> libraryTask;
 
     // Guarded by this
     private boolean active;
@@ -132,7 +132,7 @@ public class ParakeetSTTService implements STTService {
         synchronized (this) {
             active = true;
         }
-        libraryTask = executor.submit(() -> {
+        executor.submit(() -> {
             try {
                 Parakeet.loadLibrary();
                 logger.debug("Using parakeet.cpp version {} (ABI {})", Parakeet.version(), Parakeet.abiVersion());
@@ -154,10 +154,6 @@ public class ParakeetSTTService implements STTService {
 
     @Deactivate
     protected void deactivate() {
-        Future<?> libraryTask = this.libraryTask;
-        if (libraryTask != null) {
-            libraryTask.cancel(true);
-        }
         synchronized (this) {
             active = false;
             Future<?> downloadTask = this.downloadTask;
@@ -167,7 +163,6 @@ public class ParakeetSTTService implements STTService {
         }
 
         activeRecognitions.forEach(this::abortRecognition);
-        activeRecognitions.clear();
         modelManager.deactivate();
     }
 
@@ -379,7 +374,8 @@ public class ParakeetSTTService implements STTService {
                 // Downloading takes too long to wait for, but ensure it is running in case it failed before
                 logger.info("Skipping speech recognition, as the Parakeet models are not downloaded yet");
                 prepareModels();
-                sttListener.sttEventReceived(new SpeechRecognitionErrorEvent(modelUnavailableMessage(locale)));
+                sendError(sttListener, MESSAGE_MODEL_UNAVAILABLE, "The speech recognition model is not available yet",
+                        locale);
                 return;
             }
             String language = resolveLanguage(currentConfig.modelName, locale);
@@ -390,12 +386,7 @@ public class ParakeetSTTService implements STTService {
             if (aborted.get()) {
                 return;
             }
-            String transcription = switch (currentConfig.mode) {
-                case STREAMING -> recognizeStreaming(currentConfig, models, audioStream, language, aborted);
-                case OFFLINE ->
-                    new OfflineTranscriber(currentConfig, models, audioStream, language, aborted).transcribe();
-                case AUTO -> recognizeAuto(currentConfig, models, audioStream, language, aborted);
-            };
+            String transcription = transcribe(currentConfig, models, audioStream, language, aborted);
             if (!aborted.get()) {
                 sttListener.sttEventReceived(new RecognitionStopEvent());
                 String trimmed = transcription.trim();
@@ -403,23 +394,18 @@ public class ParakeetSTTService implements STTService {
                 if (!trimmed.isEmpty()) {
                     sttListener.sttEventReceived(new SpeechRecognitionEvent(trimmed, 1.0f));
                 } else {
-                    sttListener.sttEventReceived(new SpeechRecognitionErrorEvent(noResultsMessage(locale)));
+                    sendError(sttListener, MESSAGE_NO_RESULTS, "No speech recognized", locale);
                 }
             }
-        } catch (STTException | IOException | ParakeetException e) {
+        } catch (STTException | IOException | ParakeetException | LinkageError e) {
             logger.warn("Error running Parakeet speech-to-text: {}", e.getMessage());
             if (!aborted.get()) {
-                sttListener.sttEventReceived(new SpeechRecognitionErrorEvent(errorMessage(locale)));
-            }
-        } catch (LinkageError e) {
-            logger.warn("Missing or incompatible Parakeet native library: {}", e.getMessage());
-            if (!aborted.get()) {
-                sttListener.sttEventReceived(new SpeechRecognitionErrorEvent(errorMessage(locale)));
+                sendError(sttListener, MESSAGE_ERROR, "Speech recognition failed", locale);
             }
         } catch (RuntimeException e) {
             logger.warn("Unexpected error running Parakeet speech-to-text: {}", e.getMessage(), e);
             if (!aborted.get()) {
-                sttListener.sttEventReceived(new SpeechRecognitionErrorEvent(errorMessage(locale)));
+                sendError(sttListener, MESSAGE_ERROR, "Speech recognition failed", locale);
             }
         } finally {
             activeRecognitions.remove(aborted);
@@ -430,34 +416,16 @@ public class ParakeetSTTService implements STTService {
     }
 
     /**
-     * Returns the message sent when no speech could be recognized, translated to the locale of the recognition.
+     * Sends an error message translated to the locale of the recognition.
      */
-    private String noResultsMessage(Locale locale) {
-        return getText(MESSAGE_NO_RESULTS, "No speech recognized", locale);
+    private void sendError(STTListener sttListener, String messageKey, String defaultMessage, Locale locale) {
+        String message = i18nProvider.getText(bundle, messageKey, defaultMessage, locale);
+        sttListener.sttEventReceived(new SpeechRecognitionErrorEvent(message != null ? message : defaultMessage));
     }
 
     /**
-     * Returns the message sent when speech recognition failed, translated to the locale of the recognition.
-     */
-    private String errorMessage(Locale locale) {
-        return getText(MESSAGE_ERROR, "Speech recognition failed", locale);
-    }
-
-    /**
-     * Returns the message sent when the models are not downloaded yet, translated to the locale of the recognition.
-     */
-    private String modelUnavailableMessage(Locale locale) {
-        return getText(MESSAGE_MODEL_UNAVAILABLE, "The speech recognition model is not available yet", locale);
-    }
-
-    private String getText(String key, String defaultText, Locale locale) {
-        String text = i18nProvider.getText(bundle, key, defaultText, locale);
-        return text != null ? text : defaultText;
-    }
-
-    /**
-     * Attempts streaming recognition first and automatically falls back to offline recognition if streaming is
-     * unsupported by the loaded model.
+     * Transcribes an audio stream in streaming mode, or offline if configured or if streaming is unsupported by the
+     * loaded model in automatic mode.
      *
      * @param currentConfig configuration snapshot
      * @param models loaded ASR and optional VAD models
@@ -465,43 +433,39 @@ public class ParakeetSTTService implements STTService {
      * @param language language tag to transcribe in, or null for the default of the model
      * @param aborted cancellation flag
      * @return transcribed text
-     * @throws STTException if reading audio fails, or offline fallback fails due to missing VAD
+     * @throws STTException if starting the ASR stream or reading audio fails, or if the VAD model required for offline
+     *             transcription is missing
      */
-    private String recognizeAuto(ParakeetSTTConfiguration currentConfig, LoadedModels models, AudioStream audioStream,
+    private String transcribe(ParakeetSTTConfiguration currentConfig, LoadedModels models, AudioStream audioStream,
             @Nullable String language, AtomicBoolean aborted) throws STTException {
-        TranscribeStream stream = null;
-        try {
-            stream = models.asrModel().startTranscribeStream(language);
-        } catch (ParakeetException e) {
-            logger.debug("Failed to start streaming session for model '{}' ({}), falling back to offline mode",
-                    currentConfig.modelName, e.getMessage());
-        }
-        if (stream != null) {
-            try (TranscribeStream transcribeStream = stream) {
-                return new StreamingTranscriber(currentConfig, models, audioStream, aborted)
-                        .transcribe(transcribeStream);
+        if (currentConfig.mode != Mode.OFFLINE) {
+            try (TranscribeStream stream = startStream(currentConfig, models, language)) {
+                if (stream != null) {
+                    return new StreamingTranscriber(currentConfig, models, audioStream, aborted).transcribe(stream);
+                }
             }
         }
         return new OfflineTranscriber(currentConfig, models, audioStream, language, aborted).transcribe();
     }
 
     /**
-     * Transcribes an audio stream in real-time streaming mode using a streaming ASR session.
+     * Starts a streaming ASR session.
      *
-     * @param currentConfig configuration snapshot
-     * @param models loaded ASR and optional VAD models
-     * @param audioStream incoming audio stream
-     * @param language language tag to transcribe in, or null for the default of the model
-     * @param aborted cancellation flag
-     * @return transcribed text
-     * @throws STTException if starting the ASR stream fails, or reading audio fails
+     * @return the session, or null if it could not be started in automatic mode
+     * @throws STTException if the session could not be started in streaming mode
      */
-    private String recognizeStreaming(ParakeetSTTConfiguration currentConfig, LoadedModels models,
-            AudioStream audioStream, @Nullable String language, AtomicBoolean aborted) throws STTException {
-        try (TranscribeStream stream = models.asrModel().startTranscribeStream(language)) {
-            return new StreamingTranscriber(currentConfig, models, audioStream, aborted).transcribe(stream);
+    private @Nullable TranscribeStream startStream(ParakeetSTTConfiguration currentConfig, LoadedModels models,
+            @Nullable String language) throws STTException {
+        try {
+            return models.asrModel().startTranscribeStream(language);
         } catch (ParakeetException e) {
-            throw new STTException("Failed to start streaming session for model '" + currentConfig.modelName + "'", e);
+            String message = "Failed to start streaming session for model '" + currentConfig.modelName + "': "
+                    + e.getMessage();
+            if (currentConfig.mode == Mode.STREAMING) {
+                throw new STTException(message, e);
+            }
+            logger.debug("{}, falling back to offline mode", message);
+            return null;
         }
     }
 }

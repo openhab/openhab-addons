@@ -20,12 +20,9 @@ import org.eclipse.jdt.annotation.Nullable;
 import io.github.jvoiceproject.parakeet.ParakeetModel;
 
 /**
- * Holds loaded native model instances, their configuration signature, and an active consumer count.
+ * Holds loaded native model instances, the configuration they were loaded with, and an active consumer count.
  *
- * @param modelName name of the loaded ASR model
- * @param vadModelName name of the loaded VAD model, if configured separately
- * @param backends number of execution backends configured
- * @param threads number of worker threads configured
+ * @param settings settings the models were loaded with
  * @param asrModel active native ASR model instance
  * @param vadModel active native VAD model instance, or null if absent
  * @param consumers reference counter tracking active recognition consumers and preloaded cache retention
@@ -33,20 +30,17 @@ import io.github.jvoiceproject.parakeet.ParakeetModel;
  * @author Florian Hotze - Initial contribution
  */
 @NonNullByDefault
-record LoadedModels(String modelName, String vadModelName, int backends, int threads, ParakeetModel asrModel,
-        @Nullable ParakeetModel vadModel, AtomicInteger consumers) implements AutoCloseable {
+record LoadedModels(LoadSettings settings, ParakeetModel asrModel, @Nullable ParakeetModel vadModel,
+        AtomicInteger consumers) implements AutoCloseable {
 
     /**
-     * Checks whether these loaded models match the given configuration and remain open.
+     * Checks whether these models can be used for the given configuration.
      *
-     * @param cfg the configuration to compare against
-     * @return true if this model instance matches the configuration and is open, false otherwise
+     * @param config the configuration to compare against
+     * @return whether the models were loaded with the same model parameters
      */
-    boolean matches(ParakeetSTTConfiguration cfg) {
-        ParakeetModel localVadModel = vadModel;
-        return modelName.equals(cfg.modelName) && vadModelName.equals(cfg.vadModelName) && backends == cfg.backends
-                && threads == cfg.threads && !asrModel.isClosed()
-                && (localVadModel == null || !localVadModel.isClosed());
+    boolean matches(ParakeetSTTConfiguration config) {
+        return settings.equals(LoadSettings.of(config));
     }
 
     @Override
@@ -58,6 +52,15 @@ record LoadedModels(String modelName, String vadModelName, int backends, int thr
             }
         } finally {
             asrModel.close();
+        }
+    }
+
+    /**
+     * The settings applied when loading models, which require reloading the models when changed.
+     */
+    record LoadSettings(String modelName, String vadModelName, int backends, int threads) {
+        static LoadSettings of(ParakeetSTTConfiguration config) {
+            return new LoadSettings(config.modelName, config.vadModelName, config.backends, config.threads);
         }
     }
 }

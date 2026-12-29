@@ -27,6 +27,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.voice.parakeetstt.internal.LoadedModels.LoadSettings;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -73,7 +74,7 @@ class ParakeetModelManager {
     /**
      * Running model loads by the models they load, which later requests for the same models wait for.
      */
-    private final Map<ModelKey, PendingLoad> pendingLoads = new HashMap<>();
+    private final Map<LoadSettings, PendingLoad> pendingLoads = new HashMap<>();
 
     /**
      * Whether the service is active; models loaded after deactivation must not be shared or cached.
@@ -190,16 +191,16 @@ class ParakeetModelManager {
                 existing.consumers().incrementAndGet();
                 return existing;
             }
-            ModelKey key = ModelKey.of(config);
-            PendingLoad pending = pendingLoads.get(key);
+            LoadSettings settings = LoadSettings.of(config);
+            PendingLoad pending = pendingLoads.get(settings);
             if (pending != null) {
                 // The reference is handed over by the loader when completing the load
                 pending.waiters++;
                 load = pending;
                 waiting = true;
             } else {
-                load = new PendingLoad(key);
-                pendingLoads.put(key, load);
+                load = new PendingLoad(settings);
+                pendingLoads.put(settings, load);
                 waiting = false;
             }
         }
@@ -227,7 +228,7 @@ class ParakeetModelManager {
         try {
             LoadedModels loaded = loadModelsFromDisk(config);
             synchronized (modelLock) {
-                pendingLoads.remove(load.key(), load);
+                pendingLoads.remove(load.settings(), load);
                 loaded.consumers().addAndGet(load.waiters);
                 ParakeetSTTConfiguration current = currentConfig;
                 // Models of an obsolete configuration or finishing after deactivation are neither shared nor cached.
@@ -244,7 +245,7 @@ class ParakeetModelManager {
             return loaded;
         } catch (IOException | RuntimeException | Error e) {
             synchronized (modelLock) {
-                pendingLoads.remove(load.key(), load);
+                pendingLoads.remove(load.settings(), load);
             }
             load.result().completeExceptionally(e);
             throw e;
@@ -296,7 +297,7 @@ class ParakeetModelManager {
 
     private void close(@Nullable LoadedModels models) {
         if (models != null) {
-            logger.debug("Unloading Parakeet models '{}'", models.modelName());
+            logger.debug("Unloading Parakeet models '{}'", models.settings().modelName());
             models.close();
         }
     }
@@ -372,8 +373,7 @@ class ParakeetModelManager {
             } else {
                 vadModel = tryLoadBundleVadComponent(asrPath);
             }
-            LoadedModels loaded = new LoadedModels(config.modelName, config.vadModelName, config.backends,
-                    config.threads, asrModel, vadModel, new AtomicInteger(1));
+            LoadedModels loaded = new LoadedModels(LoadSettings.of(config), asrModel, vadModel, new AtomicInteger(1));
             success = true;
             return loaded;
         } finally {
@@ -417,20 +417,10 @@ class ParakeetModelManager {
     }
 
     /**
-     * Identifies the models loaded for a configuration, i.e. the configuration parameters that require reloading the
-     * models when changed.
-     */
-    private record ModelKey(String modelName, String vadModelName, int backends, int threads) {
-        static ModelKey of(ParakeetSTTConfiguration config) {
-            return new ModelKey(config.modelName, config.vadModelName, config.backends, config.threads);
-        }
-    }
-
-    /**
      * A running model load that later requests for the same models wait for.
      */
     private static final class PendingLoad {
-        private final ModelKey key;
+        private final LoadSettings settings;
         private final CompletableFuture<LoadedModels> result = new CompletableFuture<>();
 
         /**
@@ -439,12 +429,12 @@ class ParakeetModelManager {
          */
         private int waiters;
 
-        PendingLoad(ModelKey key) {
-            this.key = key;
+        PendingLoad(LoadSettings settings) {
+            this.settings = settings;
         }
 
-        ModelKey key() {
-            return key;
+        LoadSettings settings() {
+            return settings;
         }
 
         CompletableFuture<LoadedModels> result() {

@@ -114,31 +114,16 @@ public class ParakeetConfigOptionProvider implements ConfigOptionProvider {
 
     private boolean matchesModelParameter(String param, ModelOptionCandidate candidate) {
         GgufMetadata metadata = candidate.metadata();
-        if (metadata == null) {
-            return true;
-        }
-        if (PARAM_MODEL_NAME.equals(param)) {
-            return !metadata.isVadOnly();
-        }
-        if (PARAM_VAD_MODEL_NAME.equals(param)) {
-            return !metadata.isAsr();
-        }
-        return true;
+        return PARAM_MODEL_NAME.equals(param) ? !metadata.isVadOnly() : !metadata.isAsr();
     }
 
     private record DownloadableModel(String param, String filename, String label) {
     }
 
-    private record ModelOptionCandidate(String filename, @Nullable GgufMetadata metadata) {
+    private record ModelOptionCandidate(String filename, GgufMetadata metadata) {
         String label() {
-            GgufMetadata localMetadata = metadata;
-            if (localMetadata != null) {
-                String name = localMetadata.name();
-                if (name != null && !name.isBlank()) {
-                    return name;
-                }
-            }
-            return filename;
+            String name = metadata.name();
+            return name != null && !name.isBlank() ? name : filename;
         }
     }
 }
