@@ -469,6 +469,8 @@ public class ChatGPTApiClient {
                         "Fetching models failed with HTTP " + response.getStatus() + " " + response.getReason());
             }
         } catch (InterruptedException e) {
+            // Request.send() does this itself, waiting on the listener's future does not
+            request.abort(e);
             Thread.currentThread().interrupt();
             throw new ChatGPTApiException("Fetching models interrupted: " + e.getMessage(), e);
         } catch (ExecutionException | JacksonException e) {

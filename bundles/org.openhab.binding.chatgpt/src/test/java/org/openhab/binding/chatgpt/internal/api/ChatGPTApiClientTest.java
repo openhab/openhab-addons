@@ -14,6 +14,7 @@ package org.openhab.binding.chatgpt.internal.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,9 +31,13 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
@@ -212,6 +217,43 @@ public class ChatGPTApiClientTest {
 
             assertEquals(List.of("model-a", "model-b"),
                     new ChatGPTApiClient(realHttpClient, "test-api-key", baseUrl).fetchModels(10));
+        } finally {
+            realHttpClient.stop();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void testFetchModelsAbortsRequestWhenInterrupted() throws Exception {
+        CountDownLatch received = new CountDownLatch(1);
+        AtomicReference<@Nullable Request> sent = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        // never responds, so the client is still waiting when it gets interrupted
+        server.createContext("/v1/models", exchange -> received.countDown());
+        server.start();
+        HttpClient realHttpClient = new HttpClient();
+        try {
+            realHttpClient.start();
+            realHttpClient.getRequestListeners().addQueuedListener(sent::set);
+            String baseUrl = "http://%s:%d/v1".formatted(server.getAddress().getAddress().getHostAddress(),
+                    server.getAddress().getPort());
+            ChatGPTApiClient realClient = new ChatGPTApiClient(realHttpClient, "test-api-key", baseUrl);
+
+            AtomicBoolean interruptFlag = new AtomicBoolean();
+            Thread caller = new Thread(() -> {
+                assertThrows(ChatGPTApiException.class, () -> realClient.fetchModels(30));
+                interruptFlag.set(Thread.currentThread().isInterrupted());
+            });
+            caller.start();
+            assertTrue(received.await(10, TimeUnit.SECONDS));
+            caller.interrupt();
+            caller.join(10_000);
+
+            assertTrue(interruptFlag.get());
+            Request request = sent.get();
+            assertNotNull(request);
+            assertInstanceOf(InterruptedException.class, request.getAbortCause());
         } finally {
             realHttpClient.stop();
             server.stop(0);
