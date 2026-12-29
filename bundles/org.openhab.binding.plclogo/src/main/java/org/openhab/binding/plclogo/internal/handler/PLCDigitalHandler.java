@@ -257,6 +257,7 @@ public class PLCDigitalHandler extends PLCCommonHandler {
             final var text = DIGITAL_INPUT_ITEM.equalsIgnoreCase(type) ? "input" : "output";
 
             final var tBuilder = editThing();
+            tBuilder.withoutChannels(thing.getChannels());
 
             var label = thing.getLabel();
             if (label == null) {

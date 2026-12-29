@@ -31,7 +31,7 @@ import org.openhab.core.thing.ThingStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import tools.jackson.core.type.TypeReference;
 
 /**
  * Task for discovering Jellyfin client devices.
@@ -45,6 +45,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
  * up-to-date immediately prior to discovery runs.
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Migrate discovery JSON parsing to Jackson 3
  */
 @NonNullByDefault
 public class DiscoveryTask extends AbstractTask {

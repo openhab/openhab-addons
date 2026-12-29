@@ -12,8 +12,6 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,12 +19,14 @@ import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
 
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
+
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Get programs dto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class GetProgramsDto {
     public static final String JSON_PROPERTY_CHANNEL_IDS = "ChannelIds";
     private @org.eclipse.jdt.annotation.Nullable List<UUID> channelIds;
@@ -833,190 +833,108 @@ public class GetProgramsDto {
         if (getChannelIds() != null) {
             for (int i = 0; i < getChannelIds().size(); i++) {
                 if (getChannelIds().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sChannelIds%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getChannelIds().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sChannelIds%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getChannelIds().get(i)))));
                 }
             }
         }
 
         // add `UserId` to the URL query string
         if (getUserId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sUserId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getUserId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sUserId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getUserId()))));
         }
 
         // add `MinStartDate` to the URL query string
         if (getMinStartDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMinStartDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMinStartDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMinStartDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMinStartDate()))));
         }
 
         // add `HasAired` to the URL query string
         if (getHasAired() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sHasAired%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getHasAired()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sHasAired%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getHasAired()))));
         }
 
         // add `IsAiring` to the URL query string
         if (getIsAiring() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsAiring%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsAiring()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsAiring%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsAiring()))));
         }
 
         // add `MaxStartDate` to the URL query string
         if (getMaxStartDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStartDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMaxStartDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxStartDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxStartDate()))));
         }
 
         // add `MinEndDate` to the URL query string
         if (getMinEndDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMinEndDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMinEndDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMinEndDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMinEndDate()))));
         }
 
         // add `MaxEndDate` to the URL query string
         if (getMaxEndDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMaxEndDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMaxEndDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMaxEndDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMaxEndDate()))));
         }
 
         // add `IsMovie` to the URL query string
         if (getIsMovie() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsMovie%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsMovie()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsMovie%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsMovie()))));
         }
 
         // add `IsSeries` to the URL query string
         if (getIsSeries() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsSeries%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsSeries()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsSeries%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsSeries()))));
         }
 
         // add `IsNews` to the URL query string
         if (getIsNews() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsNews%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsNews()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsNews%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsNews()))));
         }
 
         // add `IsKids` to the URL query string
         if (getIsKids() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsKids%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsKids()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsKids%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsKids()))));
         }
 
         // add `IsSports` to the URL query string
         if (getIsSports() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsSports%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsSports()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsSports%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsSports()))));
         }
 
         // add `StartIndex` to the URL query string
         if (getStartIndex() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sStartIndex%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getStartIndex()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sStartIndex%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getStartIndex()))));
         }
 
         // add `Limit` to the URL query string
         if (getLimit() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLimit%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLimit()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLimit%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLimit()))));
         }
 
         // add `SortBy` to the URL query string
         if (getSortBy() != null) {
             for (int i = 0; i < getSortBy().size(); i++) {
                 if (getSortBy().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sSortBy%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getSortBy().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sSortBy%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getSortBy().get(i)))));
                 }
             }
         }
@@ -1025,17 +943,11 @@ public class GetProgramsDto {
         if (getSortOrder() != null) {
             for (int i = 0; i < getSortOrder().size(); i++) {
                 if (getSortOrder().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sSortOrder%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getSortOrder().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sSortOrder%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getSortOrder().get(i)))));
                 }
             }
         }
@@ -1043,16 +955,10 @@ public class GetProgramsDto {
         // add `Genres` to the URL query string
         if (getGenres() != null) {
             for (int i = 0; i < getGenres().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sGenres%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getGenres().get(i)), "UTF-8").replaceAll("\\+", "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sGenres%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getGenres().get(i)))));
             }
         }
 
@@ -1060,122 +966,73 @@ public class GetProgramsDto {
         if (getGenreIds() != null) {
             for (int i = 0; i < getGenreIds().size(); i++) {
                 if (getGenreIds().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sGenreIds%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getGenreIds().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sGenreIds%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getGenreIds().get(i)))));
                 }
             }
         }
 
         // add `EnableImages` to the URL query string
         if (getEnableImages() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableImages%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableImages()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableImages%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableImages()))));
         }
 
         // add `EnableTotalRecordCount` to the URL query string
         if (getEnableTotalRecordCount() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableTotalRecordCount%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableTotalRecordCount()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableTotalRecordCount%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableTotalRecordCount()))));
         }
 
         // add `ImageTypeLimit` to the URL query string
         if (getImageTypeLimit() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sImageTypeLimit%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getImageTypeLimit()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sImageTypeLimit%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getImageTypeLimit()))));
         }
 
         // add `EnableImageTypes` to the URL query string
         if (getEnableImageTypes() != null) {
             for (int i = 0; i < getEnableImageTypes().size(); i++) {
                 if (getEnableImageTypes().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sEnableImageTypes%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getEnableImageTypes().get(i)), "UTF-8")
-                                        .replaceAll("\\+", "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sEnableImageTypes%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getEnableImageTypes().get(i)))));
                 }
             }
         }
 
         // add `EnableUserData` to the URL query string
         if (getEnableUserData() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableUserData%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableUserData()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableUserData%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableUserData()))));
         }
 
         // add `SeriesTimerId` to the URL query string
         if (getSeriesTimerId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSeriesTimerId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSeriesTimerId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSeriesTimerId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSeriesTimerId()))));
         }
 
         // add `LibrarySeriesId` to the URL query string
         if (getLibrarySeriesId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sLibrarySeriesId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getLibrarySeriesId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sLibrarySeriesId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getLibrarySeriesId()))));
         }
 
         // add `Fields` to the URL query string
         if (getFields() != null) {
             for (int i = 0; i < getFields().size(); i++) {
                 if (getFields().get(i) != null) {
-                    try {
-                        joiner.add(String.format(java.util.Locale.ROOT, "%sFields%s%s=%s", prefix, suffix,
-                                "".equals(suffix) ? ""
-                                        : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                                containerSuffix),
-                                URLEncoder.encode(String.valueOf(getFields().get(i)), "UTF-8").replaceAll("\\+",
-                                        "%20")));
-                    } catch (UnsupportedEncodingException e) {
-                        // Should never happen, UTF-8 is always supported
-                        throw new RuntimeException(e);
-                    }
+                    joiner.add(String.format(java.util.Locale.ROOT, "%sFields%s%s=%s", prefix, suffix,
+                            "".equals(suffix) ? ""
+                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
+                                            containerSuffix),
+                            ApiClient.urlEncode(ApiClient.valueToString(getFields().get(i)))));
                 }
             }
         }

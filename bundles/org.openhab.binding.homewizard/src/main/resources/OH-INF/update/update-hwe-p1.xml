@@ -74,6 +74,41 @@
 			</add-channel>
 		</instruction-set>
 
+		<instruction-set targetVersion="6">
+			<remove-channel id="energy_import_T1" groupIds="energy"/>
+			<remove-channel id="energy_import_T2" groupIds="energy"/>
+			<remove-channel id="energy_export_T1" groupIds="energy"/>
+			<remove-channel id="energy_export_T2" groupIds="energy"/>
+			<add-channel id="energy_import_t1" groupIds="energy">
+				<type>homewizard:hw-energy-import-advanced</type>
+				<label>Energy Import T1</label>
+				<description>
+					This channel provides the energy usage meter reading for tariff 1 in kWh.
+				</description>
+			</add-channel>
+			<add-channel id="energy_import_t2" groupIds="energy">
+				<type>homewizard:hw-energy-import-advanced</type>
+				<label>Energy Import T2</label>
+				<description>
+					This channel provides the energy usage meter reading for tariff 2 in kWh.
+				</description>
+			</add-channel>
+			<add-channel id="energy_export_t1" groupIds="energy">
+				<type>homewizard:hw-energy-export-advanced</type>
+				<label>Energy Export T1</label>
+				<description>
+					This channel provides the energy feed-in meter reading for tariff 1 in kWh.
+				</description>
+			</add-channel>
+			<add-channel id="energy_export_t2" groupIds="energy">
+				<type>homewizard:hw-energy-export-advanced</type>
+				<label>Energy Export T2</label>
+				<description>
+					This channel provides the energy feed-in meter reading for tariff 2 in kWh.
+				</description>
+			</add-channel>
+		</instruction-set>
+
 	</thing-type>
 
 </update:update-descriptions>

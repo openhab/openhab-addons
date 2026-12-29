@@ -1,0 +1,10 @@
+--- JSON.mustache
++++ JSON.mustache
+@@ -69,6 +69,7 @@
+     {{#useJackson3}}
+     JsonMapper.Builder jsonMapperBuilder = JsonMapper.builder()
+         .changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_NULL))
++        .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
+         {{#failOnUnknownProperties}}
+         .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+         {{/failOnUnknownProperties}}

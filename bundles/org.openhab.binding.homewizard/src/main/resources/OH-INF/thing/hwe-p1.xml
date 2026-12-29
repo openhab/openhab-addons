@@ -15,7 +15,7 @@
 			<channel-group id="system" typeId="hw-system-group"/>
 		</channel-groups>
 		<properties>
-			<property name="thingTypeVersion">5</property>
+			<property name="thingTypeVersion">6</property>
 		</properties>
 
 		<config-description-ref uri="thing-type:homewizard:device"/>
@@ -84,13 +84,13 @@
 			</channel>
 
 			<channel id="energy_import" typeId="hw-energy-import"/>
-			<channel id="energy_import_T1" typeId="hw-energy-import-advanced">
+			<channel id="energy_import_t1" typeId="hw-energy-import-advanced">
 				<label>Energy Import T1</label>
 				<description>
 					This channel provides the energy usage meter reading for tariff 1 in kWh.
 				</description>
 			</channel>
-			<channel id="energy_import_T2" typeId="hw-energy-import-advanced">
+			<channel id="energy_import_t2" typeId="hw-energy-import-advanced">
 				<label>Energy Import T2</label>
 				<description>
 					This channel provides the energy usage meter reading for tariff 2 in kWh.
@@ -98,13 +98,13 @@
 			</channel>
 
 			<channel id="energy_export" typeId="hw-energy-export"/>
-			<channel id="energy_export_T1" typeId="hw-energy-export-advanced">
+			<channel id="energy_export_t1" typeId="hw-energy-export-advanced">
 				<label>Energy Export T1</label>
 				<description>
 					This channel provides the energy feed-in meter reading for tariff 1 in kWh.
 				</description>
 			</channel>
-			<channel id="energy_export_T2" typeId="hw-energy-export-advanced">
+			<channel id="energy_export_t2" typeId="hw-energy-export-advanced">
 				<label>Energy Export T2</label>
 				<description>
 					This channel provides the energy feed-in meter reading for tarff 2 in kWh.

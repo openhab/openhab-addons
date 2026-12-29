@@ -678,12 +678,14 @@ public class ShellyComponents {
                 updated |= thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_STATE,
                         getOpenClosed(getString(sdata.sensor.state).equalsIgnoreCase(SHELLY_API_DWSTATE_OPEN)));
                 String sensorError = sdata.sensorError;
-                boolean changed = thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR,
-                        getStringType(sensorError));
+                State errorState = getStringType(sensorError);
+                // updateChannel() also returns true for an unchanged value while the channel cache is disabled
+                boolean changed = !errorState
+                        .equals(thingHandler.getChannelValue(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR));
+                updated |= thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR, errorState);
                 if (changed && !"0".equals(sensorError)) {
                     thingHandler.postEvent(getString(sdata.sensorError), true);
                 }
-                updated |= changed;
             }
             if (sdata.tmp != null && getBool(sdata.tmp.isValid)) {
                 Double temp = getString(sdata.tmp.units).toUpperCase(Locale.ROOT).equals(SHELLY_TEMP_CELSIUS)

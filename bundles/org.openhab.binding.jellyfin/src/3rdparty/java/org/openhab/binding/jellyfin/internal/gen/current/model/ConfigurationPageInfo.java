@@ -12,18 +12,18 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
 import java.util.UUID;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * The configuration page info.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ConfigurationPageInfo {
     public static final String JSON_PROPERTY_NAME = "Name";
     private @org.eclipse.jdt.annotation.Nullable String name;
@@ -244,68 +244,38 @@ public class ConfigurationPageInfo {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `EnableInMainMenu` to the URL query string
         if (getEnableInMainMenu() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableInMainMenu%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableInMainMenu()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableInMainMenu%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableInMainMenu()))));
         }
 
         // add `MenuSection` to the URL query string
         if (getMenuSection() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMenuSection%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMenuSection()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMenuSection%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMenuSection()))));
         }
 
         // add `MenuIcon` to the URL query string
         if (getMenuIcon() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMenuIcon%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMenuIcon()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMenuIcon%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMenuIcon()))));
         }
 
         // add `DisplayName` to the URL query string
         if (getDisplayName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDisplayName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDisplayName()))));
         }
 
         // add `PluginId` to the URL query string
         if (getPluginId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPluginId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPluginId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPluginId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPluginId()))));
         }
 
         return joiner.toString();
