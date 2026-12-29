@@ -20,6 +20,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_STATUS_DETAIL_NODE_CHECK_IN_MISSED;
@@ -28,11 +29,14 @@ import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_S
 
 import java.lang.reflect.Field;
 import java.math.BigInteger;
+import java.time.Clock;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -45,18 +49,29 @@ import org.mockito.MockitoAnnotations;
 import org.openhab.binding.matter.internal.MatterFirmwareProvider;
 import org.openhab.binding.matter.internal.client.MatterRequestException;
 import org.openhab.binding.matter.internal.client.MatterWebsocketService;
+import org.openhab.binding.matter.internal.client.dto.Endpoint;
+import org.openhab.binding.matter.internal.client.dto.Node;
 import org.openhab.binding.matter.internal.client.dto.PairingResult;
+import org.openhab.binding.matter.internal.client.dto.cluster.gen.TimeSynchronizationCluster;
+import org.openhab.binding.matter.internal.client.dto.ws.EventTriggeredMessage;
 import org.openhab.binding.matter.internal.client.dto.ws.IcdStateMessage;
 import org.openhab.binding.matter.internal.client.dto.ws.IcdStateMessage.IcdEvent;
+import org.openhab.binding.matter.internal.client.dto.ws.NodeDataMessage;
 import org.openhab.binding.matter.internal.client.dto.ws.NodeState;
 import org.openhab.binding.matter.internal.client.dto.ws.NodeStateMessage;
+import org.openhab.binding.matter.internal.client.dto.ws.Path;
+import org.openhab.binding.matter.internal.client.dto.ws.TriggerEvent;
 import org.openhab.binding.matter.internal.controller.MatterControllerClient;
+import org.openhab.binding.matter.internal.controller.TimeSynchronizer;
 import org.openhab.binding.matter.internal.util.TranslationService;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+
+import com.google.gson.JsonNull;
 
 /**
  * Tests for {@link ControllerHandler} node refresh and connection status behavior.
@@ -83,6 +98,9 @@ public class ControllerHandlerTest {
     private MatterFirmwareProvider firmwareProvider;
     @Mock
     @NonNullByDefault({})
+    private TimeZoneProvider timeZoneProvider;
+    @Mock
+    @NonNullByDefault({})
     private MatterControllerClient client;
 
     @NonNullByDefault({})
@@ -95,10 +113,17 @@ public class ControllerHandlerTest {
         when(bridge.getThings()).thenReturn(List.of());
         when(client.initializeNode(any(), any())).thenReturn(completedVoid());
         when(client.requestAllNodeData(any())).thenReturn(completedVoid());
+        when(client.clusterCommand(any(), any(), any(), any()))
+                .thenReturn(CompletableFuture.completedFuture(JsonNull.INSTANCE));
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Europe/Berlin"));
 
-        handler = new ControllerHandler(bridge, websocketService, translationService, firmwareProvider);
+        handler = new ControllerHandler(bridge, websocketService, translationService, firmwareProvider,
+                timeZoneProvider);
         // The constructor creates a real MatterControllerClient; swap it for the mock so we can verify calls.
         setField(handler, "client", client);
+        TimeSynchronizer timeSynchronizer = new TimeSynchronizer(client, timeZoneProvider, Clock.systemUTC());
+        timeSynchronizer.start(mock(ScheduledExecutorService.class));
+        setField(handler, "timeSynchronizer", timeSynchronizer);
         // Mark the handler ready so updateNode() does not short-circuit.
         setField(handler, "ready", Boolean.TRUE);
     }
@@ -234,6 +259,40 @@ public class ControllerHandlerTest {
     }
 
     @Test
+    public void linkedNodeGetsTimeOnNodeDataAndTimeFailure() throws Exception {
+        linkNodeThing(NODE_ID);
+
+        handler.onEvent(nodeState(NODE_ID, NodeState.CONNECTED));
+        handler.onEvent(timeSyncNodeData());
+        verify(client).clusterCommand(eq(NODE_ID), eq(0), any(), any());
+
+        handler.onEvent(event("dstStatus"));
+        verify(client).clusterCommand(any(), any(), any(), any());
+
+        handler.onEvent(event("timeFailure"));
+        verify(client, times(2)).clusterCommand(any(), any(), any(), any());
+    }
+
+    @Test
+    public void nodeWithoutThingGetsNoTime() {
+        handler.onEvent(nodeState(NODE_ID, NodeState.CONNECTED));
+        handler.onEvent(timeSyncNodeData());
+
+        verify(client, never()).clusterCommand(any(), any(), any(), any());
+    }
+
+    @Test
+    public void disconnectedNodeGetsNoTime() throws Exception {
+        linkNodeThing(NODE_ID);
+
+        handler.onEvent(nodeState(NODE_ID, NodeState.CONNECTED));
+        handler.onEvent(nodeState(NODE_ID, NodeState.RECONNECTING));
+        handler.onEvent(timeSyncNodeData());
+
+        verify(client, never()).clusterCommand(any(), any(), any(), any());
+    }
+
+    @Test
     public void missedCheckInSetsOffline() throws Exception {
         NodeHandler nodeHandler = linkNodeThing(NODE_ID);
         when(translationService.getTranslation(THING_STATUS_DETAIL_NODE_CHECK_IN_MISSED)).thenReturn("missed");
@@ -313,6 +372,25 @@ public class ControllerHandlerTest {
         linkedNodes.put(nodeId, nodeHandler);
         Set<BigInteger> enumeratedNodes = getField(handler, "enumeratedNodes");
         enumeratedNodes.add(nodeId);
+    }
+
+    private static NodeDataMessage timeSyncNodeData() {
+        Node node = new Node();
+        node.id = NODE_ID;
+        node.rootEndpoint = new Endpoint();
+        node.rootEndpoint.number = 0;
+        node.rootEndpoint.clusters = Map.of(TimeSynchronizationCluster.CLUSTER_NAME,
+                new TimeSynchronizationCluster(NODE_ID, 0));
+        return new NodeDataMessage(node);
+    }
+
+    private static EventTriggeredMessage event(String name) {
+        Path path = new Path();
+        path.nodeId = NODE_ID;
+        path.endpointId = 0;
+        path.clusterId = TimeSynchronizationCluster.CLUSTER_ID;
+        path.eventName = name;
+        return new EventTriggeredMessage(path, new TriggerEvent[0]);
     }
 
     private static NodeStateMessage nodeState(BigInteger nodeId, NodeState state) {
