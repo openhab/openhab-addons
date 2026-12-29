@@ -900,7 +900,7 @@ class OcppBootConfigTest {
         handler.onBootConfirmationSent(session);
         awaitReady();
         connector.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 0,
-                java.time.ZonedDateTime.parse("2026-12-27T10:00:00Z")), transactionId);
+                java.time.ZonedDateTime.parse("2026-12-27T10:00:00Z")), transactionId, connector.outlet());
         return connector;
     }
 
@@ -964,7 +964,7 @@ class OcppBootConfigTest {
         CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
         command(connector, org.openhab.core.library.types.OnOffType.OFF);
         connector.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 0,
-                java.time.ZonedDateTime.parse("2026-12-27T11:00:00Z")), 8);
+                java.time.ZonedDateTime.parse("2026-12-27T11:00:00Z")), 8, connector.outlet());
         ChangeConfigurationRequest last = new ChangeConfigurationRequest("Last", "1");
         handler.send(last);
 
