@@ -296,8 +296,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     public void dispose() {
         logger.debug("{}: Disposing handler", serialNumber);
         teardown(false);
-        // a poll still running schedules the next one, which must not use the device anymore
-        device = null;
     }
 
     @Override
@@ -724,6 +722,9 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         if (scheduleReconnection) {
             SchedulerTask connectTask = device != null ? reconnectTask : initTask;
             connectTask.schedule(5);
+        } else {
+            // tasks still running may schedule a poll, which must not use the disconnected device
+            this.device = null;
         }
     }
 

@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeoutException;
 
 import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.TransformerException;
@@ -151,7 +152,8 @@ public class EcovacsXmppDevice implements EcovacsDevice {
             throw new EcovacsApiException(e);
         }
 
-        throw new EcovacsApiException("No response for command " + command.getName(ProtocolVersion.XML));
+        throw new EcovacsApiException("No response for command " + command.getName(ProtocolVersion.XML),
+                new TimeoutException());
     }
 
     @Override
