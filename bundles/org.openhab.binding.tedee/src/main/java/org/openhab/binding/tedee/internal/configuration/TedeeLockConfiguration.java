@@ -13,6 +13,7 @@
 package org.openhab.binding.tedee.internal.configuration;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 
 /**
  * 
@@ -26,4 +27,7 @@ public class TedeeLockConfiguration {
     public int deviceId;
 
     public int pollInterval = 300;
+
+    /** The action sent when the {@code lock} channel receives {@code OFF}. */
+    public String unlockMode = TedeeBindingConstants.ACTION_UNLOCK;
 }

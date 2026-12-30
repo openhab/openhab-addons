@@ -14,6 +14,7 @@
 package org.openhab.binding.tedee.internal.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
@@ -26,6 +27,7 @@ import static org.mockito.Mockito.when;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -131,6 +133,46 @@ class TedeeApiTest {
         expected.addProperty("alias", "");
         expected.addProperty("weekdays", 127);
         assertEquals(expected, body);
+    }
+
+    @Test
+    void listsAndDeletesPins() throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn(
+                "{\"listVersion\":3,\"pins\":[{\"id\":1,\"alias\":\"Cleaner\"},{\"id\":2,\"alias\":null}]}");
+
+        assertEquals(List.of(new TedeePin(1, "Cleaner"), new TedeePin(2, "")), api.getPins(DEVICE_ID));
+
+        verify(client).newRequest("http://192.0.2.10:80/v1.0/lock/12345/pin");
+        verify(request).method(HttpMethod.GET);
+        verify(request).timeout(30, TimeUnit.SECONDS);
+
+        when(response.getStatus()).thenReturn(204);
+
+        api.deletePin(DEVICE_ID, 7);
+
+        verify(client).newRequest("http://192.0.2.10:80/v1.0/lock/12345/pin/7");
+        verify(request).method(HttpMethod.DELETE);
+
+        when(response.getStatus()).thenReturn(404);
+        TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.deletePin(DEVICE_ID, 7));
+        assertEquals(404, failure.getStatus());
+    }
+
+    @Test
+    void getPinsRejectsMalformedList() throws InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+
+        for (String content : List.of("", "[]", "<html>", "{}", "{\"pins\":null}",
+                "{\"pins\":[{\"id\":1},{\"alias\":\"Guest\"}]}", "{\"pins\":[null]}")) {
+            when(response.getContentAsString()).thenReturn(content);
+
+            assertThrows(TedeeApiException.class, () -> api.getPins(DEVICE_ID), content);
+        }
     }
 
     @Test

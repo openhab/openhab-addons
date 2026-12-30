@@ -48,10 +48,22 @@ The Personal Access Key should be treated as a secret and must not be published 
 
 #### Configuration
 
-| Parameter      | Type    | Required | Default | Description                             |
-|----------------|---------|---------:|--------:|-----------------------------------------|
-| `deviceId`     | integer | Yes      | —       | Numeric Tedee device ID                 |
-| `pollInterval` | integer | No       | `300`   | Lock status polling interval in seconds |
+| Parameter      | Type    | Required | Default  | Description                                              |
+|----------------|---------|---------:|---------:|----------------------------------------------------------|
+| `deviceId`     | integer | Yes      | —        | Numeric Tedee device ID                                  |
+| `pollInterval` | integer | No       | `300`    | Lock status polling interval in seconds                  |
+| `unlockMode`   | text    | No       | `UNLOCK` | How the lock unlocks when the `lock` channel gets `OFF`  |
+
+The `unlockMode` applies to the `lock` channel only.
+The `action` channel, the Tedee app, the keypad and the button of the lock are not affected.
+
+| `unlockMode`     | Lock is locked                                            | Lock is already unlocked |
+|------------------|-----------------------------------------------------------|--------------------------|
+| `UNLOCK`         | Unlocks, and pulls the spring if auto pull spring is on   | Nothing                  |
+| `UNLOCK_NO_PULL` | Unlocks without pulling the spring                        | Nothing                  |
+| `UNLOCK_OR_PULL` | Unlocks, and pulls the spring if auto pull spring is on   | Pulls the spring         |
+
+With `UNLOCK_OR_PULL`, an `OFF` command to a lock that is already unlocked can open the door, for example when a rule sends `OFF` twice.
 
 ### Tedee Keypad
 
@@ -77,7 +89,7 @@ The Lock Thing exposes the following channels.
 The `lock` channel is the simple Switch interface:
 
 - `ON` → `LOCK`
-- `OFF` → normal `UNLOCK`
+- `OFF` → the configured `unlockMode`, by default the normal `UNLOCK`
 
 The `action` channel provides explicit actions:
 
@@ -111,12 +123,31 @@ Thing keypad frontdoor-keypad "Front Door Keypad" [
 
 The keypad is paired with a lock in Tedee app or webportal; it can not be configured further in Openhab.
 
+### PIN Management
+
+The Lock Thing provides Thing actions to create, list and delete PINs.
+In the UI, open the Lock Thing and select an entry in its "Actions" section.
+A PIN can be created with or without an access window; the form with the access window offers date pickers, and the daily times are entered such as `08:00`.
+
+| Action                                  | Result                                                                      |
+|-----------------------------------------|-----------------------------------------------------------------------------|
+| `listPins()`                            | ID and name of each PIN, for example `1: Cleaner, 2: Guest`, or `NONE`      |
+| `deletePin(pinId)`                      | `DELETED`; `pinId` is the ID shown by `listPins()`, not the PIN code        |
+| `createPin(...)`                        | `CREATED`; see [PIN Creation](#pin-creation)                                |
+
+If an action fails, its result starts with `ERROR:` and gives the reason.
+The binding never reads the codes of existing PINs, so a forgotten PIN has to be deleted and created again.
+A new PIN is visible while it is typed into the form.
+
+The local Tedee Bridge reads about 5 PINs per second from the Lock and handles one request at a time, so listing many PINs takes a while.
+openHAB allows every signed-in user to run Thing actions, not only administrators.
+
 ### PIN Creation
 
 PINs are created on a Lock Thing with the `createPin` Thing action, through either the Cloud API or the Local Bridge API.
 The PIN is passed directly to the binding, so it is not sent as an Item command and does not appear on the event bus or in the event log (`events.log`).
 
-The action is available in two forms:
+The action is available in two forms for rules:
 
 | Action                                                                                      | Description                                            |
 |---------------------------------------------------------------------------------------------|--------------------------------------------------------|
@@ -168,6 +199,7 @@ const result = tedee.createPin("827364", "Cleaner");
 ```
 
 In the rule editor of the UI, the actions are available as Thing actions of the Lock.
+There, the access window is also available with date inputs instead of text (`createPinWithAccessWindow`).
 
 A PIN written into a rule, a script or the action input of a UI rule is stored in plaintext in that rule.
 Restrict access to the rule files and the openHAB configuration accordingly, or pass the PIN in from another source instead of writing it into the rule.

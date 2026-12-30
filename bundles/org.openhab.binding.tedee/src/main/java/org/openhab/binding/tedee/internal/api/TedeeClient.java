@@ -96,4 +96,22 @@ public interface TedeeClient {
      * @throws TedeeApiException if the request fails
      */
     void createPin(int id, JsonObject pin) throws TedeeApiException;
+
+    /**
+     * Retrieves the IDs and names of the PINs on the specified lock.
+     *
+     * @param id the lock identifier
+     * @return the PINs, without their codes
+     * @throws TedeeApiException if the request fails or the response is invalid
+     */
+    List<TedeePin> getPins(int id) throws TedeeApiException;
+
+    /**
+     * Deletes a PIN from the specified lock.
+     *
+     * @param id the lock identifier
+     * @param pinId the PIN identifier
+     * @throws TedeeApiException if the request fails
+     */
+    void deletePin(int id, int pinId) throws TedeeApiException;
 }

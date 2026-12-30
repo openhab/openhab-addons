@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -29,6 +30,7 @@ import org.openhab.binding.tedee.internal.TedeeBindingConstants;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
 import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
+import org.openhab.binding.tedee.internal.api.TedeePin;
 import org.openhab.binding.tedee.internal.configuration.TedeeLockConfiguration;
 import org.openhab.binding.tedee.internal.handler.TedeePinRequestValidator.InvalidPinRequestException;
 import org.openhab.core.i18n.TimeZoneProvider;
@@ -55,13 +57,19 @@ import com.google.gson.JsonObject;
  * and applying updates received through webhooks.
  *
  * @author Alex Goll - Initial contribution
- * @author Alexander Goll - PIN creation support
+ * @author Alexander Goll - PIN creation support, PIN list and deletion, configurable unlock mode
  */
 @NonNullByDefault
 public class TedeeLockHandler extends BaseThingHandler {
     static final String PIN_CREATED = "CREATED";
     static final String PIN_LOCK_RECONFIGURED = "ERROR: the lock was reconfigured, the PIN was not created";
     static final String PIN_BRIDGE_RECONFIGURED = "ERROR: the Tedee bridge was reconfigured, the PIN was not created";
+
+    static final String PIN_DELETED = "DELETED";
+    static final String NO_PINS = "NONE";
+    static final String PIN_ID_INVALID = "ERROR: a valid PIN ID is required";
+    static final String PIN_TARGET_OFFLINE = "ERROR: the lock or its Tedee bridge is offline";
+    static final String PIN_TARGET_CHANGED = "ERROR: the lock or its Tedee bridge was reconfigured";
 
     private volatile TedeeLockConfiguration cfg = new TedeeLockConfiguration();
     private @Nullable ScheduledFuture<?> job;
@@ -135,9 +143,11 @@ public class TedeeLockHandler extends BaseThingHandler {
         // ID with the new generation, which would let the action pass its lifecycle checks.
         final int deviceId;
         final long generation;
+        final String unlockMode;
         synchronized (pendingCommands) {
             deviceId = cfg.deviceId;
             generation = commandGeneration;
+            unlockMode = cfg.unlockMode;
         }
 
         if (x instanceof RefreshType) {
@@ -156,7 +166,8 @@ public class TedeeLockHandler extends BaseThingHandler {
         }
 
         if (TedeeBindingConstants.C_LOCK.equals(c.getId()) && x instanceof OnOffType) {
-            queueAction(provider, session, deviceId, generation, x == OnOffType.ON ? "LOCK" : "UNLOCK");
+            queueAction(provider, session, deviceId, generation,
+                    x == OnOffType.ON ? TedeeBindingConstants.ACTION_LOCK : unlockMode);
         } else if (TedeeBindingConstants.C_ACTION.equals(c.getId()) && x instanceof StringType) {
             queueAction(provider, session, deviceId, generation, x.toString().toUpperCase(Locale.ROOT));
         }
@@ -247,6 +258,89 @@ public class TedeeLockHandler extends BaseThingHandler {
         return result;
     }
 
+    /**
+     * Reads the IDs and names of the PINs on the lock. The PIN codes are not requested.
+     *
+     * @return the PINs such as {@code 1: Cleaner, 2: Guest}, {@link #NO_PINS}, or a message starting with
+     *         {@code ERROR:} that gives the reason
+     */
+    String listPins() {
+        return runPinRequest(target -> {
+            List<TedeePin> pins = target.session().getPins(target.deviceId());
+            // PIN IDs of another lock must not be offered for deletion on this one.
+            if (!isCurrent(target)) {
+                return PIN_TARGET_CHANGED;
+            }
+            return pins.isEmpty() ? NO_PINS
+                    : pins.stream().map(pin -> pin.id() + ": " + pin.alias()).collect(Collectors.joining(", "));
+        });
+    }
+
+    /**
+     * Deletes a PIN from the lock.
+     *
+     * @param pinId the PIN ID as reported by {@link #listPins()}
+     * @return {@link #PIN_DELETED}, or a message starting with {@code ERROR:} that gives the reason
+     */
+    String deletePin(@Nullable Integer pinId) {
+        if (pinId == null || pinId < 0) {
+            return PIN_ID_INVALID;
+        }
+        return runPinRequest(target -> {
+            target.session().deletePin(target.deviceId(), pinId);
+            return PIN_DELETED;
+        });
+    }
+
+    private String runPinRequest(PinRequest request) {
+        PinTarget target = pinTarget();
+        if (target == null) {
+            return PIN_TARGET_OFFLINE;
+        }
+        if (!isCurrent(target)) {
+            return PIN_TARGET_CHANGED;
+        }
+        try {
+            return request.send(target);
+        } catch (TedeeApiException e) {
+            logger.debug("PIN request failed for Tedee lock {}: {}", target.deviceId(), e.getMessage());
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
+    private @Nullable PinTarget pinTarget() {
+        final int deviceId;
+        final long generation;
+        synchronized (pendingCommands) {
+            if (disposed) {
+                return null;
+            }
+            deviceId = cfg.deviceId;
+            generation = commandGeneration;
+        }
+        TedeeTransportProvider provider = transportProvider();
+        TedeeClient session = provider == null ? null : provider.session();
+        return provider == null || session == null ? null : new PinTarget(provider, session, deviceId, generation);
+    }
+
+    private boolean isCurrent(PinTarget target) {
+        synchronized (pendingCommands) {
+            if (disposed || target.generation() != commandGeneration) {
+                return false;
+            }
+        }
+        return target.provider().isCurrentSession(target.session());
+    }
+
+    @FunctionalInterface
+    private interface PinRequest {
+        String send(PinTarget target) throws TedeeApiException;
+    }
+
+    /** The lock configuration and bridge session that a PIN request belongs to. */
+    private record PinTarget(TedeeTransportProvider provider, TedeeClient session, int deviceId, long generation) {
+    }
+
     private static JsonObject pinRequest(@Nullable String pin, @Nullable String alias, @Nullable String startDate,
             @Nullable String endDate, @Nullable String dayStartTime, @Nullable String dayEndTime,
             @Nullable String weekdays) {
@@ -299,11 +393,11 @@ public class TedeeLockHandler extends BaseThingHandler {
      */
     void executeAction(TedeeClient client, int deviceId, String action) throws TedeeApiException {
         switch (action) {
-            case "LOCK" -> client.lock(deviceId);
-            case "UNLOCK" -> client.unlock(deviceId);
-            case "UNLOCK_NO_PULL" -> client.unlockWithoutPull(deviceId);
-            case "UNLOCK_OR_PULL" -> client.unlockOrPull(deviceId);
-            case "PULL" -> client.pull(deviceId);
+            case TedeeBindingConstants.ACTION_LOCK -> client.lock(deviceId);
+            case TedeeBindingConstants.ACTION_UNLOCK -> client.unlock(deviceId);
+            case TedeeBindingConstants.ACTION_UNLOCK_NO_PULL -> client.unlockWithoutPull(deviceId);
+            case TedeeBindingConstants.ACTION_UNLOCK_OR_PULL -> client.unlockOrPull(deviceId);
+            case TedeeBindingConstants.ACTION_PULL -> client.pull(deviceId);
             default -> logger.warn("Unsupported Tedee action '{}'", action);
         }
     }
