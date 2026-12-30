@@ -37,6 +37,8 @@ import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The {@link XSenseHomeHandler} represents a home (house) of the X-Sense account. It receives the
@@ -47,6 +49,8 @@ import org.openhab.core.types.State;
  */
 @NonNullByDefault
 public class XSenseHomeHandler extends BaseBridgeHandler {
+
+    private final Logger logger = LoggerFactory.getLogger(XSenseHomeHandler.class);
 
     // Written in initialize(), read via getHouseId() from the account handler's poll thread
     private volatile XSenseHomeConfiguration config = new XSenseHomeConfiguration();
@@ -62,6 +66,11 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
         config = getConfigAs(XSenseHomeConfiguration.class);
         if (config.houseId.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-house-id");
+            return;
+        }
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
@@ -102,9 +111,7 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
     /**
      * Applies the current inventory data to this thing: status, properties, path channel and
      * propagation to child station handlers. This is the single state-application entry point for
-     * the home level, called by the account handler after each inventory poll. It is intentionally
-     * source-agnostic: a later MQTT/WSS live-update phase can feed presence/config changes through
-     * the same method instead of introducing a parallel update path.
+     * the home level, called by the account handler after each inventory poll.
      *
      * @param house the house data, or null when the house is no longer part of the account
      * @param stationList the stations of the house, or null when unavailable
@@ -144,6 +151,11 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
 
     private void notifyStationHandlers(@Nullable StationList stationList, XSensePath path) {
         List<Station> stations = stationList != null ? stationList.stations : null;
+        if (stations == null) {
+            // An incomplete response is no proof that the stations have been removed
+            logger.debug("Home {}: the inventory contains no station list, keeping the station states", config.houseId);
+            return;
+        }
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseStationHandler stationHandler) {
@@ -152,12 +164,10 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
         }
     }
 
-    private static @Nullable Station findStation(@Nullable List<Station> stations, String stationSn) {
-        if (stations != null) {
-            for (Station station : stations) {
-                if (stationSn.equals(station.stationSn)) {
-                    return station;
-                }
+    private static @Nullable Station findStation(List<Station> stations, String stationSn) {
+        for (Station station : stations) {
+            if (stationSn.equals(station.stationSn)) {
+                return station;
             }
         }
         return null;

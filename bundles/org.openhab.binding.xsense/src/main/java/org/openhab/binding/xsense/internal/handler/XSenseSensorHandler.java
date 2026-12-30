@@ -37,9 +37,8 @@ import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 
 /**
- * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke,
- * CO, heat, water leak or thermo-hygrometer). In the current phase it maintains the thing status
- * and properties from the cloud inventory; live channel states follow with the MQTT shadow phase.
+ * The {@link XSenseSensorHandler} represents a sensor attached to an X-Sense base station (smoke
+ * or water leak detector). It maintains the thing status and properties from the cloud inventory.
  *
  * @author Markus Michels - Initial contribution
  */
@@ -60,6 +59,11 @@ public class XSenseSensorHandler extends BaseThingHandler {
         config = getConfigAs(XSenseDeviceConfiguration.class);
         if (config.deviceSn.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-device-sn");
+            return;
+        }
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
@@ -100,9 +104,7 @@ public class XSenseSensorHandler extends BaseThingHandler {
     /**
      * Applies the current inventory data to this thing: status, properties and path channel. This
      * is the single state-application entry point for the sensor level, called by the station
-     * handler after each inventory poll. It is intentionally source-agnostic: the upcoming MQTT/WSS
-     * live-update phase will feed live alarm/measurement channels separately, but presence and
-     * property changes are expected to keep flowing through this same method.
+     * handler after each inventory poll.
      *
      * @param device the device data, or null when the device is no longer attached to the station
      * @param stationPath the hierarchy path of the station this sensor belongs to

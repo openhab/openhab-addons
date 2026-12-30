@@ -37,6 +37,8 @@ import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * The {@link XSenseStationHandler} represents an X-Sense base station (SBS50). It receives the
@@ -47,6 +49,8 @@ import org.openhab.core.types.State;
  */
 @NonNullByDefault
 public class XSenseStationHandler extends BaseBridgeHandler {
+
+    private final Logger logger = LoggerFactory.getLogger(XSenseStationHandler.class);
 
     // Written in initialize(), read via getStationSn() from the home handler's update path
     private volatile XSenseStationConfiguration config = new XSenseStationConfiguration();
@@ -62,6 +66,11 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         config = getConfigAs(XSenseStationConfiguration.class);
         if (config.stationSn.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-station-sn");
+            return;
+        }
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             return;
         }
         updateStatus(ThingStatus.UNKNOWN);
@@ -102,9 +111,7 @@ public class XSenseStationHandler extends BaseBridgeHandler {
     /**
      * Applies the current inventory data to this thing: status, properties, path channel and
      * propagation to child sensor handlers. This is the single state-application entry point for
-     * the station level, called by the home handler after each inventory poll. It is intentionally
-     * source-agnostic: a later MQTT/WSS live-update phase can feed presence/config changes through
-     * the same method instead of introducing a parallel update path.
+     * the station level, called by the home handler after each inventory poll.
      *
      * @param station the station data, or null when the station is no longer part of the home
      * @param homePath the hierarchy path of the home this station belongs to
@@ -142,6 +149,12 @@ public class XSenseStationHandler extends BaseBridgeHandler {
     }
 
     private void notifySensorHandlers(@Nullable List<Device> devices, XSensePath path) {
+        if (devices == null) {
+            // An incomplete response is no proof that the sensors have been removed
+            logger.debug("Station {}: the inventory contains no device list, keeping the sensor states",
+                    config.stationSn);
+            return;
+        }
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseSensorHandler sensorHandler) {
@@ -150,12 +163,10 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         }
     }
 
-    private static @Nullable Device findDevice(@Nullable List<Device> devices, String deviceSn) {
-        if (devices != null) {
-            for (Device device : devices) {
-                if (deviceSn.equals(device.deviceSn)) {
-                    return device;
-                }
+    private static @Nullable Device findDevice(List<Device> devices, String deviceSn) {
+        for (Device device : devices) {
+            if (deviceSn.equals(device.deviceSn)) {
+                return device;
             }
         }
         return null;
