@@ -127,20 +127,17 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
             return null;
         }
 
-        BigDecimal limitedMaximum(int limit) {
-            return maximum.multiply(BigDecimal.valueOf(limit, 2)).divide(step, 0, RoundingMode.DOWN).multiply(step)
-                    .subtract(VOLUME_REFERENCE);
+        BigDecimal maximumDb() {
+            return maximum.divide(step, 0, RoundingMode.DOWN).multiply(step).subtract(VOLUME_REFERENCE);
         }
 
         @Nullable
-        DecimalType encode(DecimalType value, int limit) {
+        DecimalType encode(DecimalType value) {
             BigDecimal absolute = value.toBigDecimal().add(VOLUME_REFERENCE);
-            BigDecimal raw = absolute.divide(step, 0, RoundingMode.HALF_UP);
-            if (absolute.signum() < 0 || absolute.compareTo(maximum) > 0
-                    || raw.multiply(step).subtract(VOLUME_REFERENCE).compareTo(limitedMaximum(limit)) > 0) {
+            if (absolute.signum() < 0 || value.toBigDecimal().compareTo(maximumDb()) > 0) {
                 return null;
             }
-            return new DecimalType(raw);
+            return new DecimalType(absolute.divide(step, 0, RoundingMode.HALF_UP));
         }
 
         QuantityType<?> decode(DecimalType raw) {
@@ -982,7 +979,7 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
                 continue;
             }
             stateDescriptionProvider.setVolumeRange(new ChannelUID(getThing().getUID(), channel),
-                    VOLUME_REFERENCE.negate(), range.limitedMaximum(configuration.volumeLimit), range.step());
+                    VOLUME_REFERENCE.negate(), range.maximumDb(), range.step());
             State raw = rawVolumes.get(channel);
             if (raw != null) {
                 updateVolumeDb(channel, raw);
@@ -1018,7 +1015,7 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
             } else {
                 return;
             }
-            DecimalType raw = range.encode(decimal, configuration.volumeLimit);
+            DecimalType raw = range.encode(decimal);
             if (raw != null) {
                 sendCommand(EiscpCommand.getCommandForZone(zone, EiscpCommand.VOLUME_SET), raw);
             }

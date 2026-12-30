@@ -32,35 +32,33 @@ class OnkyoVolumeRangeTest {
     @Test
     void wholeStepVolume() {
         VolumeRange range = Objects.requireNonNull(VolumeRange.parse("82", "1"));
-        assertEquals(new DecimalType(82), range.encode(new DecimalType(0), 100));
+        assertEquals(new DecimalType(82), range.encode(new DecimalType(0)));
         assertEquals(new QuantityType<>(-23, Units.DECIBEL), range.decode(new DecimalType(59)));
-        assertEquals(BigDecimal.valueOf(18), range.limitedMaximum(100));
-        assertEquals(new DecimalType(100), range.encode(new DecimalType(18), 100));
-        assertNull(range.encode(new DecimalType(19), 100));
+        assertEquals(BigDecimal.valueOf(18), range.maximumDb());
+        assertEquals(new DecimalType(100), range.encode(new DecimalType(18)));
+        assertNull(range.encode(new DecimalType(19)));
     }
 
     @Test
     void halfStepVolume() {
         VolumeRange range = Objects.requireNonNull(VolumeRange.parse("82", "0"));
-        assertEquals(new DecimalType(85), range.encode(new DecimalType("-39.5"), 100));
+        assertEquals(new DecimalType(85), range.encode(new DecimalType("-39.5")));
         assertEquals(new QuantityType<>(new BigDecimal("-39.5"), Units.DECIBEL), range.decode(new DecimalType(85)));
-        assertEquals(new DecimalType(164), range.encode(new DecimalType(0), 100));
-        assertEquals(new DecimalType(195), range.encode(new DecimalType("15.5"), 100));
+        assertEquals(new DecimalType(164), range.encode(new DecimalType(0)));
+        assertEquals(new DecimalType(195), range.encode(new DecimalType("15.5")));
         assertEquals(new QuantityType<>(new BigDecimal("15.5"), Units.DECIBEL), range.decode(new DecimalType(195)));
-        assertEquals(new DecimalType(200), range.encode(new DecimalType(18), 100));
-        assertNull(range.encode(new DecimalType("18.5"), 100));
+        assertEquals(new DecimalType(200), range.encode(new DecimalType(18)));
+        assertNull(range.encode(new DecimalType("18.5")));
     }
 
     @Test
-    void limitRespectsWholeSteps() {
+    void respectsReceiverBoundaries() {
         VolumeRange range = Objects.requireNonNull(VolumeRange.parse("80", "1"));
-        assertEquals(BigDecimal.valueOf(-56), range.limitedMaximum(33));
-        assertEquals(new DecimalType(26), range.encode(new DecimalType(-56), 33));
-        assertNull(range.encode(new DecimalType(-55), 33));
-        assertEquals(BigDecimal.valueOf(-2), range.limitedMaximum(100));
-        assertNull(range.encode(new DecimalType(-1), 100));
-        assertNull(range.encode(new DecimalType(-83), 100));
-        assertNull(range.encode(new DecimalType(-81), 0));
+        assertEquals(BigDecimal.valueOf(-2), range.maximumDb());
+        assertEquals(new DecimalType(80), range.encode(new DecimalType(-2)));
+        assertNull(range.encode(new DecimalType(-1)));
+        assertEquals(new DecimalType(0), range.encode(new DecimalType(-82)));
+        assertNull(range.encode(new DecimalType(-83)));
     }
 
     @Test
