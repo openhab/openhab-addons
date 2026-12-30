@@ -141,8 +141,6 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         String category = station.category;
         if (category != null) {
             properties.put(Thing.PROPERTY_MODEL_ID, category);
-        } else if (getThing().getProperties().containsKey(Thing.PROPERTY_MODEL_ID)) {
-            updateProperty(Thing.PROPERTY_MODEL_ID, null);
         }
         properties.put(Thing.PROPERTY_SERIAL_NUMBER, config.stationSn);
         properties.put(Thing.PROPERTY_VENDOR, "X-Sense");

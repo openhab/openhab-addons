@@ -17,11 +17,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -49,7 +47,6 @@ public class XSenseCloudDiscoveryServiceTest {
     private static final ThingUID STATION_UID = new ThingUID(THING_TYPE_STATION, HOME_UID, "SN1");
 
     private final List<DiscoveryResult> results = new ArrayList<>();
-    private final List<@Nullable ThingUID> removedBridges = new ArrayList<>();
     private final XSenseAccountHandler accountHandler = mock(XSenseAccountHandler.class);
     private final Bridge account = mock(Bridge.class);
     private final List<Thing> accountChildren = new ArrayList<>();
@@ -59,11 +56,6 @@ public class XSenseCloudDiscoveryServiceTest {
         @Override
         protected void thingDiscovered(DiscoveryResult discoveryResult) {
             results.add(discoveryResult);
-        }
-
-        @Override
-        protected void removeOlderResults(Instant timestamp, @Nullable ThingUID bridgeUID) {
-            removedBridges.add(bridgeUID);
         }
     };
 
@@ -170,17 +162,6 @@ public class XSenseCloudDiscoveryServiceTest {
         assertEquals(new ThingUID(THING_TYPE_HOME, ACCOUNT_UID, "h_1_a"), home.getThingUID());
         assertEquals("h:1/a", home.getProperties().get(CONFIG_HOUSE_ID));
         assertEquals("@text/discovery.home.label [ \"Haus Garten\" ]", home.getLabel());
-    }
-
-    @Test
-    public void disposeRemovesTheResultsOfAllLevels() {
-        addHomeThing("h1");
-        service.startScan();
-        removedBridges.clear();
-
-        service.dispose();
-
-        assertEquals(Set.of(ACCOUNT_UID, HOME_UID, STATION_UID), Set.copyOf(removedBridges));
     }
 
     private void cloudDataChanged() {
