@@ -29,6 +29,7 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.CompletableResponseListener;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
@@ -71,6 +72,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class ChatGPTApiClient {
     private static final String PATH_CHAT_COMPLETIONS = "/chat/completions";
     private static final String PATH_MODELS = "/models";
+
+    // Services with a large model catalog exceed the 2 MiB that Jetty buffers by default
+    private static final int MAX_MODELS_RESPONSE_SIZE = 16 * 1024 * 1024;
 
     private final Logger logger = LoggerFactory.getLogger(ChatGPTApiClient.class);
     private final HttpClient httpClient;
@@ -442,7 +446,7 @@ public class ChatGPTApiClient {
 
         logger.debug("Request to {} (GET)", baseUrl + PATH_MODELS);
         try {
-            ContentResponse response = request.send();
+            ContentResponse response = new CompletableResponseListener(request, MAX_MODELS_RESPONSE_SIZE).send().get();
             if (response.getStatus() == HttpStatus.OK_200) {
                 String body = response.getContentAsString();
                 logger.debug("Response from {} (GET): payload size = {} bytes", baseUrl + PATH_MODELS,
@@ -467,9 +471,11 @@ public class ChatGPTApiClient {
                         + response.getReason() + formatErrorMessage(response.getContentAsString()));
             }
         } catch (InterruptedException e) {
+            // Request.send() does this itself, waiting on the listener's future does not
+            request.abort(e);
             Thread.currentThread().interrupt();
             throw new ChatGPTApiException("Fetching models interrupted: " + e.getMessage(), e);
-        } catch (TimeoutException | ExecutionException | JacksonException e) {
+        } catch (ExecutionException | JacksonException e) {
             throw new ChatGPTApiException("Fetching models failed: " + e.getMessage(), e);
         }
     }

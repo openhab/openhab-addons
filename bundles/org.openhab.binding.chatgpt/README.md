@@ -33,6 +33,7 @@ Here is an overview of some OpenAI API-compatible services:
 | [OpenAI](https://platform.openai.com/)                          | US          | Cloud | <https://platform.openai.com/account/api-keys>   |
 | [OpenRouter](https://openrouter.ai/)                            | US          | Cloud | <https://openrouter.ai/keys>                     |
 | [SpaceXAI](https://x.ai/)                                       | US          | Cloud | <https://console.x.ai/team/default/api-keys>     |
+| [TrustedRouter](https://trustedrouter.com/)                     | US          | Cloud | <https://trustedrouter.com/console/api-keys>     |
 
 The `account` Thing takes the following configuration parameters:
 
