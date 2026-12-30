@@ -79,24 +79,7 @@ public class XSenseCognitoSrp {
     private final BigInteger largeA;
 
     public XSenseCognitoSrp(String userPoolId, String clientId, byte[] clientSecret) throws XSenseApiException {
-        int separator = userPoolId.indexOf('_');
-        if (separator < 0 || separator == userPoolId.length() - 1) {
-            throw new XSenseApiException("Invalid Cognito user pool id: " + userPoolId);
-        }
-        this.poolName = userPoolId.substring(separator + 1);
-        this.clientId = clientId;
-        this.clientSecret = clientSecret.clone();
-
-        k = hexToLong(hexHash("00" + N_HEX + "0" + G.toString(16)));
-        BigInteger a;
-        BigInteger bigA;
-        SecureRandom random = new SecureRandom();
-        do {
-            a = new BigInteger(1, randomBytes(random, 128)).mod(N);
-            bigA = G.modPow(a, N);
-        } while (bigA.mod(N).signum() == 0);
-        smallA = a;
-        largeA = bigA;
+        this(userPoolId, clientId, clientSecret, new BigInteger(1024, new SecureRandom()).mod(N));
     }
 
     /**
@@ -207,12 +190,6 @@ public class XSenseCognitoSrp {
             throw new XSenseApiException("Cognito challenge parameter is not a hexadecimal value: " + name);
         }
         return value;
-    }
-
-    private static byte[] randomBytes(SecureRandom random, int count) {
-        byte[] bytes = new byte[count];
-        random.nextBytes(bytes);
-        return bytes;
     }
 
     private static BigInteger hexToLong(String hex) {

@@ -16,8 +16,10 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -231,9 +233,7 @@ public class XSenseApiClient {
     private JsonElement executeApiCall(String bizCode, LinkedHashMap<String, String> params, String mac,
             @Nullable String authToken) throws XSenseApiException {
         JsonObject body = new JsonObject();
-        for (Map.Entry<String, String> entry : params.entrySet()) {
-            body.addProperty(entry.getKey(), entry.getValue());
-        }
+        params.forEach(body::addProperty);
         body.addProperty("clientType", CLIENT_TYPE_ANDROID);
         body.addProperty("mac", mac);
         body.addProperty("appVersion", APP_VERSION);
@@ -262,19 +262,11 @@ public class XSenseApiClient {
      * (in request order) followed by the client secret.
      */
     static String calculateMac(LinkedHashMap<String, String> params, byte[] clientSecret) throws XSenseApiException {
-        StringBuilder sb = new StringBuilder();
-        for (String value : params.values()) {
-            sb.append(value);
-        }
         try {
             MessageDigest md5 = MessageDigest.getInstance("MD5");
-            md5.update(sb.toString().getBytes(StandardCharsets.UTF_8));
+            md5.update(String.join("", params.values()).getBytes(StandardCharsets.UTF_8));
             md5.update(clientSecret);
-            StringBuilder hex = new StringBuilder();
-            for (byte b : md5.digest()) {
-                hex.append(String.format("%02x", b));
-            }
-            return hex.toString();
+            return HexFormat.of().formatHex(md5.digest());
         } catch (NoSuchAlgorithmException e) {
             throw new XSenseApiException("MD5 not available", e);
         }
@@ -293,9 +285,7 @@ public class XSenseApiClient {
         if (decoded.length <= 5) {
             throw new XSenseApiException("Unexpected client secret length: " + decoded.length);
         }
-        byte[] secret = new byte[decoded.length - 5];
-        System.arraycopy(decoded, 4, secret, 0, secret.length);
-        return secret;
+        return Arrays.copyOfRange(decoded, 4, decoded.length - 1);
     }
 
     private void srpLogin() throws XSenseApiException {
@@ -310,7 +300,7 @@ public class XSenseApiClient {
         JsonObject initRequest = new JsonObject();
         initRequest.addProperty("AuthFlow", "USER_SRP_AUTH");
         initRequest.addProperty("ClientId", clientId);
-        initRequest.add("AuthParameters", toJsonObject(srp.getAuthParameters(email)));
+        initRequest.add("AuthParameters", gson.toJsonTree(srp.getAuthParameters(email)));
         JsonObject initResponse = cognitoCall("InitiateAuth", initRequest);
 
         JsonObject challengeParameters = getAsJsonObject(initResponse, "ChallengeParameters");
@@ -329,7 +319,7 @@ public class XSenseApiClient {
         JsonObject challengeRequest = new JsonObject();
         challengeRequest.addProperty("ChallengeName", "PASSWORD_VERIFIER");
         challengeRequest.addProperty("ClientId", clientId);
-        challengeRequest.add("ChallengeResponses", toJsonObject(srp.processChallenge(challenge, password)));
+        challengeRequest.add("ChallengeResponses", gson.toJsonTree(srp.processChallenge(challenge, password)));
         JsonObject challengeResponse = cognitoCall("RespondToAuthChallenge", challengeRequest);
 
         parseAuthenticationResult(getAsJsonObject(challengeResponse, "AuthenticationResult"));
@@ -491,14 +481,6 @@ public class XSenseApiClient {
         } catch (JsonSyntaxException e) {
             throw new XSenseApiException("Invalid JSON response", e);
         }
-    }
-
-    private static JsonObject toJsonObject(Map<String, String> map) {
-        JsonObject json = new JsonObject();
-        for (Map.Entry<String, String> entry : map.entrySet()) {
-            json.addProperty(entry.getKey(), entry.getValue());
-        }
-        return json;
     }
 
     private static JsonObject getAsJsonObject(JsonObject parent, String name) throws XSenseApiException {

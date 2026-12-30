@@ -38,11 +38,9 @@ import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
-import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
-import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
@@ -394,26 +392,10 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      */
     private void notifyHomeHandlers() {
         Inventory snapshot = inventory;
-        boolean complete = snapshot.houses.stream().noneMatch(house -> XSenseDtoUtil.isMissingId(house.houseId));
-        for (Thing thing : getThing().getThings()) {
-            ThingHandler handler = thing.getHandler();
-            if (handler instanceof XSenseHomeHandler homeHandler) {
-                String houseId = homeHandler.getHouseId();
-                House house = findHouse(snapshot.houses, houseId);
-                if (house != null || complete) {
-                    homeHandler.updateFromInventory(house, snapshot.stationsByHouseId.get(houseId), getAccountId());
-                }
-            }
-        }
-    }
-
-    private static @Nullable House findHouse(List<House> houses, String houseId) {
-        for (House house : houses) {
-            if (houseId.equals(house.houseId)) {
-                return house;
-            }
-        }
-        return null;
+        XSenseBridgeHandler.updateChildren(getThing().getThings(), XSenseHomeHandler.class, snapshot.houses,
+                house -> house.houseId, XSenseHomeHandler::getHouseId,
+                (handler, house) -> handler.updateFromInventory(house,
+                        house == null ? null : snapshot.stationsByHouseId.get(house.houseId), getAccountId()));
     }
 
     /**
