@@ -28,8 +28,8 @@ import org.openhab.binding.mielecloud.internal.webservice.exception.TooManyReque
 
 /**
  * Sends the commands of one thing in the order they arrive. A command the request budget does not let through yet is
- * scheduled again instead of blocking a thread, and fails if no slot becomes free within {@link #TIMEOUT} of its
- * arrival.
+ * scheduled again instead of blocking a thread. A command that cannot be sent within {@link #TIMEOUT} of its arrival
+ * fails.
  *
  * @author Lukas Brinias - Initial contribution
  */
@@ -79,6 +79,11 @@ final class CommandQueue {
             if (!command.equals(commands.peek())) {
                 return;
             }
+        }
+        if (clock.getAsLong() > command.deadline) {
+            command.onError.accept(new TooManyRequestsException("The command could not be sent in time.", null));
+            sendNext(command);
+            return;
         }
         try {
             command.action.run();

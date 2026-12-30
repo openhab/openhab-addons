@@ -104,6 +104,24 @@ public class CommandQueueTest {
     }
 
     @Test
+    public void aCommandThatExpiresBehindAnotherOneIsNotSent() {
+        // given: a request that takes 31 s, with a new command arriving at its end
+        queue.submit(() -> {
+            now.set(31_000);
+            sent.add("slow");
+            queue.submit(() -> sent.add("new"), errors::add);
+        }, errors::add);
+        queue.submit(() -> sent.add("expired"), errors::add);
+
+        // when:
+        runTasks();
+
+        // then:
+        assertEquals(List.of("slow", "new"), sent);
+        assertEquals(1, errors.size());
+    }
+
+    @Test
     public void clearedCommandsAreNotSent() {
         // given:
         queue.submit(() -> sent.add("on"), errors::add);
