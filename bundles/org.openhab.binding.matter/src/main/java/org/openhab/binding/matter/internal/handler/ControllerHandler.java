@@ -282,7 +282,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         return translationService.getTranslationProvider();
     }
 
-    public void onEvent(NodeStateMessage message) {
+    void onEvent(NodeStateMessage message) {
         logger.debug("Node onEvent: node {} is {}", message.nodeId, message.state);
         switch (message.state) {
             case CONNECTED:
@@ -339,7 +339,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         }
     }
 
-    public void onEvent(AttributeChangedMessage message) {
+    void onEvent(AttributeChangedMessage message) {
         NodeHandler handler = linkedNodes.get(message.path.nodeId);
         if (handler == null) {
             logger.debug("No handler found for node {}", message.path.nodeId);
@@ -348,7 +348,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         handler.onEvent(message);
     }
 
-    public void onEvent(EventTriggeredMessage message) {
+    void onEvent(EventTriggeredMessage message) {
         NodeHandler handler = linkedNodes.get(message.path.nodeId);
         if (handler == null) {
             logger.debug("No handler found for node {}", message.path.nodeId);
@@ -358,14 +358,14 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         timeSynchronizer.onEvent(message);
     }
 
-    public void onEvent(NodeDataMessage message) {
+    void onEvent(NodeDataMessage message) {
         logger.debug("NodeDataMessage onEvent: node {} is {}", message.node.id, message.node);
         clearPendingDataRequest(message.node.id);
         enumeratedNodes.add(message.node.id);
         updateNode(message.node);
     }
 
-    public void onEvent(OtaUpdateAvailableMessage message) {
+    void onEvent(OtaUpdateAvailableMessage message) {
         logger.debug("OtaUpdateAvailableMessage onEvent: node {} is {}", message.nodeId, message);
         NodeHandler handler = linkedNodes.get(message.nodeId);
         if (handler != null) {
@@ -378,7 +378,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         firmwareProvider.updateFirmwareInfo(thingUID, updateInfo);
     }
 
-    public void onEvent(OtaUpdateStatusMessage message) {
+    void onEvent(OtaUpdateStatusMessage message) {
         logger.debug("OtaUpdateStatusMessage onEvent: node {} is {}", message.nodeId, message.status);
         NodeHandler handler = linkedNodes.get(message.nodeId);
         if (handler != null) {
@@ -386,7 +386,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         }
     }
 
-    public void onEvent(IcdStateMessage message) {
+    void onEvent(IcdStateMessage message) {
         logger.debug("IcdStateMessage onEvent: node {} {} registered {}", message.nodeId, message.event,
                 message.registered);
         NodeHandler handler = linkedNodes.get(message.nodeId);
@@ -406,10 +406,10 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         }
     }
 
-    public void onEvent(BridgeEventMessage message) {
+    void onEvent(BridgeEventMessage message) {
     }
 
-    public void onReady() {
+    void onReady() {
         logger.debug("websocket ready");
         ready = true;
         updateStatus(ThingStatus.ONLINE);

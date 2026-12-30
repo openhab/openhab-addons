@@ -171,7 +171,7 @@ wss.on("connection", (ws: WebSocketSession, req: IncomingMessage) => {
         if (controller) {
             const id = controller.id();
             closingControllers.add(id);
-            // A controller that is still starting has nothing to close yet
+            // Wait for startup to finish before closing
             ws.closing = Promise.resolve(ws.initialized)
                 .catch(() => {})
                 .then(() => controller.close())
