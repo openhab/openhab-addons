@@ -184,6 +184,21 @@ public class XSenseChildHandlerTest {
         assertEquals("XS01-M", handler.getThing().getProperties().get(Thing.PROPERTY_MODEL_ID));
     }
 
+    @Test
+    public void propertiesMissingInTheInventoryAreRemoved() {
+        XSensePath stationPath = HOME_PATH.withStation("SN1", "Hall");
+        XSenseSensorHandler handler = sensorHandler();
+        Device device = new Device();
+        device.deviceSn = "D1";
+        device.roomName = "Kitchen";
+        handler.updateFromInventory(device, stationPath);
+        assertEquals("Kitchen", handler.getThing().getProperties().get(PROPERTY_ROOM_NAME));
+
+        device.roomName = null;
+        handler.updateFromInventory(device, stationPath);
+        assertNull(handler.getThing().getProperties().get(PROPERTY_ROOM_NAME));
+    }
+
     private static House house() {
         House house = new House();
         house.houseId = "h1";

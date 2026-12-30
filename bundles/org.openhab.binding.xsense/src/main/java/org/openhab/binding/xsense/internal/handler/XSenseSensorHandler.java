@@ -133,10 +133,14 @@ public class XSenseSensorHandler extends BaseThingHandler {
         String deviceType = device.deviceType;
         if (deviceType != null) {
             properties.put(Thing.PROPERTY_MODEL_ID, deviceType);
+        } else if (getThing().getProperties().containsKey(Thing.PROPERTY_MODEL_ID)) {
+            updateProperty(Thing.PROPERTY_MODEL_ID, null);
         }
         String roomName = device.roomName;
         if (roomName != null) {
             properties.put(XSenseBindingConstants.PROPERTY_ROOM_NAME, roomName);
+        } else if (getThing().getProperties().containsKey(XSenseBindingConstants.PROPERTY_ROOM_NAME)) {
+            updateProperty(XSenseBindingConstants.PROPERTY_ROOM_NAME, null);
         }
         properties.put(Thing.PROPERTY_SERIAL_NUMBER, config.deviceSn);
         properties.put(Thing.PROPERTY_VENDOR, "X-Sense");
