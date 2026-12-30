@@ -54,6 +54,11 @@ public class BroadlinkRemoteModel4MiniHandler extends BroadlinkRemoteHandler {
                     "response from RM4 device was null, did you configure the right address for the device?");
         }
         byte decodedPayload[] = extractResponsePayload(response);
+        if (decodedPayload.length < 4) {
+            // E.g. the device is busy learning and returned no sensor payload.
+            throw new BroadlinkStatusException(
+                    "Unexpectedly short sensor response from RM4 device: " + decodedPayload.length + " bytes");
+        }
 
         // Temps and humidity get divided by 100 now, not 10
         double temperature = ((decodedPayload[0] * 100 + decodedPayload[1]) / 100D);
@@ -86,14 +91,23 @@ public class BroadlinkRemoteModel4MiniHandler extends BroadlinkRemoteHandler {
     @Override
     protected byte[] extractResponsePayload(byte[] responseBytes) throws IOException {
         byte decryptedResponse[] = decodeDevicePacket(responseBytes);
+        if (decryptedResponse.length < 6) {
+            return new byte[0];
+        }
         int lsb = decryptedResponse[0] & 0xFF;
         int msb = decryptedResponse[1] & 0xFF;
         int payloadLength = (msb << 8) + lsb;
-        if ((payloadLength + 2) > decryptedResponse.length) {
+        // The length field counts the 4-byte command word plus the payload, so a
+        // value of 4 (or less) means the device returned no payload at all,
+        // e.g. when CHECK is sent before a code has been learnt.
+        int end = Math.min(payloadLength + 2, decryptedResponse.length);
+        if (end <= 6) {
+            return new byte[0];
+        }
+        if (payloadLength + 2 > decryptedResponse.length) {
             logger.warn("Received incomplete message, expected length: {}, received: {}", payloadLength + 2,
                     decryptedResponse.length);
-            payloadLength = decryptedResponse.length - 2;
         }
-        return Utils.slice(decryptedResponse, 6, payloadLength + 2);
+        return Utils.slice(decryptedResponse, 6, end);
     }
 }
