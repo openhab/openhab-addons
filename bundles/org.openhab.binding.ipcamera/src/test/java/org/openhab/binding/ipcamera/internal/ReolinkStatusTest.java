@@ -220,14 +220,28 @@ public class ReolinkStatusTest {
         ReolinkStatus status = newStatus();
         status.initialize(false, false);
         assertTrue(status.abilitiesRecheckNeeded(true));
+        waitForRecheckTimeout(status);
+        // no usable reply arrived, so the request is sent again
+        assertTrue(status.abilitiesRecheckNeeded(true));
+        assertTrue(status.takeAbilitiesRecheck());
+    }
+
+    @Test
+    public void expiredRecheckReplyIsNotFinal() {
+        ReolinkStatus status = newStatus();
+        status.initialize(false, false);
+        assertTrue(status.abilitiesRecheckNeeded(true));
+        waitForRecheckTimeout(status);
+        // a later reply, e.g. after a new login, must not use the expired marker
+        assertFalse(status.takeAbilitiesRecheck());
+    }
+
+    private static void waitForRecheckTimeout(ReolinkStatus status) {
         for (int i = 1; i < ReolinkStatus.RECHECK_TIMEOUT_CYCLES; i++) {
             status.onPollCycle();
             assertFalse(status.abilitiesRecheckNeeded(true));
         }
         status.onPollCycle();
-        // no usable reply arrived, so a later reply, e.g. after a new login, is not final
-        assertFalse(status.takeAbilitiesRecheck());
-        assertTrue(status.abilitiesRecheckNeeded(true));
     }
 
     private static ReolinkStatus newStatus() {
