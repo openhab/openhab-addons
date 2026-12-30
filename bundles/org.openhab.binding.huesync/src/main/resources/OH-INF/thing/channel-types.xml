@@ -312,6 +312,7 @@
 				<option value="intense">Intense</option>
 			</options>
 		</command>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 	<channel-type id="execution-brightness-dimmer">
 		<item-type>Dimmer</item-type>
