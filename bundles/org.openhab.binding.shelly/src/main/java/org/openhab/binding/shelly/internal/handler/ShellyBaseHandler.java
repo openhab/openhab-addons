@@ -1728,6 +1728,11 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     }
 
     @Override
+    public void publishNextUpdate(String group, String channel) {
+        cache.publishNextUpdate(mkChannelId(group, channel));
+    }
+
+    @Override
     public State getChannelValue(String group, String channel) {
         return cache.getValue(group, channel);
     }
