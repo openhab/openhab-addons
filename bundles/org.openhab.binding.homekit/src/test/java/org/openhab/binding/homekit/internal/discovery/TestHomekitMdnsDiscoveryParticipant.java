@@ -294,6 +294,25 @@ class TestHomekitMdnsDiscoveryParticipant {
     }
 
     @Test
+    void testLookupKeepsAnEndpointAnnouncedWhileItRuns() {
+        ServiceInfo announced = mockService("10.0.0.14", 4444, "C1:4D:5B:11:B0:5A", 1);
+        // the lookup misses the accessory, which announces itself before the lookup has finished
+        when(mdnsClient.list(eq("_hap._tcp.local."), any(Duration.class))).thenAnswer(invocation -> {
+            participant.createResult(announced);
+            return new ServiceInfo[0];
+        });
+
+        assertNull(participant.lookupEndpoint("C1:4D:5B:11:B0:5A", null));
+        assertEquals(new HomekitEndpoint("10.0.0.14:4444", "test.local:4444"),
+                participant.getEndpoint("C1:4D:5B:11:B0:5A"));
+
+        // a later lookup that misses it again, with no announcement meanwhile, forgets it
+        when(mdnsClient.list(eq("_hap._tcp.local."), any(Duration.class))).thenReturn(new ServiceInfo[0]);
+        assertNull(participant.lookupEndpoint("C1:4D:5B:11:B0:5A", null));
+        assertNull(participant.getEndpoint("C1:4D:5B:11:B0:5A"));
+    }
+
+    @Test
     void testAccessoryWithSeveralAddressesKeepsTheOneInUse() {
         List<HomekitEndpoint> notified = new ArrayList<>();
         participant.addEndpointListener("C1:4D:5B:11:B0:5A", notified::add);

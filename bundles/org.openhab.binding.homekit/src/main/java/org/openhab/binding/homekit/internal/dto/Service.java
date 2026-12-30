@@ -115,6 +115,16 @@ public class Service {
      * type in Title Case..
      */
     public String getChannelGroupInstanceLabel() {
+        String name = getName();
+        return name != null ? name : Objects.requireNonNull(getServiceType()).toString();
+    }
+
+    /**
+     * Returns the 'name' field if it is present, otherwise the value of a characteristic of type
+     * CharacteristicType.NAME, or null if the service has no name.
+     */
+    public @Nullable String getName() {
+        String name = this.name;
         if (name != null && !name.isBlank()) {
             return name;
         }
@@ -127,7 +137,7 @@ public class Service {
                 }
             }
         }
-        return Objects.requireNonNull(getServiceType()).toString();
+        return null;
     }
 
     public @Nullable ServiceType getServiceType() {

@@ -388,6 +388,25 @@ class TestAccessoryEndpointSelection {
     }
 
     @Test
+    void endpointThatTheAttemptFailedOnIsNotRetriedPromptly() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        Consumer<HomekitEndpoint> listener = endpointListener();
+        // nothing listens on port 1, so the attempt fails on the endpoint its own lookup announced
+        HomekitEndpoint announced = new HomekitEndpoint("127.0.0.1:1", "fake.local:1");
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenAnswer(invocation -> {
+            doReturn(announced).when(participant).getEndpoint(UNIQUE_ID);
+            listener.accept(announced);
+            return announced;
+        });
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
+
+        // only the back-off retry, which looks the accessory up again
+        assertEquals(List.of(4L), delays.subList(1, delays.size()));
+    }
+
+    @Test
     void disposeDuringEndpointLookupStopsTheAttempt() throws Exception {
         TestHandler handler = createHandler(config(null));
         handler.initialize();

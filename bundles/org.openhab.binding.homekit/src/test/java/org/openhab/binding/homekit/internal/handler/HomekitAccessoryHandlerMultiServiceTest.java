@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.homekit.internal.HomekitBindingConstants.*;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.homekit.internal.camera.go2rtc.Go2RtcCameraServlet;
+import org.openhab.binding.homekit.internal.discovery.HomekitEndpoint;
 import org.openhab.binding.homekit.internal.discovery.HomekitMdnsDiscoveryParticipant;
 import org.openhab.binding.homekit.internal.dto.Accessory;
 import org.openhab.binding.homekit.internal.dto.Characteristic;
@@ -380,6 +382,50 @@ class HomekitAccessoryHandlerMultiServiceTest {
 
             assertNull(channels.get("hsb-combined-channel").getLabel());
             assertNull(channels.get("hsb-combined-channel-20").getLabel());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void hsbChannelOfAnUnnamedCustomLightServiceKeepsTheDefaultLabel() throws Exception {
+        TestHandler handler = newHandler();
+        when(((ChannelTypeRegistry) field(handler, "channelTypeRegistry"))
+                .getChannelType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR))
+                .thenReturn(DefaultSystemChannelTypeProvider.SYSTEM_COLOR);
+        try {
+            Accessory accessory = parseAccessory(TWO_LIGHTS_JSON);
+            accessory.services.get(1).type = "E863F007-079E-48FF-8F27-9C2605A29F52"; // a vendor specific service
+            Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23, 31, 32);
+            finalizeLights(handler, accessory, channels);
+
+            assertNull(channels.get("hsb-combined-channel-20").getLabel());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void cameraSessionUsesTheAddressOfTheCurrentConnection() throws Exception {
+        TestHandler handler = newHandler();
+        try {
+            Class<?> endpointType = Class.forName(HomekitAccessoryHandler.class.getName() + "$Go2RtcEndpoint");
+            Constructor<?> constructor = endpointType.getDeclaredConstructor(int.class, String.class, String.class);
+            constructor.setAccessible(true);
+            Object started = constructor.newInstance(1984, "stream", "192.168.1.2:51827");
+            Method sessionAddress = HomekitAccessoryHandler.class.getDeclaredMethod("cameraSessionAddress",
+                    endpointType);
+            sessionAddress.setAccessible(true);
+
+            assertEquals("192.168.1.2:51827", sessionAddress.invoke(handler, started),
+                    "without a connection, the address go2rtc was started with");
+
+            Field transportEndpoint = HomekitBaseAccessoryHandler.class.getDeclaredField("transportEndpoint");
+            transportEndpoint.setAccessible(true);
+            transportEndpoint.set(handler, new HomekitEndpoint("192.168.1.3:40000", "camera.local:40000"));
+
+            assertEquals("192.168.1.3:40000", sessionAddress.invoke(handler, started),
+                    "the camera moved after go2rtc was started");
         } finally {
             handler.dispose();
         }

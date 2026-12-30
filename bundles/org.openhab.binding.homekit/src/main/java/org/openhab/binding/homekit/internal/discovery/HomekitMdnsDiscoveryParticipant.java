@@ -108,6 +108,8 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
     // per accessory, the announced endpoints that failed since each of them was last tried; guarded by endpointLock
     private final Map<String, Set<HomekitEndpoint>> failedEndpoints = new HashMap<>();
     private final Object endpointLock = new Object();
+    // counts the announcements, so that a lookup can tell whether one arrived while it ran; guarded by endpointLock
+    private long announcements;
     private final Map<String, Set<Consumer<HomekitEndpoint>>> endpointListeners = new ConcurrentHashMap<>();
 
     private final MacResolver macResolver;
@@ -284,6 +286,10 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
      * @return the endpoint of the accessory, or null if this query did not find it
      */
     public @Nullable HomekitEndpoint lookupEndpoint(String uniqueId, @Nullable HomekitEndpoint failed) {
+        long announcementsBefore;
+        synchronized (endpointLock) {
+            announcementsBefore = announcements;
+        }
         // an accessory may be listed once per network interface, each time with other addresses
         Map<String, List<HomekitEndpoint>> found = new LinkedHashMap<>();
         for (ServiceInfo service : mdnsClient.list(SERVICE_TYPE, LOOKUP_TIMEOUT)) {
@@ -298,8 +304,11 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
         found.forEach((k, candidates) -> updateEndpoint(k, candidates, k.equals(key) ? failed : null, true));
         if (!found.containsKey(key)) {
             synchronized (endpointLock) {
-                endpoints.remove(key); // no longer reachable via mDNS
-                failedEndpoints.remove(key);
+                // an announcement that arrived meanwhile may be newer than what the lookup found, so keep it
+                if (announcements == announcementsBefore) {
+                    endpoints.remove(key); // no longer reachable via mDNS
+                    failedEndpoints.remove(key);
+                }
             }
             return null;
         }
@@ -366,6 +375,9 @@ public class HomekitMdnsDiscoveryParticipant extends AbstractDiscoveryService im
         }
         HomekitEndpoint endpoint;
         synchronized (endpointLock) {
+            if (!complete) {
+                announcements++;
+            }
             Set<HomekitEndpoint> failedSet = failedEndpoints.computeIfAbsent(key, k -> new HashSet<>());
             if (failed != null) {
                 failedSet.add(failed);

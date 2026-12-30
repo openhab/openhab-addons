@@ -904,8 +904,8 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             ChannelBuilder hsbBuilder = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
                     .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR)
                     .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR);
-            String serviceName = service.getChannelGroupInstanceLabel();
-            if (colorLabel != null && !serviceName.equals(String.valueOf(service.getServiceType()))) {
+            // a service without a name of its own keeps the plain label, as its type does not tell the lights apart
+            if (colorLabel != null && service.getName() instanceof String serviceName) {
                 hsbBuilder.withLabel(serviceName + " " + colorLabel);
             }
             Channel hsbChannel = hsbBuilder.build();
@@ -1831,6 +1831,16 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
+     * Returns the camera's address for a new media session. go2rtc keeps running when the binding reconnects to the
+     * camera at another address, so the address of the current connection is used, and the one go2rtc was started
+     * with only if there is no connection.
+     */
+    private String cameraSessionAddress(Go2RtcEndpoint endpoint) {
+        String current = remoteIpAddress();
+        return current != null ? current : endpoint.remoteAddress();
+    }
+
+    /**
      * Starts the go2rtc browser bridge once, if the camera declares a usable audio codec. The start runs on the
      * go2rtc executor because the go2rtc binary may need to be downloaded first. A failed start clears the flag,
      * so the next call retries it.
@@ -2171,7 +2181,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
 
             if (action == Go2RtcDemand.Action.OPEN) {
                 try {
-                    openCameraSession(pump, endpoint.remoteAddress());
+                    openCameraSession(pump, cameraSessionAddress(endpoint));
                 } catch (Exception e) {
                     synchronized (this) {
                         go2rtcDemand.openFailed(Instant.now());

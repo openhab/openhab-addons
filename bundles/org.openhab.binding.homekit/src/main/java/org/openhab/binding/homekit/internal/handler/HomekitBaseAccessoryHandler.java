@@ -444,7 +444,10 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             endpointChangeDeferred = false;
             uniqueId = endpointListenerUniqueId;
         }
-        if (uniqueId != null && discoveryParticipant.getEndpoint(uniqueId) instanceof HomekitEndpoint announced) {
+        // the lookup of the attempt that just ended may have announced the endpoint that it then failed on; a reconnect
+        // to that endpoint would only fail again, and would reset the back-off
+        if (uniqueId != null && discoveryParticipant.getEndpoint(uniqueId) instanceof HomekitEndpoint announced
+                && !announced.equals(failedEndpoint)) {
             onEndpointAnnounced(announced);
         }
     }
