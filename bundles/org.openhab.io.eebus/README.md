@@ -28,6 +28,7 @@ metadata - the same shape used by the HomeKit and Alexa add-ons.
 | friendlyName        | identity | no       | `openHAB`             | Human-readable name advertised to pairing partners.                                                                                                                      |
 | deviceType          | identity | no       | `ENERGY_MANAGEMENT_SYSTEM` | SPINE device type reported to pairing partners.                                                                                                                          |
 | entityType          | identity | no       | `CEM`                 | SPINE entity type hosting the LPC/LPP use cases (must be one of CEM, COMPRESSOR, EVSE, HEAT_PUMP_APPLIANCE, INVERTER, SMART_ENERGY_APPLIANCE, SUB_METER_ELECTRICITY). |
+| qrCode              | pairing  | no       | set by the add-on     | QR code for the installer of the pairing partner, see [Pairing QR Code](#pairing-qr-code). |
 | connectPolicy       | pairing  | no       | `TRUSTED`             | Which nodes found via mDNS openHAB connects to: `TRUSTED` (only trusted SKIs), `ALL` (insecure), or `NONE` (wait for the partner to connect). |
 | trustedSkis         | pairing  | no       | -                      | Comma-separated list of remote SKIs to trust.                                                                                                                            |
 
@@ -83,6 +84,16 @@ A control box that only implements LPC can then still limit the `lpc` item while
 Since this add-on implements the standard EEBus SHIP/SPINE Controllable System role, it can be paired against any
 generic EEBus control-box simulator or the free conformance-testing lab run by the EEBus Initiative
 ([Living Lab Cologne](https://www.livinglabcologne.com/)) rather than only against real hardware.
+
+## Pairing QR Code
+
+Once the add-on is running, its settings page shows a QR code in the format of the EEBUS "SHIP Requirements for
+Installation Process".
+It contains the SKI and the SHIP ID of openHAB, so an installer can scan it instead of typing in the SKI.
+Reload the page after changing the `deviceId`, because the SHIP ID is derived from it.
+
+The QR code only tells the partner to trust openHAB.
+The SKI of the partner still has to be added to `trustedSkis`.
 
 ## Finding Your Own SKI
 
