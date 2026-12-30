@@ -52,6 +52,17 @@ final class GeneratedSourceCompiler {
      * @throws IOException If the compilation fails
      */
     static void compile(Path source, Path outputDirectory) throws IOException {
+        compile(List.of(source), outputDirectory);
+    }
+
+    /**
+     * Compiles the given generated source files together.
+     *
+     * @param sources The generated source files to compile
+     * @param outputDirectory The directory where the class files are written
+     * @throws IOException If the compilation fails
+     */
+    static void compile(List<Path> sources, Path outputDirectory) throws IOException {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
             // the JVM running the tests may not provide a compiler (JRE): use the one shipped with the bundle
@@ -66,11 +77,11 @@ final class GeneratedSourceCompiler {
             fileManager.setLocation(StandardLocation.CLASS_OUTPUT, List.of(outputDirectory.toFile()));
             fileManager.setLocation(StandardLocation.CLASS_PATH, compilationClassPath());
             Iterable<? extends JavaFileObject> compilationUnits = fileManager
-                    .getJavaFileObjectsFromFiles(List.of(source.toFile()));
+                    .getJavaFileObjectsFromFiles(sources.stream().map(Path::toFile).toList());
             boolean success = compiler
                     .getTask(null, fileManager, diagnostics, List.of("-proc:none"), null, compilationUnits).call();
-            assertTrue(success,
-                    () -> "The generated source " + source + " must be valid Java:\n" + formatDiagnostics(diagnostics));
+            assertTrue(success, () -> "The generated sources " + sources + " must be valid Java:\n"
+                    + formatDiagnostics(diagnostics));
         }
     }
 

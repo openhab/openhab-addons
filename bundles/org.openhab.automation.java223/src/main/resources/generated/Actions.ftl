@@ -8,12 +8,6 @@ import org.openhab.automation.java223.common.Java223Exception;
 import org.openhab.core.automation.module.script.defaultscope.ScriptThingActions;
 import org.openhab.core.thing.binding.ThingActions;
 
-<#list classesToImport as classToImport>
-<#if classToImport?has_content>
-import ${classToImport};
-</#if>
-</#list>
-
 public class Actions {
 
     @InjectBinding
@@ -46,8 +40,8 @@ public class Actions {
 
 <#list actionsByScope as scope, actions>
 <#list actions as action>
-    public ${lastName(action)} get${camelCase(scope)}_${lastName(action)}(String thingUID) {
-        return new ${lastName(action)}(actions, thingUID);
+    public ${action} get${camelCase(scope)}_${lastName(action)}(String thingUID) {
+        return new ${action}(actions, thingUID);
     }
 </#list>
 </#list>

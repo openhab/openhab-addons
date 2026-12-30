@@ -29,6 +29,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
@@ -207,6 +208,76 @@ public class SourceGeneratorTest {
                 "The generated invocation must use the sanitized parameter names:\n" + source);
 
         GeneratedSourceCompiler.compile(path, tempDir.resolve("compiled"));
+    }
+
+    @Test
+    public void actionFactoriesDisambiguateClassesWithTheSameSimpleName() throws Exception {
+        @SuppressWarnings("unchecked")
+        ServiceReference<ThingActions> firstReference = mock(ServiceReference.class);
+        @SuppressWarnings("unchecked")
+        ServiceReference<ThingActions> secondReference = mock(ServiceReference.class);
+        FirstActionContainer.SharedThingActions firstActions = new FirstActionContainer.SharedThingActions();
+        SecondActionContainer.SharedThingActions secondActions = new SecondActionContainer.SharedThingActions();
+        when(bundleContext.getServiceReferences(ThingActions.class, null))
+                .thenReturn(List.of(firstReference, secondReference));
+        when(bundleContext.getService(firstReference)).thenReturn(firstActions);
+        when(bundleContext.getService(secondReference)).thenReturn(secondActions);
+
+        Method method = SourceGenerator.class.getDeclaredMethod("internalGenerateActions");
+        method.setAccessible(true);
+        method.invoke(sourceGenerator);
+
+        Path firstActionSource = generatedPath(FirstActionContainer.SCOPE,
+                FirstActionContainer.SharedThingActions.class);
+        Path secondActionSource = generatedPath(SecondActionContainer.SCOPE,
+                SecondActionContainer.SharedThingActions.class);
+        Path factorySource = tempDir
+                .resolve(SourceWriter.getPackageName(SourceGenerator.GENERATED).replace('.', File.separatorChar))
+                .resolve("Actions.java");
+        String firstActionType = SourceWriter.getPackageName(SourceGenerator.GENERATED, FirstActionContainer.SCOPE)
+                + ".SharedThingActions";
+        String secondActionType = SourceWriter.getPackageName(SourceGenerator.GENERATED, SecondActionContainer.SCOPE)
+                + ".SharedThingActions";
+        String factory = Files.readString(factorySource);
+        assertTrue(factory.contains("public " + firstActionType + " getFirstscope_SharedThingActions(String thingUID)"),
+                "The first factory must use its action's qualified type:\n" + factory);
+        assertTrue(
+                factory.contains("public " + secondActionType + " getSecondscope_SharedThingActions(String thingUID)"),
+                "The second factory must use its action's qualified type:\n" + factory);
+        assertFalse(factory.contains("import " + firstActionType + ";"),
+                "The factory must not import action types by their potentially ambiguous names:\n" + factory);
+        assertFalse(factory.contains("import " + secondActionType + ";"),
+                "The factory must not import action types by their potentially ambiguous names:\n" + factory);
+
+        Path compiledClasses = tempDir.resolve("compiled");
+        GeneratedSourceCompiler.compile(List.of(firstActionSource, secondActionSource, factorySource), compiledClasses);
+        String actionsClassName = SourceWriter.getPackageName(SourceGenerator.GENERATED) + ".Actions";
+        try (URLClassLoader classLoader = new URLClassLoader(new URL[] { compiledClasses.toUri().toURL() },
+                getClass().getClassLoader())) {
+            Class<?> actionsClass = classLoader.loadClass(actionsClassName);
+            List<String> lookups = new ArrayList<>();
+            ScriptThingActions scriptActions = (scope, thingUID) -> {
+                lookups.add(scope + ":" + thingUID);
+                return switch (scope) {
+                    case FirstActionContainer.SCOPE -> firstActions;
+                    case SecondActionContainer.SCOPE -> secondActions;
+                    default -> throw new AssertionError("Unexpected action scope: " + scope);
+                };
+            };
+            Object actionsFactory = requireNonNullResult(
+                    actionsClass.getConstructor(ScriptThingActions.class).newInstance(scriptActions));
+
+            Object firstWrapper = requireNonNullResult(actionsClass
+                    .getMethod("getFirstscope_SharedThingActions", String.class).invoke(actionsFactory, "first-uid"));
+            Object secondWrapper = requireNonNullResult(actionsClass
+                    .getMethod("getSecondscope_SharedThingActions", String.class).invoke(actionsFactory, "second-uid"));
+
+            assertEquals(SourceWriter.getPackageName(SourceGenerator.GENERATED, FirstActionContainer.SCOPE)
+                    + ".SharedThingActions", firstWrapper.getClass().getName());
+            assertEquals(SourceWriter.getPackageName(SourceGenerator.GENERATED, SecondActionContainer.SCOPE)
+                    + ".SharedThingActions", secondWrapper.getClass().getName());
+            assertEquals(List.of("firstscope:first-uid", "secondscope:second-uid"), lookups);
+        }
     }
 
     @Test
@@ -391,6 +462,44 @@ public class SourceGeneratorTest {
         @Override
         public @Nullable ThingHandler getThingHandler() {
             return null;
+        }
+    }
+
+    public static class FirstActionContainer {
+
+        static final String SCOPE = "firstscope";
+
+        @ThingActionsScope(name = SCOPE)
+        public static class SharedThingActions implements ThingActions {
+
+            @Override
+            public void setThingHandler(ThingHandler handler) {
+                // nothing to do
+            }
+
+            @Override
+            public @Nullable ThingHandler getThingHandler() {
+                return null;
+            }
+        }
+    }
+
+    public static class SecondActionContainer {
+
+        static final String SCOPE = "secondscope";
+
+        @ThingActionsScope(name = SCOPE)
+        public static class SharedThingActions implements ThingActions {
+
+            @Override
+            public void setThingHandler(ThingHandler handler) {
+                // nothing to do
+            }
+
+            @Override
+            public @Nullable ThingHandler getThingHandler() {
+                return null;
+            }
         }
     }
 
