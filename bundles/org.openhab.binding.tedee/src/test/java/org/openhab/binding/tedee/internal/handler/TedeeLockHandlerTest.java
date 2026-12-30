@@ -36,7 +36,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -728,14 +727,14 @@ class TedeeLockHandlerTest {
     }
 
     @Test
-    void shouldCreatePinWithDateInputs() throws Exception {
+    void shouldCreatePinWithAccessWindowAndRejectUnusableLimits() throws Exception {
         TestableTedeeLockHandler testHandler = pinTestHandler(mock(TedeeBridgeHandler.class));
         TedeeLockActions actions = new TedeeLockActions();
         actions.setThingHandler(testHandler);
         ArgumentCaptor<JsonObject> request = ArgumentCaptor.forClass(JsonObject.class);
 
-        assertEquals(TedeeLockHandler.PIN_CREATED, actions.createPinWithAccessWindow("918273", "Cleaner",
-                LocalDateTime.of(2025, 5, 28, 2, 0), null, "08:00", null, "1,2,5"));
+        assertEquals(TedeeLockHandler.PIN_CREATED,
+                actions.createPin("918273", "Cleaner", "2025-05-28T02:00", " ", "08:00", null, "1,2,5"));
 
         verify(pinSession).createPin(anyInt(), request.capture());
         JsonObject sent = request.getValue();
@@ -743,9 +742,13 @@ class TedeeLockHandlerTest {
         assertFalse(sent.has("endDate"));
         assertEquals(28800, sent.get("dayStartTime").getAsInt());
         assertFalse(sent.has("dayEndTime"));
-        // An unusable time must be reported instead of creating a PIN without the limit.
+        // An unusable limit must be reported instead of creating a PIN without it.
+        assertEquals("ERROR: invalid PIN request: startDate must be an ISO-8601 date-time such as 2026-01-01T08:00",
+                actions.createPin("918273", "Cleaner", "28.05.2025", null, null, null, null));
+        assertEquals("ERROR: invalid PIN request: endDate must be an ISO-8601 date-time such as 2026-01-01T08:00",
+                actions.createPin("918273", "Cleaner", null, "2025-05-28", null, null, null));
         assertEquals("ERROR: invalid PIN request: dayStartTime must be a time of day such as 08:00",
-                actions.createPinWithAccessWindow("918273", "Cleaner", null, null, "8:00", null, null));
+                actions.createPin("918273", "Cleaner", null, null, "8:00", null, null));
         verify(pinSession).createPin(anyInt(), any());
         testHandler.dispose();
     }

@@ -12,11 +12,8 @@
  */
 package org.openhab.binding.tedee.internal.handler;
 
-import java.time.LocalDateTime;
-
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
-import org.openhab.core.automation.Visibility;
 import org.openhab.core.automation.annotation.ActionInput;
 import org.openhab.core.automation.annotation.ActionOutput;
 import org.openhab.core.automation.annotation.RuleAction;
@@ -34,7 +31,7 @@ import org.osgi.service.component.annotations.ServiceScope;
  * the event bus and recorded in the event log.
  *
  * @author Alexander Goll - Initial contribution
- * @author Alexander Goll - PIN list and deletion, date inputs
+ * @author Alexander Goll - PIN list and deletion
  */
 @Component(scope = ServiceScope.PROTOTYPE, service = TedeeLockActions.class)
 @ThingActionsScope(name = "tedee")
@@ -72,6 +69,10 @@ public class TedeeLockActions implements ThingActions {
     /**
      * Creates a PIN that is only valid within an access window. Omitted or empty values are not limited.
      *
+     * <p>
+     * The dates and times are text on purpose: openHAB drops typed inputs that it cannot parse, which would silently
+     * create a PIN without that limit. The handler reports them as an error instead.
+     *
      * @param pin the PIN, 5 to 8 digits
      * @param alias the name of the PIN
      * @param startDate the ISO-8601 start of the validity, such as {@code 2026-01-01T08:00}
@@ -81,7 +82,7 @@ public class TedeeLockActions implements ThingActions {
      * @param weekdays the comma-separated day numbers from 1 (Monday) to 7 (Sunday), such as {@code 1,2,5}
      * @return {@code CREATED}, or a message starting with {@code ERROR:} that gives the reason
      */
-    @RuleAction(label = "@text/action.create-pin-window-text.label", description = "@text/action.create-pin-window-text.description", visibility = Visibility.EXPERT)
+    @RuleAction(label = "@text/action.create-pin-window.label", description = "@text/action.create-pin-window.description")
     public @ActionOutput(label = "@text/action.create-pin.output.label", type = "java.lang.String") String createPin(
             @ActionInput(name = "pin", label = "@text/action.create-pin.pin.label", description = "@text/action.create-pin.pin.description", required = true) @Nullable String pin,
             @ActionInput(name = "alias", label = "@text/action.create-pin.alias.label", description = "@text/action.create-pin.alias.description") @Nullable String alias,
@@ -95,35 +96,6 @@ public class TedeeLockActions implements ThingActions {
             return HANDLER_UNAVAILABLE;
         }
         return lockHandler.createPin(pin, alias, startDate, endDate, dayStartTime, dayEndTime, weekdays);
-    }
-
-    /**
-     * Creates a PIN that is only valid within an access window. Unlike the text variant, its input types let the UI
-     * offer date pickers. Omitted values are not limited.
-     *
-     * <p>
-     * The daily times remain text: openHAB drops typed inputs that it cannot parse, such as {@code 8:00}, which would
-     * silently create a PIN without that limit.
-     *
-     * @param pin the PIN, 5 to 8 digits
-     * @param alias the name of the PIN
-     * @param startDate the start of the validity in the openHAB time zone
-     * @param endDate the end of the validity in the openHAB time zone
-     * @param dayStartTime the daily start time
-     * @param dayEndTime the daily end time
-     * @param weekdays the comma-separated day numbers from 1 (Monday) to 7 (Sunday), such as {@code 1,2,5}
-     * @return {@code CREATED}, or a message starting with {@code ERROR:} that gives the reason
-     */
-    @RuleAction(label = "@text/action.create-pin-window.label", description = "@text/action.create-pin-window.description")
-    public @ActionOutput(label = "@text/action.create-pin.output.label", type = "java.lang.String") String createPinWithAccessWindow(
-            @ActionInput(name = "pin", label = "@text/action.create-pin.pin.label", description = "@text/action.create-pin.pin.description", required = true) @Nullable String pin,
-            @ActionInput(name = "alias", label = "@text/action.create-pin.alias.label", description = "@text/action.create-pin.alias.description") @Nullable String alias,
-            @ActionInput(name = "startDate", label = "@text/action.create-pin.start-date.label", description = "@text/action.create-pin-window.start-date.description") @Nullable LocalDateTime startDate,
-            @ActionInput(name = "endDate", label = "@text/action.create-pin.end-date.label", description = "@text/action.create-pin-window.end-date.description") @Nullable LocalDateTime endDate,
-            @ActionInput(name = "dayStartTime", label = "@text/action.create-pin.day-start-time.label", description = "@text/action.create-pin.day-start-time.description") @Nullable String dayStartTime,
-            @ActionInput(name = "dayEndTime", label = "@text/action.create-pin.day-end-time.label", description = "@text/action.create-pin.day-end-time.description") @Nullable String dayEndTime,
-            @ActionInput(name = "weekdays", label = "@text/action.create-pin.weekdays.label", description = "@text/action.create-pin.weekdays.description") @Nullable String weekdays) {
-        return createPin(pin, alias, text(startDate), text(endDate), dayStartTime, dayEndTime, weekdays);
     }
 
     /**
@@ -149,10 +121,6 @@ public class TedeeLockActions implements ThingActions {
             @ActionInput(name = "pinId", label = "@text/action.delete-pin.pin-id.label", description = "@text/action.delete-pin.pin-id.description", required = true) @Nullable Integer pinId) {
         TedeeLockHandler lockHandler = handler;
         return lockHandler == null ? HANDLER_UNAVAILABLE : lockHandler.deletePin(pinId);
-    }
-
-    private static @Nullable String text(@Nullable LocalDateTime value) {
-        return value == null ? null : value.toString();
     }
 
     /**

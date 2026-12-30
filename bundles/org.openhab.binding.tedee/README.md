@@ -137,7 +137,7 @@ The keypad is paired with a lock in Tedee app or webportal; it can not be config
 
 The Lock Thing provides Thing actions to create, list and delete PINs.
 In the UI, open the Lock Thing and select an entry in its "Actions" section.
-A PIN can be created with or without an access window; the form with the access window offers date pickers, and the daily times are entered such as `08:00`.
+A PIN can be created with or without an access window; in the form with the access window, enter dates such as `2026-01-01T08:00` and daily times such as `08:00`.
 
 | Action                                  | Result                                                                      |
 |-----------------------------------------|-----------------------------------------------------------------------------|
@@ -212,7 +212,6 @@ const result = tedee.createPin("827364", "Cleaner");
 ```
 
 In the rule editor of the UI, the actions are available as Thing actions of the Lock.
-There, the access window is also available with date inputs instead of text (`createPinWithAccessWindow`).
 
 A PIN written into a rule, a script or the action input of a UI rule is stored in plaintext in that rule.
 Restrict access to the rule files and the openHAB configuration accordingly, or pass the PIN in from another source instead of writing it into the rule.

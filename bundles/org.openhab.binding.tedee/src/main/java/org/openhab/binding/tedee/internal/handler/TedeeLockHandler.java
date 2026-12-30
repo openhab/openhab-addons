@@ -57,7 +57,8 @@ import com.google.gson.JsonObject;
  * and applying updates received through webhooks.
  *
  * @author Alex Goll - Initial contribution
- * @author Alexander Goll - PIN creation support, PIN list and deletion, configurable unlock mode
+ * @author Alexander Goll - PIN creation support
+ * @author Alexander Goll - PIN list and deletion, configurable unlock mode
  */
 @NonNullByDefault
 public class TedeeLockHandler extends BaseThingHandler {
