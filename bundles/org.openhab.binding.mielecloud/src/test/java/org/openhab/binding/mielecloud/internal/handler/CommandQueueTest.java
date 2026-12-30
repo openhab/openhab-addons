@@ -119,6 +119,7 @@ public class CommandQueueTest {
         // then:
         assertEquals(List.of("slow", "new"), sent);
         assertEquals(1, errors.size());
+        assertInstanceOf(CommandExpiredException.class, errors.get(0));
     }
 
     @Test

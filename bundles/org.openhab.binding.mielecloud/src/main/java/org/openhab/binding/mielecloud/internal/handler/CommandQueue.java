@@ -81,7 +81,7 @@ final class CommandQueue {
             }
         }
         if (clock.getAsLong() > command.deadline) {
-            command.onError.accept(new TooManyRequestsException("The command could not be sent in time.", null));
+            command.onError.accept(new CommandExpiredException("The command could not be sent in time."));
             sendNext(command);
             return;
         }
