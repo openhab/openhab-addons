@@ -30,8 +30,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
@@ -443,11 +446,86 @@ class TestAccessoryEndpointSelection {
         listener.accept(new HomekitEndpoint("127.0.0.1:3", "fake.local:3"));
         assertTrue(scheduled.isEmpty(), "the configured address takes precedence");
 
-        Field failedEndpoint = HomekitBaseAccessoryHandler.class.getDeclaredField("failedEndpoint");
-        failedEndpoint.setAccessible(true);
-        failedEndpoint.set(handler, configured);
+        endpointFailed(handler, configured);
         listener.accept(new HomekitEndpoint("127.0.0.1:4", "fake.local:4"));
         assertEquals(List.of(2L), delays, "reconnect to the announced address once the configured one failed");
+    }
+
+    @Test
+    void everyAnnouncedEndpointIsTriedBeforeTheConfiguredOneAgain() throws Exception {
+        HomekitEndpoint configured = new HomekitEndpoint("127.0.0.1:1", "");
+        HomekitEndpoint first = new HomekitEndpoint("127.0.0.1:2", "fake.local:2");
+        HomekitEndpoint second = new HomekitEndpoint("127.0.0.1:3", "fake.local:3");
+        List<HomekitEndpoint> candidates = List.of(first, second);
+        Set<HomekitEndpoint> failed = new HashSet<>();
+        // offers the announced endpoints in turn, as the participant does
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenAnswer(invocation -> {
+            HomekitEndpoint lastFailed = invocation.getArgument(1);
+            if (lastFailed != null && candidates.contains(lastFailed)) {
+                failed.add(lastFailed);
+            }
+            if (failed.containsAll(candidates)) {
+                failed.clear();
+                failed.add(Objects.requireNonNull(lastFailed));
+            }
+            return candidates.stream().filter(e -> !failed.contains(e)).findFirst().orElseThrow();
+        });
+        TestHandler handler = createHandler(config(configured.ipAddress()));
+        handler.initialize();
+
+        List<HomekitEndpoint> tried = new ArrayList<>();
+        for (int i = 0; i < 6; i++) {
+            HomekitEndpoint endpoint = Objects.requireNonNull(checkedEndpoint(handler));
+            tried.add(endpoint);
+            endpointFailed(handler, endpoint);
+        }
+
+        assertEquals(List.of(configured, first, second, configured, first, second), tried);
+    }
+
+    @Test
+    void theConfiguredEndpointIsTriedFirstAgainAfterASuccess() throws Exception {
+        HomekitEndpoint configured = new HomekitEndpoint("127.0.0.1:1", "");
+        HomekitEndpoint announced = new HomekitEndpoint("127.0.0.1:2", "fake.local:2");
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any())).thenReturn(announced);
+        TestHandler handler = createHandler(config(configured.ipAddress()));
+        handler.initialize();
+
+        endpointFailed(handler, configured);
+        assertEquals(announced, checkedEndpoint(handler));
+        Method succeeded = HomekitBaseAccessoryHandler.class.getDeclaredMethod("endpointSucceeded");
+        succeeded.setAccessible(true);
+        succeeded.invoke(handler);
+
+        assertEquals(configured, checkedEndpoint(handler));
+    }
+
+    @Test
+    void aNewlyConfiguredAddressIsTriedFirst() throws Exception {
+        HomekitEndpoint configured = new HomekitEndpoint("127.0.0.1:1", "");
+        when(participant.lookupEndpoint(eq(UNIQUE_ID), any()))
+                .thenReturn(new HomekitEndpoint("127.0.0.1:2", "fake.local:2"));
+        TestHandler handler = createHandler(config(configured.ipAddress()));
+        handler.initialize();
+        endpointFailed(handler, configured);
+
+        handler.thingUpdated(ThingBuilder.create(THING_TYPE_ACCESSORY, new ThingUID(THING_TYPE_ACCESSORY, "test"))
+                .withConfiguration(config("127.0.0.1:4")).build());
+
+        assertEquals(new HomekitEndpoint("127.0.0.1:4", ""), checkedEndpoint(handler));
+    }
+
+    private static @Nullable HomekitEndpoint checkedEndpoint(TestHandler handler) throws Exception {
+        Method checked = HomekitBaseAccessoryHandler.class.getDeclaredMethod("checkedEndpoint", String.class,
+                boolean.class);
+        checked.setAccessible(true);
+        return (HomekitEndpoint) checked.invoke(handler, UNIQUE_ID, true);
+    }
+
+    private static void endpointFailed(TestHandler handler, @Nullable HomekitEndpoint endpoint) throws Exception {
+        Method failed = HomekitBaseAccessoryHandler.class.getDeclaredMethod("endpointFailed", HomekitEndpoint.class);
+        failed.setAccessible(true);
+        failed.invoke(handler, endpoint);
     }
 
     @Test

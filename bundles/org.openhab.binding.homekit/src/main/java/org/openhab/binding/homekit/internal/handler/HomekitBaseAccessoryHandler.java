@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -164,6 +165,11 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                                   // connectionWorkLock
     // the endpoint of the last failed attempt; only written with connectionWorkLock held
     private volatile @Nullable HomekitEndpoint failedEndpoint;
+    // the configured endpoint, if it failed; the endpoints announced via mDNS are then tried until each of them failed
+    // too; only written with connectionWorkLock held
+    private volatile @Nullable HomekitEndpoint failedConfiguredEndpoint;
+    // the announced endpoints that failed since the configured endpoint did; guarded by connectionWorkLock
+    private final Set<HomekitEndpoint> failedAnnouncedEndpoints = new HashSet<>();
     private @Nullable ScheduledFuture<?> fetchAfterUpgradeTask;
 
     /**
@@ -418,7 +424,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             if (announced.equals(current)) {
                 return;
             }
-            if (current != null && current.equals(configuredEndpoint()) && !current.equals(failedEndpoint)) {
+            if (current != null && current.equals(configuredEndpoint()) && !current.equals(failedConfiguredEndpoint)) {
                 return; // the configured address is in use and has not failed; it takes precedence
             }
             logger.debug("{} accessory announced at {}; reconnecting", thing.getUID(), announced.ipAddress());
@@ -508,7 +514,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
 
         // create new transport
         if (checkedCreateIpTransport(endpoint) == null) {
-            failedEndpoint = endpoint;
+            endpointFailed(endpoint);
             return false; // transport creation failed
         }
 
@@ -534,7 +540,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             throttler.reset();
 
             logger.debug("{} restored pairing was verified", thing.getUID());
-            failedEndpoint = null;
+            endpointSucceeded();
             int upgradeLifecycle = attemptLifecycle;
             synchronized (connectionLock) {
                 if (active) {
@@ -558,7 +564,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             except = e;
         }
         logger.debug("{} restored pairing was not verified", thing.getUID(), except);
-        failedEndpoint = endpoint;
+        endpointFailed(endpoint);
         sessionUpgradeInProgress.set(false);
         scheduleConnectionAttempt();
         updateStatus(detail, THING_STATUS_FMT.formatted("error.pairing-verification-failed", except.getMessage()));
@@ -696,9 +702,9 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
     /**
      * Returns the endpoint to connect to. A configured IP address takes precedence, so that the user can pin the
      * accessory to a fixed address. The address announced via mDNS for the accessory's unique id is used if no IP
-     * address is configured, or if the last attempt with the configured address failed, because accessories may
-     * change their address and port when they restart. If mDNS does not find the accessory either, the configured
-     * address is tried again.
+     * address is configured, or once the configured address failed, because accessories may change their address and
+     * port when they restart. The announced addresses are then tried in turn, and the configured address is tried
+     * again only after each of them failed too, or if mDNS does not find the accessory.
      * <p>
      * An invalid configured address or host header is a configuration error. Otherwise sets {@link #isConfigured} to
      * true, so that an accessory that is not found is retried: mDNS may find it later.
@@ -723,7 +729,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             configured = new HomekitEndpoint(ip, hostName);
         }
         isConfigured = true;
-        if (configured != null && !configured.equals(failedEndpoint)) {
+        if (configured != null && !configured.equals(failedConfiguredEndpoint)) {
             return configured;
         }
         HomekitEndpoint announced = lookup ? null : discoveryParticipant.getEndpoint(uniqueId);
@@ -734,14 +740,20 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             }
         }
         if (announced != null) {
-            if (configured != null) {
+            if (configured == null) {
+                return announced;
+            }
+            if (!announced.equals(configured) && !failedAnnouncedEndpoints.contains(announced)) {
                 logger.debug("{} configured address {} failed; trying {} announced via mDNS", thing.getUID(),
                         configured.ipAddress(), announced.ipAddress());
+                return announced;
             }
-            return announced;
+            // mDNS offers an address that failed already, so each announced address failed; start another round
         }
         if (configured != null) {
-            return configured; // not found via mDNS; retry the configured address
+            failedConfiguredEndpoint = null;
+            failedAnnouncedEndpoints.clear();
+            return configured; // retry the configured address
         }
         logger.debug("{} accessory {} not found via mDNS and no IP address configured", thing.getUID(), uniqueId);
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/error.accessory-not-found");
@@ -763,6 +775,26 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
         }
         HomekitEndpoint endpoint = transportEndpoint;
         return endpoint != null ? endpoint.ipAddress() : null;
+    }
+
+    /**
+     * Records that connecting to the endpoint failed. A failure of the configured endpoint is kept apart from those of
+     * announced endpoints, so that every announced endpoint is tried before the configured one is tried again.
+     */
+    private void endpointFailed(HomekitEndpoint endpoint) {
+        failedEndpoint = endpoint;
+        if (endpoint.equals(configuredEndpoint())) {
+            failedConfiguredEndpoint = endpoint;
+            failedAnnouncedEndpoints.clear();
+        } else if (failedConfiguredEndpoint != null) {
+            failedAnnouncedEndpoints.add(endpoint);
+        }
+    }
+
+    private void endpointSucceeded() {
+        failedEndpoint = null;
+        failedConfiguredEndpoint = null;
+        failedAnnouncedEndpoints.clear();
     }
 
     /**
@@ -902,11 +934,11 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             if (isStale()) {
                 return ACTION_RESULT_ERROR_FORMAT.formatted("no transport");
             }
-            failedEndpoint = endpoint;
+            endpointFailed(endpoint);
             HomekitEndpoint other = checkedEndpoint(uniqueId, true);
             if (other == null || other.equals(endpoint) || checkedCreateIpTransport(other) == null) {
                 if (other != null && !isStale()) {
-                    failedEndpoint = other;
+                    endpointFailed(other);
                 }
                 return ACTION_RESULT_ERROR_FORMAT.formatted("no transport");
             }
