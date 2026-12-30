@@ -5,14 +5,11 @@ Sensors are connected through the X-Sense SBS50 Base Station, which links the ba
 
 ## Scope and Cloud Usage
 
-Communication is therefore performed through the X-Sense cloud services using the credentials of your X-Sense account.
-The binding polls the device inventory via the cloud REST API: homes, base stations and sensors, their names, models, rooms and the online state of the base stations.
+The binding polls the X-Sense cloud over HTTPS, using the credentials of your X-Sense account, for the device inventory: homes, base stations and sensors with their names, models, rooms and the online state of the base stations.
 Alarm states and sensor values (smoke/water alarm, battery, signal strength) are not part of this inventory; they will be added together with the cloud's real-time (MQTT) interface in a follow-up release.
-All cloud communication uses HTTPS.
 The local MQTT output of the SBS50 base station is not used yet; a future version may combine it with the cloud.
 
-The binding maps the X-Sense cloud data model to a four level thing hierarchy: `account` → `home` → `station` → sensor.
-Multiple accounts, multiple homes per account, multiple base stations per home and multiple sensors per station are supported.
+Things are organized as `account` → `home` → `station` → sensor, with any number of each.
 
 ## Getting Started
 
@@ -43,48 +40,25 @@ Account things inherit this value unless they configure their own interval.
 | xsense:smoke   | Thing  | Smoke detector (e.g. XS01-M, XS0B-MR, XS0D-MR)     |
 | xsense:water   | Thing  | Water leak detector (e.g. SWS51, SWS54)            |
 
-Additional sensor types (CO, heat, thermo-hygrometer, security accessories) are recognized by the cloud API but not yet exposed as things; they will be added in a follow-up release.
+Additional sensor types (CO, heat, thermo-hygrometer, security accessories) are recognized by the cloud API but not yet exposed as things.
 
 ## Discovery
 
-Discovery imports the whole account tree progressively, starting automatically as soon as the `account` bridge goes online (or manually via a scan):
-
-1. Once the `account` bridge is online, all homes of the account appear in the inbox.
-1. Once a `home` thing has been added, its base stations and their attached sensors appear.
-   Add a `station` before its sensors, since the sensors use the station as their bridge.
-
-Each inventory poll re-publishes all levels whose parent thing already exists, so after approving a thing the next level appears within seconds without a manual rescan.
+Discovery imports the account tree level by level, starting automatically as soon as the `account` bridge goes online (or manually via a scan).
+First the homes appear in the inbox; once a `home` has been added, its base stations and sensors follow.
+Add a `station` before its sensors, since it is their bridge.
 Unsupported device models are logged on debug level, please report them so support can be added.
 
 ## Thing Configuration
 
-### `account` Bridge Configuration
-
-| Name            | Type    | Description                                                   | Default         | Required | Advanced |
-|-----------------|---------|---------------------------------------------------------------|-----------------|----------|----------|
-| email           | text    | Email address of your X-Sense account                         | N/A             | yes      | no       |
-| password        | text    | Password of your X-Sense account                              | N/A             | yes      | no       |
-| refreshInterval | integer | Interval in seconds for polling the device inventory (min 30) | binding default | no       | yes      |
-
-### `home` Bridge Configuration
-
-| Name    | Type | Description                                 | Default | Required | Advanced |
-|---------|------|---------------------------------------------|---------|----------|----------|
-| houseId | text | Identifier of the home in the X-Sense cloud | N/A     | yes      | no       |
-
-### `station` Bridge Configuration
-
-| Name      | Type | Description                       | Default | Required | Advanced |
-|-----------|------|-----------------------------------|---------|----------|----------|
-| stationSn | text | Serial number of the base station | N/A     | yes      | no       |
-
-### Sensor Thing Configuration
-
-All sensor things (`smoke`, `water`) share the same configuration:
-
-| Name     | Type | Description                 | Default | Required | Advanced |
-|----------|------|-----------------------------|---------|----------|----------|
-| deviceSn | text | Serial number of the sensor | N/A     | yes      | no       |
+| Thing            | Name            | Type    | Description                                                   | Default         | Required | Advanced |
+|------------------|-----------------|---------|---------------------------------------------------------------|-----------------|----------|----------|
+| `account`        | email           | text    | Email address of your X-Sense account                         | N/A             | yes      | no       |
+| `account`        | password        | text    | Password of your X-Sense account                              | N/A             | yes      | no       |
+| `account`        | refreshInterval | integer | Interval in seconds for polling the device inventory (min 30) | binding default | no       | yes      |
+| `home`           | houseId         | text    | Identifier of the home in the X-Sense cloud                   | N/A             | yes      | no       |
+| `station`        | stationSn       | text    | Serial number of the base station                             | N/A             | yes      | no       |
+| `smoke`, `water` | deviceSn        | text    | Serial number of the sensor                                   | N/A             | yes      | no       |
 
 ### Full Example (`.things` file)
 
