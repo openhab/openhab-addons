@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -36,6 +35,7 @@ import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler.Inventor
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
+import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
@@ -71,8 +71,8 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
     // The home and station UIDs results were published for, needed to remove these results again
     private final Set<ThingUID> publishedBridges = ConcurrentHashMap.newKeySet();
-    private final AtomicBoolean scanRequested = new AtomicBoolean();
     private volatile boolean backgroundDiscoveryActive;
+    private volatile boolean disposed;
 
     public XSenseCloudDiscoveryService() {
         super(XSenseAccountHandler.class, DISCOVERABLE_THING_TYPES, SCAN_TIMEOUT_SEC, true);
@@ -91,6 +91,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
     @Override
     public void initialize() {
+        disposed = false;
         // Registered as a lambda (not "this") so this @Component class doesn't itself implement
         // CloudDataListener - openHAB core's BaseThingHandlerFactory would otherwise try to
         // register this ThingHandlerService as an OSGi service under that unrelated interface too
@@ -102,12 +103,16 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
     @Override
     public void dispose() {
+        disposed = true;
         super.dispose();
         thingHandler.setCloudDataListener(null);
+        removePublishedResults();
+    }
+
+    private void removePublishedResults() {
         Instant now = Instant.now();
         removeOlderResults(now, thingHandler.getThing().getUID());
         publishedBridges.forEach(bridgeUID -> removeOlderResults(now, bridgeUID));
-        publishedBridges.clear();
     }
 
     @Override
@@ -123,14 +128,24 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
     @Override
     protected void startScan() {
         // Core calls this on the thread that requested the scan, so it must not wait for the cloud.
-        // The results are published by the listener once the refresh has completed.
-        scanRequested.set(true);
-        thingHandler.requestRefresh();
+        // The results are published by the listener once the refresh has completed, also when that
+        // takes longer than the scan timeout.
+        thingHandler.requestScan();
     }
 
-    private void onCloudDataChanged() {
-        if (scanRequested.getAndSet(false) || backgroundDiscoveryActive) {
+    private void onCloudDataChanged(boolean scanRequested) {
+        if (scanRequested || backgroundDiscoveryActive) {
             publishResults();
+            if (disposed) {
+                // Disposed while publishing, so results may have been added after they were removed
+                removePublishedResults();
+            }
+        }
+    }
+
+    private void publish(DiscoveryResult result) {
+        if (!disposed) {
+            thingDiscovered(result);
         }
     }
 
@@ -182,7 +197,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         ThingUID homeUID = new ThingUID(THING_TYPE_HOME, accountUID, toUidSegment(houseId));
         String label = "@text/discovery.home.label [ \"%s\" ]"
                 .formatted(XSenseDtoUtil.toTextArgument(houseName, houseId));
-        thingDiscovered(DiscoveryResultBuilder.create(homeUID).withBridge(accountUID).withLabel(label)
+        publish(DiscoveryResultBuilder.create(homeUID).withBridge(accountUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(CONFIG_HOUSE_ID).build());
     }
 
@@ -216,11 +231,10 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         String modelId = XSenseDtoUtil.toTextArgument(category, STATION_TYPE_SBS50);
         String label = "@text/discovery.station.label [ \"%s\", \"%s\", \"%s\" ]".formatted(homeName,
                 XSenseDtoUtil.toTextArgument(stationName, stationSn), modelId);
-        thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
-                .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
-
         publishedBridges.add(homeUID);
         publishedBridges.add(stationUID);
+        publish(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
+                .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
         publishDevices(homeName, station, stationUID);
     }
 
@@ -259,10 +273,9 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
             String deviceName = device.deviceName;
             String label = "@text/discovery.device.label [ \"%s\", \"%s\", \"%s\" ]".formatted(homeName,
                     XSenseDtoUtil.toTextArgument(deviceName, deviceSn), deviceType);
-            thingDiscovered(
-                    DiscoveryResultBuilder.create(new ThingUID(thingTypeUID, stationUID, toUidSegment(deviceSn)))
-                            .withBridge(stationUID).withLabel(label).withProperties(properties)
-                            .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
+            publish(DiscoveryResultBuilder.create(new ThingUID(thingTypeUID, stationUID, toUidSegment(deviceSn)))
+                    .withBridge(stationUID).withLabel(label).withProperties(properties)
+                    .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
         }
     }
 

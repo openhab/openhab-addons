@@ -64,7 +64,12 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      * Listener notified after each successful inventory refresh (used by the discovery service).
      */
     public interface CloudDataListener {
-        void onCloudDataChanged();
+        /**
+         * Called after a successful inventory refresh.
+         *
+         * @param scanRequested whether this refresh started after a not yet answered {@link #requestScan()}
+         */
+        void onCloudDataChanged(boolean scanRequested);
     }
 
     /**
@@ -94,6 +99,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     private volatile boolean disposed;
     // Coalesces refresh requests, e.g. from many child things initializing at the same time
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
+    // Taken over by the next refresh that starts, so a refresh already running never answers a scan
+    private final AtomicBoolean scanPending = new AtomicBoolean();
     private volatile @Nullable ScheduledFuture<?> pollJob;
     private volatile @Nullable ScheduledFuture<?> reconnectJob;
     private volatile @Nullable CloudDataListener cloudDataListener;
@@ -114,9 +121,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
 
     @Override
     public void initialize() {
-        disposed = false;
-        config = getConfigAs(XSenseAccountConfiguration.class);
+        // Replaced before the disposed flag is reset, so a request still running for the previous
+        // configuration is always recognized as outdated
         apiClient = new XSenseApiClient(httpClient);
+        config = getConfigAs(XSenseAccountConfiguration.class);
+        disposed = false;
         if (config.email.isBlank() || config.password.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-credentials");
             return;
@@ -198,8 +207,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Triggers an inventory refresh in the background, e.g. on child initialization or for a
-     * discovery scan. The {@link CloudDataListener} is notified when the refresh was successful.
+     * Triggers an inventory refresh in the background, e.g. on child initialization. The
+     * {@link CloudDataListener} is notified when the refresh was successful.
      */
     public void requestRefresh() {
         if (refreshQueued.compareAndSet(false, true)) {
@@ -208,10 +217,27 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
+     * Triggers an inventory refresh for a discovery scan. The request is answered by the first
+     * refresh that starts afterwards and is dropped when that refresh fails.
+     */
+    public void requestScan() {
+        scanPending.set(true);
+        requestRefresh();
+    }
+
+    /**
+     * Returns whether the handler has been disposed or initialized again since the client was used.
+     */
+    private boolean isOutdated(XSenseApiClient client) {
+        return disposed || !client.equals(apiClient);
+    }
+
+    /**
      * Performs the Cognito login and, on success, starts inventory polling. On failure, either
      * gives up (bad credentials) or schedules a reconnect with exponential backoff.
      */
     private synchronized void connect() {
+        XSenseApiClient client = apiClient;
         if (disposed) {
             return;
         }
@@ -219,11 +245,14 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         try {
             logger.debug("{}: logging in", logId);
             // The retry delay is reset by the first successful poll, the cloud may still reject the new session
-            apiClient.login(config.email, config.password);
+            client.login(config.email, config.password);
+            if (isOutdated(client)) {
+                return;
+            }
             startPolling();
         } catch (XSenseApiException e) {
             logger.debug("{}: login failed: {}", logId, e.getMessage());
-            if (disposed) {
+            if (isOutdated(client)) {
                 return;
             }
             if (e.isAuthenticationFailure()) {
@@ -287,20 +316,22 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      */
     private synchronized void poll() {
         refreshQueued.set(false);
-        if (disposed || !apiClient.isLoggedIn()) {
+        boolean scanRequested = scanPending.getAndSet(false);
+        XSenseApiClient client = apiClient;
+        if (disposed || !client.isLoggedIn()) {
             // Initial login still pending or session lost, connect()/reconnect handles this case
             return;
         }
         String logId = logId();
         try {
-            List<House> newHouses = apiClient.getHouses();
+            List<House> newHouses = client.getHouses();
             logger.debug("{}: fetched {} house(s): {}", logId, newHouses.size(),
                     newHouses.stream().map(h -> h.houseId).toList());
             Map<String, StationList> newStations = new HashMap<>();
             for (House house : newHouses) {
                 String houseId = house.houseId;
                 if (houseId != null && !houseId.isBlank()) {
-                    StationList stationList = apiClient.getStations(houseId);
+                    StationList stationList = client.getStations(houseId);
                     List<Station> stations = stationList.stations;
                     logger.debug("{}: house {}: fetched {} station(s): {}", logId, houseId,
                             stations != null ? stations.size() : 0,
@@ -308,7 +339,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                     newStations.put(houseId, stationList);
                 }
             }
-            if (disposed) {
+            if (isOutdated(client)) {
                 return;
             }
             inventory = new Inventory(List.copyOf(newHouses), Map.copyOf(newStations));
@@ -317,15 +348,15 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             notifyHomeHandlers();
             CloudDataListener listener = cloudDataListener;
             if (listener != null) {
-                listener.onCloudDataChanged();
+                listener.onCloudDataChanged(scanRequested);
             }
         } catch (XSenseApiException e) {
             logger.debug("{}: inventory poll failed: {}", logId, e.getMessage());
-            if (disposed) {
+            if (isOutdated(client)) {
                 return;
             }
             if (e.isAuthenticationFailure()) {
-                apiClient.logout();
+                client.logout();
                 stopJob(pollJob, false);
                 pollJob = null;
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,

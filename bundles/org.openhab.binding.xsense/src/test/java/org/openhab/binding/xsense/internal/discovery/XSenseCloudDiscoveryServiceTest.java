@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -55,11 +56,14 @@ public class XSenseCloudDiscoveryServiceTest {
     private final Bridge account = mock(Bridge.class);
     private final List<Thing> accountChildren = new ArrayList<>();
     private @Nullable CloudDataListener listener;
+    private Consumer<DiscoveryResult> onDiscovered = result -> {
+    };
 
     private final XSenseCloudDiscoveryService service = new XSenseCloudDiscoveryService() {
         @Override
         protected void thingDiscovered(DiscoveryResult discoveryResult) {
             results.add(discoveryResult);
+            onDiscovered.accept(discoveryResult);
         }
 
         @Override
@@ -77,9 +81,9 @@ public class XSenseCloudDiscoveryServiceTest {
         service.setThingHandler(accountHandler);
         doAnswer(invocation -> listener = invocation.getArgument(0)).when(accountHandler).setCloudDataListener(any());
         doAnswer(invocation -> {
-            cloudDataChanged();
+            cloudDataChanged(true);
             return null;
-        }).when(accountHandler).requestRefresh();
+        }).when(accountHandler).requestScan();
         service.initialize();
 
         Station station = station("SN1", device("D1", "XS01-M"), device("D2", "XX99-M"), device(null, "SWS51"));
@@ -183,10 +187,31 @@ public class XSenseCloudDiscoveryServiceTest {
         assertEquals(Set.of(ACCOUNT_UID, HOME_UID, STATION_UID), Set.copyOf(removedBridges));
     }
 
+    @Test
+    public void disposeWhilePublishingLeavesNoResultsBehind() {
+        addHomeThing("h1");
+        onDiscovered = result -> {
+            if (STATION_UID.equals(result.getThingUID())) {
+                service.dispose();
+                removedBridges.clear();
+            }
+        };
+
+        service.startScan();
+
+        // Nothing is published after the station and its result is removed once more
+        assertEquals(List.of(new ThingUID(THING_TYPE_HOME, ACCOUNT_UID, "h1"), STATION_UID), uids());
+        assertEquals(Set.of(ACCOUNT_UID, HOME_UID, STATION_UID), Set.copyOf(removedBridges));
+    }
+
     private void cloudDataChanged() {
+        cloudDataChanged(false);
+    }
+
+    private void cloudDataChanged(boolean scanRequested) {
         CloudDataListener listener = this.listener;
         assertNotNull(listener);
-        listener.onCloudDataChanged();
+        listener.onCloudDataChanged(scanRequested);
     }
 
     private Bridge addHomeThing(String houseId) {

@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.api.CloudResponses.*;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -128,7 +129,7 @@ public class XSenseAccountHandlerTest {
                 mock(TranslationProvider.class), mock(LocaleProvider.class));
         accountHandler.setCallback(callback);
         CountDownLatch incompletePolled = new CountDownLatch(1);
-        accountHandler.setCloudDataListener(() -> {
+        accountHandler.setCloudDataListener(scanRequested -> {
             if (incompletePolled.getCount() > 0) {
                 verify(homeHandler, never()).updateFromInventory(any(), any(), any());
                 incompletePolled.countDown();
@@ -222,6 +223,105 @@ public class XSenseAccountHandlerTest {
         verify(scheduler, times(2)).schedule(any(Runnable.class), eq(30L), any());
         // The jobs cancel themselves here and must not interrupt their own thread
         verify(job, never()).cancel(true);
+    }
+
+    @Test
+    public void scanIsAnsweredOnlyByARefreshStartedAfterwards() throws Exception {
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        ContentResponse challenge = response(CHALLENGE_OK);
+        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
+        ContentResponse valid = response(apiResponse("[]"));
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
+                any());
+        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
+        scheduledHandler.setCallback(callback);
+        List<Boolean> scans = new ArrayList<>();
+        scheduledHandler.setCloudDataListener(scans::add);
+        when(request.send()).thenReturn(clientInfo, challenge, tokens).thenAnswer(invocation -> {
+            scheduledHandler.requestScan();
+            return valid;
+        }).thenReturn(valid);
+        scheduledHandler.initialize();
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).execute(task.capture());
+        task.getValue().run();
+        ArgumentCaptor<Runnable> poll = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).scheduleWithFixedDelay(poll.capture(), anyLong(), anyLong(), any());
+
+        poll.getValue().run();
+        assertEquals(List.of(false), scans);
+
+        verify(scheduler, times(2)).execute(task.capture());
+        task.getValue().run();
+        poll.getValue().run();
+        assertEquals(List.of(false, true, false), scans);
+    }
+
+    @Test
+    public void scanIsDroppedWhenItsRefreshFails() throws Exception {
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        ContentResponse challenge = response(CHALLENGE_OK);
+        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
+        ContentResponse unexpected = response(apiResponse("[null]"));
+        ContentResponse valid = response(apiResponse("[]"));
+        when(request.send()).thenReturn(clientInfo, challenge, tokens, unexpected, valid);
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
+                any());
+        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
+        scheduledHandler.setCallback(callback);
+        List<Boolean> scans = new ArrayList<>();
+        scheduledHandler.setCloudDataListener(scans::add);
+        scheduledHandler.initialize();
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).execute(task.capture());
+        Runnable connect = task.getValue();
+
+        // Not logged in yet
+        scheduledHandler.requestScan();
+        verify(scheduler, times(2)).execute(task.capture());
+        Runnable refresh = task.getValue();
+        refresh.run();
+        connect.run();
+
+        scheduledHandler.requestScan();
+        refresh.run();
+        assertEquals(List.of(), scans);
+
+        refresh.run();
+        assertEquals(List.of(false), scans);
+    }
+
+    @Test
+    public void inventoryOfThePreviousConfigurationIsIgnored() throws Exception {
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        ContentResponse challenge = response(CHALLENGE_OK);
+        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
+        ContentResponse valid = response(apiResponse("[]"));
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
+                any());
+        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
+        scheduledHandler.setCallback(callback);
+        List<Boolean> scans = new ArrayList<>();
+        scheduledHandler.setCloudDataListener(scans::add);
+        when(request.send()).thenReturn(clientInfo, challenge, tokens).thenAnswer(invocation -> {
+            scheduledHandler.dispose();
+            scheduledHandler.initialize();
+            return valid;
+        });
+        scheduledHandler.initialize();
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).execute(task.capture());
+        task.getValue().run();
+        ArgumentCaptor<Runnable> poll = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).scheduleWithFixedDelay(poll.capture(), anyLong(), anyLong(), any());
+
+        poll.getValue().run();
+
+        assertEquals(List.of(), scans);
+        assertFalse(reached(ThingStatus.ONLINE, ThingStatusDetail.NONE));
     }
 
     @Test
