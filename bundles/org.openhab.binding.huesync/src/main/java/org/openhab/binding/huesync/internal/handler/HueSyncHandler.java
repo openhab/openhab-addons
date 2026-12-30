@@ -171,6 +171,7 @@ public class HueSyncHandler extends BaseThingHandler {
     private @Nullable HueSyncDevice deviceInfo = null;
     private @Nullable HueSyncDeviceConnection connection = null;
     private State lastIntensity = UnDefType.UNDEF;
+    private volatile State lastBrightness = UnDefType.UNDEF;
     private volatile boolean disposed = false;
 
     private final HttpClient httpClient;
@@ -330,11 +331,14 @@ public class HueSyncHandler extends BaseThingHandler {
                         || !HueSyncExecution.KNOWN_HDMI_SOURCES.contains(executionStatus.hdmiSource) ? UnDefType.UNDEF
                                 : new StringType(executionStatus.hdmiSource));
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS, new DecimalType(executionStatus.brightness));
+        State brightness = executionStatus.brightness >= 0 && executionStatus.brightness <= 200
+                ? new PercentType((int) Math.round(executionStatus.brightness / 2.0))
+                : UnDefType.UNDEF;
+        this.lastBrightness = brightness;
         if (executionStatus.syncActive == false) {
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, OnOffType.OFF);
         } else {
-            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER,
-                    new PercentType((int) Math.round(executionStatus.brightness / 2.0)));
+            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, brightness);
         }
 
         var game = executionStatus.game;
@@ -466,6 +470,7 @@ public class HueSyncHandler extends BaseThingHandler {
     public synchronized void initialize() {
         this.disposed = false;
         this.lastIntensity = UnDefType.UNDEF;
+        this.lastBrightness = UnDefType.UNDEF;
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.INTENSITY, this.lastIntensity);
 
         try {
@@ -522,10 +527,11 @@ public class HueSyncHandler extends BaseThingHandler {
             }
         } else if (channelId.equals(HueSyncConstants.CHANNELS.COMMANDS.SYNCACTIVE)) {
             if (command instanceof OnOffType onOffCommand) {
+                State dimmerState = onOffCommand == OnOffType.ON ? this.lastBrightness : OnOffType.OFF;
                 logger.debug(
                         "Since received {} command for channel {}, updating BRIGHTNESS_DIMMER channel state to {} as well.",
-                        onOffCommand.toFullString(), channelUID, onOffCommand.toFullString());
-                this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, onOffCommand);
+                        onOffCommand.toFullString(), channelUID, dimmerState);
+                this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, dimmerState);
             }
         }
     }
@@ -533,6 +539,7 @@ public class HueSyncHandler extends BaseThingHandler {
     @Override
     public synchronized void dispose() {
         this.disposed = true;
+        this.lastBrightness = UnDefType.UNDEF;
         super.dispose();
 
         try {

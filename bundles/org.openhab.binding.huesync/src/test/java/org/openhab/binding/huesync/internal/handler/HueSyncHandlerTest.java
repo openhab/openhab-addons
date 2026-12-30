@@ -61,6 +61,7 @@ import org.openhab.binding.huesync.internal.handler.tasks.HueSyncUpdateTaskResul
 import org.openhab.binding.huesync.internal.types.HueSyncExceptionHandler;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.library.types.DecimalType;
+import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
@@ -327,6 +328,54 @@ public class HueSyncHandlerTest {
     }
 
     @Test
+    @DisplayName("Sync commands publish the last polled brightness or UNDEF")
+    void syncCommandsPublishPolledBrightness() throws Exception {
+        HueSyncHandler h = Objects.requireNonNull(handler);
+        var thingUID = new ThingUID("huesync", "box", "test");
+        var syncUID = new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.SYNCACTIVE);
+        var dimmerUID = new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER);
+        when(thing.getUID()).thenReturn(thingUID);
+        when(thing.getStatus()).thenReturn(ThingStatus.ONLINE);
+        Channel channel = mock(Channel.class);
+        when(thing.getChannel(syncUID)).thenReturn(channel);
+        HueSyncDeviceConnection connection = mock(HueSyncDeviceConnection.class);
+        when(connection.executeCommand(channel, OnOffType.ON)).thenReturn(true, true, false, true, true);
+        when(connection.executeCommand(channel, OnOffType.OFF)).thenReturn(true);
+        Field connectionField = HueSyncHandler.class.getDeclaredField("connection");
+        connectionField.setAccessible(true);
+        connectionField.set(h, connection);
+
+        h.handleCommand(syncUID, OnOffType.ON);
+        verify(Objects.requireNonNull(callback)).stateUpdated(dimmerUID, UnDefType.UNDEF);
+
+        HueSyncExecution execution = new HueSyncExecution();
+        execution.brightness = 125;
+        execution.syncActive = false;
+        Method update = HueSyncHandler.class.getDeclaredMethod("updateExecutionInformation", HueSyncExecution.class);
+        update.setAccessible(true);
+        update.invoke(h, execution);
+        h.handleCommand(syncUID, OnOffType.ON);
+        h.handleCommand(syncUID, OnOffType.OFF);
+        h.handleCommand(syncUID, OnOffType.ON);
+
+        var thingCallback = Objects.requireNonNull(callback);
+        verify(thingCallback).stateUpdated(dimmerUID, new PercentType(63));
+        verify(thingCallback, org.mockito.Mockito.times(2)).stateUpdated(dimmerUID, OnOffType.OFF);
+        verify(thingCallback, never()).stateUpdated(dimmerUID, OnOffType.ON);
+
+        injectScheduler(h);
+        h.initialize();
+        h.handleCommand(syncUID, OnOffType.ON);
+        verify(thingCallback, org.mockito.Mockito.times(2)).stateUpdated(dimmerUID, UnDefType.UNDEF);
+
+        execution.brightness = 201;
+        update.invoke(h, execution);
+        h.handleCommand(syncUID, OnOffType.ON);
+        verify(thingCallback, org.mockito.Mockito.times(3)).stateUpdated(dimmerUID, UnDefType.UNDEF);
+        verify(thingCallback, org.mockito.Mockito.times(3)).stateUpdated(dimmerUID, OnOffType.OFF);
+    }
+
+    @Test
     @DisplayName("Failed linked command execution does not optimistically update channels")
     void failedLinkedCommandDoesNotUpdateLinkedChannels() throws Exception {
         HueSyncHandler h = Objects.requireNonNull(handler);
@@ -429,6 +478,13 @@ public class HueSyncHandlerTest {
                         throw new AssertionError(exception);
                     });
             HueSyncConnection connection = connections.constructed().getFirst();
+            Channel dimmerChannel = mock(Channel.class);
+            when(dimmerChannel.getUID()).thenReturn(new ChannelUID(new ThingUID("huesync", "box", "test"),
+                    HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER));
+            assertThat(deviceConnection.executeCommand(dimmerChannel, IncreaseDecreaseType.INCREASE), is(false));
+            assertThat(deviceConnection.executeCommand(dimmerChannel, IncreaseDecreaseType.DECREASE), is(false));
+            assertThat(mockingDetails(connection).getInvocations().stream()
+                    .anyMatch(invocation -> "executeRequest".equals(invocation.getMethod().getName())), is(false));
 
             verifyCommandPayload(deviceConnection, connection, "power", OnOffType.ON, "{\"mode\":\"passthrough\"}");
             verifyCommandPayload(deviceConnection, connection, "intensity", new StringType("high"),
@@ -493,7 +549,7 @@ public class HueSyncHandlerTest {
         ChannelUID channelUID = new ChannelUID(new ThingUID("huesync", "box", "test"), "device-commands#" + channelId);
         when(channel.getUID()).thenReturn(channelUID);
 
-        deviceConnection.executeCommand(channel, command);
+        assertThat(deviceConnection.executeCommand(channel, command), is(true));
 
         boolean requestSent = mockingDetails(connection).getInvocations().stream()
                 .filter(invocation -> "executeRequest".equals(invocation.getMethod().getName()))

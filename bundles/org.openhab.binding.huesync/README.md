@@ -128,6 +128,8 @@ Information about an HDMI input connection.
 | video-intensity          | String               | R/W        | Video synchronization intensity: subtle, moderate, high or intense.                                                                                                                                                                                                                                                  |
 | video-backgroundlighting | Switch               | R/W        | Enables or disables background lighting in video mode.                                                                                                                                                                                                                                                                |
 
+The `brightness-dimmer` channel accepts percentage and `ON`/`OFF` commands; relative `INCREASE` and `DECREASE` commands are not supported.
+
 The general `intensity` channel reports the last command successfully sent by this binding, not a value read from the Sync Box. Its state is `UNDEF` until a command succeeds and after the Thing is initialized again. Changes made outside the binding are not reflected in this channel.
 
 ## Example Configuration

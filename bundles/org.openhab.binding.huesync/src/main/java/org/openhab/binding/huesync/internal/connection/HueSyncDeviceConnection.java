@@ -109,6 +109,7 @@ public class HueSyncDeviceConnection {
             } else if (command instanceof OnOffType) {
                 return execute(HueSyncConstants.ENDPOINTS.DATA.SYNCACTIVE, command);
             }
+            this.logger.debug("Unsupported brightness dimmer command {}: use a percentage or ON/OFF", command);
             return false;
         });
         this.deviceCommandExecutors.put(HueSyncConstants.CHANNELS.COMMANDS.GAME.INTENSITY, defaultHandler(
