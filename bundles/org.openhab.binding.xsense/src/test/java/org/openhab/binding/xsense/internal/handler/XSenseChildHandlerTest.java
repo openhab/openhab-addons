@@ -112,17 +112,6 @@ public class XSenseChildHandlerTest {
     }
 
     @Test
-    public void childrenAreOfflineWhenTheirBridgeIsOffline() {
-        when(parent.getStatus()).thenReturn(ThingStatus.OFFLINE);
-        for (ThingHandler handler : List.of(homeHandler(), stationHandler(), sensorHandler())) {
-            statuses.clear();
-            handler.initialize();
-            assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
-        }
-        verify(accountHandler, never()).requestRefresh();
-    }
-
-    @Test
     public void homeRequestsTheInventoryAndGoesOnline() {
         XSenseHomeHandler handler = homeHandler();
         handler.initialize();

@@ -54,14 +54,6 @@ public final class XSenseDtoUtil {
     }
 
     /**
-     * Same as {@link #toTextArgument(String)}, but returns the fallback for a missing or blank name.
-     */
-    public static String toTextArgument(@Nullable String name, String fallback) {
-        String argument = name != null ? toTextArgument(name) : "";
-        return argument.isEmpty() ? toTextArgument(fallback) : argument;
-    }
-
-    /**
      * Masks an email address for display/logging: first character + *** + domain.
      */
     public static String maskEmail(String email) {

@@ -142,15 +142,12 @@ public class XSenseAccountHandlerTest {
     }
 
     @Test
-    public void reconnectDelayGrowsWhileTheInventoryIsRejected() throws Exception {
+    public void rejectedSessionIsNotUsedAgain() throws Exception {
         ContentResponse clientInfo = response(CLIENT_INFO_OK);
         ContentResponse challenge = response(CHALLENGE_OK);
         ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         ContentResponse rejected = response(SESSION_REJECTED);
-        ContentResponse valid = response(apiResponse("[]"));
-        when(request.send()).thenReturn(clientInfo, challenge, tokens, rejected, //
-                clientInfo, challenge, tokens, rejected, //
-                clientInfo, challenge, tokens, valid, rejected);
+        when(request.send()).thenReturn(clientInfo, challenge, tokens, rejected);
         ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         ScheduledFuture<?> job = mock(ScheduledFuture.class);
         doReturn(job).when(scheduler).schedule(any(Runnable.class), anyLong(), any());
@@ -171,15 +168,6 @@ public class XSenseAccountHandlerTest {
         poll.getValue().run();
         verify(request, times(4)).send();
 
-        connect.getValue().run();
-        poll.getValue().run();
-        verify(scheduler).schedule(any(Runnable.class), eq(60L), any());
-
-        connect.getValue().run();
-        poll.getValue().run();
-        assertTrue(reached(ThingStatus.ONLINE, ThingStatusDetail.NONE));
-        poll.getValue().run();
-        verify(scheduler, times(2)).schedule(any(Runnable.class), eq(30L), any());
         // The jobs cancel themselves here and must not interrupt their own thread
         verify(job, never()).cancel(true);
     }

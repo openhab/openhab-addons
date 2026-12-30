@@ -68,11 +68,6 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-house-id");
             return;
         }
-        Bridge bridge = getBridge();
-        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            return;
-        }
         updateStatus(ThingStatus.UNKNOWN);
         requestRefresh();
     }

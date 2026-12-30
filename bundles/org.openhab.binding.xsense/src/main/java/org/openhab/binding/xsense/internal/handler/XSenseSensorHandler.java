@@ -61,11 +61,6 @@ public class XSenseSensorHandler extends BaseThingHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-device-sn");
             return;
         }
-        Bridge bridge = getBridge();
-        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
-            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
-            return;
-        }
         updateStatus(ThingStatus.UNKNOWN);
         requestRefresh();
     }
