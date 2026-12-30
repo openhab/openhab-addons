@@ -81,6 +81,7 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 
 import com.google.gson.JsonNull;
 
@@ -372,6 +373,26 @@ public class ControllerHandlerTest {
 
         handler.onReady();
         verify(newClient).initializeNode(eq(NODE_ID), any());
+    }
+
+    /**
+     * Until the new connection is up, neither the controller nor its nodes can be used.
+     */
+    @Test
+    public void statusIsUnknownAfterSettingsChange(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        when(nodeHandler.getThing().getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        handler.setCallback(callback);
+
+        restart(userData);
+
+        // Once for each of the two initializations
+        ThingStatusInfo unknown = new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null);
+        verify(callback, times(2)).statusUpdated(bridge, unknown);
+        verify(nodeHandler, times(2)).setEndpointStatus(eq(ThingStatus.UNKNOWN), any(), any());
     }
 
     /**

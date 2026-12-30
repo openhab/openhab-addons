@@ -151,10 +151,13 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         client = newClient;
         clientListener = listener;
         newClient.addListener(listener);
+        updateStatus(ThingStatus.UNKNOWN);
         // A settings change does not initialize the nodes again
         for (Thing thing : getThing().getThings()) {
             if (thing.getHandler() instanceof NodeHandler handler && ThingHandlerHelper.isHandlerInitialized(thing)) {
                 linkedNodes.put(handler.getNodeId(), handler);
+                handler.setEndpointStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE,
+                        translationService.getTranslation(THING_STATUS_DETAIL_CONTROLLER_WAITING_FOR_DATA));
             }
         }
         connect();
