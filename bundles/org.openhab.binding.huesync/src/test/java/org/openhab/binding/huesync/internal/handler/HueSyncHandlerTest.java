@@ -251,7 +251,7 @@ public class HueSyncHandlerTest {
         verify(thingCallback, never()).stateUpdated(
                 org.mockito.ArgumentMatchers.eq(new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.INTENSITY)),
                 any());
-        verify(thingCallback).stateUpdated(
+        verify(thingCallback, never()).stateUpdated(
                 new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), OnOffType.ON);
         verify(thingCallback).stateUpdated(
                 new ChannelUID(thingUID, HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER), new PercentType(63));

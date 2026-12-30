@@ -332,8 +332,7 @@ public class HueSyncHandler extends BaseThingHandler {
         this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS, new DecimalType(executionStatus.brightness));
         if (executionStatus.syncActive == false) {
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, OnOffType.OFF);
-        } else if (executionStatus.syncActive == true) {
-            this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER, OnOffType.ON);
+        } else {
             this.updateState(HueSyncConstants.CHANNELS.COMMANDS.BRIGHTNESS_DIMMER,
                     new PercentType((int) Math.round(executionStatus.brightness / 2.0)));
         }
