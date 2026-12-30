@@ -38,6 +38,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.openhab.binding.ambeo.internal.api.AmbeoEvent;
@@ -59,6 +60,7 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.CommandOption;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.StateOption;
 
@@ -92,6 +94,9 @@ class AmbeoHandlerTest {
     private final List<ThingStatusInfo> statuses = new ArrayList<>();
     private boolean reachable = true;
     private @Nullable Runnable poll;
+    /** Runs once, right before the handler passes a volume state to the framework. */
+    private @Nullable Runnable volumeUpdateHook;
+    private final List<Thread> concurrentThreads = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -442,6 +447,97 @@ class AmbeoHandlerTest {
         assertStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
     }
 
+    @Test
+    void disposeDuringConnectRemovesAllOptions() throws InterruptedException {
+        simulateMax();
+        AmbeoHandler handler = createHandler("soundbar");
+        handler.initialize();
+        doAnswer(invocation -> {
+            runConcurrently(handler::dispose);
+            return null;
+        }).when(stateDescriptionProvider).setStateOptions(any(), any());
+
+        runPoll();
+        joinConcurrentThreads();
+
+        InOrder order = inOrder(stateDescriptionProvider, commandDescriptionProvider);
+        order.verify(stateDescriptionProvider).setStateOptions(any(), any());
+        order.verify(commandDescriptionProvider).setCommandOptions(any(), any());
+        order.verify(stateDescriptionProvider).removeStateOptions(channel(CHANNEL_SOURCE));
+        order.verify(commandDescriptionProvider).removeCommandOptions(channel(CHANNEL_SOURCE));
+        assertStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
+        assertTrue(states.isEmpty());
+    }
+
+    @Test
+    void disposeWaitsForStatesBeingPublished() throws InterruptedException {
+        simulateMax();
+        AmbeoHandler handler = createHandler("soundbar");
+        handler.initialize();
+        volumeUpdateHook = () -> {
+            runConcurrently(handler::dispose);
+            verify(stateDescriptionProvider, never()).removeStateOptions(any());
+        };
+
+        runPoll();
+        joinConcurrentThreads();
+
+        verify(stateDescriptionProvider).removeStateOptions(channel(CHANNEL_SOURCE));
+        // The event queue may have been started before the handler was disposed, but must be stopped by now.
+        sentRequests.clear();
+        submittedTasks.forEach(Runnable::run);
+        assertTrue(sentRequests.isEmpty());
+    }
+
+    @Test
+    void eventDuringPollUpdateIsNotOverwritten() throws InterruptedException {
+        simulateMax();
+        createHandler("soundbar").initialize();
+        Consumer<AmbeoEvent> listener = runPollAndCaptureEventListener();
+        volumeUpdateHook = () -> runConcurrently(() -> listener.accept(new AmbeoEvent.Volume(60)));
+
+        runPoll();
+        joinConcurrentThreads();
+
+        assertEquals(new PercentType(60), states.get(CHANNEL_VOLUME));
+    }
+
+    @Test
+    void eventDuringRefreshUpdateIsNotOverwritten() throws InterruptedException {
+        simulateMax();
+        AmbeoHandler handler = createHandler("soundbar");
+        handler.initialize();
+        Consumer<AmbeoEvent> listener = runPollAndCaptureEventListener();
+        volumeUpdateHook = () -> runConcurrently(() -> listener.accept(new AmbeoEvent.Volume(60)));
+
+        handler.handleCommand(channel(CHANNEL_VOLUME), RefreshType.REFRESH);
+        joinConcurrentThreads();
+
+        assertEquals(new PercentType(60), states.get(CHANNEL_VOLUME));
+    }
+
+    /**
+     * Runs a task on another thread and returns once it has finished or waits for a lock.
+     */
+    private void runConcurrently(Runnable task) {
+        Thread thread = new Thread(task);
+        thread.setDaemon(true);
+        concurrentThreads.add(thread);
+        thread.start();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (thread.getState() != Thread.State.BLOCKED && thread.isAlive() && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+    }
+
+    private void joinConcurrentThreads() throws InterruptedException {
+        assertFalse(concurrentThreads.isEmpty());
+        for (Thread thread : concurrentThreads) {
+            thread.join(TimeUnit.SECONDS.toMillis(10));
+            assertFalse(thread.isAlive());
+        }
+    }
+
     private AmbeoHandler createHandler(String hostname) {
         Thing thing = ThingBuilder.create(THING_TYPE_SOUNDBAR, THING_UID)
                 .withConfiguration(new Configuration(Map.of("hostname", hostname)))
@@ -451,7 +547,17 @@ class AmbeoHandlerTest {
         try (MockedStatic<ThreadPoolManager> pools = mockStatic(ThreadPoolManager.class)) {
             pools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler);
             AmbeoHandler handler = new AmbeoHandler(thing, httpClient, stateDescriptionProvider,
-                    commandDescriptionProvider);
+                    commandDescriptionProvider) {
+                @Override
+                protected void updateState(ChannelUID channelUID, State state) {
+                    Runnable hook = volumeUpdateHook;
+                    if (hook != null && CHANNEL_VOLUME.equals(channelUID.getId())) {
+                        volumeUpdateHook = null;
+                        hook.run();
+                    }
+                    super.updateState(channelUID, state);
+                }
+            };
             handler.setCallback(callback);
             return handler;
         }

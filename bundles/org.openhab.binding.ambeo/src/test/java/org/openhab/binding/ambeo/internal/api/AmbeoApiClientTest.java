@@ -275,6 +275,17 @@ class AmbeoApiClientTest {
     }
 
     @Test
+    void pauseIsIgnoredWhileNothingIsLoaded() throws AmbeoApiException {
+        respond("getData", "player:player/data/value", "{\"type\":\"playLogicData\",\"playLogicData\":{}}");
+
+        for (AmbeoModel model : AmbeoModel.values()) {
+            sentRequests.clear();
+            client.pause(model);
+            assertEquals(1, sentRequests.size());
+        }
+    }
+
+    @Test
     void createEventQueueSubscribesModelPaths() throws AmbeoApiException {
         responses.put("event/modifyQueue null", "\"{queue-1}\"");
 

@@ -213,7 +213,8 @@ public class AmbeoApiClient {
      */
     public void pause(AmbeoModel model) throws AmbeoApiException {
         String state = getPlayerState();
-        if (PLAYER_STATE_PAUSED.equals(state) || PLAYER_STATE_STOPPED.equals(state)) {
+        // The controls toggle, so they could start playback if nothing is playing or loaded.
+        if (state == null || PLAYER_STATE_PAUSED.equals(state) || PLAYER_STATE_STOPPED.equals(state)) {
             return;
         }
         if (model.isEspresso()) {

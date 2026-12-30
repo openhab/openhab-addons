@@ -77,8 +77,11 @@ public class AmbeoHandler extends BaseThingHandler {
     /** Set once the model and inputs of the soundbar were read; reset to reconnect after a failure. */
     private volatile @Nullable Connection connection;
     private @Nullable ScheduledFuture<?> pollingJob;
-    /** Guards {@link #eventQueue} and orders starting it against {@link #dispose()}. */
-    private final Object eventQueueLock = new Object();
+    /**
+     * Makes checking that an update is still valid and publishing it one step, so that neither {@link #dispose()} nor a
+     * newer event can come in between. Also guards {@link #eventQueue}. Must not be held during requests.
+     */
+    private final Object lifecycleLock = new Object();
     private @Nullable AmbeoEventQueue eventQueue;
     /** Number of events received by channel ID, which shows whether an event overtook a state being read. */
     private final Map<String, Integer> eventCounts = new ConcurrentHashMap<>();
@@ -123,18 +126,18 @@ public class AmbeoHandler extends BaseThingHandler {
             pollingJob = null;
         }
         AmbeoEventQueue queue;
-        synchronized (eventQueueLock) {
+        synchronized (lifecycleLock) {
             client = null;
+            connection = null;
             queue = eventQueue;
             eventQueue = null;
+            ChannelUID sourceChannelUID = new ChannelUID(getThing().getUID(), CHANNEL_SOURCE);
+            stateDescriptionProvider.removeStateOptions(sourceChannelUID);
+            commandDescriptionProvider.removeCommandOptions(sourceChannelUID);
         }
         if (queue != null) {
             queue.stop();
         }
-        connection = null;
-        ChannelUID sourceChannelUID = new ChannelUID(getThing().getUID(), CHANNEL_SOURCE);
-        stateDescriptionProvider.removeStateOptions(sourceChannelUID);
-        commandDescriptionProvider.removeCommandOptions(sourceChannelUID);
     }
 
     @Override
@@ -149,8 +152,10 @@ public class AmbeoHandler extends BaseThingHandler {
             if (command instanceof RefreshType) {
                 Integer eventCount = eventCounts.get(channelId);
                 State state = readState(current, channelId);
-                if (current.equals(connection)) {
-                    updateReadState(channelId, state, eventCount);
+                synchronized (lifecycleLock) {
+                    if (current.equals(connection)) {
+                        updateReadState(channelId, state, eventCount);
+                    }
                 }
                 return;
             }
@@ -225,30 +230,38 @@ public class AmbeoHandler extends BaseThingHandler {
                 String channelId = channel.getUID().getId();
                 states.put(channelId, readState(current, channelId));
             }
-            if (!api.equals(client)) {
-                return;
+            synchronized (lifecycleLock) {
+                if (!api.equals(client)) {
+                    return;
+                }
+                connection = current;
+                updateStatus(ThingStatus.ONLINE);
+                states.forEach(
+                        (channelId, state) -> updateReadState(channelId, state, eventCountsBefore.get(channelId)));
             }
-            connection = current;
-            updateStatus(ThingStatus.ONLINE);
-            states.forEach((channelId, state) -> updateReadState(channelId, state, eventCountsBefore.get(channelId)));
             startEventQueue(api, current.model());
         } catch (AmbeoApiException e) {
-            if (api.equals(client)) {
-                connection = null;
-                setCommunicationError(e);
+            synchronized (lifecycleLock) {
+                if (api.equals(client)) {
+                    connection = null;
+                    setCommunicationError(e);
+                }
             }
         } catch (RuntimeException e) {
             // An exception leaving this method would end the polling.
             logger.warn("Unexpected error while polling the soundbar", e);
-            if (api.equals(client)) {
-                connection = null;
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.unexpected-error");
+            synchronized (lifecycleLock) {
+                if (api.equals(client)) {
+                    connection = null;
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.unexpected-error");
+                }
             }
         }
     }
 
     /**
-     * Updates a channel with a state read from the soundbar, unless an event delivered a newer state meanwhile.
+     * Updates a channel with a state read from the soundbar, unless an event delivered a newer state meanwhile. The
+     * caller must hold {@link #lifecycleLock}.
      *
      * @param eventCountBefore the number of events of the channel before its state was read
      */
@@ -261,16 +274,18 @@ public class AmbeoHandler extends BaseThingHandler {
     /**
      * Reads the model, properties and inputs of the soundbar.
      *
-     * @return the connection, or <code>null</code> if the model is not supported
+     * @return the connection, or <code>null</code> if the model is not supported or the handler was disposed meanwhile
      */
     private @Nullable Connection connect(AmbeoApiClient api) throws AmbeoApiException {
         String productName = api.getProductName();
         Optional<AmbeoModel> supportedModel = AmbeoModel.fromProductName(productName);
         if (supportedModel.isEmpty()) {
-            if (api.equals(client)) {
-                JsonArray arguments = new JsonArray();
-                arguments.add(productName);
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.unsupported-model " + arguments);
+            JsonArray arguments = new JsonArray();
+            arguments.add(productName);
+            synchronized (lifecycleLock) {
+                if (api.equals(client)) {
+                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.unsupported-model " + arguments);
+                }
             }
             return null;
         }
@@ -284,17 +299,21 @@ public class AmbeoHandler extends BaseThingHandler {
         properties.put(Thing.PROPERTY_FIRMWARE_VERSION, api.getFirmwareVersion());
         properties.put(PROPERTY_DEVICE_NAME, api.getDeviceName());
 
-        if (!api.equals(client)) {
-            return null;
-        }
-        updateProperties(properties);
-        ChannelUID sourceChannelUID = new ChannelUID(getThing().getUID(), CHANNEL_SOURCE);
-        stateDescriptionProvider.setStateOptions(sourceChannelUID,
-                sources.stream().map(source -> new StateOption(source.id(), source.label())).toList());
-        commandDescriptionProvider.setCommandOptions(sourceChannelUID, sources.stream().filter(AmbeoSource::selectable)
-                .map(source -> new CommandOption(source.id(), source.label())).toList());
-        if (!model.supportsStandby() && getThing().getChannel(CHANNEL_POWER) != null) {
-            updateThing(editThing().withoutChannel(new ChannelUID(getThing().getUID(), CHANNEL_POWER)).build());
+        List<StateOption> stateOptions = sources.stream().map(source -> new StateOption(source.id(), source.label()))
+                .toList();
+        List<CommandOption> commandOptions = sources.stream().filter(AmbeoSource::selectable)
+                .map(source -> new CommandOption(source.id(), source.label())).toList();
+        synchronized (lifecycleLock) {
+            if (!api.equals(client)) {
+                return null;
+            }
+            updateProperties(properties);
+            ChannelUID sourceChannelUID = new ChannelUID(getThing().getUID(), CHANNEL_SOURCE);
+            stateDescriptionProvider.setStateOptions(sourceChannelUID, stateOptions);
+            commandDescriptionProvider.setCommandOptions(sourceChannelUID, commandOptions);
+            if (!model.supportsStandby() && getThing().getChannel(CHANNEL_POWER) != null) {
+                updateThing(editThing().withoutChannel(new ChannelUID(getThing().getUID(), CHANNEL_POWER)).build());
+            }
         }
         return new Connection(api, model, sources);
     }
@@ -332,7 +351,7 @@ public class AmbeoHandler extends BaseThingHandler {
     private void startEventQueue(AmbeoApiClient api, AmbeoModel model) {
         AmbeoEventQueue replaced;
         AmbeoEventQueue started;
-        synchronized (eventQueueLock) {
+        synchronized (lifecycleLock) {
             AmbeoEventQueue running = eventQueue;
             if (!api.equals(client) || (running != null && running.getModel().equals(model))) {
                 return;
@@ -348,24 +367,30 @@ public class AmbeoHandler extends BaseThingHandler {
     }
 
     private void handleEvent(AmbeoApiClient source, AmbeoEvent event) {
-        // An event may still be delivered while the handler is disposed or initialized with another configuration.
-        if (!source.equals(client)) {
-            return;
-        }
-        switch (event) {
-            case AmbeoEvent.Volume volume ->
-                updateEventState(CHANNEL_VOLUME, new PercentType(clampVolume(volume.volume())));
-            case AmbeoEvent.Mute mute -> updateEventState(CHANNEL_MUTE, OnOffType.from(mute.muted()));
-            case AmbeoEvent.PlayerState player -> updateEventState(CHANNEL_CONTROL, toPlayPauseState(player.state()));
-            case AmbeoEvent.Standby standby -> {
-                if (getThing().getChannel(CHANNEL_POWER) != null) {
-                    updateEventState(CHANNEL_POWER, OnOffType.from(!standby.standby()));
-                }
+        synchronized (lifecycleLock) {
+            // An event may still be delivered while the handler is disposed or initialized with another configuration.
+            if (!source.equals(client)) {
+                return;
             }
-            case AmbeoEvent.Source input -> updateEventState(CHANNEL_SOURCE, new StringType(input.sourceId()));
+            switch (event) {
+                case AmbeoEvent.Volume volume ->
+                    updateEventState(CHANNEL_VOLUME, new PercentType(clampVolume(volume.volume())));
+                case AmbeoEvent.Mute mute -> updateEventState(CHANNEL_MUTE, OnOffType.from(mute.muted()));
+                case AmbeoEvent.PlayerState player ->
+                    updateEventState(CHANNEL_CONTROL, toPlayPauseState(player.state()));
+                case AmbeoEvent.Standby standby -> {
+                    if (getThing().getChannel(CHANNEL_POWER) != null) {
+                        updateEventState(CHANNEL_POWER, OnOffType.from(!standby.standby()));
+                    }
+                }
+                case AmbeoEvent.Source input -> updateEventState(CHANNEL_SOURCE, new StringType(input.sourceId()));
+            }
         }
     }
 
+    /**
+     * Updates a channel with a pushed state and counts the event. The caller must hold {@link #lifecycleLock}.
+     */
     private void updateEventState(String channelId, State state) {
         eventCounts.merge(channelId, 1, Integer::sum);
         updateState(channelId, state);
@@ -385,9 +410,11 @@ public class AmbeoHandler extends BaseThingHandler {
     }
 
     private void handleCommunicationError(Connection failed, AmbeoApiException e) {
-        if (failed.equals(connection)) {
-            connection = null;
-            setCommunicationError(e);
+        synchronized (lifecycleLock) {
+            if (failed.equals(connection)) {
+                connection = null;
+                setCommunicationError(e);
+            }
         }
     }
 
