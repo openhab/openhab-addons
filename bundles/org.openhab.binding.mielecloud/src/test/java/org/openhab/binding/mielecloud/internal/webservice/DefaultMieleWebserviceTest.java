@@ -1028,6 +1028,35 @@ public class DefaultMieleWebserviceTest {
     }
 
     @Test
+    public void aHandlerThatIsInitializedAgainGetsTheActionsWithoutAStateChange() throws Exception {
+        // given: a device whose state and actions are known
+        var requestFactory = mock(RequestFactory.class);
+        when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
+        var response = createContentResponseMock(200, "{}");
+        when(request.send()).thenReturn(response);
+        var listener = mock(DeviceStateListener.class);
+        var scheduler = new RecordingScheduler();
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setAccessToken(ACCESS_TOKEN);
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.addDeviceStateListener(listener);
+            webservice.dispatchDeviceState(DEVICE_IDENTIFIER);
+            assertTrue(scheduler.tasks.isEmpty(), "Fetched before the device is known");
+            webservice.onServerSentEvent(devicesEvent(5, 100, 20));
+            scheduler.tasks.get(0).run();
+
+            // when:
+            webservice.dispatchDeviceState(DEVICE_IDENTIFIER);
+            scheduler.tasks.get(1).run();
+
+            // then:
+            verify(listener, times(2)).onProcessActionUpdated(any());
+        }
+    }
+
+    @Test
     public void theCountdownToADelayedStartDoesNotScheduleAFetch() throws Exception {
         // given:
         var requestFactory = mock(RequestFactory.class);
@@ -1690,14 +1719,15 @@ public class DefaultMieleWebserviceTest {
     }
 
     @Test
-    public void whenTheFetchAfterAStateChangeFailsBecauseOfTooManyRequestsThenNothingHappens() throws Exception {
-        // given:
+    public void aFetchAnsweredWithTooManyRequestsIsFollowedByOneLaterFetch() throws Exception {
+        // given: every request is answered with HTTP 429
         var requestFactory = mock(RequestFactory.class);
         when(requestFactory.createGetRequest(ENDPOINT_ACTIONS, ACCESS_TOKEN)).thenReturn(request);
         var response = createContentResponseMock(429, "{\"message\": \"Too Many Requests\"}");
         when(request.send()).thenReturn(response);
         var headerFields = mock(HttpFields.class);
-        when(headerFields.contains(anyString())).thenReturn(false);
+        when(headerFields.contains(anyString())).thenReturn(true);
+        when(headerFields.get(anyString())).thenReturn("90");
         when(response.getHeaders()).thenReturn(headerFields);
         var dispatcher = mock(DeviceStateDispatcher.class);
         var scheduler = new RecordingScheduler();
@@ -1709,9 +1739,12 @@ public class DefaultMieleWebserviceTest {
             webservice.onServerSentEvent(devicesEvent(5, 100, 20));
 
             // when:
-            scheduler.tasks.get(0).run();
+            for (int task = 0; task < scheduler.tasks.size(); task++) {
+                scheduler.tasks.get(task).run();
+            }
 
             // then:
+            assertEquals(List.of(2L, 90L), scheduler.delays);
             verify(dispatcher, never()).dispatchActionStateUpdates(anyString(), any());
         }
     }

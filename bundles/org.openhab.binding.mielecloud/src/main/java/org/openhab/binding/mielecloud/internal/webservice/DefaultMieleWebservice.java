@@ -288,13 +288,18 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
         if (previous == null || previous.equals(announced) || fetched == null || fetched.equals(announced)) {
             return;
         }
+        fetchNow(deviceId);
+    }
+
+    /** Queues a fetch without the delay after a state change, unless the device already waits for one. */
+    private void fetchNow(String deviceId) {
         synchronized (pendingFetches) {
             if (closed || fetchQueue.containsKey(deviceId) || pendingFetches.containsKey(deviceId)) {
                 return;
             }
             fetchQueue.put(deviceId, new FetchJob(false, false));
             if (!drainScheduled) {
-                // Not on the thread of the event stream.
+                // Not on the thread of the caller.
                 drainScheduled = true;
                 drainFuture = scheduler.schedule(this::drainFetchQueue, 0, TimeUnit.SECONDS);
             }
@@ -405,13 +410,13 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
                 return retryLater(deviceId, job) ? secondsUntilNextFetch() : 0;
             }
             logger.debug("Giving up this fetch of the actions of Miele device {}.", deviceId);
-            giveUp(deviceId, job, PASSING_ERRORS.contains(e.getConnectionError()));
+            giveUp(deviceId, job, PASSING_ERRORS.contains(e.getConnectionError()), VERIFICATION_DELAY_SECONDS);
         } catch (AuthorizationFailedException e) {
             drop(deviceId, job);
             logger.warn("Failed to fetch action state for device {}: {}", deviceId, e.getMessage());
             onConnectionError(ConnectionError.AUTHORIZATION_FAILED, 0);
         } catch (TooManyRequestsException e) {
-            drop(deviceId, job);
+            giveUp(deviceId, job, true, Math.max(VERIFICATION_DELAY_SECONDS, e.getSecondsUntilRetry()));
             logger.warn("Failed to fetch action state for device {}: {}", deviceId, e.getMessage());
         } catch (RuntimeException e) {
             // Left in the queue, it would be served again and again.
@@ -449,32 +454,32 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
                 fetchQueue.putIfAbsent(deviceId, new FetchJob(false, false));
             }
             if (job.verify && !pendingFetches.containsKey(deviceId)) {
-                scheduleDelayedFetch(deviceId);
+                scheduleDelayedFetch(deviceId, VERIFICATION_DELAY_SECONDS);
             }
         }
     }
 
     /**
      * Removes a fetch that did not get through. If the failure passes by itself, the actions are fetched once more
-     * later, unless this was that later fetch.
+     * after the delay, unless this was that later fetch.
      */
-    private void giveUp(String deviceId, FetchJob job, boolean passing) {
+    private void giveUp(String deviceId, FetchJob job, boolean passing, long delaySeconds) {
         synchronized (pendingFetches) {
             if (fetchQueue.remove(deviceId, job) && passing && !job.delayed && !closed
                     && !pendingFetches.containsKey(deviceId)) {
-                scheduleDelayedFetch(deviceId);
+                scheduleDelayedFetch(deviceId, delaySeconds);
             }
         }
     }
 
-    private void scheduleDelayedFetch(String deviceId) {
+    private void scheduleDelayedFetch(String deviceId, long delaySeconds) {
         PendingFetch delayed = new PendingFetch();
         PendingFetch replaced = verifications.put(deviceId, delayed);
         if (replaced != null) {
             replaced.cancel();
         }
         delayed.future = scheduler.schedule(() -> enqueueFetch(verifications, deviceId, delayed, false, true),
-                VERIFICATION_DELAY_SECONDS, TimeUnit.SECONDS);
+                delaySeconds, TimeUnit.SECONDS);
     }
 
     private void drop(String deviceId, FetchJob job) {
@@ -710,6 +715,10 @@ public final class DefaultMieleWebservice implements MieleWebservice, SseListene
     @Override
     public void dispatchDeviceState(String deviceIdentifier) {
         deviceStateDispatcher.dispatchDeviceState(deviceIdentifier);
+        // A handler that was just initialized has no actions yet, and the next state change can be hours away.
+        if (fetchActionsPolicy.test(deviceIdentifier) && deviceStateDispatcher.isKnown(deviceIdentifier)) {
+            fetchNow(deviceIdentifier);
+        }
     }
 
     @Override
