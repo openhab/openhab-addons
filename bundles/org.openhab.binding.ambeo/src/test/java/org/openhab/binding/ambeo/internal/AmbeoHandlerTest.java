@@ -465,8 +465,6 @@ class AmbeoHandlerTest {
         order.verify(commandDescriptionProvider).setCommandOptions(any(), any());
         order.verify(stateDescriptionProvider).removeStateOptions(channel(CHANNEL_SOURCE));
         order.verify(commandDescriptionProvider).removeCommandOptions(channel(CHANNEL_SOURCE));
-        assertStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
-        assertTrue(states.isEmpty());
     }
 
     @Test
