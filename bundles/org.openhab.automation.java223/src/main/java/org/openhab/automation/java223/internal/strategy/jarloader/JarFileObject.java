@@ -22,6 +22,7 @@ import java.io.Reader;
 import java.io.StringReader;
 import java.io.Writer;
 import java.net.URI;
+import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
@@ -59,7 +60,9 @@ public class JarFileObject implements JavaFileObject {
 
     @Override
     public InputStream openInputStream() throws IOException {
-        return uri.toURL().openStream();
+        URLConnection connection = uri.toURL().openConnection();
+        connection.setUseCaches(false);
+        return connection.getInputStream();
     }
 
     @Override
