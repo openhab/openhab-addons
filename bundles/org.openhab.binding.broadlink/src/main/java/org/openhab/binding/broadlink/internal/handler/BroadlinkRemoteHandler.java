@@ -14,7 +14,6 @@ package org.openhab.binding.broadlink.internal.handler;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.net.ProtocolException;
 import java.util.HexFormat;
 import java.util.concurrent.TimeUnit;
 
@@ -41,6 +40,7 @@ import org.openhab.core.util.HexUtils;
  *
  * @author Cato Sognen - Initial contribution
  * @author John Marshall - V3 rewrite with dynamic command description provider
+ * @author Simmon Yau - Send the swept RF frequency when finding an RF packet and poll for learnt RF codes
  */
 @NonNullByDefault
 public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
@@ -60,6 +60,24 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
     private final BroadlinkRemoteDynamicCommandDescriptionProvider commandDescriptionProvider;
     private final StorageService storageService;
     protected @Nullable BroadlinkMappingService mappingService;
+
+    // Frequency to tune capture to, in MHz, after the last RF sweep.
+    // Null until a sweep has found a frequency.
+    private @Nullable Double rfFrequency;
+
+    private static final double RF_FREQUENCY_315_MHZ = 315.00;
+    private static final double RF_FREQUENCY_433_MHZ = 433.92;
+    private static final double RF_FREQUENCY_SNAP_TOLERANCE_MHZ = 0.1;
+
+    private static double snapToStandardFrequency(double sweptFrequency) {
+        if (Math.abs(sweptFrequency - RF_FREQUENCY_433_MHZ) <= RF_FREQUENCY_SNAP_TOLERANCE_MHZ) {
+            return RF_FREQUENCY_433_MHZ;
+        }
+        if (Math.abs(sweptFrequency - RF_FREQUENCY_315_MHZ) <= RF_FREQUENCY_SNAP_TOLERANCE_MHZ) {
+            return RF_FREQUENCY_315_MHZ;
+        }
+        return sweptFrequency;
+    }
 
     public BroadlinkRemoteHandler(Thing thing,
             BroadlinkRemoteDynamicCommandDescriptionProvider commandDescriptionProvider,
@@ -358,11 +376,12 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
         return code;
     }
 
-    private void handleFindRFFrequencies() {
+    void handleFindRFFrequencies() {
         // Let the user know we are processing his / her command
         updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL,
                 new StringType(BroadlinkBindingConstants.LEARNING_CONTROL_COMMAND_LEARN));
         updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL, new StringType("Learning new RF code..."));
+        rfFrequency = null;
         sendCommand(COMMAND_BYTE_ENTER_RF_FREQ_LEARNING, "Enter remote rf frequency learning mode");
         boolean freqFound = false;
 
@@ -377,9 +396,17 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
                 if (resp != null) {
                     resp = extractResponsePayload(resp);
                     logger.trace("Response: {}", hex.formatHex(resp));
-                    if (resp[0] == 1) {
+                    // A frequency reply is a found flag followed by the
+                    // frequency as a little-endian unsigned 32-bit value
+                    // in kHz, as in python-broadlink's check_frequency().
+                    // Shorter replies mean no frequency yet, so keep
+                    // polling instead of indexing into them.
+                    if (resp.length >= 5 && resp[0] == 1) {
+                        double sweptFrequency = ((resp[1] & 0xFF) | ((resp[2] & 0xFF) << 8) | ((resp[3] & 0xFF) << 16)
+                                | ((resp[4] & 0xFF) << 24)) / 1000.0;
+                        rfFrequency = snapToStandardFrequency(sweptFrequency);
                         freqFound = true;
-                        logger.trace("Freq found!");
+                        logger.trace("Freq found: {} MHz (swept {})", rfFrequency, sweptFrequency);
                     }
                 }
             }
@@ -393,6 +420,7 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
         }
 
         if (!freqFound) {
+            rfFrequency = null;
             sendCommand(COMMAND_BYTE_EXIT_RF_FREQ_LEARNING, "exit remote rf frequency learning mode");
             logger.info("No RF frequency found.");
             updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL, new StringType("NULL"));
@@ -400,10 +428,13 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
             return;
         }
 
-        updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL, new StringType("RF command learnt"));
+        // Finding the frequency only arms the capture; the code itself is
+        // retrieved later by CHECK, so do not claim a code was learnt yet.
+        updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL,
+                new StringType("RF frequency found: " + rfFrequency + " MHz - press remote button again, then CHECK"));
     }
 
-    private void handleFindRFCommand(boolean replacement) {
+    void handleFindRFCommand(boolean replacement) {
         String statusInfo = (replacement) ? "Replacing" : "Adding";
         statusInfo = statusInfo + " RF command " + thingConfig.getNameOfCommandToLearn() + "..";
         updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL, new StringType(statusInfo));
@@ -414,56 +445,84 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
             return;
         }
 
-        sendCommand(COMMAND_BYTE_FIND_RF_PACKET, "find the rf packet data");
-
-        long timeout = System.currentTimeMillis() + 30 * 1000;
-
-        boolean dataFound = false;
-
-        try {
-            byte[] response = new byte[0];
-            while ((System.currentTimeMillis() < timeout) && (!dataFound)) {
-                TimeUnit.MILLISECONDS.sleep(500);
-                byte[] data = sendCommand(COMMAND_BYTE_CHECK_RF_DATA, "check the rf packet data");
-                if (data != null) {
-                    try {
-                        response = extractResponsePayload(data);
-                        String hexString = Utils.toHexString(response);
-                        String cmdLabel = null;
-                        if (replacement) {
-                            cmdLabel = mappingService.replaceCode(thingConfig.getNameOfCommandToLearn(), hexString,
-                                    CodeType.RF);
-                        } else {
-                            cmdLabel = mappingService.storeCode(thingConfig.getNameOfCommandToLearn(), hexString,
-                                    CodeType.RF);
-                        }
-
-                        if (cmdLabel != null) {
-                            logger.info("Learnt code '{}' ", hexString);
-                            dataFound = true;
-                        }
-                    } catch (ProtocolException ex) {
-                        statusInfo = statusInfo + ".";
-                        updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL, new StringType(statusInfo));
-                    }
-                }
-            }
-        } catch (IOException | InterruptedException e) {
-            logger.warn("Unexpected exception while checking RF packet data: {}", e.getMessage());
-            updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL, new StringType("Unexpected error"));
+        Double frequency = rfFrequency;
+        if (frequency == null) {
+            logger.warn("No RF frequency found, run LEARN (frequency sweep) before CHECK");
+            updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL,
+                    new StringType("No RF frequency found - LEARN first, then CHECK"));
+            return;
         }
 
-        if (dataFound) {
-            if (replacement) {
-                updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL,
-                        new StringType("RF command " + thingConfig.getNameOfCommandToLearn() + " updated"));
-            } else {
-                updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL,
-                        new StringType("RF command " + thingConfig.getNameOfCommandToLearn() + " saved"));
-            }
-        } else {
+        // Tune capture to the swept frequency, as in python-broadlink's
+        // find_rf_packet(): a little-endian unsigned 32-bit value in kHz.
+        // Sending 0x1B with no payload leaves the device on the coarse
+        // sweep step, which fails to decode many remotes (e.g. 433.92 MHz).
+        int frequencyKhz = (int) Math.round(frequency * 1000.0);
+        byte[] frequencyPayload = { (byte) (frequencyKhz & 0xFF), (byte) ((frequencyKhz >> 8) & 0xFF),
+                (byte) ((frequencyKhz >> 16) & 0xFF), (byte) ((frequencyKhz >> 24) & 0xFF) };
+        sendCommand(COMMAND_BYTE_FIND_RF_PACKET, frequencyPayload, "find the rf packet data");
+
+        byte[] learntPayload = pollForLearnedRFCode();
+        if (learntPayload == null) {
             updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL, new StringType("No data found"));
+            return;
         }
+
+        String hexString = Utils.toHexString(learntPayload);
+        String cmdLabel;
+        if (replacement) {
+            cmdLabel = mappingService.replaceCode(thingConfig.getNameOfCommandToLearn(), hexString, CodeType.RF);
+        } else {
+            cmdLabel = mappingService.storeCode(thingConfig.getNameOfCommandToLearn(), hexString, CodeType.RF);
+        }
+        if (cmdLabel != null) {
+            logger.info("Learnt code '{}' ", hexString);
+            updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL, new StringType(
+                    "RF command " + thingConfig.getNameOfCommandToLearn() + (replacement ? " updated" : " saved")));
+        } else if (replacement) {
+            updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL,
+                    new StringType("RF command " + thingConfig.getNameOfCommandToLearn() + " does not exist"));
+        } else {
+            updateState(BroadlinkBindingConstants.RF_LEARNING_CONTROL_CHANNEL,
+                    new StringType("RF command " + thingConfig.getNameOfCommandToLearn() + " already exists"));
+        }
+    }
+
+    /**
+     * Poll the device for a learnt RF code instead of trusting a single
+     * CHECK response, mirroring {@link #pollForLearnedIRCode()}. While no
+     * code has been captured yet the device either reports an error or
+     * returns a payload that is not a learnt code; storing such a payload
+     * as if it were a code produced bogus (e.g. empty) entries. Returns
+     * {@code null} if no code appeared within the timeout.
+     */
+    private byte @Nullable [] pollForLearnedRFCode() {
+        long timeout = System.currentTimeMillis() + 30 * 1000;
+        while (System.currentTimeMillis() < timeout) {
+            try {
+                byte[] response = sendCommand(COMMAND_BYTE_CHECK_RF_DATA, "check the rf packet data");
+                if (response != null) {
+                    byte[] payload = extractResponsePayload(response);
+                    // Learnt RF codes always start with 0xb1 (0x26 is IR).
+                    // Rejecting anything else keeps empty or non-code
+                    // payloads out of the code store.
+                    if (payload.length > 0 && payload[0] == (byte) 0xb1) {
+                        return payload;
+                    }
+                    logger.debug("No learnt RF code yet, retrying...");
+                }
+            } catch (IOException e) {
+                logger.debug("Learnt RF code not ready yet: {}", e.getMessage());
+            }
+            try {
+                TimeUnit.MILLISECONDS.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        logger.debug("Timed out waiting for learnt RF code");
+        return null;
     }
 
     private void deleteRFCommand() {
