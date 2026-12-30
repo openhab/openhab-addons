@@ -64,6 +64,7 @@ public class SourceGeneratorTest {
     private static final String AVAILABLE_SCOPE = "available";
     private static final String DISAPPEARING_SCOPE = "disappearing";
     private static final String INVALID_PARAMETER_NAME_SCOPE = "invalidparameter";
+    private static final String RESERVED_PARAMETER_SCOPE = "reservedparameter";
 
     @Mock
     @NonNullByDefault({})
@@ -171,6 +172,37 @@ public class SourceGeneratorTest {
         GeneratedSourceCompiler.compile(path, tempDir.resolve("compiled"));
     }
 
+    @Test
+    public void actionParametersDoNotCollideWithGeneratedLocals() throws Exception {
+        @SuppressWarnings("unchecked")
+        ServiceReference<ThingActions> reference = mock(ServiceReference.class);
+        when(bundleContext.getServiceReferences(ThingActions.class, null)).thenReturn(List.of(reference));
+        when(bundleContext.getService(reference)).thenReturn(new ReservedParameterNameThingActions());
+
+        List<Input> inputs = List.of("method", "thingActionClass", "returnValue", "e", "method_").stream()
+                .map(name -> new Input(name, String.class.getName(), "", "", Set.of(), true, "", "")).toList();
+        ActionType actionType = new ActionType(RESERVED_PARAMETER_SCOPE + ".reservedParameterNames#0123456789", null,
+                inputs);
+        when(moduleTypeRegistry.getActions()).thenReturn(List.of(actionType));
+
+        Method method = SourceGenerator.class.getDeclaredMethod("internalGenerateActions");
+        method.setAccessible(true);
+        method.invoke(sourceGenerator);
+
+        Path path = generatedPath(RESERVED_PARAMETER_SCOPE, ReservedParameterNameThingActions.class);
+        assertTrue(Files.exists(path), "The generated file " + path + " does not exist");
+        String source = Files.readString(path);
+        assertTrue(
+                source.contains(
+                        "String method_, String thingActionClass_, String returnValue_, String e_, String method__2"),
+                "The action parameters must not collide with generated locals:\n" + source);
+        assertTrue(
+                source.contains("method.invoke(thingActions, method_, thingActionClass_, returnValue_, e_, method__2)"),
+                "The generated invocation must use the sanitized parameter names:\n" + source);
+
+        GeneratedSourceCompiler.compile(path, tempDir.resolve("compiled"));
+    }
+
     /**
      * The descriptions of the actions and of their parameters are inserted inside Javadoc comments: they must not be
      * able to close the comment prematurely, otherwise the rest of the description is interpreted as Java code.
@@ -249,6 +281,28 @@ public class SourceGeneratorTest {
         @RuleAction(label = "Action with an input whose name is not a valid Java identifier")
         public void invalidParameterName(@ActionInput(name = "Device Id") Long deviceId) {
             // nothing to do, this method only exists to be detected as an action
+        }
+
+        @Override
+        public void setThingHandler(ThingHandler handler) {
+            // nothing to do
+        }
+
+        @Override
+        public @Nullable ThingHandler getThingHandler() {
+            return null;
+        }
+    }
+
+    @ThingActionsScope(name = RESERVED_PARAMETER_SCOPE)
+    public static class ReservedParameterNameThingActions implements ThingActions {
+
+        @RuleAction(label = "Action with parameters that conflict with generated locals")
+        public String reservedParameterNames(@ActionInput(name = "method") String parameterMethod,
+                @ActionInput(name = "thingActionClass") String parameterThingActionClass,
+                @ActionInput(name = "returnValue") String parameterReturnValue,
+                @ActionInput(name = "e") String parameterE, @ActionInput(name = "method_") String parameterMethod_) {
+            return parameterMethod + parameterThingActionClass + parameterReturnValue + parameterE + parameterMethod_;
         }
 
         @Override

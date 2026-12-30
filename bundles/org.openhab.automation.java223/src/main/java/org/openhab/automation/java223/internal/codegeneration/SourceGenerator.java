@@ -103,11 +103,12 @@ public class SourceGenerator {
             "void", "volatile", "while", "true", "false", "null");
 
     /**
-     * The names of the members declared by the generated action classes (see {@code ThingAction.ftl}). A parameter
-     * with one of these names would shadow the member used in the body of the generated method.
+     * The names of the members and local variables declared by the generated action classes (see
+     * {@code ThingAction.ftl}). A parameter with one of these names would shadow a member or local variable used in
+     * the body of the generated method.
      */
     private static final Set<String> ACTION_RESERVED_NAMES = Set.of("logger", "SCOPE", "thingActions",
-            "scriptThingActions", "thingUID");
+            "scriptThingActions", "thingUID", "method", "thingActionClass", "returnValue", "e");
 
     /**
      * The names of the methods inherited from {@link Object}: an accessor generated with one of those names would
