@@ -17,6 +17,8 @@ import org.slf4j.LoggerFactory;
 import helper.rules.RuleAnnotationParser;
 import helper.rules.RuleParserException;
 
+import java.util.Map;
+
 ${imports}
 
 
