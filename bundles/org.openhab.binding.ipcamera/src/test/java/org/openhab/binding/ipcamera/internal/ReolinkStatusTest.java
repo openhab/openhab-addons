@@ -200,19 +200,39 @@ public class ReolinkStatusTest {
 
     @Test
     public void abilitiesAreRequestedAgainOnlyOnce() {
-        IpCameraHandler handler = mock(IpCameraHandler.class);
-        handler.cameraConfig = new CameraConfig();
-        ReolinkStatus status = new ReolinkStatus(handler);
+        ReolinkStatus status = newStatus();
         // GetAbility reported no abilities for the channel
         status.initialize(false, false);
         assertFalse(status.takeAbilitiesRecheck());
         assertFalse(status.abilitiesRecheckNeeded(false));
         assertTrue(status.abilitiesRecheckNeeded(true));
+        // waiting for the reply
         assertFalse(status.abilitiesRecheckNeeded(true));
         // the reply to the repeated request is final, even if it again reports no abilities
         assertTrue(status.takeAbilitiesRecheck());
         status.initialize(true, true);
         assertFalse(status.takeAbilitiesRecheck());
         assertFalse(status.abilitiesRecheckNeeded(true));
+    }
+
+    @Test
+    public void missingRecheckReplyIsRetried() {
+        ReolinkStatus status = newStatus();
+        status.initialize(false, false);
+        assertTrue(status.abilitiesRecheckNeeded(true));
+        for (int i = 1; i < ReolinkStatus.RECHECK_TIMEOUT_CYCLES; i++) {
+            status.onPollCycle();
+            assertFalse(status.abilitiesRecheckNeeded(true));
+        }
+        status.onPollCycle();
+        // no usable reply arrived, so a later reply, e.g. after a new login, is not final
+        assertFalse(status.takeAbilitiesRecheck());
+        assertTrue(status.abilitiesRecheckNeeded(true));
+    }
+
+    private static ReolinkStatus newStatus() {
+        IpCameraHandler handler = mock(IpCameraHandler.class);
+        handler.cameraConfig = new CameraConfig();
+        return new ReolinkStatus(handler);
     }
 }
