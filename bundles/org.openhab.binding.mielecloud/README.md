@@ -111,7 +111,7 @@ The remote control channels (for example `remote_control_can_be_started`) show w
 After a state change the cloud sometimes keeps announcing the old actions for a minute or more, until the next announcement arrives (see [issue #12500](https://github.com/openhab/openhab-addons/issues/12500)).
 With `fetchActions=true`, the default, the binding does not publish the announcements for that appliance.
 Instead it asks the cloud for the actions two seconds after each state change of the appliance and when it first sees the appliance. It asks once more 60 s after a state change, and whenever the announced actions change and disagree with the answer.
-Changes that only tick while an appliance works, such as the temperature or the remaining time, do not count as a state change.
+Changes that only tick while an appliance works or waits to start, such as the temperature, the remaining time or the countdown to a delayed start, do not count as a state change.
 Each fetch is one request from the budget described under [Binding Configuration](#binding-configuration), which keeps the last slot free for commands.
 If the budget is used up, or the request fails for a passing reason (a timeout, a connection error, an unreadable answer, HTTP 500 or 503), the fetch is tried again as soon as the budget allows it, with at most three requests in all. A refusal by the budget does not count. If all of them fail, the actions are fetched once more 60 s later.
 Set `fetchActions=false` for an appliance whose remote control channels you do not rely on.

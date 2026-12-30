@@ -1028,6 +1028,28 @@ public class DefaultMieleWebserviceTest {
     }
 
     @Test
+    public void theCountdownToADelayedStartDoesNotScheduleAFetch() throws Exception {
+        // given:
+        var requestFactory = mock(RequestFactory.class);
+        var scheduler = new RecordingScheduler();
+        String waiting = "{\"" + DEVICE_IDENTIFIER
+                + "\": {\"ident\": {}, \"state\": {\"status\": {\"value_raw\": 4}, \"startTime\": [0, %d]}}}";
+
+        try (var webservice = new DefaultMieleWebservice(requestFactory, new NTimesRetryStrategy(0),
+                new DeviceStateDispatcher(), scheduler.scheduler)) {
+            webservice.setFetchActionsPolicy(deviceId -> true);
+            webservice.onServerSentEvent(new ServerSentEvent("devices", waiting.formatted(55)));
+            assertEquals(1, scheduler.tasks.size());
+
+            // when:
+            webservice.onServerSentEvent(new ServerSentEvent("devices", waiting.formatted(54)));
+
+            // then:
+            assertEquals(1, scheduler.tasks.size());
+        }
+    }
+
+    @Test
     public void aChangeOfTheStatusSchedulesAFetchAndANewerChangeReplacesAPendingOne() throws Exception {
         // given:
         var requestFactory = mock(RequestFactory.class);

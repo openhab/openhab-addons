@@ -110,11 +110,10 @@ public class StateTest {
     public void statesThatDifferInSomethingDiscreteDoNotHaveTheSameDiscreteState() {
         // given: the same base state, once with each of these values changed
         String base = "\"status\": {\"value_raw\": 5}, \"programPhase\": {\"value_raw\": 1}, \"light\": 1, "
-                + "\"signalDoor\": false, \"startTime\": [0, 0], \"targetTemperature\": [{\"value_raw\": 180}]";
+                + "\"signalDoor\": false, \"targetTemperature\": [{\"value_raw\": 180}]";
         String[][] changes = { { "\"status\": {\"value_raw\": 5}", "\"status\": {\"value_raw\": 7}" },
                 { "\"programPhase\": {\"value_raw\": 1}", "\"programPhase\": {\"value_raw\": 2}" },
                 { "\"light\": 1", "\"light\": 2" }, { "\"signalDoor\": false", "\"signalDoor\": true" },
-                { "\"startTime\": [0, 0]", "\"startTime\": [1, 0]" },
                 { "\"targetTemperature\": [{\"value_raw\": 180}]", "\"targetTemperature\": [{\"value_raw\": 190}]" } };
 
         for (String[] change : changes) {

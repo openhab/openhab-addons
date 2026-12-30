@@ -201,8 +201,8 @@ public class State {
 
     /**
      * Gets whether {@code other} equals this state in everything that can change what a device is able to do. The
-     * values that only tick while a device works are ignored: the remaining and elapsed time, the current
-     * temperature, the eco feedback and the battery level.
+     * values that only tick while a device works or waits to start are ignored: the remaining and elapsed time, the
+     * countdown to a delayed start, the current temperature, the eco feedback and the battery level.
      *
      * @param other The state to compare with.
      * @return {@code true} if both states differ at most in the ticking values.
@@ -210,7 +210,7 @@ public class State {
     public boolean hasSameDiscreteStateAs(State other) {
         return Objects.equals(status, other.status) && Objects.equals(ProgramID, other.ProgramID)
                 && Objects.equals(programId, other.programId) && Objects.equals(programType, other.programType)
-                && Objects.equals(programPhase, other.programPhase) && Objects.equals(startTime, other.startTime)
+                && Objects.equals(programPhase, other.programPhase)
                 && Objects.equals(targetTemperature, other.targetTemperature)
                 && Objects.equals(signalInfo, other.signalInfo) && Objects.equals(signalFailure, other.signalFailure)
                 && Objects.equals(signalDoor, other.signalDoor) && Objects.equals(remoteEnable, other.remoteEnable)
