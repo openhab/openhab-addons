@@ -231,7 +231,9 @@ public class ReolinkHandler extends ChannelDuplexHandler {
                                 removeChannels.add(channel);
                             }
                         }
-                        boolean channelAbilitiesKnown = hasChannelAbilities(chnAbility);
+                        // always taken, so that the flag only applies to the reply of the repeated request
+                        boolean rechecked = ipCameraHandler.reolinkStatus.takeAbilitiesRecheck();
+                        boolean channelAbilitiesKnown = hasChannelAbilities(chnAbility) || rechecked;
                         if (channelAbilitiesKnown) {
                             checkChannelAbility(chnAbility.supportAiDogCat, CHANNEL_ANIMAL_ALARM, "AiDogCat",
                                     removeChannels);

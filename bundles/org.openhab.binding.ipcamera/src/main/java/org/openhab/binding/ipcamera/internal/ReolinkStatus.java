@@ -66,6 +66,8 @@ public class ReolinkStatus {
     private volatile boolean initialized = false;
     /** GetAbility reported no abilities for the channel, e.g. because the camera was offline. */
     private volatile boolean abilitiesPending = false;
+    /** GetAbility was requested again because the camera was reported online, so its reply is final. */
+    private volatile boolean abilitiesRechecked = false;
     private int cycle = 0;
     private int statusCycle = 0;
 
@@ -77,6 +79,7 @@ public class ReolinkStatus {
         initialized = false;
         batterySupported = false;
         abilitiesPending = false;
+        abilitiesRechecked = false;
         cycle = 0;
         statusCycle = 0;
     }
@@ -261,11 +264,37 @@ public class ReolinkStatus {
         }
         handler.setChannelState(CHANNEL_CAMERA_ONLINE, OnOffType.from(status[0] == 1));
         handler.setChannelState(CHANNEL_CAMERA_SLEEPING, OnOffType.from(status[1] == 1));
-        if (abilitiesPending && status[0] == 1) {
-            abilitiesPending = false;
+        if (abilitiesRecheckNeeded(status[0] == 1)) {
             handler.logger.debug("Channel {} is online again, requesting its abilities.", channel());
             handler.requestReolinkAbility();
         }
+    }
+
+    /**
+     * Checks if GetAbility has to be requested again, because it reported no abilities and the camera is now online.
+     * This is done only once, so that a camera that is online but really has none of the abilities is not asked in an
+     * endless loop.
+     *
+     * @param online the camera channel is reported online
+     * @return true if GetAbility has to be requested again
+     */
+    boolean abilitiesRecheckNeeded(boolean online) {
+        if (!abilitiesPending || !online) {
+            return false;
+        }
+        abilitiesPending = false;
+        abilitiesRechecked = true;
+        return true;
+    }
+
+    /**
+     * Called for each GetAbility reply. Returns true only once after GetAbility was requested again because the camera
+     * was reported online. Such a reply is final even if it reports no abilities.
+     */
+    public boolean takeAbilitiesRecheck() {
+        boolean rechecked = abilitiesRechecked;
+        abilitiesRechecked = false;
+        return rechecked;
     }
 
     public void handleBatteryResponse(String content) {

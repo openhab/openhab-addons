@@ -13,12 +13,14 @@
 package org.openhab.binding.ipcamera.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.ipcamera.internal.ReolinkState.GetAbilityResponse;
 import org.openhab.binding.ipcamera.internal.ReolinkState.GetAbilityResponse.Value.Ability;
 import org.openhab.binding.ipcamera.internal.ReolinkState.GetAbilityResponse.Value.Ability.AbilityChn;
+import org.openhab.binding.ipcamera.internal.handler.IpCameraHandler;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -194,5 +196,23 @@ public class ReolinkStatusTest {
         assertFalse(ReolinkHandler.hasChannelAbilities(ReolinkHandler.channelAbility(ability, 1)));
         assertTrue(ReolinkHandler.hasChannelAbilities(ReolinkHandler.channelAbility(ability, 2)));
         assertFalse(ReolinkHandler.hasChannelAbilities(ability.new AbilityChn()));
+    }
+
+    @Test
+    public void abilitiesAreRequestedAgainOnlyOnce() {
+        IpCameraHandler handler = mock(IpCameraHandler.class);
+        handler.cameraConfig = new CameraConfig();
+        ReolinkStatus status = new ReolinkStatus(handler);
+        // GetAbility reported no abilities for the channel
+        status.initialize(false, false);
+        assertFalse(status.takeAbilitiesRecheck());
+        assertFalse(status.abilitiesRecheckNeeded(false));
+        assertTrue(status.abilitiesRecheckNeeded(true));
+        assertFalse(status.abilitiesRecheckNeeded(true));
+        // the reply to the repeated request is final, even if it again reports no abilities
+        assertTrue(status.takeAbilitiesRecheck());
+        status.initialize(true, true);
+        assertFalse(status.takeAbilitiesRecheck());
+        assertFalse(status.abilitiesRecheckNeeded(true));
     }
 }
