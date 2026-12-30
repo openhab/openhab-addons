@@ -13,6 +13,7 @@
 package org.openhab.binding.xsense.internal.discovery;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
@@ -29,8 +30,11 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
+import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler.CloudDataListener;
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
+import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.config.discovery.DiscoveryResult;
+import org.openhab.core.config.discovery.DiscoveryService;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
@@ -46,6 +50,7 @@ public class XSenseCloudDiscoveryServiceTest {
     private final XSenseAccountHandler accountHandler = mock(XSenseAccountHandler.class);
     private final Bridge account = mock(Bridge.class);
     private final List<Thing> accountChildren = new ArrayList<>();
+    private @Nullable CloudDataListener listener;
 
     private final XSenseCloudDiscoveryService service = new XSenseCloudDiscoveryService() {
         @Override
@@ -61,6 +66,12 @@ public class XSenseCloudDiscoveryServiceTest {
         when(accountHandler.getThing()).thenReturn(account);
         when(accountHandler.getAccountId()).thenReturn("acc");
         service.setThingHandler(accountHandler);
+        doAnswer(invocation -> listener = invocation.getArgument(0)).when(accountHandler).setCloudDataListener(any());
+        doAnswer(invocation -> {
+            cloudDataChanged();
+            return null;
+        }).when(accountHandler).requestRefresh();
+        service.initialize();
 
         Station station = station("SN1", device("D1", "XS01-M"), device("D2", "XX99-M"), device(null, "SWS51"));
         when(accountHandler.getHouses()).thenReturn(List.of(house("h1"), house("h2")));
@@ -104,13 +115,70 @@ public class XSenseCloudDiscoveryServiceTest {
         assertEquals(Thing.PROPERTY_SERIAL_NUMBER, smoke.getRepresentationProperty());
     }
 
-    private void addHomeThing(String houseId) {
+    @Test
+    public void disabledBackgroundDiscoveryPublishesOnlyRequestedScans() {
+        cloudDataChanged();
+        assertEquals(2, results.size());
+        results.clear();
+
+        service.modified(Map.of(DiscoveryService.CONFIG_PROPERTY_BACKGROUND_DISCOVERY, false));
+        cloudDataChanged();
+        assertTrue(results.isEmpty());
+
+        service.startScan();
+        assertEquals(2, results.size());
+        cloudDataChanged();
+        assertEquals(2, results.size());
+    }
+
+    @Test
+    public void sensorsUseTheUidOfAManuallyDefinedStation() {
+        Bridge home = addHomeThing("h1");
+        ThingUID manualUID = new ThingUID(THING_TYPE_STATION, HOME_UID, "sbs50");
+        XSenseStationHandler stationHandler = mock(XSenseStationHandler.class);
+        when(stationHandler.getStationSn()).thenReturn("SN1");
+        Thing station = mock(Thing.class);
+        when(station.getUID()).thenReturn(manualUID);
+        when(station.getHandler()).thenReturn(stationHandler);
+        when(home.getThings()).thenReturn(List.of(station));
+
+        service.startScan();
+
+        assertEquals(manualUID, results.get(1).getThingUID());
+        assertEquals(new ThingUID(THING_TYPE_SMOKE, manualUID, "D1"), results.get(2).getThingUID());
+        assertEquals(manualUID, results.get(2).getBridgeUID());
+    }
+
+    @Test
+    public void idsAndNamesFromTheCloudAreSanitized() {
+        House house = house("h:1/a");
+        house.houseName = "Haus, \"Garten\"";
+        when(accountHandler.getHouses()).thenReturn(List.of(house(" "), house));
+
+        service.startScan();
+
+        assertEquals(1, results.size());
+        DiscoveryResult home = results.get(0);
+        assertEquals(new ThingUID(THING_TYPE_HOME, ACCOUNT_UID, "h_1_a"), home.getThingUID());
+        assertEquals("h:1/a", home.getProperties().get(CONFIG_HOUSE_ID));
+        assertEquals("@text/discovery.home.label [ \"Haus Garten\" ]", home.getLabel());
+    }
+
+    private void cloudDataChanged() {
+        CloudDataListener listener = this.listener;
+        assertNotNull(listener);
+        listener.onCloudDataChanged();
+    }
+
+    private Bridge addHomeThing(String houseId) {
         XSenseHomeHandler homeHandler = mock(XSenseHomeHandler.class);
         when(homeHandler.getHouseId()).thenReturn(houseId);
-        Thing home = mock(Thing.class);
+        Bridge home = mock(Bridge.class);
         when(home.getUID()).thenReturn(new ThingUID(THING_TYPE_HOME, ACCOUNT_UID, houseId));
         when(home.getHandler()).thenReturn(homeHandler);
+        when(home.getThings()).thenReturn(List.of());
         accountChildren.add(home);
+        return home;
     }
 
     private List<ThingUID> uids() {

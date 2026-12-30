@@ -19,6 +19,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -30,14 +32,15 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
+import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
-import org.openhab.core.thing.binding.ThingHandler;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ServiceScope;
@@ -58,10 +61,14 @@ import org.slf4j.LoggerFactory;
 public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoveryService<XSenseAccountHandler> {
 
     private static final int SCAN_TIMEOUT_SEC = 30;
+    private static final Pattern INVALID_UID_CHARACTERS = Pattern.compile("[^a-zA-Z0-9_-]");
     private static final Set<ThingTypeUID> DISCOVERABLE_THING_TYPES = Set.of(THING_TYPE_HOME, THING_TYPE_STATION,
             THING_TYPE_SMOKE, THING_TYPE_WATER);
 
     private final Logger logger = LoggerFactory.getLogger(XSenseCloudDiscoveryService.class);
+
+    private final AtomicBoolean scanRequested = new AtomicBoolean();
+    private volatile boolean backgroundDiscoveryActive;
 
     public XSenseCloudDiscoveryService() {
         super(XSenseAccountHandler.class, DISCOVERABLE_THING_TYPES, SCAN_TIMEOUT_SEC, true);
@@ -85,7 +92,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         // register this ThingHandlerService as an OSGi service under that unrelated interface too
         // (getAllInterfaces() walks all interfaces, not just ThingHandlerService subtypes),
         // which fails at registration time (nested-interface canonical name mismatch).
-        thingHandler.setCloudDataListener(this::publishResults);
+        thingHandler.setCloudDataListener(this::onCloudDataChanged);
         super.initialize();
     }
 
@@ -97,13 +104,27 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
     }
 
     @Override
+    protected void startBackgroundDiscovery() {
+        backgroundDiscoveryActive = true;
+    }
+
+    @Override
+    protected void stopBackgroundDiscovery() {
+        backgroundDiscoveryActive = false;
+    }
+
+    @Override
     protected void startScan() {
-        // Runs on the scan's own background thread (framework-managed, bounded by
-        // SCAN_TIMEOUT_SEC), so it is safe to block here for the cloud round-trip - unlike
-        // requestRefresh(), which is fire-and-forget and would leave publishResults() running
-        // against the stale pre-refresh inventory.
-        thingHandler.pollNow();
-        publishResults();
+        // Core calls this on the thread that requested the scan, so it must not wait for the cloud.
+        // The results are published by the listener once the refresh has completed.
+        scanRequested.set(true);
+        thingHandler.requestRefresh();
+    }
+
+    private void onCloudDataChanged() {
+        if (scanRequested.getAndSet(false) || backgroundDiscoveryActive) {
+            publishResults();
+        }
     }
 
     /**
@@ -119,12 +140,12 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         logger.debug("{}: publishing discovery results for {} house(s)", logId, houses.size());
         for (House house : houses) {
             String houseId = house.houseId;
-            if (houseId == null) {
+            if (houseId == null || houseId.isBlank()) {
                 continue;
             }
             publishHome(accountUID, houseId, house);
-            ThingUID homeUID = findChildThingUID(thingHandler.getThing().getThings(), houseId);
-            if (homeUID == null) {
+            Thing home = findHome(houseId);
+            if (home == null) {
                 logger.debug("{}: house {}: home thing not added yet, skipping its stations", logId, houseId);
                 continue;
             }
@@ -136,7 +157,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
             }
             logger.debug("{}: house {}: publishing {} station(s)", logId, houseId, stations.size());
             for (Station station : stations) {
-                publishStation(homeUID, houseId, house, station);
+                publishStation(home, houseId, house, station);
             }
         }
     }
@@ -151,8 +172,9 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         String houseName = house.houseName;
         putIfPresent(properties, PROPERTY_HOUSE_NAME, houseName);
 
-        ThingUID homeUID = new ThingUID(THING_TYPE_HOME, accountUID, houseId);
-        String label = "@text/discovery.home.label [ \"%s\" ]".formatted(XSenseDtoUtil.orDefault(houseName, houseId));
+        ThingUID homeUID = new ThingUID(THING_TYPE_HOME, accountUID, toUidSegment(houseId));
+        String label = "@text/discovery.home.label [ \"%s\" ]"
+                .formatted(XSenseDtoUtil.toTextArgument(houseName, houseId));
         thingDiscovered(DiscoveryResultBuilder.create(homeUID).withBridge(accountUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(CONFIG_HOUSE_ID).build());
     }
@@ -162,9 +184,9 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
      * with its sensor devices - both levels are published in the same step so approving a home
      * surfaces the full station + sensor tree at once instead of a third discovery round.
      */
-    private void publishStation(ThingUID homeUID, String houseId, House house, Station station) {
+    private void publishStation(Thing home, String houseId, House house, Station station) {
         String stationSn = station.stationSn;
-        if (stationSn == null) {
+        if (stationSn == null || stationSn.isBlank()) {
             logger.debug("xsense-{}: station without a serial number in house {}, skipping",
                     thingHandler.getAccountId(), houseId);
             return;
@@ -176,13 +198,17 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         putIfPresent(properties, Thing.PROPERTY_MODEL_ID, category);
         String houseName = house.houseName;
         putIfPresent(properties, PROPERTY_HOUSE_NAME, houseName);
-        String homeName = XSenseDtoUtil.orDefault(houseName, houseId);
+        String homeName = XSenseDtoUtil.toTextArgument(houseName, houseId);
 
-        ThingUID stationUID = new ThingUID(THING_TYPE_STATION, homeUID, stationSn);
+        ThingUID homeUID = home.getUID();
+        // A station defined manually may have any thing id, its sensors need the actual bridge UID
+        ThingUID existingUID = findStationUID(home, stationSn);
+        ThingUID stationUID = existingUID != null ? existingUID
+                : new ThingUID(THING_TYPE_STATION, homeUID, toUidSegment(stationSn));
         String stationName = station.stationName;
-        String modelId = XSenseDtoUtil.orDefault(category, STATION_TYPE_SBS50);
+        String modelId = XSenseDtoUtil.toTextArgument(category, STATION_TYPE_SBS50);
         String label = "@text/discovery.station.label [ \"%s\", \"%s\", \"%s\" ]".formatted(homeName,
-                XSenseDtoUtil.orDefault(stationName, stationSn), modelId);
+                XSenseDtoUtil.toTextArgument(stationName, stationSn), modelId);
         thingDiscovered(DiscoveryResultBuilder.create(stationUID).withBridge(homeUID).withLabel(label)
                 .withProperties(properties).withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
 
@@ -205,7 +231,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
         for (Device device : devices) {
             String deviceSn = device.deviceSn;
             String deviceType = device.deviceType;
-            if (deviceSn == null || deviceType == null) {
+            if (deviceSn == null || deviceSn.isBlank() || deviceType == null) {
                 continue;
             }
             ThingTypeUID thingTypeUID = XSenseBindingConstants.thingTypeForDeviceType(deviceType);
@@ -223,10 +249,11 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
 
             String deviceName = device.deviceName;
             String label = "@text/discovery.device.label [ \"%s\", \"%s\", \"%s\" ]".formatted(homeName,
-                    XSenseDtoUtil.orDefault(deviceName, deviceSn), deviceType);
-            thingDiscovered(DiscoveryResultBuilder.create(new ThingUID(thingTypeUID, stationUID, deviceSn))
-                    .withBridge(stationUID).withLabel(label).withProperties(properties)
-                    .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
+                    XSenseDtoUtil.toTextArgument(deviceName, deviceSn), deviceType);
+            thingDiscovered(
+                    DiscoveryResultBuilder.create(new ThingUID(thingTypeUID, stationUID, toUidSegment(deviceSn)))
+                            .withBridge(stationUID).withLabel(label).withProperties(properties)
+                            .withRepresentationProperty(Thing.PROPERTY_SERIAL_NUMBER).build());
         }
     }
 
@@ -241,13 +268,29 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
     }
 
     /**
-     * Finds the thing UID of the home thing with the given houseId among the account's children.
+     * Returns the id with all characters replaced that are not allowed in a thing UID.
      */
-    private static @Nullable ThingUID findChildThingUID(List<Thing> things, String houseId) {
-        for (Thing thing : things) {
-            ThingHandler handler = thing.getHandler();
-            if (handler instanceof XSenseHomeHandler homeHandler && houseId.equals(homeHandler.getHouseId())) {
-                return thing.getUID();
+    private static String toUidSegment(String id) {
+        return INVALID_UID_CHARACTERS.matcher(id).replaceAll("_");
+    }
+
+    private @Nullable Thing findHome(String houseId) {
+        for (Thing thing : thingHandler.getThing().getThings()) {
+            if (thing.getHandler() instanceof XSenseHomeHandler homeHandler
+                    && houseId.equals(homeHandler.getHouseId())) {
+                return thing;
+            }
+        }
+        return null;
+    }
+
+    private static @Nullable ThingUID findStationUID(Thing home, String stationSn) {
+        if (home instanceof Bridge bridge) {
+            for (Thing thing : bridge.getThings()) {
+                if (thing.getHandler() instanceof XSenseStationHandler stationHandler
+                        && stationSn.equals(stationHandler.getStationSn())) {
+                    return thing.getUID();
+                }
             }
         }
         return null;

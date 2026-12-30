@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.xsense.internal.api;
 
+import java.util.regex.Pattern;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
@@ -30,6 +32,8 @@ import org.eclipse.jdt.annotation.Nullable;
 @NonNullByDefault
 public final class XSenseDtoUtil {
 
+    private static final Pattern TEXT_ARGUMENT_SEPARATORS = Pattern.compile("[\\[\\]\",]");
+
     private XSenseDtoUtil() {
     }
 
@@ -41,17 +45,20 @@ public final class XSenseDtoUtil {
     }
 
     /**
-     * Returns the string value, or {@code ""} when it is null.
+     * Returns the text without the characters openHAB core uses to separate the arguments of
+     * {@code @text/key [ "arg1", "arg2" ]}. Core has no escaping for them, a comma in a name would
+     * shift all following arguments.
      */
-    public static String orEmpty(@Nullable String value) {
-        return orDefault(value, "");
+    public static String toTextArgument(String text) {
+        return TEXT_ARGUMENT_SEPARATORS.matcher(text).replaceAll(" ").replaceAll("\\s+", " ").trim();
     }
 
     /**
-     * Returns the integer value, or {@code 0} when it is null.
+     * Same as {@link #toTextArgument(String)}, but returns the fallback for a missing or blank name.
      */
-    public static int orZero(@Nullable Integer value) {
-        return orDefault(value, 0);
+    public static String toTextArgument(@Nullable String name, String fallback) {
+        String argument = name != null ? toTextArgument(name) : "";
+        return argument.isEmpty() ? toTextArgument(fallback) : argument;
     }
 
     /**

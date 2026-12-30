@@ -31,14 +31,15 @@ public class XSenseDtoUtilTest {
     }
 
     @Test
-    public void orEmptyReturnsEmptyStringWhenNull() {
-        assertEquals("", XSenseDtoUtil.orEmpty(null));
-        assertEquals("value", XSenseDtoUtil.orEmpty("value"));
+    public void textArgumentContainsNoArgumentSeparators() {
+        assertEquals("Haus Garten 1", XSenseDtoUtil.toTextArgument("Haus, \"Garten\" [1]"));
     }
 
     @Test
-    public void orZeroReturnsZeroWhenNull() {
-        assertEquals(0, XSenseDtoUtil.orZero(null));
-        assertEquals(5, XSenseDtoUtil.orZero(5));
+    public void textArgumentFallsBackWhenNothingIsLeft() {
+        assertEquals("SN1", XSenseDtoUtil.toTextArgument(null, "SN1"));
+        assertEquals("SN1", XSenseDtoUtil.toTextArgument(" ", "SN1"));
+        assertEquals("SN1", XSenseDtoUtil.toTextArgument("[,]", "SN1"));
+        assertEquals("Hall", XSenseDtoUtil.toTextArgument("Hall", "SN1"));
     }
 }
