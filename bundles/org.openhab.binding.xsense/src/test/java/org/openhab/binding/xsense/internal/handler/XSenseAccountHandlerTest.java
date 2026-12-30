@@ -184,53 +184,6 @@ public class XSenseAccountHandlerTest {
         verify(job, never()).cancel(true);
     }
 
-    @Test
-    public void changedDefaultIntervalIsAppliedToActivePolling() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK);
-        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
-        when(request.send()).thenReturn(clientInfo, challenge, tokens);
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
-                any());
-        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
-        scheduledHandler.setCallback(callback);
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        bindingConfig.refreshInterval = 300;
-
-        scheduledHandler.initialize();
-        verify(scheduler).execute(task.capture());
-        Runnable connect = task.getValue();
-        scheduledHandler.defaultRefreshIntervalChanged();
-        verify(scheduler, times(2)).execute(task.capture());
-        Runnable restart = task.getValue();
-
-        restart.run();
-        verify(scheduler, never()).scheduleWithFixedDelay(any(), anyLong(), anyLong(), any());
-
-        connect.run();
-        verify(scheduler).scheduleWithFixedDelay(any(), anyLong(), eq(300L), any());
-
-        bindingConfig.refreshInterval = 60;
-        restart.run();
-        verify(scheduler).scheduleWithFixedDelay(any(), anyLong(), eq(60L), any());
-    }
-
-    @Test
-    public void changedDefaultIntervalKeepsTheIntervalOfTheAccount() {
-        Bridge configured = BridgeBuilder.create(XSenseBindingConstants.THING_TYPE_ACCOUNT, "test").withConfiguration(
-                new Configuration(Map.of("email", "user@example.com", "password", "pw", "refreshInterval", 120)))
-                .build();
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        XSenseAccountHandler scheduledHandler = createHandler(configured, scheduler);
-        scheduledHandler.setCallback(callback);
-        scheduledHandler.initialize();
-
-        scheduledHandler.defaultRefreshIntervalChanged();
-
-        verify(scheduler).execute(any());
-    }
-
     private XSenseAccountHandler createHandler(Bridge bridge, ScheduledExecutorService scheduler) {
         try (MockedStatic<ThreadPoolManager> pools = mockStatic(ThreadPoolManager.class)) {
             pools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler);

@@ -267,23 +267,6 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Applies a changed default polling interval to the active polling. An interval configured for
-     * the account takes precedence.
-     */
-    public void defaultRefreshIntervalChanged() {
-        if (config.refreshInterval <= 0) {
-            scheduler.execute(this::restartPolling);
-        }
-    }
-
-    private synchronized void restartPolling() {
-        // Without a job a login or reconnect is pending, which starts polling with the new interval
-        if (pollJob != null) {
-            startPolling();
-        }
-    }
-
-    /**
      * Returns the polling interval: the thing configuration when set, otherwise the binding
      * configuration default.
      */

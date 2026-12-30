@@ -15,8 +15,6 @@ package org.openhab.binding.xsense.internal;
 import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -53,7 +51,6 @@ public class XSenseHandlerFactory extends BaseThingHandlerFactory {
     private final HttpClient httpClient;
     private final TranslationProvider i18nProvider;
     private final LocaleProvider localeProvider;
-    private final Set<XSenseAccountHandler> accountHandlers = ConcurrentHashMap.newKeySet();
     // Volatile for safe publication after @Modified callbacks
     private volatile XSenseBindingConfiguration bindingConfig = new XSenseBindingConfiguration();
 
@@ -69,11 +66,7 @@ public class XSenseHandlerFactory extends BaseThingHandlerFactory {
 
     @Modified
     protected void modified(Map<String, Object> properties) {
-        int previousInterval = bindingConfig.refreshInterval;
         bindingConfig = XSenseBindingConfiguration.fromConfig(properties);
-        if (bindingConfig.refreshInterval != previousInterval) {
-            accountHandlers.forEach(XSenseAccountHandler::defaultRefreshIntervalChanged);
-        }
     }
 
     @Override
@@ -82,23 +75,13 @@ public class XSenseHandlerFactory extends BaseThingHandlerFactory {
     }
 
     @Override
-    protected void removeHandler(ThingHandler thingHandler) {
-        if (thingHandler instanceof XSenseAccountHandler accountHandler) {
-            accountHandlers.remove(accountHandler);
-        }
-        super.removeHandler(thingHandler);
-    }
-
-    @Override
     protected @Nullable ThingHandler createHandler(Thing thing) {
         ThingTypeUID thingTypeUID = thing.getThingTypeUID();
 
         if (THING_TYPE_ACCOUNT.equals(thingTypeUID)) {
             // Supplier so that later binding configuration changes reach existing handlers
-            XSenseAccountHandler accountHandler = new XSenseAccountHandler((Bridge) thing, httpClient,
-                    () -> bindingConfig, i18nProvider, localeProvider);
-            accountHandlers.add(accountHandler);
-            return accountHandler;
+            return new XSenseAccountHandler((Bridge) thing, httpClient, () -> bindingConfig, i18nProvider,
+                    localeProvider);
         } else if (THING_TYPE_HOME.equals(thingTypeUID)) {
             return new XSenseHomeHandler((Bridge) thing);
         } else if (THING_TYPE_STATION.equals(thingTypeUID)) {
