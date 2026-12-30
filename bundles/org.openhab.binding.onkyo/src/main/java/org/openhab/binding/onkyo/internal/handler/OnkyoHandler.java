@@ -1001,8 +1001,15 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
             }
             DecimalType decimal;
             if (command instanceof QuantityType<?> quantity) {
-                QuantityType<?> decibels = quantity.toUnit(Units.DECIBEL);
+                QuantityType<?> decibels;
+                try {
+                    decibels = quantity.toUnit(Units.DECIBEL);
+                } catch (NumberFormatException e) {
+                    // Non-positive linear ratios have no finite decibel representation.
+                    decibels = null;
+                }
                 if (decibels == null) {
+                    logger.warn("Cannot convert volume command '{}' to decibels for channel '{}'", quantity, channel);
                     return;
                 }
                 decimal = new DecimalType(decibels.toBigDecimal());
