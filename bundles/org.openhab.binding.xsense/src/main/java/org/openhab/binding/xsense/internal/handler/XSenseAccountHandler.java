@@ -93,7 +93,10 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     // Replaced on every initialization, so a session of the previous credentials is never reused
     private volatile XSenseApiClient apiClient;
     private volatile XSenseAccountConfiguration config = new XSenseAccountConfiguration();
-    // Only accessed from the synchronized connect()/poll() methods
+    // Serializes login and polling. Not the handler monitor, because core needs that one to apply a
+    // configuration change and must not wait for a cloud request
+    private final Object workLock = new Object();
+    // Guarded by workLock
     private long retryDelay = RETRY_DELAY_MIN_SEC;
 
     private volatile boolean disposed;
@@ -236,7 +239,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      * Performs the Cognito login and, on success, starts inventory polling. On failure, either
      * gives up (bad credentials) or schedules a reconnect with exponential backoff.
      */
-    private synchronized void connect() {
+    private void connect() {
+        synchronized (workLock) {
+            connectLocked();
+        }
+    }
+
+    private void connectLocked() {
         XSenseApiClient client = apiClient;
         if (disposed) {
             return;
@@ -290,10 +299,12 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
     }
 
-    private synchronized void restartPolling() {
-        // Without a job a login or reconnect is pending, which starts polling with the new interval
-        if (pollJob != null) {
-            startPolling();
+    private void restartPolling() {
+        synchronized (workLock) {
+            // Without a job a login or reconnect is pending, which starts polling with the new interval
+            if (pollJob != null) {
+                startPolling();
+            }
         }
     }
 
@@ -314,7 +325,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      * home handlers and the discovery service. On an authentication failure, stops polling and
      * schedules a reconnect; other failures leave polling running for the next attempt.
      */
-    private synchronized void poll() {
+    private void poll() {
+        synchronized (workLock) {
+            pollLocked();
+        }
+    }
+
+    private void pollLocked() {
         refreshQueued.set(false);
         boolean scanRequested = scanPending.getAndSet(false);
         XSenseApiClient client = apiClient;
@@ -329,6 +346,9 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                     newHouses.stream().map(h -> h.houseId).toList());
             Map<String, StationList> newStations = new HashMap<>();
             for (House house : newHouses) {
+                if (isOutdated(client)) {
+                    return;
+                }
                 String houseId = house.houseId;
                 if (houseId != null && !houseId.isBlank()) {
                     StationList stationList = client.getStations(houseId);

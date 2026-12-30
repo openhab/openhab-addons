@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.api.CloudResponses.*;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -322,6 +323,37 @@ public class XSenseAccountHandlerTest {
 
         assertEquals(List.of(), scans);
         assertFalse(reached(ThingStatus.ONLINE, ThingStatusDetail.NONE));
+    }
+
+    @Test
+    public void configurationUpdateDoesNotWaitForACloudRequest() throws Exception {
+        CountDownLatch requestStarted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        when(request.send()).thenAnswer(invocation -> {
+            requestStarted.countDown();
+            release.await(2 * TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            return clientInfo;
+        });
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
+        scheduledHandler.setCallback(callback);
+        scheduledHandler.initialize();
+        ArgumentCaptor<Runnable> connect = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).execute(connect.capture());
+        Thread worker = new Thread(connect.getValue());
+        worker.setDaemon(true);
+        worker.start();
+
+        try {
+            assertTrue(requestStarted.await(TIMEOUT_MS, TimeUnit.MILLISECONDS));
+            assertTimeoutPreemptively(Duration.ofMillis(TIMEOUT_MS),
+                    () -> scheduledHandler.handleConfigurationUpdate(Map.of("password", "changed")));
+            assertEquals("changed", scheduledHandler.getThing().getConfiguration().get("password"));
+        } finally {
+            release.countDown();
+            worker.join(TIMEOUT_MS);
+        }
     }
 
     @Test
