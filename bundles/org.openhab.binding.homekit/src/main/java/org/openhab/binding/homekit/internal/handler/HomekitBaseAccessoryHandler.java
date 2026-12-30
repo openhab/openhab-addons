@@ -439,7 +439,9 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                 return;
             }
             HomekitEndpoint current = transportEndpoint;
-            if (announced.equals(current)) {
+            // some accessories rename themselves in mDNS now and then, at the same address and port; the connection
+            // is still good then, and the next connection uses the new name
+            if (current != null && announced.ipAddress().equals(current.ipAddress())) {
                 return;
             }
             if (current != null && current.equals(configuredEndpoint()) && !current.equals(failedConfiguredEndpoint)) {

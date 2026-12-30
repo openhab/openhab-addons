@@ -672,7 +672,7 @@ class TestAccessoryEndpointSelection {
     }
 
     @Test
-    void announcementOfANewHostNameTriggersReconnect() throws Exception {
+    void announcementOfANewHostNameAtTheSameAddressKeepsTheConnection() throws Exception {
         ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
         this.server = server;
         startFakeAccessory(server);
@@ -685,8 +685,10 @@ class TestAccessoryEndpointSelection {
         delays.clear();
 
         endpointListener().accept(new HomekitEndpoint(address, "new.local"));
+        assertTrue(scheduled.isEmpty(), "a new host name alone does not break the connection");
 
-        assertEquals(List.of(2L), delays, "reconnect to send the new Host header");
+        endpointListener().accept(new HomekitEndpoint("127.0.0.1:1", "new.local"));
+        assertEquals(List.of(2L), delays, "a new address or port does");
     }
 
     @Test
