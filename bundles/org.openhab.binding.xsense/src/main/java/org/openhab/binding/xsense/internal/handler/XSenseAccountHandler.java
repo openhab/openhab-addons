@@ -81,6 +81,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         }
     }
 
+    private static final String DEFAULT_LABEL = "X-Sense Account";
     private static final long RETRY_DELAY_MIN_SEC = 30;
     private static final long RETRY_DELAY_MAX_SEC = 900;
 
@@ -133,20 +134,23 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Sets the thing label to "X-Sense Account (&lt;account id&gt;)" so the account is
-     * identifiable in the UI without exposing the email address.
+     * Extends the default thing label to "X-Sense Account (&lt;account id&gt;)" so the account is
+     * identifiable in the UI without exposing the email address. A label set by the user is kept.
      */
     private void applyLabel() {
-        String accountId = getAccountId();
         Locale locale = localeProvider.getLocale();
-        String defaultLabel = "X-Sense Account (" + accountId + ")";
+        String currentLabel = getThing().getLabel();
+        if (currentLabel != null && !currentLabel.isBlank() && !currentLabel.equals(DEFAULT_LABEL) && !currentLabel
+                .equals(i18nProvider.getText(bundle, "thing-type.xsense.account.label", DEFAULT_LABEL, locale))) {
+            return;
+        }
+        String accountId = getAccountId();
+        String defaultLabel = DEFAULT_LABEL + " (" + accountId + ")";
         String label = i18nProvider.getText(bundle, "account.label", defaultLabel, locale, accountId);
         if (label == null) {
             label = defaultLabel;
         }
-        if (!label.equals(getThing().getLabel())) {
-            updateThing(editThing().withLabel(label).build());
-        }
+        updateThing(editThing().withLabel(label).build());
     }
 
     @Override

@@ -100,4 +100,14 @@ public class XSenseChannelLabelerTest {
         when(thing.getChannels()).thenReturn(List.of(channel));
         return thing;
     }
+
+    @Test
+    public void relabelReturnsNullWhenPersistedLabelsMatch() {
+        XSenseChannelLabeler labeler = new XSenseChannelLabeler();
+        assertNull(labeler.relabel(thingWithChannel("Kitchen: Smoke Alarm"), "Kitchen"));
+        // The base label is still known for a later rename
+        List<Channel> channels = labeler.relabel(thingWithChannel("Kitchen: Smoke Alarm"), "Hall");
+        assertNotNull(channels);
+        assertEquals("Hall: Smoke Alarm", channels.get(0).getLabel());
+    }
 }

@@ -24,6 +24,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
@@ -123,6 +124,21 @@ public class XSenseAccountHandlerTest {
 
         assertReached(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
         assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    public void defaultLabelIsExtendedButAUserLabelIsKept() {
+        assertEquals("X-Sense Account (test)", labelAfterInitialize("X-Sense Account"));
+        assertEquals("My Alarm System", labelAfterInitialize("My Alarm System"));
+    }
+
+    private @Nullable String labelAfterInitialize(String label) {
+        Bridge labeled = BridgeBuilder.create(XSenseBindingConstants.THING_TYPE_ACCOUNT, "test").withLabel(label)
+                .withConfiguration(bridge.getConfiguration()).build();
+        XSenseAccountHandler labeledHandler = createHandler(labeled, mock(ScheduledExecutorService.class));
+        labeledHandler.setCallback(callback);
+        labeledHandler.initialize();
+        return labeledHandler.getThing().getLabel();
     }
 
     @Test

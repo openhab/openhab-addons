@@ -59,7 +59,8 @@ public class XSenseChannelLabeler {
 
     /**
      * Returns the relabeled channels of the thing or null when nothing changed (name unchanged
-     * or blank). The caller applies the result via editThing().withChannels(...).
+     * or blank, or the persisted labels already match). The caller applies the result via
+     * editThing().withChannels(...).
      */
     public @Nullable List<Channel> relabel(Thing thing, @Nullable String name) {
         if (name == null || name.isBlank() || name.equals(appliedName)) {
@@ -67,6 +68,7 @@ public class XSenseChannelLabeler {
         }
         appliedName = name;
         List<Channel> channels = new ArrayList<>();
+        boolean changed = false;
         for (Channel channel : thing.getChannels()) {
             String base = baseLabels.computeIfAbsent(channel.getUID(), uid -> {
                 String label = channel.getLabel();
@@ -85,8 +87,10 @@ public class XSenseChannelLabeler {
             if (base == null) {
                 base = channel.getUID().getIdWithoutGroup();
             }
-            channels.add(ChannelBuilder.create(channel).withLabel(channelLabel(name, base)).build());
+            String label = channelLabel(name, base);
+            changed |= !label.equals(channel.getLabel());
+            channels.add(ChannelBuilder.create(channel).withLabel(label).build());
         }
-        return channels;
+        return changed ? channels : null;
     }
 }
