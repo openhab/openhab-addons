@@ -31,6 +31,8 @@ public class SchedulerTask implements Runnable {
     private final Runnable runnable;
     private final ScheduledExecutorService scheduler;
     private @Nullable Future<?> future;
+    private boolean running;
+    private boolean runAgain;
 
     public SchedulerTask(ScheduledExecutorService scheduler, Logger logger, String name, Runnable runnable) {
         this.logger = logger;
@@ -80,6 +82,7 @@ public class SchedulerTask implements Runnable {
     public synchronized void cancel() {
         Future<?> future = this.future;
         this.future = null;
+        runAgain = false;
         if (future != null) {
             future.cancel(true);
             logger.trace("{}: Cancelled", prefixedName);
@@ -90,8 +93,24 @@ public class SchedulerTask implements Runnable {
     public void run() {
         synchronized (this) {
             future = null;
+            if (running) {
+                // runs must not overlap, so run again as soon as the current run is done
+                runAgain = true;
+                return;
+            }
+            running = true;
         }
         logger.trace("{}: Running one-shot", prefixedName);
-        runnable.run();
+        try {
+            runnable.run();
+        } finally {
+            synchronized (this) {
+                running = false;
+                if (runAgain) {
+                    cancel();
+                    submit();
+                }
+            }
+        }
     }
 }

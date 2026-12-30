@@ -25,9 +25,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -137,6 +134,8 @@ import org.slf4j.LoggerFactory;
  */
 @NonNullByDefault
 public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDevice.EventListener {
+    // gives the device some time to apply a setting, e.g. to load another map, before it is polled
+    private static final int COMMAND_CONFIRMATION_DELAY_SECONDS = 10;
 
     private final Logger logger = LoggerFactory.getLogger(EcovacsVacuumHandler.class);
 
@@ -147,23 +146,9 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
     private final SchedulerTask initTask;
     private final SchedulerTask reconnectTask;
+    private final SchedulerTask pollTask;
     private final SchedulerTask settingsCheckTask;
     private @Nullable EcovacsDevice device;
-    // increased on each teardown, so that a running settings check can tell that its result is obsolete
-    private volatile int connectionGeneration;
-    private volatile @Nullable SettingsCheck pendingSettingsCheck;
-    // the time of the regular poll and the times polls were requested for to confirm a change, e.g. after switching
-    // the map; a poll satisfies those due when it starts
-    private long regularPollTimestamp;
-    private final TreeSet<Long> requestedPollTimestamps = new TreeSet<>();
-    private @Nullable ScheduledFuture<?> pollFuture;
-    // identifies the scheduled poll, so that a callback cancelled while it was starting doesn't run
-    private long pollToken;
-    // the running poll and its connection, to start the next poll when it's done and to stop it on teardown
-    private @Nullable Thread pollThread;
-    private int pollGeneration;
-    private boolean pollInterrupted;
-    private final Object mapImageLock = new Object();
 
     private @Nullable Boolean lastWasCharging;
     private @Nullable CleanMode lastCleanMode;
@@ -185,6 +170,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
         initTask = new SchedulerTask(scheduler, logger, "Init", this::initDevice);
         reconnectTask = new SchedulerTask(scheduler, logger, "Connection", this::connectToDevice);
+        pollTask = new SchedulerTask(scheduler, logger, "Poll", this::pollData);
         settingsCheckTask = new SchedulerTask(scheduler, logger, "Settings check", this::checkOptionalSettings);
     }
 
@@ -195,14 +181,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
 
     @Override
     public void handleCommand(ChannelUID channelUID, Command command) {
-        // the connection the command is sent with, read together with its device in sync with teardown(), to confirm
-        // the command only as long as that connection is current
-        final EcovacsDevice device;
-        final int generation;
-        synchronized (this) {
-            device = this.device;
-            generation = connectionGeneration;
-        }
+        final EcovacsDevice device = this.device;
         if (device == null) {
             logger.debug("{}: Ignoring command {}, no active connection", serialNumber, command);
             return;
@@ -253,16 +232,14 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 String mapId = command.toString();
                 if (savedMaps.stream().anyMatch(map -> map.id().equals(mapId))) {
                     device.sendCommand(new SetActiveMapCommand(mapId));
-                    // give the device some time to load the map before fetching it
-                    scheduleConfirmationPoll(10, generation);
+                    scheduleNextPoll(COMMAND_CONFIRMATION_DELAY_SECONDS);
                     return;
                 }
             } else if (channel.equals(CHANNEL_ID_WORK_MODE) && command instanceof StringType) {
                 Optional<WorkMode> mode = WORK_MODE_MAPPING.findMappedEnumValue(command.toString());
                 if (mode.isPresent()) {
                     device.sendCommand(new SetWorkModeCommand(mode.get()));
-                    // a running poll may have read the previous mode, so confirm the new one soon
-                    scheduleConfirmationPoll(5, generation);
+                    scheduleNextPoll(COMMAND_CONFIRMATION_DELAY_SECONDS);
                     return;
                 }
             } else if (channel.equals(CHANNEL_ID_CLEANING_INTENSITY) && command instanceof StringType) {
@@ -270,8 +247,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                         .findMappedEnumValue(command.toString());
                 if (intensity.isPresent()) {
                     device.sendCommand(new SetCleaningIntensityCommand(intensity.get()));
-                    // a running poll may have read the previous intensity, so confirm the new one soon
-                    scheduleConfirmationPoll(5, generation);
+                    scheduleNextPoll(COMMAND_CONFIRMATION_DELAY_SECONDS);
                     return;
                 }
             } else if (channel.equals(CHANNEL_ID_CLEANING_PASSES) && command instanceof DecimalType type) {
@@ -307,6 +283,7 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             }
             initTask.setNamePrefix(serialNumber);
             reconnectTask.setNamePrefix(serialNumber);
+            pollTask.setNamePrefix(serialNumber);
             settingsCheckTask.setNamePrefix(serialNumber);
 
             if (bridge.getStatus() == ThingStatus.ONLINE) {
@@ -319,6 +296,8 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     public void dispose() {
         logger.debug("{}: Disposing handler", serialNumber);
         teardown(false);
+        // a poll still running schedules the next one, which must not use the device anymore
+        device = null;
     }
 
     @Override
@@ -572,11 +551,10 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
      * Channels removed before are checked again, so that a query missed once doesn't remove a channel permanently.
      */
     private void checkOptionalSettings() {
-        SettingsCheck check = pendingSettingsCheck;
-        if (check == null || check.generation() != connectionGeneration) {
+        EcovacsDevice device = this.device;
+        if (device == null) {
             return;
         }
-        EcovacsDevice device = check.device();
         Map<String, SettingSupportCheck.Result> results = new LinkedHashMap<>();
         try {
             if (device.hasCapability(DeviceCapability.MAPPING)) {
@@ -591,16 +569,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             Thread.currentThread().interrupt();
             return;
         }
-        // serialized with teardown(), so that the result can't be applied after the connection was torn down
-        synchronized (this) {
-            if (check.generation() != connectionGeneration) {
-                return;
-            }
-            applySettingsCheck(results);
-        }
-    }
-
-    private void applySettingsCheck(Map<String, SettingSupportCheck.Result> results) {
         ThingBuilder builder = editThing();
         boolean hasChanges = false;
         for (Map.Entry<String, SettingSupportCheck.Result> entry : results.entrySet()) {
@@ -615,12 +583,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             updateThing(builder.build());
             scheduleNextPoll(0);
         }
-    }
-
-    /**
-     * The connection a settings check was scheduled for, so that it can tell whether it is still current.
-     */
-    private record SettingsCheck(EcovacsDevice device, int generation) {
     }
 
     private boolean restoreChannel(ThingBuilder builder, String channelId) {
@@ -677,15 +639,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 .map(mv -> new StateOption(mv.value, mv.value)).collect(Collectors.toList());
     }
 
-    /**
-     * Schedules a poll to confirm a command, unless the connection it was sent with was torn down meanwhile.
-     */
-    private synchronized void scheduleConfirmationPoll(long delaySeconds, int generation) {
-        if (generation == connectionGeneration) {
-            scheduleNextPoll(delaySeconds);
-        }
-    }
-
     private synchronized void scheduleNextPoll(long initialDelaySeconds) {
         final EcovacsVacuumConfiguration config = getConfigAs(EcovacsVacuumConfiguration.class);
         final long delayUntilNextPoll;
@@ -697,42 +650,13 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         } else {
             delayUntilNextPoll = initialDelaySeconds;
         }
-        logger.debug("{}: Requesting poll in {}s, refresh interval {}min", serialNumber, delayUntilNextPoll,
+        logger.debug("{}: Scheduling next poll in {}s, refresh interval {}min", serialNumber, delayUntilNextPoll,
                 config.refresh);
-        long pollTimestamp = System.currentTimeMillis() + delayUntilNextPoll * 1000;
-        if (initialDelaySeconds < 0) {
-            regularPollTimestamp = pollTimestamp;
-        } else {
-            requestedPollTimestamps.add(pollTimestamp);
+        if (initialDelaySeconds >= 0) {
+            pollTask.cancel();
         }
-        // a running poll schedules the next one when it's done, so that polls never overlap
-        if (pollThread == null) {
-            schedulePollTask();
-        }
-    }
-
-    private synchronized void schedulePollTask() {
-        cancelPollTask();
-        long nextPollTimestamp = regularPollTimestamp > 0 ? regularPollTimestamp : Long.MAX_VALUE;
-        if (!requestedPollTimestamps.isEmpty()) {
-            nextPollTimestamp = Math.min(nextPollTimestamp, requestedPollTimestamps.first());
-        }
-        if (nextPollTimestamp == Long.MAX_VALUE) {
-            return;
-        }
-        long token = pollToken;
-        int generation = connectionGeneration;
-        long delayMillis = Math.max(0, nextPollTimestamp - System.currentTimeMillis());
-        pollFuture = scheduler.schedule(() -> pollData(token, generation), delayMillis, TimeUnit.MILLISECONDS);
-    }
-
-    private synchronized void cancelPollTask() {
-        ScheduledFuture<?> pollFuture = this.pollFuture;
-        if (pollFuture != null) {
-            pollFuture.cancel(false);
-            this.pollFuture = null;
-        }
-        pollToken++;
+        // does nothing if a poll is scheduled already, so the regular poll doesn't replace a requested one
+        pollTask.schedule(delayUntilNextPoll);
     }
 
     private void initDevice() {
@@ -791,17 +715,8 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             device.disconnect(scheduler);
         }
 
-        connectionGeneration++;
+        pollTask.cancel();
         settingsCheckTask.cancel();
-        cancelPollTask();
-        regularPollTimestamp = 0;
-        requestedPollTimestamps.clear();
-        Thread pollThread = this.pollThread;
-        if (pollThread != null && pollThread.threadId() != Thread.currentThread().threadId()) {
-            // let a running poll stop at its next request instead of publishing the state of a torn down connection
-            pollInterrupted = true;
-            pollThread.interrupt();
-        }
 
         reconnectTask.cancel();
         initTask.cancel();
@@ -813,8 +728,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     private void connectToDevice() {
-        // the settings check belongs to this connection, see checkOptionalSettings()
-        int generation = connectionGeneration;
         doWithDevice(device -> {
             device.connect(this, scheduler);
             fetchInitialBatteryStatus(device);
@@ -824,180 +737,156 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
             scheduleNextPoll(-1);
             logger.debug("{}: Device connected", serialNumber);
             updateStatus(ThingStatus.ONLINE);
-            pendingSettingsCheck = new SettingsCheck(device, generation);
             settingsCheckTask.submit();
         });
     }
 
-    private void pollData(long token, int generation) {
-        synchronized (this) {
-            if (token != pollToken || generation != connectionGeneration || pollThread != null) {
-                // the poll was cancelled or its connection torn down while it was starting
-                return;
-            }
-            pollFuture = null;
-            pollThread = Thread.currentThread();
-            pollGeneration = generation;
-            long now = System.currentTimeMillis();
-            requestedPollTimestamps.headSet(now, true).clear();
-            if (regularPollTimestamp <= now) {
-                regularPollTimestamp = 0;
-            }
-        }
-        try {
-            logger.debug("{}: Polling data", serialNumber);
-            doWithDevice(device -> {
-                TotalStats totalStats = device.sendCommand(new GetTotalStatsCommand());
-                updateState(CHANNEL_ID_TOTAL_CLEANED_AREA,
-                        new QuantityType<>(totalStats.totalArea, SIUnits.SQUARE_METRE));
-                updateState(CHANNEL_ID_TOTAL_CLEANING_TIME, new QuantityType<>(totalStats.totalRuntime, Units.SECOND));
-                updateState(CHANNEL_ID_TOTAL_CLEAN_RUNS, new DecimalType(totalStats.cleanRuns));
+    private void pollData() {
+        logger.debug("{}: Polling data", serialNumber);
+        doWithDevice(device -> {
+            TotalStats totalStats = device.sendCommand(new GetTotalStatsCommand());
+            updateState(CHANNEL_ID_TOTAL_CLEANED_AREA, new QuantityType<>(totalStats.totalArea, SIUnits.SQUARE_METRE));
+            updateState(CHANNEL_ID_TOTAL_CLEANING_TIME, new QuantityType<>(totalStats.totalRuntime, Units.SECOND));
+            updateState(CHANNEL_ID_TOTAL_CLEAN_RUNS, new DecimalType(totalStats.cleanRuns));
 
-                boolean continuousCleaningEnabled = device.sendCommand(new GetContinuousCleaningCommand());
-                updateState(CHANNEL_ID_CONTINUOUS_CLEANING, OnOffType.from(continuousCleaningEnabled));
+            boolean continuousCleaningEnabled = device.sendCommand(new GetContinuousCleaningCommand());
+            updateState(CHANNEL_ID_CONTINUOUS_CLEANING, OnOffType.from(continuousCleaningEnabled));
 
-                List<CleanLogRecord> cleanLogRecords = device.getCleanLogs();
-                if (!cleanLogRecords.isEmpty()) {
-                    CleanLogRecord record = cleanLogRecords.get(0);
+            List<CleanLogRecord> cleanLogRecords = device.getCleanLogs();
+            if (!cleanLogRecords.isEmpty()) {
+                CleanLogRecord record = cleanLogRecords.get(0);
 
-                    updateState(CHANNEL_ID_LAST_CLEAN_START, new DateTimeType(record.timestamp.toInstant()));
-                    updateState(CHANNEL_ID_LAST_CLEAN_DURATION,
-                            new QuantityType<>(record.cleaningDuration, Units.SECOND));
-                    updateState(CHANNEL_ID_LAST_CLEAN_AREA,
-                            new QuantityType<>(record.cleanedArea, SIUnits.SQUARE_METRE));
-                    if (device.hasCapability(DeviceCapability.EXTENDED_CLEAN_LOG_RECORD)) {
-                        StateOptionEntry<CleanMode> mode = CLEAN_MODE_MAPPING.get(record.mode);
-                        updateState(CHANNEL_ID_LAST_CLEAN_MODE, stringToState(mode != null ? mode.value : null));
+                updateState(CHANNEL_ID_LAST_CLEAN_START, new DateTimeType(record.timestamp.toInstant()));
+                updateState(CHANNEL_ID_LAST_CLEAN_DURATION, new QuantityType<>(record.cleaningDuration, Units.SECOND));
+                updateState(CHANNEL_ID_LAST_CLEAN_AREA, new QuantityType<>(record.cleanedArea, SIUnits.SQUARE_METRE));
+                if (device.hasCapability(DeviceCapability.EXTENDED_CLEAN_LOG_RECORD)) {
+                    StateOptionEntry<CleanMode> mode = CLEAN_MODE_MAPPING.get(record.mode);
+                    updateState(CHANNEL_ID_LAST_CLEAN_MODE, stringToState(mode != null ? mode.value : null));
 
-                        if (device.hasCapability(DeviceCapability.MAPPING)
-                                && !lastDownloadedCleanMapUrl.equals(record.mapImageUrl)) {
-                            Optional<State> content = device.downloadCleanMapImage(record).map(bytes -> {
-                                lastDownloadedCleanMapUrl = record.mapImageUrl;
-                                return new RawType(bytes, "image/png");
-                            });
-                            updateState(CHANNEL_ID_LAST_CLEAN_MAP,
-                                    Objects.requireNonNull(content.orElse(UnDefType.NULL)));
-                        }
+                    if (device.hasCapability(DeviceCapability.MAPPING)
+                            && !lastDownloadedCleanMapUrl.equals(record.mapImageUrl)) {
+                        Optional<State> content = device.downloadCleanMapImage(record).map(bytes -> {
+                            lastDownloadedCleanMapUrl = record.mapImageUrl;
+                            return new RawType(bytes, "image/png");
+                        });
+                        updateState(CHANNEL_ID_LAST_CLEAN_MAP, Objects.requireNonNull(content.orElse(UnDefType.NULL)));
                     }
                 }
+            }
 
-                boolean mapLinked = isLinked(CHANNEL_ID_CURRENT_MAP);
-                boolean refreshMap = device.hasCapability(DeviceCapability.MAP_OUTLINES)
-                        && (mapLinked || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS));
-                if (refreshMap) {
-                    try {
-                        currentMap.refresh(device, mapLinked, mapPublisher);
-                    } catch (EcovacsApiException e) {
-                        if (e.isAuthFailure) {
-                            throw e;
-                        }
-                        logger.debug("{}: Fetching the map failed", serialNumber, e);
-                    }
-                }
-
-                // these channels only remain on devices supporting the settings, see removeUnsupportedChannels()
-                if (!refreshMap) {
-                    // otherwise the map refresh publishes the saved maps; a rejected query keeps the last known state
-                    pollOptionalSetting(CHANNEL_ID_ACTIVE_MAP,
-                            () -> device.sendCommand(new GetSavedMapsCommand()).ifPresent(this::updateSavedMaps));
-                }
-                pollOptionalSetting(CHANNEL_ID_WORK_MODE,
+            pollOptional("maps", () -> pollMaps(device));
+            // these channels only remain on devices supporting the settings, see checkOptionalSettings()
+            if (getThing().getChannel(CHANNEL_ID_WORK_MODE) != null) {
+                pollOptional("work mode",
                         () -> device.sendCommand(new GetWorkModeCommand())
                                 .ifPresent(mode -> updateState(CHANNEL_ID_WORK_MODE,
                                         stringToState(WORK_MODE_MAPPING.getMappedValue(mode)))));
-                pollOptionalSetting(CHANNEL_ID_CLEANING_INTENSITY,
+            }
+            if (getThing().getChannel(CHANNEL_ID_CLEANING_INTENSITY) != null) {
+                pollOptional("cleaning intensity",
                         () -> device.sendCommand(new GetCleaningIntensityCommand())
                                 .ifPresent(intensity -> updateState(CHANNEL_ID_CLEANING_INTENSITY,
                                         stringToState(CLEANING_INTENSITY_MAPPING.getMappedValue(intensity)))));
-
-                if (device.hasCapability(DeviceCapability.CLEAN_SPEED_CONTROL)) {
-                    SuctionPower power = device.sendCommand(new GetSuctionPowerCommand());
-                    updateState(CHANNEL_ID_SUCTION_POWER, new StringType(SUCTION_POWER_MAPPING.getMappedValue(power)));
-                }
-
-                if (device.hasCapability(DeviceCapability.MOPPING_SYSTEM)) {
-                    if (device.hasCapability(DeviceCapability.CUSTOM_WATER_AMOUNT)) {
-                        Integer waterAmount = device.sendCommand(new GetCustomMoppingWaterAmountCommand());
-                        updateState(CHANNEL_ID_WATER_AMOUNT_PERCENT, new PercentType(waterAmount));
-                    } else {
-                        MoppingWaterAmount waterAmount = device.sendCommand(new GetMoppingWaterAmountCommand());
-                        updateState(CHANNEL_ID_WATER_AMOUNT,
-                                new StringType(WATER_AMOUNT_MAPPING.getMappedValue(waterAmount)));
-                    }
-                }
-
-                if (device.hasCapability(DeviceCapability.READ_NETWORK_INFO)) {
-                    NetworkInfo netInfo = device.sendCommand(new GetNetworkInfoCommand());
-                    if (netInfo.wifiRssi != 0) {
-                        updateState(CHANNEL_ID_WIFI_RSSI,
-                                new QuantityType<>(netInfo.wifiRssi, Units.DECIBEL_MILLIWATTS));
-                    }
-                }
-
-                if (device.hasCapability(DeviceCapability.AUTO_EMPTY_STATION)) {
-                    boolean autoEmptyEnabled = device.sendCommand(new GetDustbinAutoEmptyCommand());
-                    updateState(CHANNEL_ID_AUTO_EMPTY, OnOffType.from(autoEmptyEnabled));
-                }
-                if (device.hasCapability(DeviceCapability.TRUE_DETECT_3D)) {
-                    boolean trueDetectEnabled = device.sendCommand(new GetTrueDetectCommand());
-                    updateState(CHANNEL_ID_TRUE_DETECT_3D, OnOffType.from(trueDetectEnabled));
-                }
-                if (device.hasCapability(DeviceCapability.DEFAULT_CLEAN_COUNT_SETTING)) {
-                    lastDefaultCleaningPasses = device.sendCommand(new GetDefaultCleanPassesCommand());
-                    updateState(CHANNEL_ID_CLEANING_PASSES, new DecimalType(lastDefaultCleaningPasses));
-                }
-
-                int sideBrushPercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.SIDE_BRUSH));
-                updateState(CHANNEL_ID_SIDE_BRUSH_LIFETIME, new QuantityType<>(sideBrushPercent, Units.PERCENT));
-                int filterPercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.DUST_CASE_HEAP));
-                updateState(CHANNEL_ID_DUST_FILTER_LIFETIME, new QuantityType<>(filterPercent, Units.PERCENT));
-
-                if (device.hasCapability(DeviceCapability.MAIN_BRUSH)) {
-                    int mainBrushPercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.BRUSH));
-                    updateState(CHANNEL_ID_MAIN_BRUSH_LIFETIME, new QuantityType<>(mainBrushPercent, Units.PERCENT));
-                }
-                if (device.hasCapability(DeviceCapability.UNIT_CARE_LIFESPAN)) {
-                    int unitCarePercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.UNIT_CARE));
-                    updateState(CHANNEL_ID_OTHER_COMPONENT_LIFETIME,
-                            new QuantityType<>(unitCarePercent, Units.PERCENT));
-                }
-                if (device.hasCapability(DeviceCapability.ROUND_MOP_LIFESPAN)) {
-                    int roundMopPercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.ROUND_MOP));
-                    updateState(CHANNEL_ID_ROUND_MOP_LIFETIME, new QuantityType<>(roundMopPercent, Units.PERCENT));
-                }
-                if (device.hasCapability(DeviceCapability.VOICE_REPORTING)) {
-                    int level = device.sendCommand(new GetVolumeCommand());
-                    updateState(CHANNEL_ID_VOICE_VOLUME, new PercentType(level * 10));
-                }
-
-                lastSuccessfulPollTimestamp = System.currentTimeMillis();
-                synchronized (this) {
-                    if (generation == connectionGeneration) {
-                        scheduleNextPoll(-1);
-                    }
-                }
-            }, generation);
-            logger.debug("{}: Data polling completed", serialNumber);
-        } finally {
-            synchronized (this) {
-                pollThread = null;
-                if (pollInterrupted) {
-                    // the interruption of teardown() must not affect the next task of the shared thread
-                    pollInterrupted = false;
-                    Thread.interrupted();
-                }
-                // polls requested meanwhile, e.g. after a command or by a new connection
-                schedulePollTask();
             }
+
+            if (device.hasCapability(DeviceCapability.CLEAN_SPEED_CONTROL)) {
+                SuctionPower power = device.sendCommand(new GetSuctionPowerCommand());
+                updateState(CHANNEL_ID_SUCTION_POWER, new StringType(SUCTION_POWER_MAPPING.getMappedValue(power)));
+            }
+
+            if (device.hasCapability(DeviceCapability.MOPPING_SYSTEM)) {
+                if (device.hasCapability(DeviceCapability.CUSTOM_WATER_AMOUNT)) {
+                    Integer waterAmount = device.sendCommand(new GetCustomMoppingWaterAmountCommand());
+                    updateState(CHANNEL_ID_WATER_AMOUNT_PERCENT, new PercentType(waterAmount));
+                } else {
+                    MoppingWaterAmount waterAmount = device.sendCommand(new GetMoppingWaterAmountCommand());
+                    updateState(CHANNEL_ID_WATER_AMOUNT,
+                            new StringType(WATER_AMOUNT_MAPPING.getMappedValue(waterAmount)));
+                }
+            }
+
+            if (device.hasCapability(DeviceCapability.READ_NETWORK_INFO)) {
+                NetworkInfo netInfo = device.sendCommand(new GetNetworkInfoCommand());
+                if (netInfo.wifiRssi != 0) {
+                    updateState(CHANNEL_ID_WIFI_RSSI, new QuantityType<>(netInfo.wifiRssi, Units.DECIBEL_MILLIWATTS));
+                }
+            }
+
+            if (device.hasCapability(DeviceCapability.AUTO_EMPTY_STATION)) {
+                boolean autoEmptyEnabled = device.sendCommand(new GetDustbinAutoEmptyCommand());
+                updateState(CHANNEL_ID_AUTO_EMPTY, OnOffType.from(autoEmptyEnabled));
+            }
+            if (device.hasCapability(DeviceCapability.TRUE_DETECT_3D)) {
+                boolean trueDetectEnabled = device.sendCommand(new GetTrueDetectCommand());
+                updateState(CHANNEL_ID_TRUE_DETECT_3D, OnOffType.from(trueDetectEnabled));
+            }
+            if (device.hasCapability(DeviceCapability.DEFAULT_CLEAN_COUNT_SETTING)) {
+                lastDefaultCleaningPasses = device.sendCommand(new GetDefaultCleanPassesCommand());
+                updateState(CHANNEL_ID_CLEANING_PASSES, new DecimalType(lastDefaultCleaningPasses));
+            }
+
+            int sideBrushPercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.SIDE_BRUSH));
+            updateState(CHANNEL_ID_SIDE_BRUSH_LIFETIME, new QuantityType<>(sideBrushPercent, Units.PERCENT));
+            int filterPercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.DUST_CASE_HEAP));
+            updateState(CHANNEL_ID_DUST_FILTER_LIFETIME, new QuantityType<>(filterPercent, Units.PERCENT));
+
+            if (device.hasCapability(DeviceCapability.MAIN_BRUSH)) {
+                int mainBrushPercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.BRUSH));
+                updateState(CHANNEL_ID_MAIN_BRUSH_LIFETIME, new QuantityType<>(mainBrushPercent, Units.PERCENT));
+            }
+            if (device.hasCapability(DeviceCapability.UNIT_CARE_LIFESPAN)) {
+                int unitCarePercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.UNIT_CARE));
+                updateState(CHANNEL_ID_OTHER_COMPONENT_LIFETIME, new QuantityType<>(unitCarePercent, Units.PERCENT));
+            }
+            if (device.hasCapability(DeviceCapability.ROUND_MOP_LIFESPAN)) {
+                int roundMopPercent = device.sendCommand(new GetComponentLifeSpanCommand(Component.ROUND_MOP));
+                updateState(CHANNEL_ID_ROUND_MOP_LIFETIME, new QuantityType<>(roundMopPercent, Units.PERCENT));
+            }
+            if (device.hasCapability(DeviceCapability.VOICE_REPORTING)) {
+                int level = device.sendCommand(new GetVolumeCommand());
+                updateState(CHANNEL_ID_VOICE_VOLUME, new PercentType(level * 10));
+            }
+
+            lastSuccessfulPollTimestamp = System.currentTimeMillis();
+            scheduleNextPoll(-1);
+        });
+        logger.debug("{}: Data polling completed", serialNumber);
+    }
+
+    private void pollMaps(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
+        boolean mapLinked = isLinked(CHANNEL_ID_CURRENT_MAP);
+        boolean refreshMap = device.hasCapability(DeviceCapability.MAP_OUTLINES)
+                && (mapLinked || isLinked(CHANNEL_ID_CURRENT_MAP_ROOMS));
+        if (!refreshMap && getThing().getChannel(CHANNEL_ID_ACTIVE_MAP) == null) {
+            return;
+        }
+        List<SavedMap> maps = device.sendCommand(new GetSavedMapsCommand()).orElse(null);
+        if (maps == null) {
+            // the device rejected the query, keep the known maps
+            return;
+        }
+        if (!refreshMap) {
+            updateSavedMaps(maps);
+            return;
+        }
+        SavedMap activeMap = maps.stream().filter(SavedMap::active).findFirst().orElse(null);
+        try {
+            currentMap.refreshLayout(device, activeMap);
+        } finally {
+            // Update all of them at once, so that the rooms and the image belong to the active map. This is also needed
+            // on failure, as the previous map is dropped if another one couldn't be fetched.
+            updateSavedMaps(maps);
+            updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, stringToState(currentMap.describeRooms()));
+            updateCurrentMapChannel();
+        }
+        // the positions and the trace are only needed for the image
+        if (mapLinked && activeMap != null) {
+            currentMap.refreshPositions(device);
+            updateCurrentMapChannel();
         }
     }
 
-    private synchronized void updateSavedMaps(List<SavedMap> maps) {
-        // the saved maps are used to validate map commands, so they are dropped like the state of a stale poll
-        if (isPollOfTornDownConnection()) {
-            logger.debug("{}: Dropping saved maps polled before teardown", serialNumber);
-            return;
-        }
+    private void updateSavedMaps(List<SavedMap> maps) {
         if (!maps.equals(savedMaps)) {
             savedMaps = maps;
             stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_ID_ACTIVE_MAP),
@@ -1007,38 +896,15 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
                 stringToState(maps.stream().filter(SavedMap::active).map(SavedMap::id).findFirst().orElse(null)));
     }
 
-    private final CurrentMap.Publisher mapPublisher = new CurrentMap.Publisher() {
-        @Override
-        public void publishRooms(@Nullable String rooms) {
-            updateState(CHANNEL_ID_CURRENT_MAP_ROOMS, rooms != null ? new StringType(rooms) : UnDefType.UNDEF);
-        }
-
-        @Override
-        public void publishImage() {
-            updateCurrentMapChannel();
-        }
-
-        @Override
-        public void publishSavedMaps(List<SavedMap> savedMaps) {
-            if (getThing().getChannel(CHANNEL_ID_ACTIVE_MAP) != null) {
-                updateSavedMaps(savedMaps);
-            }
-        }
-    };
-
     private void updateCurrentMapChannel() {
         if (!isLinked(CHANNEL_ID_CURRENT_MAP)) {
             return;
         }
-        // the image is also published on position updates of the device; rendering and publishing it at once keeps an
-        // image rendered before a map refresh from being published after the refreshed one
-        synchronized (mapImageLock) {
-            try {
-                byte[] image = currentMap.render();
-                updateState(CHANNEL_ID_CURRENT_MAP, image != null ? new RawType(image, "image/png") : UnDefType.UNDEF);
-            } catch (IOException e) {
-                logger.debug("{}: Rendering the map failed", serialNumber, e);
-            }
+        try {
+            byte[] image = currentMap.render();
+            updateState(CHANNEL_ID_CURRENT_MAP, image != null ? new RawType(image, "image/png") : UnDefType.UNDEF);
+        } catch (IOException e) {
+            logger.debug("{}: Rendering the map failed", serialNumber, e);
         }
     }
 
@@ -1168,26 +1034,23 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         return null;
     }
 
-    private interface OptionalSettingQuery {
+    private interface OptionalQuery {
         void run() throws EcovacsApiException, InterruptedException;
     }
 
     /**
-     * Polls a setting not every device supports. As for the map, a failure only affects the setting's channel, unless
-     * the account needs to log in again.
+     * Polls data not every device supports. A failure doesn't affect the other channels, unless the account needs to
+     * log in again.
      */
-    private void pollOptionalSetting(String channelId, OptionalSettingQuery query)
+    private void pollOptional(String description, OptionalQuery query)
             throws EcovacsApiException, InterruptedException {
-        if (getThing().getChannel(channelId) == null) {
-            return;
-        }
         try {
             query.run();
         } catch (EcovacsApiException e) {
             if (e.isAuthFailure) {
                 throw e;
             }
-            logger.debug("{}: Fetching channel {} failed", serialNumber, channelId, e);
+            logger.debug("{}: Fetching {} failed", serialNumber, description, e);
         }
     }
 
@@ -1196,36 +1059,6 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
     }
 
     private void doWithDevice(WithDeviceAction action) {
-        doWithDevice(action, connectionGeneration);
-    }
-
-    @Override
-    protected void updateState(ChannelUID channelUID, State state) {
-        // a poll may wait for teardown() here, as the state update synchronizes on the handler as well; the values of
-        // a poll whose connection was torn down meanwhile are dropped
-        synchronized (this) {
-            if (isPollOfTornDownConnection()) {
-                logger.debug("{}: Dropping state of {} polled before teardown", serialNumber, channelUID.getId());
-                return;
-            }
-            super.updateState(channelUID, state);
-        }
-    }
-
-    /**
-     * Whether the current thread runs a poll whose connection was torn down meanwhile; to be called holding the
-     * handler monitor, which teardown() holds as well.
-     */
-    private boolean isPollOfTornDownConnection() {
-        Thread pollThread = this.pollThread;
-        return pollThread != null && pollThread.threadId() == Thread.currentThread().threadId()
-                && pollGeneration != connectionGeneration;
-    }
-
-    /**
-     * @param generation the connection the action belongs to; failures of a torn down connection are ignored
-     */
-    private void doWithDevice(WithDeviceAction action, int generation) {
         EcovacsDevice device = this.device;
         if (device == null) {
             return;
@@ -1235,27 +1068,17 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (EcovacsApiException e) {
-            // serialized with teardown(), so that the failure of a torn down connection isn't committed
-            synchronized (this) {
-                if (generation != connectionGeneration) {
-                    logger.debug("{}: Ignoring failure of a torn down connection: {}", serialNumber, e.getMessage());
-                    return;
-                }
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
-                if (e.isAuthFailure) {
-                    // Drop our device instance to make sure we run a full init cycle on reconnection
-                    teardown(false);
-                } else {
-                    logger.debug("{}: Failed communicating to device, reconnecting", serialNumber, e);
-                    teardownAndScheduleReconnection();
-                }
-            }
+            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
             if (e.isAuthFailure) {
-                // outside the lock, as the API handler notifies its things
                 EcovacsApiHandler apiHandler = getApiHandler();
                 if (apiHandler != null) {
                     apiHandler.onLoginExpired();
                 }
+                // Drop our device instance to make sure we run a full init cycle on reconnection
+                teardown(false);
+            } else {
+                logger.debug("{}: Failed communicating to device, reconnecting", serialNumber, e);
+                teardownAndScheduleReconnection();
             }
         }
     }
