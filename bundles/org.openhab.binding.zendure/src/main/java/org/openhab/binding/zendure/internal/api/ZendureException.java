@@ -16,7 +16,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * The {@link ZendureException} is thrown if no valid report could be read from a device.
+ * The {@link ZendureException} is thrown if a request to a device fails or its answer is not valid.
  *
  * @author Michael Haener - Initial contribution
  */

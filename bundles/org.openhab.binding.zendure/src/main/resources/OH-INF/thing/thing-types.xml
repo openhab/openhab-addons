@@ -71,8 +71,9 @@
 
 	<channel-group-type id="settings">
 		<label>Settings</label>
-		<description>Current settings of the device.</description>
+		<description>Settings of the device.</description>
 		<channels>
+			<channel id="power-setpoint" typeId="power-setpoint"/>
 			<channel id="ac-mode" typeId="ac-mode"/>
 			<channel id="input-limit" typeId="input-limit"/>
 			<channel id="output-limit" typeId="output-limit"/>
@@ -251,6 +252,18 @@
 		<state readOnly="true" pattern="%d %unit%"/>
 	</channel-type>
 
+	<channel-type id="power-setpoint">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Power Setpoint</label>
+		<description>Power the device supplies to the home. Negative values charge the battery from the grid.</description>
+		<tags>
+			<point>Setpoint</point>
+			<property>Power</property>
+		</tags>
+		<state pattern="%d %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+
 	<channel-type id="ac-mode">
 		<item-type>String</item-type>
 		<label>AC Mode</label>
@@ -293,10 +306,11 @@
 		<label>Maximum Charge Power</label>
 		<description>Highest charge power the device allows.</description>
 		<tags>
-			<point>Status</point>
+			<point>Setpoint</point>
 			<property>Power</property>
 		</tags>
-		<state readOnly="true" pattern="%d %unit%"/>
+		<state min="0" pattern="%d %unit%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="max-output-power" advanced="true">
@@ -315,10 +329,11 @@
 		<label>Minimum Level</label>
 		<description>State of charge at which discharging stops.</description>
 		<tags>
-			<point>Status</point>
+			<point>Setpoint</point>
 			<property>Energy</property>
 		</tags>
-		<state readOnly="true" pattern="%d %%"/>
+		<state min="0" max="50" step="1" pattern="%d %%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="max-level" advanced="true">
@@ -326,10 +341,11 @@
 		<label>Maximum Level</label>
 		<description>State of charge at which charging stops.</description>
 		<tags>
-			<point>Status</point>
+			<point>Setpoint</point>
 			<property>Energy</property>
 		</tags>
-		<state readOnly="true" pattern="%d %%"/>
+		<state min="70" max="100" step="1" pattern="%d %%"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="smart-mode" advanced="true">
@@ -337,9 +353,9 @@
 		<label>Smart Mode</label>
 		<description>If on, changed settings are not written to the flash memory and are lost on a restart of the device.</description>
 		<tags>
-			<point>Status</point>
+			<point>Switch</point>
 		</tags>
-		<state readOnly="true"/>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
 	</channel-type>
 
 	<channel-type id="temperature" advanced="true">

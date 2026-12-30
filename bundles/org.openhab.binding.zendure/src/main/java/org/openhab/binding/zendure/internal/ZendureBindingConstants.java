@@ -61,6 +61,7 @@ public class ZendureBindingConstants {
     public static final String CHANNEL_OFF_GRID = "off-grid";
 
     // Settings group
+    public static final String CHANNEL_POWER_SETPOINT = "power-setpoint";
     public static final String CHANNEL_AC_MODE = "ac-mode";
     public static final String CHANNEL_INPUT_LIMIT = "input-limit";
     public static final String CHANNEL_OUTPUT_LIMIT = "output-limit";

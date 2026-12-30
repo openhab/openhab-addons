@@ -19,6 +19,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.HttpClient;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
 
 /**
@@ -42,6 +44,8 @@ public class ZendureClientTest {
 
     private volatile int status = 200;
     private volatile String answer = "";
+    private volatile String request = "";
+    private volatile String requestBody = "";
 
     @BeforeEach
     public void setUp() throws Exception {
@@ -50,6 +54,12 @@ public class ZendureClientTest {
             byte[] body = answer.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(status, body.length);
             exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.createContext("/properties/write", exchange -> {
+            request = exchange.getRequestMethod() + " " + exchange.getRequestHeaders().getFirst("Content-Type");
+            requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, -1);
             exchange.close();
         });
         server.start();
@@ -94,6 +104,23 @@ public class ZendureClientTest {
         status = 503;
         answer = "{\"properties\":{}}";
         assertThrows(ZendureException.class, this::getReport);
+    }
+
+    @Test
+    public void writesProperties() throws Exception {
+        client.writeProperties(server.getAddress().getHostString(), server.getAddress().getPort(), "A1",
+                Map.of("minSoc", 200));
+
+        assertEquals("POST application/json", request);
+        assertEquals(JsonParser.parseString("{\"sn\":\"A1\",\"properties\":{\"minSoc\":200}}"),
+                JsonParser.parseString(requestBody));
+    }
+
+    @Test
+    public void refusedWriteIsReported() {
+        status = 400;
+        assertThrows(ZendureException.class, () -> client.writeProperties(server.getAddress().getHostString(),
+                server.getAddress().getPort(), "A1", Map.of("minSoc", 200)));
     }
 
     @Test

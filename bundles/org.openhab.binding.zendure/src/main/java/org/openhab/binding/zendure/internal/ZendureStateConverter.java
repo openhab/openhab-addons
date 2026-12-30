@@ -73,6 +73,7 @@ class ZendureStateConverter {
         put(states, GROUP_POWER, CHANNEL_SOLAR_INPUT, quantity(p.solarInputPower, 1, Units.WATT));
         put(states, GROUP_POWER, CHANNEL_OFF_GRID, quantity(p.gridOffPower, 1, Units.WATT));
 
+        put(states, GROUP_SETTINGS, CHANNEL_POWER_SETPOINT, powerSetpoint(p));
         put(states, GROUP_SETTINGS, CHANNEL_AC_MODE, option(p.acMode, AC_MODES));
         put(states, GROUP_SETTINGS, CHANNEL_INPUT_LIMIT, quantity(p.inputLimit, 1, Units.WATT));
         put(states, GROUP_SETTINGS, CHANNEL_OUTPUT_LIMIT, quantity(p.outputLimit, 1, Units.WATT));
@@ -110,6 +111,15 @@ class ZendureStateConverter {
         put(states, group, CHANNEL_MIN_CELL_VOLTAGE, quantity(pack.minVol, 100, Units.VOLT));
         put(states, group, CHANNEL_MAX_CELL_VOLTAGE, quantity(pack.maxVol, 100, Units.VOLT));
         put(states, group, CHANNEL_HEATING, onOff(pack.heatState));
+    }
+
+    /** Positive values supply the home and negative values charge the battery. */
+    private static State powerSetpoint(ZendureReportDTO.Properties p) {
+        String mode = p.acMode == null ? null : AC_MODES.get(p.acMode);
+        if ("INPUT".equals(mode)) {
+            return quantity(p.inputLimit == null ? null : -p.inputLimit, 1, Units.WATT);
+        }
+        return "OUTPUT".equals(mode) ? quantity(p.outputLimit, 1, Units.WATT) : UnDefType.UNDEF;
     }
 
     private static void put(Map<String, State> states, String group, String channel, State state) {

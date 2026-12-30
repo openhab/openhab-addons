@@ -64,6 +64,7 @@ public class ZendureStateConverterTest {
         assertEquals(new QuantityType<>("590 W"), states.get("power#battery-charge"));
         assertEquals(new QuantityType<>("0 W"), states.get("power#battery-discharge"));
         assertEquals(new StringType("INPUT"), states.get("settings#ac-mode"));
+        assertEquals(new QuantityType<>("-620 W"), states.get("settings#power-setpoint"));
         assertEquals(new QuantityType<>("2100 W"), states.get("settings#max-charge-power"));
         assertEquals(new QuantityType<>("20 %"), states.get("settings#min-level"));
         assertEquals(new QuantityType<>("100 %"), states.get("settings#max-level"));
@@ -102,6 +103,7 @@ public class ZendureStateConverterTest {
         assertEquals(UnDefType.UNDEF, states.get("battery#level"));
         assertEquals(UnDefType.UNDEF, states.get("battery#state"));
         assertEquals(UnDefType.UNDEF, states.get("settings#ac-mode"));
+        assertEquals(UnDefType.UNDEF, states.get("settings#power-setpoint"));
         assertEquals(new QuantityType<>("620 W"), states.get("power#grid-input"));
         assertFalse(states.containsKey("pack1#level"));
     }

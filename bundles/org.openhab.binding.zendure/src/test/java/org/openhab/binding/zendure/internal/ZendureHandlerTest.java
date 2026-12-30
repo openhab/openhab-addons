@@ -31,6 +31,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.openhab.binding.zendure.internal.api.ZendureClient;
 import org.openhab.binding.zendure.internal.api.ZendureException;
 import org.openhab.binding.zendure.internal.api.ZendureReportDTO;
@@ -61,6 +62,7 @@ public class ZendureHandlerTest {
     private static final int TIMEOUT_MS = 10_000;
     private static final ThingUID THING_UID = new ThingUID(THING_TYPE_SOLARFLOW, "test");
     private static final ChannelUID LEVEL = new ChannelUID(THING_UID, GROUP_BATTERY, CHANNEL_LEVEL);
+    private static final ChannelUID MIN_LEVEL = new ChannelUID(THING_UID, GROUP_SETTINGS, CHANNEL_MIN_LEVEL);
     private static final ChannelUID PACK_LEVEL = new ChannelUID(THING_UID, "pack1", CHANNEL_LEVEL);
 
     private final ZendureClient client = mock(ZendureClient.class);
@@ -185,16 +187,66 @@ public class ZendureHandlerTest {
     }
 
     @Test
-    public void commandsNeverReachTheDevice() throws Exception {
+    public void refreshUsesTheLastReport() throws Exception {
         initializeOnline();
         clearInvocations(client, callback);
-
-        handler.handleCommand(LEVEL, OnOffType.ON);
-        verifyNoInteractions(client, callback);
 
         handler.handleCommand(LEVEL, RefreshType.REFRESH);
         verify(callback).stateUpdated(LEVEL, new QuantityType<>("42 %"));
         verifyNoInteractions(client);
+    }
+
+    @Test
+    public void commandIsWrittenAndReadBack() throws Exception {
+        initializeOnline();
+        clearInvocations(client);
+
+        handler.handleCommand(MIN_LEVEL, new QuantityType<>("30 %"));
+        InOrder order = inOrder(client);
+        order.verify(client, timeout(TIMEOUT_MS)).writeProperties("battery.local", 80, "HOA1TEST0000001",
+                Map.of("minSoc", 300));
+        order.verify(client, timeout(TIMEOUT_MS)).getReport("battery.local", 80);
+    }
+
+    @Test
+    public void failedCommandIsReadBack() throws Exception {
+        initializeOnline();
+        clearInvocations(client);
+        doThrow(new ZendureException("No answer")).when(client).writeProperties(any(), anyInt(), any(), any());
+
+        handler.handleCommand(MIN_LEVEL, new QuantityType<>("30 %"));
+        verify(client, timeout(TIMEOUT_MS)).getReport("battery.local", 80);
+        assertEquals(ThingStatus.ONLINE, handler.getThing().getStatus());
+    }
+
+    @Test
+    public void invalidAndReadOnlyCommandsAreNotWritten() throws Exception {
+        initializeOnline();
+
+        handler.handleCommand(LEVEL, OnOffType.ON);
+        handler.handleCommand(MIN_LEVEL, new QuantityType<>("90 %"));
+        // The commands are processed in order, so the others are done when this one is written
+        handler.handleCommand(MIN_LEVEL, new QuantityType<>("20 %"));
+
+        verify(client, timeout(TIMEOUT_MS)).writeProperties(any(), anyInt(), any(), any());
+        verify(client).writeProperties("battery.local", 80, "HOA1TEST0000001", Map.of("minSoc", 200));
+    }
+
+    @Test
+    public void commandsAreNotWrittenWhileOffline() throws Exception {
+        CountDownLatch commandSent = new CountDownLatch(1);
+        when(client.getReport(anyString(), anyInt())).thenAnswer(i -> {
+            commandSent.await(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            throw new ZendureException("No answer");
+        }).thenReturn(ZendureStateConverterTest.readReport());
+
+        handler.initialize();
+        handler.handleCommand(MIN_LEVEL, new QuantityType<>("30 %"));
+        commandSent.countDown();
+        verify(callback, timeout(TIMEOUT_MS)).stateUpdated(LEVEL, UnDefType.UNDEF);
+        handler.dispose();
+
+        verify(client, never()).writeProperties(any(), anyInt(), any(), any());
     }
 
     @Test

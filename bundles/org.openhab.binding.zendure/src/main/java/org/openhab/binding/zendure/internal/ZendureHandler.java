@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -26,6 +27,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.zendure.internal.api.ZendureClient;
 import org.openhab.binding.zendure.internal.api.ZendureException;
 import org.openhab.binding.zendure.internal.api.ZendureReportDTO;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelGroupUID;
 import org.openhab.core.thing.ChannelUID;
@@ -43,7 +45,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The {@link ZendureHandler} polls a SolarFlow device and updates the channels. It never writes to the device.
+ * The {@link ZendureHandler} polls a SolarFlow device, updates the channels and writes changed settings.
+ * All requests to the device are done one after the other.
  *
  * @author Michael Haener - Initial contribution
  */
@@ -53,14 +56,20 @@ public class ZendureHandler extends BaseThingHandler {
     /** Short disturbances of the Wi-Fi are bridged by keeping the last values until this many polls failed. */
     static final int MAX_FAILED_POLLS = 3;
 
+    /** Time a device gets to apply written properties before they are read back. */
+    private static final int READ_BACK_DELAY_SECONDS = 1;
+
     private final Logger logger = LoggerFactory.getLogger(ZendureHandler.class);
     private final ZendureClient client;
 
     /** Replaced on every initialization, so a poll that is still running notices that its result is obsolete. */
     private volatile @Nullable ZendureConfiguration config;
     private volatile Map<String, State> lastStates = Map.of();
+    /** Missing as long as the device is offline. */
+    private volatile @Nullable ZendureReportDTO lastReport;
     private volatile int failedPolls;
-    private @Nullable ScheduledFuture<?> pollingJob;
+    private volatile @Nullable ScheduledFuture<?> readBackJob;
+    private volatile @Nullable ScheduledExecutorService executor;
 
     public ZendureHandler(Thing thing, ZendureClient client) {
         super(thing);
@@ -80,18 +89,22 @@ public class ZendureHandler extends BaseThingHandler {
         }
         failedPolls = 0;
         lastStates = Map.of();
+        lastReport = null;
         this.config = config;
         updateStatus(ThingStatus.UNKNOWN);
-        pollingJob = scheduler.scheduleWithFixedDelay(this::poll, 0, config.refreshInterval, TimeUnit.SECONDS);
+        ScheduledExecutorService executor = ThreadPoolManager.getPoolBasedSequentialScheduledExecutorService(BINDING_ID,
+                thing.getUID().getAsString());
+        this.executor = executor;
+        executor.scheduleWithFixedDelay(this::poll, 0, config.refreshInterval, TimeUnit.SECONDS);
     }
 
     @Override
     public void dispose() {
         config = null;
-        ScheduledFuture<?> pollingJob = this.pollingJob;
-        if (pollingJob != null) {
-            pollingJob.cancel(true);
-            this.pollingJob = null;
+        ScheduledExecutorService executor = this.executor;
+        if (executor != null) {
+            executor.shutdownNow();
+            this.executor = null;
         }
         super.dispose();
     }
@@ -104,7 +117,49 @@ public class ZendureHandler extends BaseThingHandler {
                 updateState(channelUID, state);
             }
         } else {
-            logger.debug("Ignoring command {} for the read-only channel {}", command, channelUID);
+            ZendureConfiguration config = this.config;
+            ScheduledExecutorService executor = this.executor;
+            if (config != null && executor != null) {
+                executor.execute(() -> write(config, channelUID, command));
+            }
+        }
+    }
+
+    private void write(ZendureConfiguration config, ChannelUID channelUID, Command command) {
+        ZendureReportDTO report = lastReport;
+        if (!config.equals(this.config)) {
+            return;
+        }
+        if (report == null || report.sn == null) {
+            logger.debug("Ignoring command {} for {}, the device is not online", command, channelUID);
+            return;
+        }
+        Map<String, Integer> properties = ZendureCommandConverter.convert(channelUID.getId(), command,
+                report.properties);
+        if (properties == null) {
+            logger.warn("Command {} is not valid for {}", command, channelUID);
+            return;
+        }
+        try {
+            logger.debug("Writing {} to {}", properties, thing.getUID());
+            client.writeProperties(config.hostname, config.port, report.sn, properties);
+        } catch (ZendureException e) {
+            logger.debug("Command {} for {} failed: {}", command, channelUID, e.getMessage());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return;
+        }
+        scheduleReadBack(config);
+    }
+
+    private void scheduleReadBack(ZendureConfiguration config) {
+        ScheduledFuture<?> readBackJob = this.readBackJob;
+        if (readBackJob != null) {
+            readBackJob.cancel(false);
+        }
+        ScheduledExecutorService executor = this.executor;
+        if (executor != null && config.equals(this.config)) {
+            this.readBackJob = executor.schedule(this::poll, READ_BACK_DELAY_SECONDS, TimeUnit.SECONDS);
         }
     }
 
@@ -135,6 +190,7 @@ public class ZendureHandler extends BaseThingHandler {
         updateStatus(ThingStatus.ONLINE);
 
         Map<String, State> states = ZendureStateConverter.convert(report);
+        lastReport = report;
         lastStates = states;
         updateChannels(states);
     }
@@ -146,6 +202,7 @@ public class ZendureHandler extends BaseThingHandler {
             return;
         }
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, e.getMessage());
+        lastReport = null;
         lastStates = Map.of();
         updateChannels(lastStates);
     }
