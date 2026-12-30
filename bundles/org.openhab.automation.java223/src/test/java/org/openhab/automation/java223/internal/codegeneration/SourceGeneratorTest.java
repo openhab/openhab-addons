@@ -12,8 +12,11 @@
  */
 package org.openhab.automation.java223.internal.codegeneration;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.argThat;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -22,6 +25,8 @@ import static org.mockito.Mockito.when;
 
 import java.io.File;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -40,6 +45,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.core.automation.annotation.ActionInput;
 import org.openhab.core.automation.annotation.RuleAction;
+import org.openhab.core.automation.module.script.defaultscope.ScriptThingActions;
 import org.openhab.core.automation.type.ActionType;
 import org.openhab.core.automation.type.Input;
 import org.openhab.core.automation.type.ModuleTypeRegistry;
@@ -203,6 +209,71 @@ public class SourceGeneratorTest {
         GeneratedSourceCompiler.compile(path, tempDir.resolve("compiled"));
     }
 
+    @Test
+    public void originalActionTypeDoesNotConflictWithGeneratedWrapper() throws Exception {
+        @SuppressWarnings("unchecked")
+        ServiceReference<ThingActions> reference = mock(ServiceReference.class);
+        SelfReturningThingActions actions = new SelfReturningThingActions();
+        when(bundleContext.getServiceReferences(ThingActions.class, null)).thenReturn(List.of(reference));
+        when(bundleContext.getService(reference)).thenReturn(actions);
+
+        String actionTypeName = SelfReturningThingActions.class.getName();
+        ActionType echoActionType = new ActionType(SelfReturningThingActions.SCOPE + ".echo#0123456789", null,
+                List.of(new Input("action", actionTypeName, "", "", Set.of(), true, "", "")));
+        when(moduleTypeRegistry.getActions()).thenReturn(List.of(
+                new ActionType(SelfReturningThingActions.SCOPE + ".returnSelf#0123456789", null, List.of()),
+                new ActionType(SelfReturningThingActions.SCOPE + ".returnSelfList#0123456789", null, List.of()),
+                new ActionType(SelfReturningThingActions.SCOPE + ".returnSelfArray#0123456789", null, List.of()),
+                echoActionType));
+
+        DependencyGenerator dependencyGenerator = mock(DependencyGenerator.class);
+        sourceGenerator = new SourceGenerator(new SourceWriter(tempDir), dependencyGenerator,
+                mock(InjectedCodeGenerator.class), itemRegistry, thingRegistry, moduleTypeRegistry, bundleContext,
+                scheduledPool);
+
+        Method method = SourceGenerator.class.getDeclaredMethod("internalGenerateActions");
+        method.setAccessible(true);
+        method.invoke(sourceGenerator);
+        verify(dependencyGenerator)
+                .setClassesToAddToDependenciesLib(argThat(classes -> classes.contains(actionTypeName)));
+
+        Path path = generatedPath(SelfReturningThingActions.SCOPE, SelfReturningThingActions.class);
+        String source = Files.readString(path);
+        String originalTypeName = SelfReturningThingActions.class.getCanonicalName();
+        assertTrue(source.contains("public " + originalTypeName + " returnSelf()"),
+                "The action return type must remain fully qualified:\n" + source);
+        assertTrue(source.contains("return (" + originalTypeName + ") returnValue;"),
+                "The action return cast must remain fully qualified:\n" + source);
+        assertTrue(source.contains("public List<" + originalTypeName + "> returnSelfList()"),
+                "The original type must remain qualified inside a generic return type:\n" + source);
+        assertTrue(source.contains("public " + originalTypeName + "[] returnSelfArray()"),
+                "The original type must remain qualified inside an array return type:\n" + source);
+        assertTrue(source.contains("echo(" + originalTypeName + " action)"),
+                "The original type must remain qualified in action parameters:\n" + source);
+        assertFalse(source.contains("import " + originalTypeName + ";"),
+                "The generated wrapper must not import its own name:\n" + source);
+
+        Path compiledClasses = tempDir.resolve("compiled");
+        GeneratedSourceCompiler.compile(path, compiledClasses);
+        String generatedClassName = SourceWriter.getPackageName(SourceGenerator.GENERATED,
+                SelfReturningThingActions.SCOPE) + "." + SelfReturningThingActions.class.getSimpleName();
+        try (URLClassLoader classLoader = new URLClassLoader(new URL[] { compiledClasses.toUri().toURL() },
+                getClass().getClassLoader())) {
+            Class<?> generatedClass = classLoader.loadClass(generatedClassName);
+            Object wrapper = requireNonNullResult(generatedClass.getConstructor(ScriptThingActions.class, String.class)
+                    .newInstance((ScriptThingActions) (scope, thingUID) -> actions, "thing"));
+
+            assertSame(actions, requireNonNullResult(generatedClass.getMethod("returnSelf").invoke(wrapper)));
+            assertEquals(List.of(actions),
+                    requireNonNullResult(generatedClass.getMethod("returnSelfList").invoke(wrapper)));
+            Object[] returnedActions = (Object[]) requireNonNullResult(
+                    generatedClass.getMethod("returnSelfArray").invoke(wrapper));
+            assertSame(actions, requireNonNullResult(returnedActions[0]));
+            assertSame(actions, requireNonNullResult(
+                    generatedClass.getMethod("echo", SelfReturningThingActions.class).invoke(wrapper, actions)));
+        }
+    }
+
     /**
      * The descriptions of the actions and of their parameters are inserted inside Javadoc comments: they must not be
      * able to close the comment prematurely, otherwise the rest of the description is interpreted as Java code.
@@ -235,6 +306,13 @@ public class SourceGeneratorTest {
         String packageName = SourceWriter.getPackageName(SourceGenerator.GENERATED, scope);
         return tempDir.resolve(packageName.replace('.', File.separatorChar))
                 .resolve(actionClass.getSimpleName() + ".java");
+    }
+
+    private static Object requireNonNullResult(@Nullable Object result) {
+        if (result == null) {
+            throw new AssertionError("Generated action returned null");
+        }
+        return result;
     }
 
     @ThingActionsScope(name = AVAILABLE_SCOPE)
@@ -303,6 +381,42 @@ public class SourceGeneratorTest {
                 @ActionInput(name = "returnValue") String parameterReturnValue,
                 @ActionInput(name = "e") String parameterE, @ActionInput(name = "method_") String parameterMethod_) {
             return parameterMethod + parameterThingActionClass + parameterReturnValue + parameterE + parameterMethod_;
+        }
+
+        @Override
+        public void setThingHandler(ThingHandler handler) {
+            // nothing to do
+        }
+
+        @Override
+        public @Nullable ThingHandler getThingHandler() {
+            return null;
+        }
+    }
+
+    @ThingActionsScope(name = "selfreturning")
+    public static class SelfReturningThingActions implements ThingActions {
+
+        static final String SCOPE = "selfreturning";
+
+        @RuleAction(label = "Return the action")
+        public SelfReturningThingActions returnSelf() {
+            return this;
+        }
+
+        @RuleAction(label = "Return a list of actions")
+        public List<SelfReturningThingActions> returnSelfList() {
+            return List.of(this);
+        }
+
+        @RuleAction(label = "Return an array of actions")
+        public SelfReturningThingActions[] returnSelfArray() {
+            return new SelfReturningThingActions[] { this };
+        }
+
+        @RuleAction(label = "Return an action input")
+        public SelfReturningThingActions echo(@ActionInput(name = "action") SelfReturningThingActions action) {
+            return action;
         }
 
         @Override
