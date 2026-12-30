@@ -38,7 +38,6 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandler;
-import org.openhab.core.thing.binding.ThingHandlerService;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ServiceScope;
@@ -54,7 +53,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Markus Michels - Initial contribution
  */
-@Component(scope = ServiceScope.PROTOTYPE, service = ThingHandlerService.class)
+@Component(scope = ServiceScope.PROTOTYPE, service = XSenseCloudDiscoveryService.class)
 @NonNullByDefault
 public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoveryService<XSenseAccountHandler> {
 
