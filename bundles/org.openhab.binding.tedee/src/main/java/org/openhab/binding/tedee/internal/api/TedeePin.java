@@ -21,6 +21,7 @@ import org.eclipse.jetty.http.HttpStatus;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 /**
  * An entry of the PIN list of a lock. The list of both Tedee APIs does not contain the PIN codes.
@@ -33,9 +34,26 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public record TedeePin(int id, String alias) {
 
+    /** Follows errors that a lock without a keypad reports for PIN requests. */
+    static final String KEYPAD_HINT = "; check that a keypad is paired with the lock";
+
     private static final String PINS = "pins";
     private static final String ID = "id";
     private static final String ALIAS = "alias";
+
+    /**
+     * Checks that the response to a PIN creation contains the ID of the new PIN.
+     *
+     * @param created the object that describes the new PIN
+     * @throws TedeeApiException if the ID is missing, so that the PIN cannot be assumed to exist
+     */
+    static void requireId(@Nullable JsonElement created) throws TedeeApiException {
+        if (created == null || !created.isJsonObject()
+                || !(created.getAsJsonObject().get(ID) instanceof JsonPrimitive id) || !id.isNumber()) {
+            throw new TedeeApiException("Tedee did not confirm the new PIN with an ID, it may not have been created",
+                    HttpStatus.INTERNAL_SERVER_ERROR_500);
+        }
+    }
 
     /**
      * Reads the PIN list object that both Tedee APIs use.

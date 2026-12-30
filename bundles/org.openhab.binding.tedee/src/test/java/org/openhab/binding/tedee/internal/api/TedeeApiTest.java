@@ -28,6 +28,7 @@ import java.io.EOFException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -114,6 +115,7 @@ class TedeeApiTest {
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(response);
         when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn("{\"id\":3}");
 
         JsonObject pin = new JsonObject();
         pin.addProperty("pin", "827364");
@@ -133,6 +135,11 @@ class TedeeApiTest {
         expected.addProperty("alias", "");
         expected.addProperty("weekdays", 127);
         assertEquals(expected, body);
+
+        for (String content : List.of("", "{}", "{\"id\":null}")) {
+            when(response.getContentAsString()).thenReturn(content);
+            assertThrows(TedeeApiException.class, () -> api.createPin(DEVICE_ID, pin), content);
+        }
     }
 
     @Test
@@ -147,7 +154,7 @@ class TedeeApiTest {
 
         verify(client).newRequest("http://192.0.2.10:80/v1.0/lock/12345/pin");
         verify(request).method(HttpMethod.GET);
-        verify(request).timeout(30, TimeUnit.SECONDS);
+        verify(request).timeout(60, TimeUnit.SECONDS);
 
         when(response.getStatus()).thenReturn(204);
 
@@ -159,6 +166,30 @@ class TedeeApiTest {
         when(response.getStatus()).thenReturn(404);
         TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.deletePin(DEVICE_ID, 7));
         assertEquals(404, failure.getStatus());
+    }
+
+    @Test
+    void reportsWhyTheLockRefusedARequest() throws InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(406);
+        when(response.getReason()).thenReturn("Not Acceptable");
+
+        Map.of("{\"error-code\":7,\"error-description\":\"BLE API error\"}", "the lock reported NO_PERMISSION (code 7)",
+                "{\"error-code\":8}",
+                "the lock reported NOT_CONFIGURED (code 8); check that a keypad is paired with the lock",
+                "{\"error-code\":99}", "the lock reported unknown error (code 99)",
+                "{\"error-description\":\"Invalid BLE response\"}", "the lock gave no reason", //
+                "", "the lock gave no reason").forEach((content, reason) -> {
+                    when(response.getContentAsString()).thenReturn(content);
+                    TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.getPins(DEVICE_ID));
+                    assertEquals("Tedee HTTP 406 Not Acceptable: " + reason, failure.getMessage());
+                });
+
+        // For a lock operation, the same code means that the pull spring is disabled.
+        when(response.getContentAsString()).thenReturn("{\"error-code\":8}");
+        TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.pull(DEVICE_ID));
+        assertEquals("Tedee HTTP 406 Not Acceptable: the lock reported NOT_CONFIGURED (code 8)", failure.getMessage());
     }
 
     @Test

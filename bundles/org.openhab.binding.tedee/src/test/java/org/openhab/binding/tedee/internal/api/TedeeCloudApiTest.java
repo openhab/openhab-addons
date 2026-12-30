@@ -177,11 +177,21 @@ class TedeeCloudApiTest {
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(response);
         when(response.getStatus()).thenReturn(201);
+        when(response.getContentAsString()).thenReturn("{\"result\":{\"id\":3}}");
 
         JsonObject pin = new JsonObject();
         pin.addProperty("pin", "827364");
         api.createPin(DEVICE_ID, pin);
 
         verify(client).newRequest("https://api.tedee.com/api/v37/my/lock/12345/pin");
+
+        when(response.getContentAsString()).thenReturn("{\"result\":null}");
+        assertThrows(TedeeApiException.class, () -> api.createPin(DEVICE_ID, pin));
+
+        when(response.getStatus()).thenReturn(428);
+        when(response.getReason()).thenReturn("Precondition Required");
+        TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.createPin(DEVICE_ID, pin));
+        assertEquals("Tedee Cloud HTTP 428 Precondition Required: the lock is disconnected or not set up for PINs; "
+                + "check that a keypad is paired with the lock", failure.getMessage());
     }
 }
