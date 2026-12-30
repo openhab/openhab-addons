@@ -136,6 +136,18 @@ public class SourceGeneratorSanitizationTest {
         assertEquals("/\\*", SourceGenerator.sanitizeComment("/*"));
     }
 
+    @Test
+    public void commentBackslashesAreEncodedBeforeDelimiterSanitization() {
+        assertEquals("C:&#92;some&#92;path", SourceGenerator.sanitizeComment("C:\\some\\path"));
+        assertEquals("&#92;&#92;", SourceGenerator.sanitizeComment("\\\\"));
+        assertEquals("&#92;u002a/", SourceGenerator.sanitizeComment("\\" + "u002a/"));
+        assertEquals("&#92;u002f*", SourceGenerator.sanitizeComment("\\" + "u002f*"));
+        assertEquals("&#92;u00G0*\\/", SourceGenerator.sanitizeComment("\\" + "u00G0*/"));
+        assertEquals("&#92;u000a*\\/", SourceGenerator.sanitizeComment("\\" + "u000a*/"));
+        assertEquals("before &#92;u002a/ and *\\/ after",
+                SourceGenerator.sanitizeComment("before " + "\\" + "u002a/ and */ after"));
+    }
+
     /**
      * The sanitized text must not be able to close the comment it is inserted in.
      */

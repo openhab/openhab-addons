@@ -406,9 +406,13 @@ public class SourceGeneratorTest {
         when(bundleContext.getServiceReferences(ThingActions.class, null)).thenReturn(List.of(reference));
         when(bundleContext.getService(reference)).thenReturn(new InvalidParameterNameThingActions());
 
+        String unicodeCommentTerminator = "\\" + "u002a/";
         ActionType actionType = new ActionType(INVALID_PARAMETER_NAME_SCOPE + ".invalidParameterName#0123456789", null,
-                List.of(new Input("Device Id", "java.lang.Long", "", "Broken */ public static String evil = \"x\";",
-                        Set.of(), true, "", "")));
+                null, "Action " + unicodeCommentTerminator, null, null,
+                List.of(new Input("Device Id", "java.lang.Long", "",
+                        "Broken " + unicodeCommentTerminator + " */ public static String evil = \"x\";", Set.of(), true,
+                        "", "")),
+                null);
         when(moduleTypeRegistry.getActions()).thenReturn(List.of(actionType));
 
         Method method = SourceGenerator.class.getDeclaredMethod("internalGenerateActions");
@@ -418,6 +422,10 @@ public class SourceGeneratorTest {
         Path path = generatedPath(INVALID_PARAMETER_NAME_SCOPE, InvalidParameterNameThingActions.class);
         assertTrue(Files.exists(path), "The generated file " + path + " does not exist");
         String source = Files.readString(path);
+        assertTrue(source.contains("Action &#92;u002a/"),
+                "The action description must be safe in Java comments:\n" + source);
+        assertTrue(source.contains("Broken &#92;u002a/"),
+                "The parameter description must be safe in Java comments:\n" + source);
         assertTrue(source.contains("*\\/"), "The comment terminating sequence must be neutralized:\n" + source);
 
         GeneratedSourceCompiler.compile(path, tempDir.resolve("compiled"));

@@ -856,6 +856,7 @@ public class SourceGenerator {
      * The main risk is the comment terminating sequence (a star followed by a slash), which would close the comment
      * prematurely and turn the rest of the text into invalid Java code. Such a sequence is replaced by a star
      * followed by an escaped slash, which is still readable in the generated code but cannot terminate the comment.
+     * Raw backslashes are encoded first because Java translates Unicode escapes before recognizing comments.
      * <p>
      * The comment opening sequence (a slash followed by a star) is neutralized as well, as it would otherwise open a
      * nested comment.
@@ -864,8 +865,10 @@ public class SourceGenerator {
      * @return A text which can safely be inserted inside a Java comment
      */
     protected static String sanitizeComment(String text) {
+        // Encode input backslashes before handling comment delimiters to prevent Unicode escape translation.
+        String sanitized = text.replace("\\", "&#92;");
         // the comment terminating sequence (star + slash) is broken by escaping the slash
-        String sanitized = text.replace("*/", "*\\/");
+        sanitized = sanitized.replace("*/", "*\\/");
         // the comment opening sequence (slash + star) is broken by escaping the star
         sanitized = sanitized.replace("/*", "/\\*");
         return sanitized;

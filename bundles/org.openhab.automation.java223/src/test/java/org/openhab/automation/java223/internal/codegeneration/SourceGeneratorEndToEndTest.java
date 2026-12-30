@@ -153,6 +153,23 @@ public class SourceGeneratorEndToEndTest {
                 "The label must not be able to close the comment prematurely:\n" + source);
     }
 
+    @Test
+    public void itemsClassWithUnicodeEscapesInLabelsCompiles() throws Exception {
+        SwitchItem item = new SwitchItem("my_switch");
+        item.setLabel("Broken " + "\\" + "u002a/ public static String evil = \"injected\";");
+
+        ItemRegistry itemRegistry = mock(ItemRegistry.class);
+        when(itemRegistry.getItems()).thenReturn(List.of(item));
+
+        SourceGenerator generator = newGenerator(itemRegistry, mock(ThingRegistry.class));
+        invokeGenerate(generator, "internalGenerateItems");
+
+        String source = readGeneratedSource("Items");
+        assertTrue(source.contains("Broken &#92;u002a/"),
+                "A Unicode escape in a label must be encoded before Java parsing:\n" + source);
+        compileGeneratedSource("Items");
+    }
+
     /**
      * Counts the occurrences of the given text in the given source.
      */
