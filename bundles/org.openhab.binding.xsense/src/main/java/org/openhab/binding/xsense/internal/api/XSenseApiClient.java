@@ -117,9 +117,11 @@ public class XSenseApiClient {
 
     /**
      * Performs a full login: fetch the Cognito client information and run the SRP authentication flow.
+     * A previous session is dropped first, so it cannot be used any longer when the login fails.
      */
     public void login(String email, String password) throws XSenseApiException {
         synchronized (sessionLock) {
+            clearSession();
             this.email = email;
             this.password = password;
             fetchClientInfo();
@@ -132,11 +134,15 @@ public class XSenseApiClient {
      */
     public void logout() {
         synchronized (sessionLock) {
-            accessToken = null;
-            refreshToken = null;
-            cognitoUsername = null;
-            accessTokenExpiry = Instant.MIN;
+            clearSession();
         }
+    }
+
+    private void clearSession() {
+        accessToken = null;
+        refreshToken = null;
+        cognitoUsername = null;
+        accessTokenExpiry = Instant.MIN;
     }
 
     public boolean isLoggedIn() {

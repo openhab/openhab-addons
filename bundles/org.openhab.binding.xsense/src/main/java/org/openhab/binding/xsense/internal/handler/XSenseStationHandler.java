@@ -68,6 +68,11 @@ public class XSenseStationHandler extends BaseBridgeHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-station-sn");
             return;
         }
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            return;
+        }
         updateStatus(ThingStatus.UNKNOWN);
         requestRefresh();
     }
@@ -136,6 +141,8 @@ public class XSenseStationHandler extends BaseBridgeHandler {
         String category = station.category;
         if (category != null) {
             properties.put(Thing.PROPERTY_MODEL_ID, category);
+        } else if (getThing().getProperties().containsKey(Thing.PROPERTY_MODEL_ID)) {
+            updateProperty(Thing.PROPERTY_MODEL_ID, null);
         }
         properties.put(Thing.PROPERTY_SERIAL_NUMBER, config.stationSn);
         properties.put(Thing.PROPERTY_VENDOR, "X-Sense");

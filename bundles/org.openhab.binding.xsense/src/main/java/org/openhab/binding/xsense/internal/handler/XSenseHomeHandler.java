@@ -68,6 +68,11 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-house-id");
             return;
         }
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getStatus() == ThingStatus.OFFLINE) {
+            updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
+            return;
+        }
         updateStatus(ThingStatus.UNKNOWN);
         requestRefresh();
     }
@@ -138,6 +143,8 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
         String houseName = house.houseName;
         if (houseName != null) {
             properties.put(PROPERTY_HOUSE_NAME, houseName);
+        } else if (getThing().getProperties().containsKey(PROPERTY_HOUSE_NAME)) {
+            updateProperty(PROPERTY_HOUSE_NAME, null);
         }
         properties.put(PROPERTY_HOUSE_ID, config.houseId);
         properties.put(PROPERTY_UNIQUE_ID, path.getUniqueId());

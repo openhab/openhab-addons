@@ -88,11 +88,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(XSenseAccountHandler.class);
     private final Bundle bundle = FrameworkUtil.getBundle(XSenseAccountHandler.class);
-    private final XSenseApiClient apiClient;
+    private final HttpClient httpClient;
     private final Supplier<XSenseBindingConfiguration> bindingConfig;
     private final TranslationProvider i18nProvider;
     private final LocaleProvider localeProvider;
 
+    // Replaced on every initialization, so a session of the previous credentials is never reused
+    private volatile XSenseApiClient apiClient;
     private volatile XSenseAccountConfiguration config = new XSenseAccountConfiguration();
     // Only accessed from the synchronized connect()/poll() methods
     private long retryDelay = RETRY_DELAY_MIN_SEC;
@@ -111,6 +113,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             Supplier<XSenseBindingConfiguration> bindingConfig, TranslationProvider i18nProvider,
             LocaleProvider localeProvider) {
         super(bridge);
+        this.httpClient = httpClient;
         apiClient = new XSenseApiClient(httpClient);
         this.bindingConfig = bindingConfig;
         this.i18nProvider = i18nProvider;
@@ -121,6 +124,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     public void initialize() {
         disposed = false;
         config = getConfigAs(XSenseAccountConfiguration.class);
+        apiClient = new XSenseApiClient(httpClient);
         if (config.email.isBlank() || config.password.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-credentials");
             return;
@@ -209,23 +213,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Triggers an inventory refresh in the background, e.g. on child initialization. Fire-and-forget:
-     * callers that need the refreshed inventory before continuing must use {@link #pollNow()} instead.
+     * Triggers an inventory refresh in the background, e.g. on child initialization or for a
+     * discovery scan. The {@link CloudDataListener} is notified when the refresh was successful.
      */
     public void requestRefresh() {
         if (refreshQueued.compareAndSet(false, true)) {
             scheduler.execute(this::poll);
         }
-    }
-
-    /**
-     * Runs an inventory refresh synchronously on the calling thread and returns once it completes.
-     * Used by the discovery service's manual scan, which otherwise runs {@link #requestRefresh()}
-     * asynchronously and would publish results from the stale inventory before the new poll
-     * finishes.
-     */
-    public void pollNow() {
-        poll();
     }
 
     /**
@@ -239,8 +233,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         String logId = logId();
         try {
             logger.debug("{}: logging in", logId);
+            // The retry delay is reset by the first successful poll, the cloud may still reject the new session
             apiClient.login(config.email, config.password);
-            retryDelay = RETRY_DELAY_MIN_SEC;
             startPolling();
         } catch (XSenseApiException e) {
             logger.debug("{}: login failed: {}", logId, e.getMessage());
@@ -269,6 +263,23 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         pollJob = job;
         if (disposed) {
             stopJob(job, false);
+        }
+    }
+
+    /**
+     * Applies a changed default polling interval to the active polling. An interval configured for
+     * the account takes precedence.
+     */
+    public void defaultRefreshIntervalChanged() {
+        if (config.refreshInterval <= 0) {
+            scheduler.execute(this::restartPolling);
+        }
+    }
+
+    private synchronized void restartPolling() {
+        // Without a job a login or reconnect is pending, which starts polling with the new interval
+        if (pollJob != null) {
+            startPolling();
         }
     }
 

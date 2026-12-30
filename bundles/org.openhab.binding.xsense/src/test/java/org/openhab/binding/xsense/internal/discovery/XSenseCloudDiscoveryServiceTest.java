@@ -17,9 +17,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -32,6 +34,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler.CloudDataListener;
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
+import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryService;
 import org.openhab.core.thing.Bridge;
@@ -46,6 +49,7 @@ public class XSenseCloudDiscoveryServiceTest {
     private static final ThingUID STATION_UID = new ThingUID(THING_TYPE_STATION, HOME_UID, "SN1");
 
     private final List<DiscoveryResult> results = new ArrayList<>();
+    private final List<@Nullable ThingUID> removedBridges = new ArrayList<>();
     private final XSenseAccountHandler accountHandler = mock(XSenseAccountHandler.class);
     private final Bridge account = mock(Bridge.class);
     private final List<Thing> accountChildren = new ArrayList<>();
@@ -55,6 +59,11 @@ public class XSenseCloudDiscoveryServiceTest {
         @Override
         protected void thingDiscovered(DiscoveryResult discoveryResult) {
             results.add(discoveryResult);
+        }
+
+        @Override
+        protected void removeOlderResults(Instant timestamp, @Nullable ThingUID bridgeUID) {
+            removedBridges.add(bridgeUID);
         }
     };
 
@@ -66,6 +75,10 @@ public class XSenseCloudDiscoveryServiceTest {
         when(accountHandler.getAccountId()).thenReturn("acc");
         service.setThingHandler(accountHandler);
         doAnswer(invocation -> listener = invocation.getArgument(0)).when(accountHandler).setCloudDataListener(any());
+        doAnswer(invocation -> {
+            cloudDataChanged();
+            return null;
+        }).when(accountHandler).requestRefresh();
         service.initialize();
 
         Station station = station("SN1", device("D1", "XS01-M"), device("D2", "XX99-M"), device(null, "SWS51"));
@@ -127,8 +140,27 @@ public class XSenseCloudDiscoveryServiceTest {
     }
 
     @Test
-    public void idsFromTheCloudAreSanitized() {
+    public void sensorsUseTheUidOfAManuallyDefinedStation() {
+        Bridge home = addHomeThing("h1");
+        ThingUID manualUID = new ThingUID(THING_TYPE_STATION, HOME_UID, "sbs50");
+        XSenseStationHandler stationHandler = mock(XSenseStationHandler.class);
+        when(stationHandler.getStationSn()).thenReturn("SN1");
+        Thing station = mock(Thing.class);
+        when(station.getUID()).thenReturn(manualUID);
+        when(station.getHandler()).thenReturn(stationHandler);
+        when(home.getThings()).thenReturn(List.of(station));
+
+        service.startScan();
+
+        assertEquals(manualUID, results.get(1).getThingUID());
+        assertEquals(new ThingUID(THING_TYPE_SMOKE, manualUID, "D1"), results.get(2).getThingUID());
+        assertEquals(manualUID, results.get(2).getBridgeUID());
+    }
+
+    @Test
+    public void idsAndNamesFromTheCloudAreSanitized() {
         House house = house("h:1/a");
+        house.houseName = "Haus, \"Garten\"";
         when(accountHandler.getHouses()).thenReturn(List.of(house(" "), house));
 
         service.startScan();
@@ -137,6 +169,18 @@ public class XSenseCloudDiscoveryServiceTest {
         DiscoveryResult home = results.get(0);
         assertEquals(new ThingUID(THING_TYPE_HOME, ACCOUNT_UID, "h_1_a"), home.getThingUID());
         assertEquals("h:1/a", home.getProperties().get(CONFIG_HOUSE_ID));
+        assertEquals("@text/discovery.home.label [ \"Haus Garten\" ]", home.getLabel());
+    }
+
+    @Test
+    public void disposeRemovesTheResultsOfAllLevels() {
+        addHomeThing("h1");
+        service.startScan();
+        removedBridges.clear();
+
+        service.dispose();
+
+        assertEquals(Set.of(ACCOUNT_UID, HOME_UID, STATION_UID), Set.copyOf(removedBridges));
     }
 
     private void cloudDataChanged() {

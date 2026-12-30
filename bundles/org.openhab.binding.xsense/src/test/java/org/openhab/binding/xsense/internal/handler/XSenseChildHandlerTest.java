@@ -112,6 +112,17 @@ public class XSenseChildHandlerTest {
     }
 
     @Test
+    public void childrenAreOfflineWhenTheirBridgeIsOffline() {
+        when(parent.getStatus()).thenReturn(ThingStatus.OFFLINE);
+        for (ThingHandler handler : List.of(homeHandler(), stationHandler(), sensorHandler())) {
+            statuses.clear();
+            handler.initialize();
+            assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+        }
+        verify(accountHandler, never()).requestRefresh();
+    }
+
+    @Test
     public void homeRequestsTheInventoryAndGoesOnline() {
         XSenseHomeHandler handler = homeHandler();
         handler.initialize();
@@ -171,6 +182,21 @@ public class XSenseChildHandlerTest {
         handler.updateFromInventory(device, stationPath);
         assertLastStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
         assertEquals("XS01-M", handler.getThing().getProperties().get(Thing.PROPERTY_MODEL_ID));
+    }
+
+    @Test
+    public void propertiesMissingInTheInventoryAreRemoved() {
+        XSensePath stationPath = HOME_PATH.withStation("SN1", "Hall");
+        XSenseSensorHandler handler = sensorHandler();
+        Device device = new Device();
+        device.deviceSn = "D1";
+        device.roomName = "Kitchen";
+        handler.updateFromInventory(device, stationPath);
+        assertEquals("Kitchen", handler.getThing().getProperties().get(PROPERTY_ROOM_NAME));
+
+        device.roomName = null;
+        handler.updateFromInventory(device, stationPath);
+        assertNull(handler.getThing().getProperties().get(PROPERTY_ROOM_NAME));
     }
 
     private static House house() {

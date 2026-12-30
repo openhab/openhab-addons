@@ -34,4 +34,12 @@ public class XSenseDtoUtilTest {
     public void textArgumentContainsNoArgumentSeparators() {
         assertEquals("Haus Garten 1", XSenseDtoUtil.toTextArgument("Haus, \"Garten\" [1]"));
     }
+
+    @Test
+    public void textArgumentFallsBackWhenNothingIsLeft() {
+        assertEquals("SN1", XSenseDtoUtil.toTextArgument(null, "SN1"));
+        assertEquals("SN1", XSenseDtoUtil.toTextArgument(" ", "SN1"));
+        assertEquals("SN1", XSenseDtoUtil.toTextArgument("[,]", "SN1"));
+        assertEquals("Hall", XSenseDtoUtil.toTextArgument("Hall", "SN1"));
+    }
 }
