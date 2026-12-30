@@ -154,8 +154,22 @@ public class PercentageValue extends Value {
                 return UnDefType.NULL;
             }
         }
+
+        boolean relativeCommand = command instanceof IncreaseDecreaseType || command instanceof UpDownType;
+        if (relativeCommand && inverted) {
+            if (command == IncreaseDecreaseType.INCREASE) {
+                command = IncreaseDecreaseType.DECREASE;
+            } else if (command == IncreaseDecreaseType.DECREASE) {
+                command = IncreaseDecreaseType.INCREASE;
+            } else if (command == UpDownType.UP) {
+                command = UpDownType.DOWN;
+            } else if (command == UpDownType.DOWN) {
+                command = UpDownType.UP;
+            }
+        }
+
         Command parsed = parseCommand(command);
-        if (parsed instanceof PercentType percentType && inverted) {
+        if (parsed instanceof PercentType percentType && inverted && !relativeCommand) {
             return new PercentType(HUNDRED.subtract(percentType.toBigDecimal()));
         }
         return parsed == null ? IgnoreType.SENTINEL : parsed;

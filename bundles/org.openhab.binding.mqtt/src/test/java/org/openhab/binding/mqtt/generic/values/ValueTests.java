@@ -452,6 +452,17 @@ public class ValueTests {
         assertThat(v.getMQTTpublishValue(PercentType.ZERO, null), is("100"));
         assertThat(v.getMQTTpublishValue(new PercentType(25), null), is("75"));
         assertThat(v.getMQTTpublishValue(PercentType.HUNDRED, null), is("0"));
+
+        v.update(new PercentType(50));
+        assertThat(v.parseCommand(IncreaseDecreaseType.INCREASE), is(new PercentType(51)));
+        assertThat(v.parseCommand(IncreaseDecreaseType.DECREASE), is(new PercentType(49)));
+        assertThat(v.parseCommand(UpDownType.UP), is(new PercentType(51)));
+        assertThat(v.parseCommand(UpDownType.DOWN), is(new PercentType(49)));
+
+        assertThat(v.parseMessage(IncreaseDecreaseType.INCREASE), is(new PercentType(49)));
+        assertThat(v.parseMessage(IncreaseDecreaseType.DECREASE), is(new PercentType(51)));
+        assertThat(v.parseMessage(UpDownType.UP), is(new PercentType(49)));
+        assertThat(v.parseMessage(UpDownType.DOWN), is(new PercentType(51)));
     }
 
     @Test
