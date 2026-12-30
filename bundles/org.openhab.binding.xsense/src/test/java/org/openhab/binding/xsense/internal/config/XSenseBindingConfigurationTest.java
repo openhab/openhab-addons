@@ -16,9 +16,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.math.BigDecimal;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.junit.jupiter.api.Test;
+import org.eclipse.jdt.annotation.Nullable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * Tests for {@link XSenseBindingConfiguration}.
@@ -28,41 +32,18 @@ import org.junit.jupiter.api.Test;
 @NonNullByDefault
 public class XSenseBindingConfigurationTest {
 
-    @Test
-    public void nullMapYieldsDefaults() {
-        XSenseBindingConfiguration config = XSenseBindingConfiguration.fromConfig(null);
-        assertEquals(XSenseBindingConfiguration.DEFAULT_REFRESH_INTERVAL_SEC, config.refreshInterval);
+    static Stream<Arguments> refreshIntervals() {
+        int defaultInterval = XSenseBindingConfiguration.DEFAULT_REFRESH_INTERVAL_SEC;
+        return Stream.of(Arguments.of(null, defaultInterval), Arguments.of(Map.of(), defaultInterval),
+                Arguments.of(Map.of("refreshInterval", new BigDecimal(120)), 120),
+                Arguments.of(Map.of("refreshInterval", "600"), 600),
+                Arguments.of(Map.of("refreshInterval", 5), XSenseBindingConfiguration.MIN_REFRESH_INTERVAL_SEC),
+                Arguments.of(Map.of("refreshInterval", "not-a-number"), defaultInterval));
     }
 
-    @Test
-    public void emptyMapYieldsDefaults() {
-        XSenseBindingConfiguration config = XSenseBindingConfiguration.fromConfig(Map.of());
-        assertEquals(XSenseBindingConfiguration.DEFAULT_REFRESH_INTERVAL_SEC, config.refreshInterval);
-    }
-
-    @Test
-    public void numberValueIsApplied() {
-        XSenseBindingConfiguration config = XSenseBindingConfiguration
-                .fromConfig(Map.of("refreshInterval", new BigDecimal(120)));
-        assertEquals(120, config.refreshInterval);
-    }
-
-    @Test
-    public void stringValueIsParsed() {
-        XSenseBindingConfiguration config = XSenseBindingConfiguration.fromConfig(Map.of("refreshInterval", "600"));
-        assertEquals(600, config.refreshInterval);
-    }
-
-    @Test
-    public void valueBelowMinimumIsClamped() {
-        XSenseBindingConfiguration config = XSenseBindingConfiguration.fromConfig(Map.of("refreshInterval", 5));
-        assertEquals(XSenseBindingConfiguration.MIN_REFRESH_INTERVAL_SEC, config.refreshInterval);
-    }
-
-    @Test
-    public void unparsableStringKeepsDefault() {
-        XSenseBindingConfiguration config = XSenseBindingConfiguration
-                .fromConfig(Map.of("refreshInterval", "not-a-number"));
-        assertEquals(XSenseBindingConfiguration.DEFAULT_REFRESH_INTERVAL_SEC, config.refreshInterval);
+    @ParameterizedTest
+    @MethodSource("refreshIntervals")
+    public void refreshIntervalIsReadFromTheConfiguration(@Nullable Map<String, Object> properties, int expected) {
+        assertEquals(expected, XSenseBindingConfiguration.fromConfig(properties).refreshInterval);
     }
 }

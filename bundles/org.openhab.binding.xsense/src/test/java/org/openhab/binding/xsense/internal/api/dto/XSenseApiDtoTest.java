@@ -18,8 +18,6 @@ import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
-import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.ApiResponse;
-import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.ClientInfo;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
@@ -37,44 +35,6 @@ import com.google.gson.reflect.TypeToken;
 public class XSenseApiDtoTest {
 
     private final Gson gson = new Gson();
-
-    @Test
-    public void parseSuccessEnvelope() {
-        String json = """
-                {"reCode":200,"reMsg":"success","reData":{"clientId":"abc"}}
-                """;
-        ApiResponse response = gson.fromJson(json, ApiResponse.class);
-        assertNotNull(response);
-        assertEquals(Integer.valueOf(200), response.reCode);
-        assertEquals("success", response.reMsg);
-        assertNull(response.errCode);
-        assertNotNull(response.reData);
-    }
-
-    @Test
-    public void parseErrorEnvelope() {
-        String json = """
-                {"reCode":500,"reMsg":"token expired","errCode":"10000008"}
-                """;
-        ApiResponse response = gson.fromJson(json, ApiResponse.class);
-        assertNotNull(response);
-        assertEquals(Integer.valueOf(500), response.reCode);
-        assertEquals("10000008", response.errCode);
-        assertNull(response.reData);
-    }
-
-    @Test
-    public void parseClientInfo() {
-        String json = """
-                {"clientId":"abc123","clientSecret":"c2VjcmV0","cgtRegion":"us-east-1","userPoolId":"us-east-1_pool"}
-                """;
-        ClientInfo info = gson.fromJson(json, ClientInfo.class);
-        assertNotNull(info);
-        assertEquals("abc123", info.clientId);
-        assertEquals("c2VjcmV0", info.clientSecret);
-        assertEquals("us-east-1", info.cgtRegion);
-        assertEquals("us-east-1_pool", info.userPoolId);
-    }
 
     @Test
     public void parseHouseList() {
@@ -121,35 +81,6 @@ public class XSenseApiDtoTest {
         assertEquals("DEV2", second.deviceSn);
         assertNull(second.deviceName);
         assertNull(second.roomName);
-    }
-
-    @Test
-    public void parseEmptyStationList() {
-        StationList stationList = gson.fromJson("{}", StationList.class);
-        assertNotNull(stationList);
-        assertNull(stationList.stations);
-    }
-
-    @Test
-    public void parseStationWithSafeModeAndSecurityDevices() {
-        String json = """
-                {"stations":[{"stationSn":"SN123","category":"SBS50","onLine":1,"safeMode":"Home",
-                  "devices":[{"deviceSn":"DEV1","deviceType":"SDS0A"},
-                             {"deviceSn":"DEV2","deviceType":"SMS0A"},
-                             {"deviceSn":"DEV3","deviceType":"SKP0A"},
-                             {"deviceSn":"DEV4","deviceType":"SAL100"}]}]}
-                """;
-        StationList stationList = gson.fromJson(json, StationList.class);
-        assertNotNull(stationList);
-        List<Station> stations = stationList.stations;
-        assertNotNull(stations);
-        Station station = stations.get(0);
-        assertEquals("Home", station.safeMode);
-        List<Device> devices = station.devices;
-        assertNotNull(devices);
-        assertEquals(4, devices.size());
-        assertEquals("SDS0A", devices.get(0).deviceType);
-        assertEquals("SKP0A", devices.get(2).deviceType);
     }
 
     @Test

@@ -17,7 +17,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.core.library.types.OnOffType;
-import org.openhab.core.library.types.StringType;
 
 /**
  * Tests for {@link XSenseChannelState}.
@@ -28,37 +27,15 @@ import org.openhab.core.library.types.StringType;
 public class XSenseChannelStateTest {
 
     @Test
-    public void firstUpdateAlwaysReportsChange() {
+    public void onlyChangedOrInvalidatedStatesAreReported() {
         XSenseChannelState state = new XSenseChannelState();
         assertTrue(state.update("smoke", OnOffType.OFF));
-    }
-
-    @Test
-    public void repeatingTheSameStateReportsNoChange() {
-        XSenseChannelState state = new XSenseChannelState();
-        state.update("smoke", OnOffType.OFF);
         assertFalse(state.update("smoke", OnOffType.OFF));
-    }
-
-    @Test
-    public void differentStateReportsChange() {
-        XSenseChannelState state = new XSenseChannelState();
-        state.update("smoke", OnOffType.OFF);
         assertTrue(state.update("smoke", OnOffType.ON));
-    }
-
-    @Test
-    public void invalidateForcesNextUpdateToReportChange() {
-        XSenseChannelState state = new XSenseChannelState();
-        state.update("path", new StringType("{}"));
-        state.invalidate("path");
-        assertTrue(state.update("path", new StringType("{}")));
-    }
-
-    @Test
-    public void channelsAreTrackedIndependently() {
-        XSenseChannelState state = new XSenseChannelState();
-        state.update("smoke", OnOffType.OFF);
-        assertTrue(state.update("co", OnOffType.OFF));
+        // Channels are tracked independently
+        assertTrue(state.update("co", OnOffType.ON));
+        state.invalidate("smoke");
+        assertTrue(state.update("smoke", OnOffType.ON));
+        assertFalse(state.update("co", OnOffType.ON));
     }
 }

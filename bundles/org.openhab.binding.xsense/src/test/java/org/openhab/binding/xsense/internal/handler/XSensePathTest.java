@@ -17,9 +17,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
-
 /**
  * Tests for {@link XSensePath}.
  *
@@ -28,57 +25,26 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class XSensePathTest {
 
-    private final Gson gson = new Gson();
+    private static final String ACCOUNT = "user@example.com";
 
     @Test
-    public void accountOnlyPath() {
-        XSensePath path = XSensePath.account("user@example.com");
-        assertEquals("{\"account\":\"user@example.com\"}", path.toJson());
-        assertEquals("user@example.com", path.getUniqueId());
+    public void pathIsBuiltPerLevel() {
+        XSensePath account = XSensePath.account(ACCOUNT);
+        assertEquals("{\"account\":\"user@example.com\"}", account.toJson());
+        assertEquals(ACCOUNT, account.getUniqueId());
+
+        XSensePath device = account.withHome("h1", "My Home").withStation("SN123", "Hallway").withDevice("DEV1",
+                "Kitchen");
+        assertEquals("{\"account\":\"user@example.com\",\"home\":{\"id\":\"h1\",\"name\":\"My Home\"},"
+                + "\"station\":{\"sn\":\"SN123\",\"name\":\"Hallway\"},"
+                + "\"device\":{\"sn\":\"DEV1\",\"name\":\"Kitchen\"}}", device.toJson());
+        assertEquals("user@example.com/h1/SN123/DEV1", device.getUniqueId());
     }
 
     @Test
-    public void homePathContainsIdAndName() {
-        XSensePath path = XSensePath.account("user@example.com").withHome("h1", "My Home");
-        assertEquals("{\"account\":\"user@example.com\",\"home\":{\"id\":\"h1\",\"name\":\"My Home\"}}", path.toJson());
-        assertEquals("user@example.com/h1", path.getUniqueId());
-    }
-
-    @Test
-    public void fullDevicePathIsParsableJson() {
-        XSensePath path = XSensePath.account("user@example.com").withHome("h1", "My Home")
-                .withStation("SN123", "Hallway").withDevice("DEV1", "Kitchen");
-
-        JsonObject json = gson.fromJson(path.toJson(), JsonObject.class);
-        assertNotNull(json);
-        assertEquals("user@example.com", json.get("account").getAsString());
-        assertEquals("h1", json.getAsJsonObject("home").get("id").getAsString());
-        assertEquals("My Home", json.getAsJsonObject("home").get("name").getAsString());
-        assertEquals("SN123", json.getAsJsonObject("station").get("sn").getAsString());
-        assertEquals("Hallway", json.getAsJsonObject("station").get("name").getAsString());
-        assertEquals("DEV1", json.getAsJsonObject("device").get("sn").getAsString());
-        assertEquals("Kitchen", json.getAsJsonObject("device").get("name").getAsString());
-
-        assertEquals("user@example.com/h1/SN123/DEV1", path.getUniqueId());
-    }
-
-    @Test
-    public void missingNamesAreOmitted() {
-        XSensePath path = XSensePath.account("user@example.com").withHome("h1", null).withStation("SN123", null);
-
-        JsonObject json = gson.fromJson(path.toJson(), JsonObject.class);
-        assertNotNull(json);
-        assertFalse(json.getAsJsonObject("home").has("name"));
-        assertFalse(json.getAsJsonObject("station").has("name"));
-        assertFalse(json.has("device"));
-    }
-
-    @Test
-    public void specialCharactersAreEscaped() {
-        XSensePath path = XSensePath.account("user@example.com").withHome("h1", "Say \"Home\"");
-
-        JsonObject json = gson.fromJson(path.toJson(), JsonObject.class);
-        assertNotNull(json);
-        assertEquals("Say \"Home\"", json.getAsJsonObject("home").get("name").getAsString());
+    public void missingNamesAreOmittedAndSpecialCharactersEscaped() {
+        XSensePath path = XSensePath.account(ACCOUNT).withHome("h1", "Say \"Home\"").withStation("SN123", null);
+        assertEquals("{\"account\":\"user@example.com\",\"home\":{\"id\":\"h1\",\"name\":\"Say \\\"Home\\\"\"},"
+                + "\"station\":{\"sn\":\"SN123\"}}", path.toJson());
     }
 }

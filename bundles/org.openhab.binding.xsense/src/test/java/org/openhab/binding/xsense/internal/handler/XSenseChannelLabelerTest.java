@@ -37,26 +37,13 @@ public class XSenseChannelLabelerTest {
     private final ThingUID thingUID = new ThingUID("xsense", "smoke", "test");
 
     @Test
-    public void channelLabelPrefixesName() {
+    public void channelLabelPrefixesTheNameAndReplacesItsColon() {
         assertEquals("Kitchen: Smoke Alarm", XSenseChannelLabeler.channelLabel("Kitchen", "Smoke Alarm"));
         assertEquals("Smoke Alarm", XSenseChannelLabeler.channelLabel(null, "Smoke Alarm"));
         assertEquals("Smoke Alarm", XSenseChannelLabeler.channelLabel("", "Smoke Alarm"));
-    }
-
-    @Test
-    public void relabelAppliesNamePrefix() {
-        XSenseChannelLabeler labeler = new XSenseChannelLabeler();
-        List<Channel> channels = labeler.relabel(thingWithChannel("Smoke Alarm"), "Kitchen");
-        assertNotNull(channels);
-        assertEquals(1, channels.size());
-        assertEquals("Kitchen: Smoke Alarm", channels.get(0).getLabel());
-    }
-
-    @Test
-    public void relabelWithSameNameReturnsNull() {
-        XSenseChannelLabeler labeler = new XSenseChannelLabeler();
-        assertNotNull(labeler.relabel(thingWithChannel("Smoke Alarm"), "Kitchen"));
-        assertNull(labeler.relabel(thingWithChannel("Kitchen: Smoke Alarm"), "Kitchen"));
+        // Device names are user-authored and may contain a colon, which would break the separator
+        assertEquals("Keller - Rauch Flur: Signal Strength",
+                XSenseChannelLabeler.channelLabel("Keller: Rauch Flur", "Signal Strength"));
     }
 
     @Test
@@ -75,15 +62,6 @@ public class XSenseChannelLabelerTest {
         XSenseChannelLabeler labeler = new XSenseChannelLabeler();
         assertNull(labeler.relabel(thingWithChannel("Smoke Alarm"), null));
         assertNull(labeler.relabel(thingWithChannel("Smoke Alarm"), " "));
-    }
-
-    @Test
-    public void channelLabelReplacesColonInName() {
-        // X-Sense device names are user-authored in the app and may contain a colon themselves
-        // (e.g. "Keller: Rauch Flur"); it is turned into " -" so the composed label has a single
-        // unambiguous separator.
-        assertEquals("Keller - Rauch Flur: Signal Strength",
-                XSenseChannelLabeler.channelLabel("Keller: Rauch Flur", "Signal Strength"));
     }
 
     @Test

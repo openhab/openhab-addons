@@ -72,8 +72,15 @@ public class XSenseAccountHandlerTest {
     private final XSenseAccountHandler handler = new XSenseAccountHandler(bridge, httpClient, () -> bindingConfig,
             mock(TranslationProvider.class), mock(LocaleProvider.class));
 
+    private final ContentResponse clientInfo = response(CLIENT_INFO_OK);
+    private final ContentResponse challenge = response(CHALLENGE_OK);
+    private final ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
+    private final ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+    private final ScheduledFuture<?> job = mock(ScheduledFuture.class);
+
     @BeforeEach
     public void setUp() {
+        doReturn(job).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(), any());
         bindingConfig.refreshInterval = 1;
         when(httpClient.newRequest(anyString())).thenReturn(request);
         doAnswer(invocation -> statuses.add(invocation.getArgument(1))).when(callback).statusUpdated(any(), any());
@@ -106,9 +113,8 @@ public class XSenseAccountHandlerTest {
 
     @Test
     public void malformedChallengeIsACommunicationErrorNotAConfigurationError() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK.replace(SRP_B, "not-hex"));
-        when(request.send()).thenReturn(clientInfo, challenge);
+        ContentResponse broken = response(CHALLENGE_OK.replace(SRP_B, "not-hex"));
+        when(request.send()).thenReturn(clientInfo, broken);
 
         handler.initialize();
 
@@ -136,9 +142,6 @@ public class XSenseAccountHandlerTest {
                 incompletePolled.countDown();
             }
         });
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK);
-        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         ContentResponse incomplete = response(apiResponse("[{\"houseId\":\" \"}]"));
         ContentResponse empty = response(apiResponse("[]"));
         when(request.send()).thenReturn(clientInfo, challenge, tokens, incomplete, empty);
@@ -155,9 +158,6 @@ public class XSenseAccountHandlerTest {
 
     @Test
     public void pollingContinuesAfterAnUnexpectedInventory() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK);
-        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         ContentResponse unexpected = response(apiResponse("[null]"));
         ContentResponse valid = response(apiResponse("[]"));
         when(request.send()).thenReturn(clientInfo, challenge, tokens, unexpected, valid);
@@ -185,42 +185,33 @@ public class XSenseAccountHandlerTest {
 
     @Test
     public void reconnectDelayGrowsWhileTheInventoryIsRejected() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK);
-        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         ContentResponse rejected = response(SESSION_REJECTED);
         ContentResponse valid = response(apiResponse("[]"));
         when(request.send()).thenReturn(clientInfo, challenge, tokens, rejected, //
                 clientInfo, challenge, tokens, rejected, //
                 clientInfo, challenge, tokens, valid, rejected);
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        ScheduledFuture<?> job = mock(ScheduledFuture.class);
         doReturn(job).when(scheduler).schedule(any(Runnable.class), anyLong(), any());
-        doReturn(job).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(), any());
-        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
-        scheduledHandler.setCallback(callback);
+        XSenseAccountHandler scheduledHandler = scheduledHandler();
 
         scheduledHandler.initialize();
-        ArgumentCaptor<Runnable> connect = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).execute(connect.capture());
-        ArgumentCaptor<Runnable> poll = ArgumentCaptor.forClass(Runnable.class);
+        Runnable connect = executedTask(1);
 
-        connect.getValue().run();
-        verify(scheduler).scheduleWithFixedDelay(poll.capture(), anyLong(), anyLong(), any());
-        poll.getValue().run();
+        connect.run();
+        Runnable poll = pollTask();
+        poll.run();
         verify(scheduler).schedule(any(Runnable.class), eq(30L), any());
         // The rejected session must not be used again before the reconnect
-        poll.getValue().run();
+        poll.run();
         verify(request, times(4)).send();
 
-        connect.getValue().run();
-        poll.getValue().run();
+        connect.run();
+        poll.run();
         verify(scheduler).schedule(any(Runnable.class), eq(60L), any());
 
-        connect.getValue().run();
-        poll.getValue().run();
+        connect.run();
+        poll.run();
         assertTrue(reached(ThingStatus.ONLINE, ThingStatusDetail.NONE));
-        poll.getValue().run();
+        poll.run();
         verify(scheduler, times(2)).schedule(any(Runnable.class), eq(30L), any());
         // The jobs cancel themselves here and must not interrupt their own thread
         verify(job, never()).cancel(true);
@@ -228,15 +219,8 @@ public class XSenseAccountHandlerTest {
 
     @Test
     public void scanIsAnsweredOnlyByARefreshStartedAfterwards() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK);
-        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         ContentResponse valid = response(apiResponse("[]"));
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
-                any());
-        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
-        scheduledHandler.setCallback(callback);
+        XSenseAccountHandler scheduledHandler = scheduledHandler();
         List<Boolean> scans = new ArrayList<>();
         scheduledHandler.setCloudDataListener(scans::add);
         when(request.send()).thenReturn(clientInfo, challenge, tokens).thenAnswer(invocation -> {
@@ -244,45 +228,31 @@ public class XSenseAccountHandlerTest {
             return valid;
         }).thenReturn(valid);
         scheduledHandler.initialize();
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).execute(task.capture());
-        task.getValue().run();
-        ArgumentCaptor<Runnable> poll = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).scheduleWithFixedDelay(poll.capture(), anyLong(), anyLong(), any());
+        executedTask(1).run();
+        Runnable poll = pollTask();
 
-        poll.getValue().run();
+        poll.run();
         assertEquals(List.of(false), scans);
 
-        verify(scheduler, times(2)).execute(task.capture());
-        task.getValue().run();
-        poll.getValue().run();
+        executedTask(2).run();
+        poll.run();
         assertEquals(List.of(false, true, false), scans);
     }
 
     @Test
     public void scanIsDroppedWhenItsRefreshFails() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK);
-        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         ContentResponse unexpected = response(apiResponse("[null]"));
         ContentResponse valid = response(apiResponse("[]"));
         when(request.send()).thenReturn(clientInfo, challenge, tokens, unexpected, valid);
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
-                any());
-        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
-        scheduledHandler.setCallback(callback);
+        XSenseAccountHandler scheduledHandler = scheduledHandler();
         List<Boolean> scans = new ArrayList<>();
         scheduledHandler.setCloudDataListener(scans::add);
         scheduledHandler.initialize();
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).execute(task.capture());
-        Runnable connect = task.getValue();
+        Runnable connect = executedTask(1);
 
         // Not logged in yet
         scheduledHandler.requestScan();
-        verify(scheduler, times(2)).execute(task.capture());
-        Runnable refresh = task.getValue();
+        Runnable refresh = executedTask(2);
         refresh.run();
         connect.run();
 
@@ -296,15 +266,8 @@ public class XSenseAccountHandlerTest {
 
     @Test
     public void inventoryOfThePreviousConfigurationIsIgnored() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK);
-        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         ContentResponse valid = response(apiResponse("[]"));
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
-                any());
-        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
-        scheduledHandler.setCallback(callback);
+        XSenseAccountHandler scheduledHandler = scheduledHandler();
         List<Boolean> scans = new ArrayList<>();
         scheduledHandler.setCloudDataListener(scans::add);
         when(request.send()).thenReturn(clientInfo, challenge, tokens).thenAnswer(invocation -> {
@@ -313,13 +276,10 @@ public class XSenseAccountHandlerTest {
             return valid;
         });
         scheduledHandler.initialize();
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).execute(task.capture());
-        task.getValue().run();
-        ArgumentCaptor<Runnable> poll = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).scheduleWithFixedDelay(poll.capture(), anyLong(), anyLong(), any());
+        executedTask(1).run();
+        Runnable poll = pollTask();
 
-        poll.getValue().run();
+        poll.run();
 
         assertEquals(List.of(), scans);
         assertFalse(reached(ThingStatus.ONLINE, ThingStatusDetail.NONE));
@@ -329,19 +289,15 @@ public class XSenseAccountHandlerTest {
     public void configurationUpdateDoesNotWaitForACloudRequest() throws Exception {
         CountDownLatch requestStarted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
         when(request.send()).thenAnswer(invocation -> {
             requestStarted.countDown();
             release.await(2 * TIMEOUT_MS, TimeUnit.MILLISECONDS);
             return clientInfo;
         });
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
-        scheduledHandler.setCallback(callback);
+        XSenseAccountHandler scheduledHandler = scheduledHandler();
         scheduledHandler.initialize();
-        ArgumentCaptor<Runnable> connect = ArgumentCaptor.forClass(Runnable.class);
-        verify(scheduler).execute(connect.capture());
-        Thread worker = new Thread(connect.getValue());
+        Runnable connect = executedTask(1);
+        Thread worker = new Thread(connect);
         worker.setDaemon(true);
         worker.start();
 
@@ -358,24 +314,14 @@ public class XSenseAccountHandlerTest {
 
     @Test
     public void changedDefaultIntervalIsAppliedToActivePolling() throws Exception {
-        ContentResponse clientInfo = response(CLIENT_INFO_OK);
-        ContentResponse challenge = response(CHALLENGE_OK);
-        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
         when(request.send()).thenReturn(clientInfo, challenge, tokens);
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
-        doReturn(mock(ScheduledFuture.class)).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(),
-                any());
-        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
-        scheduledHandler.setCallback(callback);
-        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        XSenseAccountHandler scheduledHandler = scheduledHandler();
         bindingConfig.refreshInterval = 300;
 
         scheduledHandler.initialize();
-        verify(scheduler).execute(task.capture());
-        Runnable connect = task.getValue();
+        Runnable connect = executedTask(1);
         scheduledHandler.defaultRefreshIntervalChanged();
-        verify(scheduler, times(2)).execute(task.capture());
-        Runnable restart = task.getValue();
+        Runnable restart = executedTask(2);
 
         restart.run();
         verify(scheduler, never()).scheduleWithFixedDelay(any(), anyLong(), anyLong(), any());
@@ -393,7 +339,6 @@ public class XSenseAccountHandlerTest {
         Bridge configured = BridgeBuilder.create(XSenseBindingConstants.THING_TYPE_ACCOUNT, "test").withConfiguration(
                 new Configuration(Map.of("email", "user@example.com", "password", "pw", "refreshInterval", 120)))
                 .build();
-        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
         XSenseAccountHandler scheduledHandler = createHandler(configured, scheduler);
         scheduledHandler.setCallback(callback);
         scheduledHandler.initialize();
@@ -401,6 +346,25 @@ public class XSenseAccountHandlerTest {
         scheduledHandler.defaultRefreshIntervalChanged();
 
         verify(scheduler).execute(any());
+    }
+
+    private XSenseAccountHandler scheduledHandler() {
+        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
+        scheduledHandler.setCallback(callback);
+        return scheduledHandler;
+    }
+
+    /** Returns the latest of the given number of tasks handed to the scheduler. */
+    private Runnable executedTask(int count) {
+        ArgumentCaptor<Runnable> task = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler, times(count)).execute(task.capture());
+        return task.getValue();
+    }
+
+    private Runnable pollTask() {
+        ArgumentCaptor<Runnable> poll = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).scheduleWithFixedDelay(poll.capture(), anyLong(), anyLong(), any());
+        return poll.getValue();
     }
 
     private XSenseAccountHandler createHandler(Bridge bridge, ScheduledExecutorService scheduler) {

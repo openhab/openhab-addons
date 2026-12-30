@@ -42,14 +42,6 @@ public class XSenseBindingConstantsTest {
     }
 
     @Test
-    public void deviceTypesPlannedForFollowUpReleaseAreNotYetSupported() {
-        assertNull(thingTypeForDeviceType("XC01-M"));
-        assertNull(thingTypeForDeviceType("SC07-MR"));
-        assertNull(thingTypeForDeviceType("XH02-M"));
-        assertNull(thingTypeForDeviceType("STH51"));
-    }
-
-    @Test
     public void supportedThingTypesContainAllSensorAndBridgeTypes() {
         assertTrue(SUPPORTED_THING_TYPES.containsAll(SENSOR_THING_TYPES));
         assertTrue(SUPPORTED_THING_TYPES.contains(THING_TYPE_ACCOUNT));

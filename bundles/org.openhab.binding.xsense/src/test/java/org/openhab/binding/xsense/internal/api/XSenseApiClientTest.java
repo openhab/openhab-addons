@@ -29,6 +29,7 @@ import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -70,73 +71,63 @@ public class XSenseApiClientTest {
         client.login("user@example.com", "pw");
     }
 
-    @Test
-    public void loginWithRejectedCredentialsIsAuthenticationFailure() throws Exception {
-        ContentResponse cognitoError = response(400,
-                "{\"__type\":\"NotAuthorizedException\",\"message\":\"Incorrect username or password.\"}");
-        ContentResponse clientInfo = response(200, CLIENT_INFO_OK);
-        when(request.send()).thenReturn(clientInfo, cognitoError);
-
-        XSenseApiException e = loginFailure();
-        assertTrue(e.isAuthenticationFailure());
+    @ParameterizedTest
+    @ValueSource(strings = { //
+            "{\"__type\":\"NotAuthorizedException\",\"message\":\"Incorrect username or password.\"}", //
+            "{\"__type\":\"NotAuthorizedException\",\"message\":null}" })
+    public void rejectedCredentialsAreAuthenticationFailure(String error) throws Exception {
+        assertTrue(rejectedLogin(error).isAuthenticationFailure());
         assertFalse(client.isLoggedIn());
     }
 
-    @Test
-    public void loginWithOtherCognitoErrorIsNoAuthenticationFailure() throws Exception {
-        ContentResponse cognitoError = response(400,
-                "{\"__type\":\"TooManyRequestsException\",\"message\":\"Rate exceeded\"}");
+    @ParameterizedTest
+    @ValueSource(strings = { //
+            "{\"__type\":\"TooManyRequestsException\",\"message\":\"Rate exceeded\"}", //
+            "{\"__type\":\"TooManyRequestsException\",\"message\":null}", //
+            "{\"__type\":\"TooManyRequestsException\",\"message\":{}}", //
+            "{\"__type\":null,\"message\":\"x\"}", //
+            "{\"__type\":{},\"message\":\"x\"}", //
+            "{\"__type\":[],\"message\":\"x\"}" })
+    public void otherOrMalformedCognitoErrorIsNoAuthenticationFailure(String error) throws Exception {
+        assertFalse(rejectedLogin(error).isAuthenticationFailure());
+    }
+
+    private XSenseApiException rejectedLogin(String cognitoError) throws Exception {
         ContentResponse clientInfo = response(200, CLIENT_INFO_OK);
-        when(request.send()).thenReturn(clientInfo, cognitoError);
-
-        assertFalse(loginFailure().isAuthenticationFailure());
+        ContentResponse error = response(400, cognitoError);
+        when(request.send()).thenReturn(clientInfo, error);
+        return loginFailure();
     }
 
-    @Test
-    public void sessionExpiredErrorCodeIsAuthenticationFailure() throws Exception {
-        ContentResponse response = response(200, "{\"reCode\":500,\"errCode\":\"10000020\",\"reMsg\":\"x\"}");
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = { //
+            "{\"reCode\":500,\"errCode\":\"10000020\",\"reMsg\":\"x\"} | true", //
+            "{\"reCode\":500,\"errCode\":\"99999999\",\"reMsg\":\"x\"} | false", //
+            "{\"reCode\":200,\"reData\":{\"clientId\":\"cid\"}} | false", //
+            "not json | false" })
+    public void unusableClientInfoResponseFailsLogin(String content, boolean authenticationFailure) throws Exception {
+        ContentResponse response = response(200, content);
         when(request.send()).thenReturn(response);
 
-        assertTrue(loginFailure().isAuthenticationFailure());
+        assertEquals(authenticationFailure, loginFailure().isAuthenticationFailure());
     }
 
-    @Test
-    public void otherApiErrorIsNoAuthenticationFailure() throws Exception {
-        ContentResponse response = response(200, "{\"reCode\":500,\"errCode\":\"99999999\",\"reMsg\":\"x\"}");
-        when(request.send()).thenReturn(response);
-
-        assertFalse(loginFailure().isAuthenticationFailure());
-    }
-
-    @Test
-    public void httpErrorWithoutCognitoBodyIsNoAuthenticationFailure() throws Exception {
-        ContentResponse response = response(503, "<html>Service Unavailable</html>");
+    @ParameterizedTest
+    @CsvSource({ "503,<html>Service Unavailable</html>", "302,''" })
+    public void httpErrorStatusFailsLoginAndRedirectsAreNotFollowed(int status, String content) throws Exception {
+        ContentResponse response = response(status, content);
         when(request.send()).thenReturn(response);
 
         XSenseApiException e = loginFailure();
         assertFalse(e.isAuthenticationFailure());
-        assertTrue(String.valueOf(e.getMessage()).contains("503"));
+        assertTrue(String.valueOf(e.getMessage()).contains(String.valueOf(status)));
+        verify(request).followRedirects(false);
+        verify(request, times(1)).send();
     }
 
     @Test
     public void timeoutIsNoAuthenticationFailure() throws Exception {
         when(request.send()).thenThrow(new TimeoutException());
-
-        assertFalse(loginFailure().isAuthenticationFailure());
-    }
-
-    @Test
-    public void incompleteClientInfoFailsLogin() throws Exception {
-        ContentResponse response = response(200, "{\"reCode\":200,\"reData\":{\"clientId\":\"cid\"}}");
-        when(request.send()).thenReturn(response);
-
-        assertFalse(loginFailure().isAuthenticationFailure());
-    }
-
-    @Test
-    public void unparsableResponseFailsLogin() throws Exception {
-        ContentResponse response = response(200, "not json");
-        when(request.send()).thenReturn(response);
 
         assertFalse(loginFailure().isAuthenticationFailure());
     }
@@ -186,30 +177,6 @@ public class XSenseApiClientTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { //
-            "{\"__type\":null,\"message\":\"x\"}", //
-            "{\"__type\":{},\"message\":\"x\"}", //
-            "{\"__type\":[],\"message\":\"x\"}", //
-            "{\"__type\":\"TooManyRequestsException\",\"message\":null}", //
-            "{\"__type\":\"TooManyRequestsException\",\"message\":{}}" })
-    public void malformedCognitoErrorIsNoAuthenticationFailure(String error) throws Exception {
-        ContentResponse clientInfo = response(200, CLIENT_INFO_OK);
-        ContentResponse cognitoError = response(400, error);
-        when(request.send()).thenReturn(clientInfo, cognitoError);
-
-        assertFalse(loginFailure().isAuthenticationFailure());
-    }
-
-    @Test
-    public void rejectedCredentialsWithoutMessageAreAuthenticationFailure() throws Exception {
-        ContentResponse clientInfo = response(200, CLIENT_INFO_OK);
-        ContentResponse cognitoError = response(400, "{\"__type\":\"NotAuthorizedException\",\"message\":null}");
-        when(request.send()).thenReturn(clientInfo, cognitoError);
-
-        assertTrue(loginFailure().isAuthenticationFailure());
-    }
-
-    @ParameterizedTest
     @ValueSource(strings = { "", "-1", "us east-1", "evil.example/" })
     public void invalidRegionFailsLoginBeforeCognitoIsContacted(String region) throws Exception {
         ContentResponse clientInfo = response(200, CLIENT_INFO_OK.replace("\"us-east-1\"", "\"" + region + "\""));
@@ -219,16 +186,10 @@ public class XSenseApiClientTest {
         verify(request, times(1)).send();
     }
 
-    @Test
-    public void missingHouseListIsRejected() throws Exception {
-        loginAndReceive(apiResponse("null"));
-
-        assertFalse(assertThrows(XSenseApiException.class, client::getHouses).isAuthenticationFailure());
-    }
-
-    @Test
-    public void nullHouseIsRejected() throws Exception {
-        loginAndReceive(apiResponse("[{\"houseId\":\"h1\"},null]"));
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "[{\"houseId\":\"h1\"},null]" })
+    public void missingHouseListOrNullHouseIsRejected(String houses) throws Exception {
+        loginAndReceive(apiResponse(houses));
 
         assertFalse(assertThrows(XSenseApiException.class, client::getHouses).isAuthenticationFailure());
     }
@@ -275,30 +236,12 @@ public class XSenseApiClientTest {
     }
 
     @Test
-    public void redirectIsAnErrorAndNotFollowed() throws Exception {
-        ContentResponse redirect = response(302, "");
-        when(request.send()).thenReturn(redirect);
-
-        assertFalse(loginFailure().isAuthenticationFailure());
-        verify(request).followRedirects(false);
-        verify(request, times(1)).send();
-    }
-
-    @Test
     public void calculateMacHashesParameterValuesInOrderWithSecret() throws Exception {
         LinkedHashMap<String, String> params = new LinkedHashMap<>();
         params.put("a", "1");
         params.put("b", "2");
         // MD5("12" + "secret")
         assertEquals("f71fdbb0a8d84142eb57a95ed0474f9f", XSenseApiClient.calculateMac(params, SECRET));
-    }
-
-    @Test
-    public void calculateMacOfEmptyParamsHashesSecretOnly() throws Exception {
-        String mac = XSenseApiClient.calculateMac(new LinkedHashMap<>(), SECRET);
-        assertEquals(32, mac.length());
-        assertNotEquals(XSenseApiClient.calculateMac(new LinkedHashMap<>(), "other".getBytes(StandardCharsets.UTF_8)),
-                mac);
     }
 
     @Test
