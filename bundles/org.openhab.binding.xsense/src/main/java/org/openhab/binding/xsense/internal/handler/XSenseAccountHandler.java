@@ -86,11 +86,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
 
     private final Logger logger = LoggerFactory.getLogger(XSenseAccountHandler.class);
     private final Bundle bundle = FrameworkUtil.getBundle(XSenseAccountHandler.class);
-    private final XSenseApiClient apiClient;
+    private final HttpClient httpClient;
     private final Supplier<XSenseBindingConfiguration> bindingConfig;
     private final TranslationProvider i18nProvider;
     private final LocaleProvider localeProvider;
 
+    // Replaced on every initialization, so a session of the previous credentials is never reused
+    private volatile XSenseApiClient apiClient;
     private volatile XSenseAccountConfiguration config = new XSenseAccountConfiguration();
     // Only accessed from the synchronized connect()/poll() methods
     private long retryDelay = RETRY_DELAY_MIN_SEC;
@@ -109,6 +111,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             Supplier<XSenseBindingConfiguration> bindingConfig, TranslationProvider i18nProvider,
             LocaleProvider localeProvider) {
         super(bridge);
+        this.httpClient = httpClient;
         apiClient = new XSenseApiClient(httpClient);
         this.bindingConfig = bindingConfig;
         this.i18nProvider = i18nProvider;
@@ -119,6 +122,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     public void initialize() {
         disposed = false;
         config = getConfigAs(XSenseAccountConfiguration.class);
+        apiClient = new XSenseApiClient(httpClient);
         if (config.email.isBlank() || config.password.isBlank()) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-credentials");
             return;
@@ -150,9 +154,9 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         // Not synchronized, so disposal does not wait for an in-flight cloud request; jobs scheduled
         // concurrently re-check the disposed flag after scheduling and cancel themselves.
         disposed = true;
-        stopJob(pollJob);
+        stopJob(pollJob, true);
         pollJob = null;
-        stopJob(reconnectJob);
+        stopJob(reconnectJob, true);
         reconnectJob = null;
     }
 
@@ -234,8 +238,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         String logId = logId();
         try {
             logger.debug("{}: logging in", logId);
+            // The retry delay is reset by the first successful poll, the cloud may still reject the new session
             apiClient.login(config.email, config.password);
-            retryDelay = RETRY_DELAY_MIN_SEC;
             startPolling();
         } catch (XSenseApiException e) {
             logger.debug("{}: login failed: {}", logId, e.getMessage());
@@ -258,12 +262,12 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         if (disposed) {
             return;
         }
-        stopJob(pollJob);
+        stopJob(pollJob, false);
         ScheduledFuture<?> job = scheduler.scheduleWithFixedDelay(this::poll, 0, effectiveRefreshInterval(),
                 TimeUnit.SECONDS);
         pollJob = job;
         if (disposed) {
-            stopJob(job);
+            stopJob(job, false);
         }
     }
 
@@ -324,7 +328,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
                 return;
             }
             if (e.isAuthenticationFailure()) {
-                stopJob(pollJob);
+                apiClient.logout();
+                stopJob(pollJob, false);
                 pollJob = null;
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                         "@text/offline.communication-error-session [\"" + statusArg(e) + "\"]");
@@ -368,11 +373,11 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         if (disposed) {
             return;
         }
-        stopJob(reconnectJob);
+        stopJob(reconnectJob, false);
         ScheduledFuture<?> job = scheduler.schedule(this::connect, retryDelay, TimeUnit.SECONDS);
         reconnectJob = job;
         if (disposed) {
-            stopJob(job);
+            stopJob(job, false);
         }
         retryDelay = Math.min(retryDelay * 2, RETRY_DELAY_MAX_SEC);
     }
@@ -386,9 +391,13 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
         return message != null ? message.replace('"', '\'') : "";
     }
 
-    private static void stopJob(@Nullable ScheduledFuture<?> job) {
+    /**
+     * Cancels a job. The poll and reconnect jobs also cancel themselves when they schedule their
+     * successor, they must not interrupt their own thread then.
+     */
+    private static void stopJob(@Nullable ScheduledFuture<?> job, boolean interrupt) {
         if (job != null) {
-            job.cancel(true);
+            job.cancel(interrupt);
         }
     }
 }

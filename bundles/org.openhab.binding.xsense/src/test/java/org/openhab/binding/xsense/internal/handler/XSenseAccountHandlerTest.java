@@ -20,6 +20,8 @@ import static org.openhab.binding.xsense.internal.api.CloudResponses.*;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
@@ -28,8 +30,11 @@ import org.eclipse.jetty.client.Request;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
 import org.openhab.binding.xsense.internal.config.XSenseBindingConfiguration;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
@@ -49,6 +54,7 @@ import org.openhab.core.thing.binding.builder.BridgeBuilder;
 public class XSenseAccountHandlerTest {
 
     private static final long TIMEOUT_MS = 10000;
+    private static final String SESSION_REJECTED = "{\"reCode\":500,\"errCode\":\"10000008\",\"reMsg\":\"rejected\"}";
 
     private final HttpClient httpClient = mock(HttpClient.class);
     private final Request request = mock(Request.class, RETURNS_SELF);
@@ -117,5 +123,56 @@ public class XSenseAccountHandlerTest {
 
         assertReached(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
         assertReached(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    public void reconnectDelayGrowsWhileTheInventoryIsRejected() throws Exception {
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        ContentResponse challenge = response(CHALLENGE_OK);
+        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
+        ContentResponse rejected = response(SESSION_REJECTED);
+        ContentResponse valid = response(apiResponse("[]"));
+        when(request.send()).thenReturn(clientInfo, challenge, tokens, rejected, //
+                clientInfo, challenge, tokens, rejected, //
+                clientInfo, challenge, tokens, valid, rejected);
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        ScheduledFuture<?> job = mock(ScheduledFuture.class);
+        doReturn(job).when(scheduler).schedule(any(Runnable.class), anyLong(), any());
+        doReturn(job).when(scheduler).scheduleWithFixedDelay(any(), anyLong(), anyLong(), any());
+        XSenseAccountHandler scheduledHandler = createHandler(bridge, scheduler);
+        scheduledHandler.setCallback(callback);
+
+        scheduledHandler.initialize();
+        ArgumentCaptor<Runnable> connect = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).execute(connect.capture());
+        ArgumentCaptor<Runnable> poll = ArgumentCaptor.forClass(Runnable.class);
+
+        connect.getValue().run();
+        verify(scheduler).scheduleWithFixedDelay(poll.capture(), anyLong(), anyLong(), any());
+        poll.getValue().run();
+        verify(scheduler).schedule(any(Runnable.class), eq(30L), any());
+        // The rejected session must not be used again before the reconnect
+        poll.getValue().run();
+        verify(request, times(4)).send();
+
+        connect.getValue().run();
+        poll.getValue().run();
+        verify(scheduler).schedule(any(Runnable.class), eq(60L), any());
+
+        connect.getValue().run();
+        poll.getValue().run();
+        assertTrue(reached(ThingStatus.ONLINE, ThingStatusDetail.NONE));
+        poll.getValue().run();
+        verify(scheduler, times(2)).schedule(any(Runnable.class), eq(30L), any());
+        // The jobs cancel themselves here and must not interrupt their own thread
+        verify(job, never()).cancel(true);
+    }
+
+    private XSenseAccountHandler createHandler(Bridge bridge, ScheduledExecutorService scheduler) {
+        try (MockedStatic<ThreadPoolManager> pools = mockStatic(ThreadPoolManager.class)) {
+            pools.when(() -> ThreadPoolManager.getScheduledPool(anyString())).thenReturn(scheduler);
+            return new XSenseAccountHandler(bridge, httpClient, () -> bindingConfig, mock(TranslationProvider.class),
+                    mock(LocaleProvider.class));
+        }
     }
 }
