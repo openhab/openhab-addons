@@ -99,9 +99,10 @@ public class Java223ScriptEngineFactory extends JavaScriptEngineFactory
                 .valueAsOrElse(properties.get("additionalClasses"), String.class, "").trim();
         this.helperLibGenerator.setAdditionalInclusion(additionalBundlesConfig, additionalClassesConfig);
 
-        int startupGuardTime = ConfigParser.valueAsOrElse(properties.get("startupGuardTime"), Integer.class, 60000);
+        int startupGuardTime = ConfigParser.valueAsOrElse(properties.get("startupGuardTime"), Integer.class,
+                Java223HelperLibGenerator.DEFAULT_STARTUP_GUARD_TIME);
         int writeWaitTime = ConfigParser.valueAsOrElse(properties.get("stabilityGenerationWaitTime"), Integer.class,
-                10000);
+                Java223HelperLibGenerator.DEFAULT_STABILITY_GENERATION_WAIT_TIME);
         this.helperLibGenerator.setDelayTime(startupGuardTime, writeWaitTime);
 
         Boolean allowInstanceReuse = ConfigParser.valueAsOrElse(properties.get("allowInstanceReuse"), Boolean.class,
@@ -139,8 +140,9 @@ public class Java223ScriptEngineFactory extends JavaScriptEngineFactory
         helperLibGenerator.setAdditionalInclusion(additionalBundlesConfig, additionalClassesConfig);
 
         int stabilityGenerationWaitTime = ConfigParser.valueAsOrElse(properties.get("stabilityGenerationWaitTime"),
-                Integer.class, 10000);
-        int startupGuardTime = ConfigParser.valueAsOrElse(properties.get("startupGuardTime"), Integer.class, 60000);
+                Integer.class, Java223HelperLibGenerator.DEFAULT_STABILITY_GENERATION_WAIT_TIME);
+        int startupGuardTime = ConfigParser.valueAsOrElse(properties.get("startupGuardTime"), Integer.class,
+                Java223HelperLibGenerator.DEFAULT_STARTUP_GUARD_TIME);
         helperLibGenerator.setDelayTime(startupGuardTime, stabilityGenerationWaitTime);
 
         Boolean allowInstanceReuse = ConfigParser.valueAsOrElse(properties.get("allowInstanceReuse"), Boolean.class,

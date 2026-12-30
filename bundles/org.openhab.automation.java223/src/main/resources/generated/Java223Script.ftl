@@ -82,7 +82,7 @@ ${fieldsDeclaration}
     /**
      * Use this method to instantiate one of your libraries with all binding values injected if you can't use auto-injection.
      * This can be especially useful for one-liner script because they can't declare a library as a class member or method parameter.
-     * @param clazz
+     * @param clazz The class to instantiate and inject
      * @return The instantiated class
      */
     public <T> T createAndInjectBindings(Class<T> clazz) {

@@ -28,6 +28,7 @@ import java.util.stream.Stream;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.automation.java223.common.Java223Constants;
 import org.openhab.automation.java223.common.Java223Exception;
+import org.openhab.core.automation.module.script.ScriptExtensionProvider;
 import org.openhab.core.automation.type.ModuleTypeRegistry;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.events.Event;
@@ -46,6 +47,8 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
+import org.osgi.service.component.annotations.ReferenceCardinality;
+import org.osgi.service.component.annotations.ReferencePolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -66,8 +69,11 @@ public class Java223HelperLibGenerator implements EventSubscriber, WatchService.
     private final SourceWriter sourceWriter;
     private final DependencyGenerator dependencyGenerator;
 
-    private int startupGuardTime;
-    private int writeWaitTime;
+    public static final int DEFAULT_STARTUP_GUARD_TIME = 60_000;
+    public static final int DEFAULT_STABILITY_GENERATION_WAIT_TIME = 10_000;
+
+    private int startupGuardTime = DEFAULT_STARTUP_GUARD_TIME;
+    private int writeWaitTime = DEFAULT_STABILITY_GENERATION_WAIT_TIME;
 
     public static final String HELPER_LIB_JAR = "java223-helper-lib.jar";
 
@@ -91,6 +97,15 @@ public class Java223HelperLibGenerator implements EventSubscriber, WatchService.
                 itemRegistry, thingRegistry, moduleTypeRegistry, bundleContext,
                 ThreadPoolManager.getScheduledPool(ThreadPoolManager.THREAD_POOL_NAME_COMMON));
         watchService.registerListener(this, LIB_DIR);
+    }
+
+    @Reference(cardinality = ReferenceCardinality.MULTIPLE, policy = ReferencePolicy.DYNAMIC)
+    public void addScriptExtensionProvider(ScriptExtensionProvider provider) {
+        sourceGenerator.generateJava223Script(writeWaitTime);
+    }
+
+    public void removeScriptExtensionProvider(ScriptExtensionProvider provider) {
+        sourceGenerator.generateJava223Script(writeWaitTime);
     }
 
     public void setDelayTime(int startupGuardTime, int writeWaitTime) {
@@ -167,8 +182,7 @@ public class Java223HelperLibGenerator implements EventSubscriber, WatchService.
             sourceGenerator.generateThings(startupGuardTime);
             sourceGenerator.generateActions(startupGuardTime);
             sourceGenerator.generateItems(startupGuardTime);
-            sourceGenerator.generateJava223Script();
-            sourceGenerator.generateEnumStrings();
+            sourceGenerator.generateJava223Script(startupGuardTime);
             dependencyGenerator.createCoreDependencies();
         } else {
             LOGGER.debug("Helper lib generation is disabled. Cleaning up generated files.");

@@ -158,9 +158,10 @@ public class ScriptWrappingStrategy implements ScriptInterceptorStrategy {
             modifiedScript.append(BOILERPLATE_CODE_IMPORT_HELPER);
         }
         modifiedScript.append("\n\n");
-        modifiedScript.append(injectedCodeGenerator.getDefaultPresetImportList());
+        InjectedCodeGenerator.InjectedCode injectedCode = injectedCodeGenerator.getInjectedCode();
+        modifiedScript.append(injectedCode.imports());
         modifiedScript.append(BOILERPLATE_CODE_BEGIN_CLASS);
-        modifiedScript.append(injectedCodeGenerator.getInjectedFieldsDeclaration());
+        modifiedScript.append(injectedCode.injectedFieldsDeclaration());
         if (enableHelper) {
             modifiedScript.append(BOILERPLATE_CODE_HELPER_INJECTION);
         }

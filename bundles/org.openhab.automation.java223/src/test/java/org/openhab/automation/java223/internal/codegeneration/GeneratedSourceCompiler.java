@@ -78,7 +78,11 @@ final class GeneratedSourceCompiler {
      * The classpath of the test JVM, which contains the openHAB core classes needed by the generated code.
      */
     private static List<File> compilationClassPath() {
-        return Arrays.stream(System.getProperty("java.class.path").split(File.pathSeparator)).map(File::new).toList();
+        String property = System.getProperty("java.class.path");
+        if (property == null) {
+            throw new IllegalStateException("System property 'java.class.path' is not set");
+        }
+        return Arrays.stream(property.split(File.pathSeparator)).map(File::new).toList();
     }
 
     /**

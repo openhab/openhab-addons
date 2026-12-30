@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -27,10 +28,13 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +74,12 @@ public class SourceGeneratorLifecycleTest {
     private SourceGenerator sourceGenerator;
 
     @NonNullByDefault({})
+    private InjectedCodeGenerator injectedCodeGenerator;
+
+    @NonNullByDefault({})
+    private AtomicReference<InjectedCodeGenerator.InjectedCode> currentInjectedCode;
+
+    @NonNullByDefault({})
     private ItemRegistry itemRegistry;
 
     @BeforeEach
@@ -83,10 +93,13 @@ public class SourceGeneratorLifecycleTest {
         ThingRegistry thingRegistry = mock(ThingRegistry.class);
         when(thingRegistry.getAll()).thenReturn(List.of());
 
+        injectedCodeGenerator = mock(InjectedCodeGenerator.class);
+        currentInjectedCode = new AtomicReference<>(new InjectedCodeGenerator.InjectedCode("", "", "", Map.of()));
+        when(injectedCodeGenerator.getInjectedCode()).thenAnswer(invocation -> currentInjectedCode.get());
+
         sourceWriter = new SourceWriter(tempDir);
-        sourceGenerator = new SourceGenerator(sourceWriter, mock(DependencyGenerator.class),
-                mock(InjectedCodeGenerator.class), itemRegistry, thingRegistry, mock(ModuleTypeRegistry.class),
-                mock(BundleContext.class), scheduledPool);
+        sourceGenerator = new SourceGenerator(sourceWriter, mock(DependencyGenerator.class), injectedCodeGenerator,
+                itemRegistry, thingRegistry, mock(ModuleTypeRegistry.class), mock(BundleContext.class), scheduledPool);
     }
 
     /**
@@ -169,6 +182,39 @@ public class SourceGeneratorLifecycleTest {
         // then it is generated again, even if its content did not change
         invokeGenerate("internalGenerateItems");
         assertTrue(Files.exists(itemsPath()), "The generated file must be written again after a cleanup");
+    }
+
+    @Test
+    public void java223ScriptGenerationIsDelayedAndUsesUpdatedPresets() throws Exception {
+        // given
+        currentInjectedCode.set(new InjectedCodeGenerator.InjectedCode("import example.First;", "import example.First;",
+                "protected String first;", Map.of("TestEnum", Set.of("FIRST"))));
+
+        // when the initial generation is scheduled and executed
+        sourceGenerator.generateJava223Script(0);
+        ArgumentCaptor<Runnable> initialTask = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduledPool).schedule(initialTask.capture(), eq(1000L), eq(TimeUnit.MILLISECONDS));
+        initialTask.getValue().run();
+
+        // and the default presets change before a subsequent generation
+        currentInjectedCode.set(new InjectedCodeGenerator.InjectedCode("import example.Second;",
+                "import example.Second;", "protected String second;", Map.of("TestEnum", Set.of("SECOND"))));
+        sourceGenerator.generateJava223Script(250);
+
+        // then the guard time is used and both outputs are refreshed from the new preset snapshot
+        ArgumentCaptor<Runnable> updatedTask = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduledPool).schedule(updatedTask.capture(), eq(250L), eq(TimeUnit.MILLISECONDS));
+        updatedTask.getValue().run();
+
+        String generatedPackage = SourceWriter.getPackageName(SourceGenerator.GENERATED);
+        Path packageDirectory = tempDir.resolve(generatedPackage.replace('.', File.separatorChar));
+        String script = Files.readString(packageDirectory.resolve("Java223Script.java"));
+        String enums = Files.readString(packageDirectory.resolve("EnumStrings.java"));
+        assertTrue(script.contains("import example.Second;"));
+        assertTrue(script.contains("protected String second;"));
+        assertFalse(script.contains("protected String first;"));
+        assertTrue(enums.contains("public static final String SECOND = \"SECOND\";"));
+        assertFalse(enums.contains("public static final String FIRST = \"FIRST\";"));
     }
 
     /**

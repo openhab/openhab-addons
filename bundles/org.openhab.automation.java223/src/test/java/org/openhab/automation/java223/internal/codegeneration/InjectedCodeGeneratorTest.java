@@ -13,6 +13,7 @@
 package org.openhab.automation.java223.internal.codegeneration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
@@ -67,6 +68,7 @@ class InjectedCodeGeneratorTest {
 
         // when
         InjectedCodeGenerator injectedCodeGenerator = new InjectedCodeGenerator(scriptExtensionAccessor);
+        InjectedCodeGenerator.InjectedCode injectedCode = injectedCodeGenerator.getInjectedCode();
 
         // then
         List<String> injectedFieldsDeclaration = Arrays
@@ -74,10 +76,31 @@ class InjectedCodeGeneratorTest {
         assertTrue(injectedFieldsDeclaration.contains("protected @InjectBinding ItemRegistry ir;"));
         assertTrue(injectedFieldsDeclaration.contains("protected @InjectBinding Map<String, State> items;"));
 
-        List<String> defaultPresetImportList = Arrays
-                .stream(injectedCodeGenerator.getDefaultPresetImportList().split("\n")).map(String::strip).toList();
+        List<String> defaultPresetImportList = Arrays.stream(injectedCode.imports().split("\n")).map(String::strip)
+                .toList();
         assertTrue(defaultPresetImportList.contains("import org.openhab.core.items.ItemRegistry;"));
 
-        assertEquals(Set.of("ON", "OFF"), injectedCodeGenerator.getEnumByType().get("OnOffType"));
+        assertEquals(Set.of("ON", "OFF"), injectedCode.enumByType().get("OnOffType"));
+    }
+
+    @Test
+    void generatedCodeReflectsDefaultPresetChanges() {
+        // given
+        Map<String, Object> defaultPresets = new HashMap<>();
+        defaultPresets.put("ON", OnOffType.ON);
+        Mockito.when(scriptExtensionAccessor.findDefaultPresets("")).thenReturn(defaultPresets);
+        InjectedCodeGenerator injectedCodeGenerator = new InjectedCodeGenerator(scriptExtensionAccessor);
+
+        // when
+        InjectedCodeGenerator.InjectedCode initialCode = injectedCodeGenerator.getInjectedCode();
+        defaultPresets.put("OFF", OnOffType.OFF);
+        InjectedCodeGenerator.InjectedCode updatedCode = injectedCodeGenerator.getInjectedCode();
+
+        // then
+        assertEquals(Set.of("ON"), initialCode.enumByType().get("OnOffType"));
+        assertEquals(Set.of("ON", "OFF"), updatedCode.enumByType().get("OnOffType"));
+        assertTrue(initialCode.injectedFieldsDeclaration().contains("protected static final OnOffType ON"));
+        assertFalse(initialCode.injectedFieldsDeclaration().contains("protected static final OnOffType OFF"));
+        assertTrue(updatedCode.injectedFieldsDeclaration().contains("protected static final OnOffType OFF"));
     }
 }

@@ -46,11 +46,7 @@ public class InjectedCodeGenerator {
 
     private final Logger logger = LoggerFactory.getLogger(InjectedCodeGenerator.class);
 
-    private final String imports;
-    private final String importsForSuperClass;
-    private final String injectedField;
-
-    private final Map<String, Set<String>> enumByType;
+    private final ScriptExtensionAccessor scriptExtensionAccessor;
 
     // We cannot easily find what types to write for those bindings, so we define some exceptions here:
     private static final Map<String, BindingsParsingResult> OVERWRITE_BINDINGS_TYPE = Map.ofEntries(
@@ -62,20 +58,25 @@ public class InjectedCodeGenerator {
 
     @Activate
     public InjectedCodeGenerator(@Reference ScriptExtensionAccessor scriptExtensionAccessor) {
+        this.scriptExtensionAccessor = scriptExtensionAccessor;
+    }
+
+    public InjectedCode getInjectedCode() {
         Map<String, Object> defaultPresets = scriptExtensionAccessor.findDefaultPresets("");
         List<@Nullable BindingsParsingResult> bindingsParsingResults = parseBindings(defaultPresets);
-        this.imports = bindingsParsingResults.stream().filter(Objects::nonNull).map(BindingsParsingResult::importLine)
+        String imports = bindingsParsingResults.stream().filter(Objects::nonNull).map(BindingsParsingResult::importLine)
                 .distinct().sorted().collect(Collectors.joining("\n"));
-        this.importsForSuperClass = bindingsParsingResults.stream().filter(Objects::nonNull)
+        String importsForSuperClass = bindingsParsingResults.stream().filter(Objects::nonNull)
                 .filter(id -> id.importIsFor == ImportIsFor.ALL).map(BindingsParsingResult::importLine).distinct()
                 .sorted().collect(Collectors.joining("\n"));
-        this.injectedField = bindingsParsingResults.stream().filter(Objects::nonNull)
+        String injectedField = bindingsParsingResults.stream().filter(Objects::nonNull)
                 .map(BindingsParsingResult::declaration).filter(Objects::nonNull).filter(Predicate.not(String::isEmpty))
                 .distinct().map("    "::concat).sorted().collect(Collectors.joining("\n"));
-        this.enumByType = bindingsParsingResults.stream().filter(Objects::nonNull)
+        Map<String, Set<String>> enumByType = bindingsParsingResults.stream().filter(Objects::nonNull)
                 .map(InjectedCodeGenerator::getNonNullEnumTypeAndValue).filter(Optional::isPresent).map(Optional::get)
                 .collect(Collectors.groupingBy(EnumTypeAndValue::enumType,
                         Collectors.mapping(EnumTypeAndValue::enumMember, Collectors.toSet())));
+        return new InjectedCode(imports, importsForSuperClass, injectedField, enumByType);
     }
 
     private static Optional<EnumTypeAndValue> getNonNullEnumTypeAndValue(BindingsParsingResult bpr) {
@@ -104,30 +105,8 @@ public class InjectedCodeGenerator {
                 "protected @InjectBinding " + clazz.getSimpleName() + " " + key + ";", ImportIsFor.ALL, null, null);
     }
 
-    /**
-     * Get all default imports. For the wrapped scripts (one-liner)
-     * 
-     * @return the imports to write at the top of the wrapped class
-     */
-    public String getDefaultPresetImportList() {
-        return imports;
-    }
-
-    /**
-     * Get default imports, restricted for the super class (i.e., Java223Script)
-     * 
-     * @return the imports to write at the top of the generated class
-     */
-    public String getDefaultPresetImportListForSuperClass() {
-        return importsForSuperClass;
-    }
-
     public String getInjectedFieldsDeclaration() {
-        return injectedField;
-    }
-
-    public Map<String, Set<String>> getEnumByType() {
-        return enumByType;
+        return getInjectedCode().injectedFieldsDeclaration();
     }
 
     private List<@Nullable BindingsParsingResult> parseBindings(Map<String, Object> defaultPresets) {
@@ -223,5 +202,9 @@ public class InjectedCodeGenerator {
     }
 
     public record EnumTypeAndValue(String enumType, String enumMember) {
+    }
+
+    public record InjectedCode(String imports, String importsForSuperClass, String injectedFieldsDeclaration,
+            Map<String, Set<String>> enumByType) {
     }
 }
