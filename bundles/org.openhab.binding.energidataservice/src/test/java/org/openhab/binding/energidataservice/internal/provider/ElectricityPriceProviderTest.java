@@ -14,6 +14,8 @@ package org.openhab.binding.energidataservice.internal.provider;
 
 import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
@@ -29,6 +31,7 @@ import static org.openhab.binding.energidataservice.internal.EnergiDataServiceBi
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Currency;
@@ -62,6 +65,7 @@ import org.openhab.binding.energidataservice.internal.api.dto.DayAheadPriceRecor
 import org.openhab.binding.energidataservice.internal.api.dto.ElspotpriceRecord;
 import org.openhab.binding.energidataservice.internal.api.filter.DatahubTariffFilterFactory;
 import org.openhab.binding.energidataservice.internal.exception.DataServiceException;
+import org.openhab.binding.energidataservice.internal.exception.DataServiceRateLimitException;
 import org.openhab.binding.energidataservice.internal.provider.listener.ElectricityPriceListener;
 import org.openhab.binding.energidataservice.internal.provider.subscription.DatahubPriceSubscription;
 import org.openhab.binding.energidataservice.internal.provider.subscription.SpotPriceSubscription;
@@ -273,6 +277,73 @@ public class ElectricityPriceProviderTest {
                     eq(ChargeType.Tariff), eq(subscription.getFilter()), anyMap());
             assertThat(provider.getPricesIfCached(subscription)
                     .get(today.plusDays(1).atZone(DATAHUB_TIMEZONE).toInstant()), is(BigDecimal.TEN));
+        }
+    }
+
+    @Test
+    void successfulTariffDownloadResetsCommunicationBackoffButCacheHitDoesNot() throws Exception {
+        Instant now = Instant.parse("2026-12-30T14:00:00Z");
+        Clock clock = Clock.fixed(now, DATAHUB_TIMEZONE);
+        when(timeZoneProvider.getTimeZone()).thenReturn(DATAHUB_TIMEZONE);
+        DataServiceRateLimitException rateLimit = new DataServiceRateLimitException("Rate limited",
+                Duration.ofSeconds(60));
+        when(apiController.getDatahubPriceLists(any(GlobalLocationNumber.class), eq(ChargeType.Tariff), any(),
+                anyMap())).thenThrow(rateLimit).thenThrow(rateLimit).thenReturn(List.of()).thenThrow(rateLimit);
+
+        try (MockedStatic<Clock> clocks = mockStatic(Clock.class, CALLS_REAL_METHODS);
+                MockedStatic<Instant> instants = mockStatic(Instant.class, CALLS_REAL_METHODS)) {
+            clocks.when(Clock::systemDefaultZone).thenReturn(clock);
+            instants.when(Instant::now).thenReturn(now);
+            provider.subscribe(listener1, DatahubPriceSubscription.of(DatahubTariff.REDUCED_ELECTRICITY_TAX,
+                    GlobalLocationNumber.of("5790000432752"), DatahubTariffFilterFactory.getReducedElectricityTax()));
+            provider.subscribe(listener1, DatahubPriceSubscription.of(DatahubTariff.SYSTEM_TARIFF,
+                    GlobalLocationNumber.of("5790000432752"), DatahubTariffFilterFactory.getSystemTariff()));
+            ArgumentCaptor<SchedulerRunnable> jobs = ArgumentCaptor.forClass(SchedulerRunnable.class);
+            ArgumentCaptor<Instant> times = ArgumentCaptor.forClass(Instant.class);
+            verify(scheduler, times(2)).at(jobs.capture(), times.capture());
+
+            long[] minimumDelays = { 60, 96, 60, 96 };
+            long[] maximumDelays = { 72, 144, 72, 144 };
+            for (int i = 0; i < minimumDelays.length; i++) {
+                jobs.getValue().run();
+                verify(scheduler, times(3 + i)).at(jobs.capture(), times.capture());
+                Duration delay = Duration.between(now, times.getValue());
+                assertThat("Retry scheduled too early", delay,
+                        greaterThanOrEqualTo(Duration.ofSeconds(minimumDelays[i])));
+                assertThat("Backoff did not reset", delay, lessThanOrEqualTo(Duration.ofSeconds(maximumDelays[i])));
+            }
+            verify(apiController, times(5)).getDatahubPriceLists(any(GlobalLocationNumber.class), eq(ChargeType.Tariff),
+                    any(), anyMap());
+        }
+    }
+
+    @Test
+    void successfulEmptySpotResponsesPreserveMissingDataBackoff() throws Exception {
+        Instant now = Instant.parse("2026-12-30T14:00:00Z");
+        Clock clock = Clock.fixed(now, DATAHUB_TIMEZONE);
+        when(timeZoneProvider.getTimeZone()).thenReturn(DATAHUB_TIMEZONE);
+        when(apiController.getDayAheadPrices(any(String.class), any(Currency.class), any(DateQueryParameter.class),
+                any(DateQueryParameter.class), anyMap())).thenReturn(new DayAheadPriceRecord[] {});
+
+        try (MockedStatic<Clock> clocks = mockStatic(Clock.class, CALLS_REAL_METHODS);
+                MockedStatic<Instant> instants = mockStatic(Instant.class, CALLS_REAL_METHODS)) {
+            clocks.when(Clock::systemDefaultZone).thenReturn(clock);
+            instants.when(Instant::now).thenReturn(now);
+            provider.subscribe(listener1, SpotPriceSubscription.of("DK1", Currency.getInstance("DKK")));
+            ArgumentCaptor<SchedulerRunnable> jobs = ArgumentCaptor.forClass(SchedulerRunnable.class);
+            ArgumentCaptor<Instant> times = ArgumentCaptor.forClass(Instant.class);
+            verify(scheduler).at(jobs.capture(), times.capture());
+            jobs.getValue().run();
+            verify(scheduler, times(3)).at(jobs.capture(), times.capture());
+            Duration firstDelay = Duration.between(now, times.getValue());
+            assertThat(firstDelay, greaterThanOrEqualTo(Duration.ofSeconds(600)));
+            assertThat(firstDelay, lessThanOrEqualTo(Duration.ofSeconds(720)));
+
+            jobs.getValue().run();
+            verify(scheduler, times(5)).at(jobs.capture(), times.capture());
+            Duration secondDelay = Duration.between(now, times.getValue());
+            assertThat(secondDelay, greaterThanOrEqualTo(Duration.ofSeconds(960)));
+            assertThat(secondDelay, lessThanOrEqualTo(Duration.ofSeconds(1440)));
         }
     }
 

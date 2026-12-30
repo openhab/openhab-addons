@@ -176,6 +176,7 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
 
     private void refreshElectricityPrices() {
         RetryStrategy retryPolicy;
+        boolean pricesDownloaded = false;
         try {
             // Track initial cache state for all spot price subscriptions to detect transitions
             Map<SpotPriceSubscription, Boolean> initialCacheFullState = new HashMap<>();
@@ -192,7 +193,7 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
                 Subscription subscription = subscriptionListener.getKey();
                 Set<ElectricityPriceListener> listeners = subscriptionListener.getValue();
 
-                downloadPricesIfNotCached(subscription);
+                pricesDownloaded |= downloadPricesIfNotCached(subscription);
 
                 updateCurrentPrices(subscription);
                 publishPricesFromCache(subscription, listeners);
@@ -218,6 +219,10 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
 
             retryPolicy = determineRetryPolicy();
         } catch (DataServiceException e) {
+            if (pricesDownloaded) {
+                // Successful requests break the sequence of communication failures, even if the data is unchanged.
+                this.retryPolicy = RetryPolicyFactory.initial();
+            }
             if (e.getHttpStatus() != 0) {
                 listenerToSubscriptions.keySet().forEach(
                         listener -> listener.onCommunicationError(HttpStatus.getCode(e.getHttpStatus()).getMessage()));
@@ -313,6 +318,8 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
      * PLEASE NOTE: This method should only be called when there are no listeners
      * or by {@link #refreshElectricityPrices}, because it will manage the retry
      * policy and notify listeners when new day-ahead prices are available.
+     *
+     * @return true if a download succeeded, including an empty or unchanged response; false for cache hits
      */
     private boolean downloadPricesIfNotCached(Subscription subscription)
             throws InterruptedException, DataServiceException {
@@ -360,28 +367,27 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
         SpotPriceSubscriptionCache cache = getSpotPriceSubscriptionDataCache(subscription);
 
         Map<String, String> properties = new HashMap<>();
-        boolean isUpdated = false;
         try {
             if (getDayAheadDataset() == Dataset.SpotPrices) {
                 ElspotpriceRecord[] spotPriceRecords = apiController.getSpotPrices(subscription.getPriceArea(),
                         subscription.getCurrency(), start, DateQueryParameter.EMPTY, properties);
-                isUpdated = cache.put(spotPriceRecords);
+                cache.put(spotPriceRecords);
             } else {
                 SpotPriceSubscription rawSubscription = SpotPriceSubscription.of(subscription.getPriceArea(),
                         subscription.getCurrency(), false);
                 SpotPriceSubscriptionCache rawCache = getSpotPriceSubscriptionDataCache(rawSubscription);
                 DayAheadPriceRecord[] dayAheadRecords = apiController.getDayAheadPrices(subscription.getPriceArea(),
                         subscription.getCurrency(), start, DateQueryParameter.EMPTY, properties);
-                isUpdated = rawCache.put(dayAheadRecords);
+                rawCache.put(dayAheadRecords);
                 if (subscription.isHourlyAverage()) {
                     logger.debug("Recalculating spot prices for {}, after downloading day-ahead prices.", subscription);
-                    isUpdated = cache.put(calculateHourlyAverages(rawCache.get()));
+                    cache.put(calculateHourlyAverages(rawCache.get()));
                 }
             }
         } finally {
             listenerToSubscriptions.keySet().forEach(listener -> listener.onPropertiesUpdated(properties));
         }
-        return isUpdated;
+        return true;
     }
 
     private boolean downloadTariffsIfNotCached(DatahubPriceSubscription subscription)
@@ -408,7 +414,8 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
             return false;
         }
         DatahubPriceSubscriptionCache cache = getDatahubPriceSubscriptionDataCache(subscription);
-        return cache.put(downloadPriceLists(subscription));
+        cache.put(downloadPriceLists(subscription));
+        return true;
     }
 
     private Collection<DatahubPricelistRecord> downloadPriceLists(DatahubPriceSubscription subscription)
