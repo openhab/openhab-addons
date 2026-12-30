@@ -19,7 +19,6 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
@@ -240,11 +239,11 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
 
     private RetryStrategy determineRetryPolicy() {
         if (!hasAnySpotPriceSubscriptions()) {
-            return RetryPolicyFactory.atFixedTime(LocalTime.MIDNIGHT, timeZoneProvider.getTimeZone());
+            return RetryPolicyFactory.atFixedTime(DAILY_DATAHUB_REFRESH_TIME_CET, DATAHUB_TIMEZONE);
         }
 
         if (areSpotPricesFullyCachedForAllSubscriptions()) {
-            return RetryPolicyFactory.atFixedTime(DAILY_REFRESH_TIME_CET, NORD_POOL_TIMEZONE);
+            return RetryPolicyFactory.atFixedTime(DAILY_DAY_AHEAD_REFRESH_TIME_CET, NORD_POOL_TIMEZONE);
         }
 
         logger.warn("Spot prices are not available, retry scheduled (see details in Thing properties)");
@@ -392,8 +391,9 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
             return false;
         }
         DatahubPriceSubscriptionCache cache = getDatahubPriceSubscriptionDataCache(subscription);
-        if (cache.areTariffsValidTomorrow()) {
-            logger.debug("Cached tariffs of type {} still valid, skipping download.", subscription.getDatahubTariff());
+        if (cache.areTariffsValidTomorrow() || cache.wereTariffsFetchedThisPeriod()) {
+            logger.debug("Tariffs of type {} still valid or already fetched this refresh period, skipping download.",
+                    subscription.getDatahubTariff());
             cache.update();
             return false;
         }
@@ -468,10 +468,8 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
     }
 
     private Dataset getDayAheadDataset() {
-        return Instant.now().isBefore(
-                DAY_AHEAD_TRANSITION_DATE.atTime(DAILY_REFRESH_TIME_CET).atZone(NORD_POOL_TIMEZONE).toInstant())
-                        ? Dataset.SpotPrices
-                        : Dataset.DayAheadPrices;
+        return Instant.now().isBefore(DAY_AHEAD_TRANSITION_DATE.atTime(DAILY_DAY_AHEAD_REFRESH_TIME_CET)
+                .atZone(NORD_POOL_TIMEZONE).toInstant()) ? Dataset.SpotPrices : Dataset.DayAheadPrices;
     }
 
     private void publishPricesFromCache(Subscription subscription, Set<ElectricityPriceListener> listeners) {

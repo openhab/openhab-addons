@@ -91,7 +91,8 @@ public class EnergiDataServiceBindingConstants {
     public static final ZoneId NORD_POOL_TIMEZONE = ZoneId.of("CET");
 
     // Other
-    public static final LocalTime DAILY_REFRESH_TIME_CET = LocalTime.of(13, 0);
+    public static final LocalTime DAILY_DAY_AHEAD_REFRESH_TIME_CET = LocalTime.of(13, 0);
+    public static final LocalTime DAILY_DATAHUB_REFRESH_TIME_CET = LocalTime.of(9, 30);
     public static final LocalDate ENERGINET_CUTOFF_DATE = LocalDate.of(2023, 1, 1);
     public static final LocalDate DAY_AHEAD_TRANSITION_DATE = LocalDate.of(2025, 9, 30);
     public static final String PROPERTY_DATETIME_FORMAT = "yyyy-MM-dd HH:mm:ss";

@@ -15,6 +15,7 @@ package org.openhab.binding.energidataservice.internal.provider.cache;
 import static org.openhab.binding.energidataservice.internal.EnergiDataServiceBindingConstants.*;
 
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.energidataservice.internal.PriceListParser;
 import org.openhab.binding.energidataservice.internal.api.dto.DatahubPricelistRecord;
 
@@ -39,6 +41,7 @@ public class DatahubPriceSubscriptionCache
     private final PriceListParser priceListParser;
 
     private Collection<DatahubPricelistRecord> datahubRecords = new CopyOnWriteArrayList<>();
+    private volatile @Nullable LocalDate lastFetchPeriod;
 
     public DatahubPriceSubscriptionCache() {
         this(Clock.systemDefaultZone());
@@ -65,6 +68,7 @@ public class DatahubPriceSubscriptionCache
         boolean recordsAreEqual = datahubRecords.containsAll(newRecords) && newRecords.containsAll(datahubRecords);
         datahubRecords = new CopyOnWriteArrayList<>(newRecords);
         update();
+        lastFetchPeriod = getRefreshPeriod();
 
         return !recordsAreEqual;
     }
@@ -75,6 +79,22 @@ public class DatahubPriceSubscriptionCache
     public void update() {
         priceMap.putAll(priceListParser.toHourly(datahubRecords));
         flush();
+    }
+
+    /**
+     * Whether a successful response was cached in the current refresh period, including an empty response.
+     *
+     * @return true if tariffs were fetched since the latest scheduled Datahub refresh time
+     */
+    public boolean wereTariffsFetchedThisPeriod() {
+        return getRefreshPeriod().equals(lastFetchPeriod);
+    }
+
+    private LocalDate getRefreshPeriod() {
+        LocalDateTime now = LocalDateTime.now(clock.withZone(DATAHUB_TIMEZONE));
+        // Early fetches must not suppress a download after the morning dataset update.
+        return now.toLocalTime().isBefore(DAILY_DATAHUB_REFRESH_TIME_CET) ? now.toLocalDate().minusDays(1)
+                : now.toLocalDate();
     }
 
     /**

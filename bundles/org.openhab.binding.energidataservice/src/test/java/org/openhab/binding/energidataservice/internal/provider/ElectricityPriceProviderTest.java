@@ -13,11 +13,14 @@
 package org.openhab.binding.energidataservice.internal.provider;
 
 import static org.hamcrest.CoreMatchers.*;
+import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -25,8 +28,11 @@ import static org.mockito.Mockito.when;
 import static org.openhab.binding.energidataservice.internal.EnergiDataServiceBindingConstants.*;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.Currency;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
@@ -37,18 +43,27 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openhab.binding.energidataservice.internal.ApiController;
 import org.openhab.binding.energidataservice.internal.DatahubTariff;
+import org.openhab.binding.energidataservice.internal.api.ChargeType;
 import org.openhab.binding.energidataservice.internal.api.DateQueryParameter;
+import org.openhab.binding.energidataservice.internal.api.GlobalLocationNumber;
+import org.openhab.binding.energidataservice.internal.api.dto.DatahubPricelistRecord;
 import org.openhab.binding.energidataservice.internal.api.dto.DayAheadPriceRecord;
 import org.openhab.binding.energidataservice.internal.api.dto.ElspotpriceRecord;
+import org.openhab.binding.energidataservice.internal.api.filter.DatahubTariffFilterFactory;
 import org.openhab.binding.energidataservice.internal.exception.DataServiceException;
 import org.openhab.binding.energidataservice.internal.provider.listener.ElectricityPriceListener;
+import org.openhab.binding.energidataservice.internal.provider.subscription.DatahubPriceSubscription;
 import org.openhab.binding.energidataservice.internal.provider.subscription.SpotPriceSubscription;
 import org.openhab.binding.energidataservice.internal.provider.subscription.Subscription;
 import org.openhab.core.i18n.TimeZoneProvider;
@@ -172,6 +187,93 @@ public class ElectricityPriceProviderTest {
                 any(DateQueryParameter.class), any(DateQueryParameter.class), anyMap());
         verify(apiController, never()).getDayAheadPrices(eq("DK1"), eq(Currency.getInstance("DKK")),
                 any(DateQueryParameter.class), any(DateQueryParameter.class), anyMap());
+    }
+
+    @Test
+    void emptyTariffsAreNotDownloadedAgain() throws InterruptedException, DataServiceException {
+        DatahubPriceSubscription subscription = DatahubPriceSubscription.of(DatahubTariff.REDUCED_ELECTRICITY_TAX,
+                GlobalLocationNumber.of("5790000432752"), DatahubTariffFilterFactory.getReducedElectricityTax());
+        when(apiController.getDatahubPriceLists(eq(subscription.getGlobalLocationNumber()), eq(ChargeType.Tariff),
+                eq(subscription.getFilter()), anyMap())).thenReturn(List.of());
+
+        Clock clock = Clock.fixed(Instant.parse("2024-09-30T06:00:00Z"), DATAHUB_TIMEZONE);
+        try (MockedStatic<Clock> clocks = mockStatic(Clock.class, CALLS_REAL_METHODS)) {
+            clocks.when(Clock::systemDefaultZone).thenReturn(clock);
+            provider.getPrices(subscription);
+            provider.getPrices(subscription);
+
+            verify(apiController).getDatahubPriceLists(eq(subscription.getGlobalLocationNumber()),
+                    eq(ChargeType.Tariff), eq(subscription.getFilter()), anyMap());
+        }
+    }
+
+    @Test
+    void failedTariffDownloadCanBeRetried() throws InterruptedException, DataServiceException {
+        DatahubPriceSubscription subscription = DatahubPriceSubscription.of(DatahubTariff.REDUCED_ELECTRICITY_TAX,
+                GlobalLocationNumber.of("5790000432752"), DatahubTariffFilterFactory.getReducedElectricityTax());
+        when(apiController.getDatahubPriceLists(eq(subscription.getGlobalLocationNumber()), eq(ChargeType.Tariff),
+                eq(subscription.getFilter()), anyMap()))
+                .thenThrow(new DataServiceException("Rate limit is exceeded. Try again in 60 seconds.", 429))
+                .thenReturn(List.of());
+
+        Clock clock = Clock.fixed(Instant.parse("2024-09-30T06:00:00Z"), DATAHUB_TIMEZONE);
+        try (MockedStatic<Clock> clocks = mockStatic(Clock.class, CALLS_REAL_METHODS)) {
+            clocks.when(Clock::systemDefaultZone).thenReturn(clock);
+            assertThrows(DataServiceException.class, () -> provider.getPrices(subscription));
+            provider.getPrices(subscription);
+            provider.getPrices(subscription);
+
+            verify(apiController, times(2)).getDatahubPriceLists(eq(subscription.getGlobalLocationNumber()),
+                    eq(ChargeType.Tariff), eq(subscription.getFilter()), anyMap());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "2024-09-30T07:30:00Z", "2024-09-30T11:00:00Z" })
+    void scheduledRefreshDownloadsReplacementsAfterEarlyFetch(String refreshTime) throws Exception {
+        Clock clock = mock(Clock.class);
+        when(clock.withZone(DATAHUB_TIMEZONE)).thenReturn(clock);
+        when(clock.getZone()).thenReturn(DATAHUB_TIMEZONE);
+        when(clock.instant()).thenReturn(Instant.parse("2024-09-30T06:00:00Z"));
+        when(timeZoneProvider.getTimeZone()).thenReturn(DATAHUB_TIMEZONE);
+        DatahubPriceSubscription subscription = DatahubPriceSubscription.of(DatahubTariff.REDUCED_ELECTRICITY_TAX,
+                GlobalLocationNumber.of("5790000432752"), DatahubTariffFilterFactory.getReducedElectricityTax());
+        LocalDateTime today = LocalDateTime.parse("2024-09-30T00:00:00");
+        DatahubPricelistRecord expiring = new DatahubPricelistRecord(today, today.plusDays(1), "CD", BigDecimal.ONE,
+                BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE,
+                BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE,
+                BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE,
+                BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ONE);
+        DatahubPricelistRecord replacement = new DatahubPricelistRecord(today.plusDays(1), today.plusDays(2), "CD",
+                BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN,
+                BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN,
+                BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN,
+                BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN, BigDecimal.TEN);
+        when(apiController.getDatahubPriceLists(eq(subscription.getGlobalLocationNumber()), eq(ChargeType.Tariff),
+                eq(subscription.getFilter()), anyMap())).thenReturn(List.of(expiring))
+                .thenReturn(List.of(expiring, replacement));
+
+        try (MockedStatic<Clock> clocks = mockStatic(Clock.class, CALLS_REAL_METHODS)) {
+            clocks.when(Clock::systemDefaultZone).thenReturn(clock);
+            provider.subscribe(listener1, subscription);
+            ArgumentCaptor<SchedulerRunnable> jobs = ArgumentCaptor.forClass(SchedulerRunnable.class);
+            verify(scheduler).at(jobs.capture(), any(Instant.class));
+            jobs.getValue().run();
+
+            verify(scheduler, times(3)).at(jobs.capture(), any(Instant.class));
+            SchedulerRunnable refresh = jobs.getValue();
+            refresh.run();
+            verify(apiController).getDatahubPriceLists(eq(subscription.getGlobalLocationNumber()),
+                    eq(ChargeType.Tariff), eq(subscription.getFilter()), anyMap());
+
+            when(clock.instant()).thenReturn(Instant.parse(refreshTime));
+            refresh.run();
+            refresh.run();
+            verify(apiController, times(2)).getDatahubPriceLists(eq(subscription.getGlobalLocationNumber()),
+                    eq(ChargeType.Tariff), eq(subscription.getFilter()), anyMap());
+            assertThat(provider.getPricesIfCached(subscription)
+                    .get(today.plusDays(1).atZone(DATAHUB_TIMEZONE).toInstant()), is(BigDecimal.TEN));
+        }
     }
 
     private class MockedListener implements ElectricityPriceListener {
