@@ -460,6 +460,28 @@ public class ControllerHandlerTest {
     }
 
     /**
+     * The answer to a request of the replaced client can arrive while the new client waits for the same node.
+     */
+    @Test
+    public void lateAnswerOfReplacedClientDoesNotAllowASecondRequest(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        when(nodeHandler.getThing().getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        CompletableFuture<Void> lateAnswer = new CompletableFuture<>();
+        when(client.initializeNode(any(), any())).thenReturn(lateAnswer);
+        handler.updateNode(NODE_ID);
+
+        MatterControllerClient newClient = restart(userData).get(1);
+        when(newClient.initializeNode(any(), any())).thenReturn(new CompletableFuture<>());
+        handler.onReady();
+        lateAnswer.complete(completedVoid().join());
+        handler.onEvent(nodeState(NODE_ID, NodeState.STRUCTURECHANGED));
+
+        verify(newClient).initializeNode(eq(NODE_ID), any());
+    }
+
+    /**
      * Links a node handler whose Thing is a child of the controller, so status updates reach it
      */
     @SuppressWarnings("null")

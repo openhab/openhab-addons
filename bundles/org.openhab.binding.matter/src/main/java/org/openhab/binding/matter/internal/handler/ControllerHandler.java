@@ -95,8 +95,9 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
                                                              // thread powered devices)
     private static final int DATA_REQUEST_TIMEOUT_MS = 300000;
     private final MatterWebsocketService websocketService;
-    // Set of nodes we are waiting to connect to
-    private Set<BigInteger> outstandingNodeRequests = Collections.synchronizedSet(new HashSet<>());
+    // Set of nodes we are waiting to connect to, a new one for each client so that a late answer to an old client
+    // cannot touch the requests of the current one
+    private volatile Set<BigInteger> outstandingNodeRequests = Collections.synchronizedSet(new HashSet<>());
     // Nodes with an existing requestAllNodeData call
     private final Map<BigInteger, ScheduledFuture<?>> pendingDataRequests = Collections
             .synchronizedMap(new HashMap<>());
@@ -174,7 +175,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         }
         cancelReconnect();
         timeSynchronizer.stop();
-        outstandingNodeRequests.clear();
+        outstandingNodeRequests = Collections.synchronizedSet(new HashSet<>());
         synchronized (pendingDataRequests) {
             pendingDataRequests.values().forEach(t -> t.cancel(false));
             pendingDataRequests.clear();
@@ -459,13 +460,14 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
     protected CompletableFuture<Void> updateNode(BigInteger id) {
         logger.debug("updateNode BEGIN {}", id);
 
+        Set<BigInteger> nodeRequests = outstandingNodeRequests;
         // If we are already waiting to get this node, return a completed future
         synchronized (this) {
             // If we are already waiting to get this node, return a completed future
-            if (!ready || outstandingNodeRequests.contains(id)) {
+            if (!ready || nodeRequests.contains(id)) {
                 return CompletableFuture.completedFuture(null);
             }
-            outstandingNodeRequests.add(id);
+            nodeRequests.add(id);
         }
 
         ClientListener listener = clientListener;
@@ -482,7 +484,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
             updateEndpointStatuses(id, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
                     connectionFailureText(id, e));
             throw new CompletionException(e);
-        }).whenComplete((node, e) -> outstandingNodeRequests.remove(id));
+        }).whenComplete((node, e) -> nodeRequests.remove(id));
     }
 
     /**

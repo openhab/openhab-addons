@@ -107,13 +107,14 @@ const wss: Server = new WebSocket.Server({ port: socketPort, host: argv.host });
 
 // openHAB opens a replacement connection without waiting for the controller of the old one to close
 const HANDOVER_TIMEOUT_MS = 10000;
-const closingControllers = new Set<string>();
+const closingControllers = new Set<Controller>();
+const isClosing = (id: string) => [...closingControllers].some(controller => controller.id() === id);
 
 /** Waits until no other controller with this id is connected or closing, or until the timeout */
 async function waitForPreviousController(id: string) {
     const isListed = () => [...wss.clients].some(client => (client as WebSocketSession).controller?.id() === id);
     const deadline = Date.now() + HANDOVER_TIMEOUT_MS;
-    while ((isListed() || closingControllers.has(id)) && Date.now() < deadline) {
+    while ((isListed() || isClosing(id)) && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 100));
     }
 }
@@ -169,8 +170,7 @@ wss.on("connection", (ws: WebSocketSession, req: IncomingMessage) => {
         logger.info("WebSocket closed");
         const controller = ws.controller;
         if (controller) {
-            const id = controller.id();
-            closingControllers.add(id);
+            closingControllers.add(controller);
             // Wait for startup to finish before closing
             ws.closing = Promise.resolve(ws.initialized)
                 .catch(() => {})
@@ -178,7 +178,7 @@ wss.on("connection", (ws: WebSocketSession, req: IncomingMessage) => {
                 .catch((error: Error) => {
                     logger.error(`Error closing controller: ${error}`);
                 })
-                .finally(() => closingControllers.delete(id));
+                .finally(() => closingControllers.delete(controller));
         }
     });
 
@@ -207,7 +207,7 @@ wss.on("connection", (ws: WebSocketSession, req: IncomingMessage) => {
                 if (ws.readyState !== WebSocket.OPEN) {
                     return;
                 }
-                if (closingControllers.has(`client-${controllerName}`)) {
+                if (isClosing(`client-${controllerName}`)) {
                     logger.warn(`Controller with name ${controllerName} is still closing, starting a new one anyway`);
                 }
                 wss.clients.forEach((client: WebSocket) => {
