@@ -45,6 +45,14 @@ public final class XSenseDtoUtil {
     }
 
     /**
+     * Returns whether an inventory entry has no usable identifier. A list with such an entry is
+     * incomplete, so it doesn't prove that a missing house, station or device has been removed.
+     */
+    public static boolean isMissingId(@Nullable String id) {
+        return id == null || id.isBlank();
+    }
+
+    /**
      * Returns the text without the characters openHAB core uses to separate the arguments of
      * {@code @text/key [ "arg1", "arg2" ]}. Core has no escaping for them, a comma in a name would
      * shift all following arguments.

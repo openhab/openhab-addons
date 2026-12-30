@@ -70,16 +70,8 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     /**
      * Immutable snapshot of the cloud inventory so that houses and stations are always consistent.
      */
-    private static class Inventory {
+    public record Inventory(List<House> houses, Map<String, StationList> stationsByHouseId) {
         static final Inventory EMPTY = new Inventory(List.of(), Map.of());
-
-        final List<House> houses;
-        final Map<String, StationList> stationsByHouseId;
-
-        Inventory(List<House> houses, Map<String, StationList> stationsByHouseId) {
-            this.houses = houses;
-            this.stationsByHouseId = stationsByHouseId;
-        }
     }
 
     private static final String DEFAULT_LABEL = "X-Sense Account";
@@ -182,17 +174,10 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
     }
 
     /**
-     * Returns the houses of the last successful inventory poll.
+     * Returns the houses and their stations (including attached devices) of the last successful poll.
      */
-    public List<House> getHouses() {
-        return inventory.houses;
-    }
-
-    /**
-     * Returns the stations (including attached devices) of the last successful poll, keyed by house id.
-     */
-    public Map<String, StationList> getStationsByHouseId() {
-        return inventory.stationsByHouseId;
+    public Inventory getInventory() {
+        return inventory;
     }
 
     /**
@@ -314,7 +299,7 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
             Map<String, StationList> newStations = new HashMap<>();
             for (House house : newHouses) {
                 String houseId = house.houseId;
-                if (houseId != null) {
+                if (houseId != null && !houseId.isBlank()) {
                     StationList stationList = apiClient.getStations(houseId);
                     List<Station> stations = stationList.stations;
                     logger.debug("{}: house {}: fetched {} station(s): {}", logId, houseId,
@@ -358,12 +343,15 @@ public class XSenseAccountHandler extends BaseBridgeHandler {
      */
     private void notifyHomeHandlers() {
         Inventory snapshot = inventory;
+        boolean complete = snapshot.houses.stream().noneMatch(house -> XSenseDtoUtil.isMissingId(house.houseId));
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseHomeHandler homeHandler) {
                 String houseId = homeHandler.getHouseId();
-                homeHandler.updateFromInventory(findHouse(snapshot.houses, houseId),
-                        snapshot.stationsByHouseId.get(houseId), getAccountId());
+                House house = findHouse(snapshot.houses, houseId);
+                if (house != null || complete) {
+                    homeHandler.updateFromInventory(house, snapshot.stationsByHouseId.get(houseId), getAccountId());
+                }
             }
         }
     }

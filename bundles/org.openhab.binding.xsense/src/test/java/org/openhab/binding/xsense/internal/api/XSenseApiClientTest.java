@@ -215,6 +215,13 @@ public class XSenseApiClientTest {
     }
 
     @Test
+    public void missingHouseListIsRejected() throws Exception {
+        loginAndReceive(apiResponse("null"));
+
+        assertFalse(assertThrows(XSenseApiException.class, client::getHouses).isAuthenticationFailure());
+    }
+
+    @Test
     public void nullHouseIsRejected() throws Exception {
         loginAndReceive(apiResponse("[{\"houseId\":\"h1\"},null]"));
 

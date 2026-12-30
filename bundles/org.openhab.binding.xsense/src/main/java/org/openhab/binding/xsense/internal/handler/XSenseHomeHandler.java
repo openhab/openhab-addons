@@ -20,6 +20,7 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
@@ -88,6 +89,10 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
         if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
+            // An incomplete inventory doesn't update this thing, so the outdated status is cleared here
+            if (getThing().getStatusInfo().getStatusDetail() == ThingStatusDetail.BRIDGE_OFFLINE) {
+                updateStatus(ThingStatus.UNKNOWN);
+            }
             requestRefresh();
         } else {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
@@ -158,10 +163,14 @@ public class XSenseHomeHandler extends BaseBridgeHandler {
             logger.debug("Home {}: the inventory contains no station list, keeping the station states", config.houseId);
             return;
         }
+        boolean complete = stations.stream().noneMatch(station -> XSenseDtoUtil.isMissingId(station.stationSn));
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseStationHandler stationHandler) {
-                stationHandler.updateFromInventory(findStation(stations, stationHandler.getStationSn()), path);
+                Station station = findStation(stations, stationHandler.getStationSn());
+                if (station != null || complete) {
+                    stationHandler.updateFromInventory(station, path);
+                }
             }
         }
     }

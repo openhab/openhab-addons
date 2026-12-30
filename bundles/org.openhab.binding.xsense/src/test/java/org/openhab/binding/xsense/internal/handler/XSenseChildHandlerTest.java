@@ -64,7 +64,12 @@ public class XSenseChildHandlerTest {
 
     @BeforeEach
     public void setUp() {
-        doAnswer(invocation -> statuses.add(invocation.getArgument(1))).when(callback).statusUpdated(any(), any());
+        doAnswer(invocation -> {
+            Thing thing = invocation.getArgument(0);
+            ThingStatusInfo status = invocation.getArgument(1);
+            thing.setStatusInfo(status);
+            return statuses.add(status);
+        }).when(callback).statusUpdated(any(), any());
         when(callback.getBridge(any())).thenReturn(parent);
         when(parent.getStatus()).thenReturn(ThingStatus.ONLINE);
     }
@@ -148,6 +153,13 @@ public class XSenseChildHandlerTest {
         handler.updateFromInventory(house(), new StationList(), "acc");
         verify(stationHandler, never()).updateFromInventory(any(), any());
 
+        handler.updateFromInventory(house(), stationList(List.of(new Station())), "acc");
+        verify(stationHandler, never()).updateFromInventory(any(), any());
+
+        Station station = station(null);
+        handler.updateFromInventory(house(), stationList(List.of(new Station(), station)), "acc");
+        verify(stationHandler).updateFromInventory(eq(station), any());
+
         handler.updateFromInventory(house(), stationList(List.of()), "acc");
         verify(stationHandler).updateFromInventory(isNull(), any());
     }
@@ -162,8 +174,40 @@ public class XSenseChildHandlerTest {
         handler.updateFromInventory(station(null), HOME_PATH);
         verify(sensorHandler, never()).updateFromInventory(any(), any());
 
+        Device blank = new Device();
+        blank.deviceSn = " ";
+        handler.updateFromInventory(station(List.of(blank)), HOME_PATH);
+        verify(sensorHandler, never()).updateFromInventory(any(), any());
+
+        Device device = new Device();
+        device.deviceSn = "D1";
+        handler.updateFromInventory(station(List.of(blank, device)), HOME_PATH);
+        verify(sensorHandler).updateFromInventory(eq(device), any());
+
         handler.updateFromInventory(station(List.of()), HOME_PATH);
         verify(sensorHandler).updateFromInventory(isNull(), any());
+    }
+
+    @Test
+    public void bridgeOfflineIsClearedWhenTheBridgeIsOnlineAgain() {
+        ThingStatusInfo online = new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
+        ThingStatusInfo offline = new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null);
+        for (ThingHandler handler : List.of(homeHandler(), stationHandler(), sensorHandler())) {
+            handler.bridgeStatusChanged(offline);
+            assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+
+            handler.bridgeStatusChanged(online);
+            assertLastStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
+        }
+    }
+
+    @Test
+    public void bridgeOnlineKeepsTheStatusSetByTheInventory() {
+        XSenseSensorHandler handler = sensorHandler();
+        handler.updateFromInventory(null, HOME_PATH.withStation("SN1", "Hall"));
+
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));
+        assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.GONE);
     }
 
     @Test

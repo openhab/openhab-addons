@@ -21,6 +21,7 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.xsense.internal.XSenseBindingConstants;
+import org.openhab.binding.xsense.internal.api.XSenseDtoUtil;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Device;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.config.XSenseStationConfiguration;
@@ -88,6 +89,10 @@ public class XSenseStationHandler extends BaseBridgeHandler {
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
         if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
+            // An incomplete inventory doesn't update this thing, so the outdated status is cleared here
+            if (getThing().getStatusInfo().getStatusDetail() == ThingStatusDetail.BRIDGE_OFFLINE) {
+                updateStatus(ThingStatus.UNKNOWN);
+            }
             requestRefresh();
         } else {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
@@ -157,10 +162,14 @@ public class XSenseStationHandler extends BaseBridgeHandler {
                     config.stationSn);
             return;
         }
+        boolean complete = devices.stream().noneMatch(device -> XSenseDtoUtil.isMissingId(device.deviceSn));
         for (Thing thing : getThing().getThings()) {
             ThingHandler handler = thing.getHandler();
             if (handler instanceof XSenseSensorHandler sensorHandler) {
-                sensorHandler.updateFromInventory(findDevice(devices, sensorHandler.getDeviceSn()), path);
+                Device device = findDevice(devices, sensorHandler.getDeviceSn());
+                if (device != null || complete) {
+                    sensorHandler.updateFromInventory(device, path);
+                }
             }
         }
     }

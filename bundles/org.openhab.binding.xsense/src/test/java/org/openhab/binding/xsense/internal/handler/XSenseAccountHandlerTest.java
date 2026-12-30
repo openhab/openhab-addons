@@ -20,8 +20,10 @@ import static org.openhab.binding.xsense.internal.api.CloudResponses.*;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -40,6 +42,7 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
@@ -109,6 +112,43 @@ public class XSenseAccountHandlerTest {
 
         assertReached(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
         assertFalse(reached(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR));
+    }
+
+    @Test
+    public void houseWithoutIdKeepsTheStateOfAMissingHome() throws Exception {
+        XSenseHomeHandler homeHandler = mock(XSenseHomeHandler.class);
+        when(homeHandler.getHouseId()).thenReturn("h1");
+        Thing home = mock(Thing.class);
+        when(home.getHandler()).thenReturn(homeHandler);
+        // A user label, because the default label would be extended and the spy replaced by a new thing
+        Bridge account = spy(BridgeBuilder.create(XSenseBindingConstants.THING_TYPE_ACCOUNT, "test")
+                .withLabel("My Alarm System").withConfiguration(bridge.getConfiguration()).build());
+        doReturn(List.of(home)).when(account).getThings();
+        XSenseAccountHandler accountHandler = new XSenseAccountHandler(account, httpClient, () -> bindingConfig,
+                mock(TranslationProvider.class), mock(LocaleProvider.class));
+        accountHandler.setCallback(callback);
+        CountDownLatch incompletePolled = new CountDownLatch(1);
+        accountHandler.setCloudDataListener(() -> {
+            if (incompletePolled.getCount() > 0) {
+                verify(homeHandler, never()).updateFromInventory(any(), any(), any());
+                incompletePolled.countDown();
+            }
+        });
+        ContentResponse clientInfo = response(CLIENT_INFO_OK);
+        ContentResponse challenge = response(CHALLENGE_OK);
+        ContentResponse tokens = response(authenticationResult("token", "refresh", "3600"));
+        ContentResponse incomplete = response(apiResponse("[{\"houseId\":\" \"}]"));
+        ContentResponse empty = response(apiResponse("[]"));
+        when(request.send()).thenReturn(clientInfo, challenge, tokens, incomplete, empty);
+
+        try {
+            accountHandler.initialize();
+
+            assertTrue(incompletePolled.await(TIMEOUT_MS, TimeUnit.MILLISECONDS));
+            verify(homeHandler, timeout(TIMEOUT_MS).atLeastOnce()).updateFromInventory(isNull(), any(), any());
+        } finally {
+            accountHandler.dispose();
+        }
     }
 
     @Test

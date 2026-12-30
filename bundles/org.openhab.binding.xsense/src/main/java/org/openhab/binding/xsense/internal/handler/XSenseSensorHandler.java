@@ -92,7 +92,13 @@ public class XSenseSensorHandler extends BaseThingHandler {
 
     @Override
     public void bridgeStatusChanged(ThingStatusInfo bridgeStatusInfo) {
-        if (bridgeStatusInfo.getStatus() != ThingStatus.ONLINE) {
+        if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
+            // Normally the inventory has already updated this thing, but not if it was incomplete
+            if (getThing().getStatusInfo().getStatusDetail() == ThingStatusDetail.BRIDGE_OFFLINE) {
+                updateStatus(ThingStatus.UNKNOWN);
+                requestRefresh();
+            }
+        } else {
             updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
         }
     }

@@ -32,6 +32,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.House;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
+import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler.Inventory;
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
@@ -141,8 +142,8 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
     private void publishResults() {
         String logId = "xsense-" + thingHandler.getAccountId();
         ThingUID accountUID = thingHandler.getThing().getUID();
-        Map<String, StationList> stationsByHouseId = thingHandler.getStationsByHouseId();
-        List<House> houses = thingHandler.getHouses();
+        Inventory inventory = thingHandler.getInventory();
+        List<House> houses = inventory.houses();
         logger.debug("{}: publishing discovery results for {} house(s)", logId, houses.size());
         for (House house : houses) {
             String houseId = house.houseId;
@@ -155,7 +156,7 @@ public class XSenseCloudDiscoveryService extends AbstractThingHandlerDiscoverySe
                 logger.debug("{}: house {}: home thing not added yet, skipping its stations", logId, houseId);
                 continue;
             }
-            StationList stationList = stationsByHouseId.get(houseId);
+            StationList stationList = inventory.stationsByHouseId().get(houseId);
             List<Station> stations = stationList != null ? stationList.stations : null;
             if (stations == null || stations.isEmpty()) {
                 logger.debug("{}: house {}: no stations in the last inventory poll", logId, houseId);

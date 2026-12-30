@@ -33,6 +33,7 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.Station;
 import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler.CloudDataListener;
+import org.openhab.binding.xsense.internal.handler.XSenseAccountHandler.Inventory;
 import org.openhab.binding.xsense.internal.handler.XSenseHomeHandler;
 import org.openhab.binding.xsense.internal.handler.XSenseStationHandler;
 import org.openhab.core.config.discovery.DiscoveryResult;
@@ -82,9 +83,8 @@ public class XSenseCloudDiscoveryServiceTest {
         service.initialize();
 
         Station station = station("SN1", device("D1", "XS01-M"), device("D2", "XX99-M"), device(null, "SWS51"));
-        when(accountHandler.getHouses()).thenReturn(List.of(house("h1"), house("h2")));
-        when(accountHandler.getStationsByHouseId())
-                .thenReturn(Map.of("h1", stationList(station), "h2", stationList(station("SN2"))));
+        when(accountHandler.getInventory()).thenReturn(new Inventory(List.of(house("h1"), house("h2")),
+                Map.of("h1", stationList(station), "h2", stationList(station("SN2")))));
     }
 
     @Test
@@ -161,7 +161,7 @@ public class XSenseCloudDiscoveryServiceTest {
     public void idsAndNamesFromTheCloudAreSanitized() {
         House house = house("h:1/a");
         house.houseName = "Haus, \"Garten\"";
-        when(accountHandler.getHouses()).thenReturn(List.of(house(" "), house));
+        when(accountHandler.getInventory()).thenReturn(new Inventory(List.of(house(" "), house), Map.of()));
 
         service.startScan();
 
