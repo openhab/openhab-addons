@@ -1047,16 +1047,15 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
     }
 
     private PercentType upScaleVolume(DecimalType volume) {
-        PercentType newVolume = scaleVolumeFromReceiver(volume);
-
-        if (configuration.volumeLimit < 100) {
-            double scaleCoefficient = 100d / configuration.volumeLimit;
-            PercentType unLimitedVolume = newVolume;
-            newVolume = new PercentType(((Double) (newVolume.doubleValue() * scaleCoefficient)).intValue());
-            logger.debug("Up scaled volume level '{}' to '{}'", unLimitedVolume, newVolume);
+        int scaled = (int) (volume.intValue() / configuration.volumeScale);
+        if (scaled <= 0) {
+            return PercentType.ZERO;
         }
-
-        return newVolume;
+        // The receiver can exceed the Dimmer limit through its own controls or a dB command.
+        if (scaled >= configuration.volumeLimit) {
+            return PercentType.HUNDRED;
+        }
+        return new PercentType(scaled * 100 / configuration.volumeLimit);
     }
 
     private DecimalType downScaleVolume(PercentType volume) {
@@ -1073,10 +1072,6 @@ public class OnkyoHandler extends OnkyoUpnpHandler implements OnkyoEventListener
 
     private DecimalType scaleVolumeForReceiver(PercentType volume) {
         return new DecimalType(((Double) (volume.doubleValue() * configuration.volumeScale)).intValue());
-    }
-
-    private PercentType scaleVolumeFromReceiver(DecimalType volume) {
-        return new PercentType(((Double) (volume.intValue() / configuration.volumeScale)).intValue());
     }
 
     public PercentType getVolume() throws IOException {
