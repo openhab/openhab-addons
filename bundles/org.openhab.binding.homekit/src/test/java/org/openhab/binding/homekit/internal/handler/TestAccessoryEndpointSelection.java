@@ -534,6 +534,101 @@ class TestAccessoryEndpointSelection {
         assertEquals(new HomekitEndpoint("127.0.0.1:4", ""), checkedEndpoint(handler));
     }
 
+    @Test
+    void failureOnAReplacedSessionIsIgnored() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        scheduled.clear();
+        int generation = handler.sessionGeneration();
+        Method attempt = HomekitBaseAccessoryHandler.class.getDeclaredMethod("attemptConnect");
+        attempt.setAccessible(true);
+        attempt.invoke(handler); // a reconnect replaces the session
+        scheduled.clear();
+        clearInvocations(callback);
+
+        handler.onCommunicationError(new IOException("closed"), "polling error", generation);
+
+        verify(callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+        assertTrue(scheduled.isEmpty(), "the reconnect that replaced the session is under way");
+
+        handler.onCommunicationError(new IOException("timeout"), "polling error", handler.sessionGeneration());
+
+        assertEquals(ThingStatusDetail.COMMUNICATION_ERROR, lastStatus().getStatusDetail());
+    }
+
+    @Test
+    void failedVerificationAfterDisposeReportsNothing() throws Exception {
+        ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        this.server = server;
+        TestHandler handler = createHandler(config("127.0.0.1:" + server.getLocalPort()));
+        handler.initialize();
+        Thread accessory = new Thread(() -> {
+            try (Socket socket = server.accept()) {
+                socket.getInputStream().read(new byte[1024]);
+                handler.dispose(); // the Thing is disabled while Pair-Verify runs
+            } catch (IOException e) {
+                // the test fails on the missing status below
+            }
+        });
+        accessory.setDaemon(true);
+        accessory.start();
+        clearInvocations(callback);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
+        accessory.join(5000);
+
+        verify(callback, never()).statusUpdated(any(Thing.class), any(ThingStatusInfo.class));
+        Field failedEndpoint = HomekitBaseAccessoryHandler.class.getDeclaredField("failedEndpoint");
+        failedEndpoint.setAccessible(true);
+        assertNull(failedEndpoint.get(handler), "a disposed attempt must not record a failure");
+    }
+
+    @Test
+    void configuredAddressIsTriedFirstAgainAfterReinitialization() throws Exception {
+        ServerSocket server = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
+        this.server = server;
+        CompletableFuture<Boolean> connected = startFakeAccessory(server);
+        HomekitEndpoint configured = new HomekitEndpoint("127.0.0.1:" + server.getLocalPort(), "");
+        TestHandler handler = createHandler(config(configured.ipAddress()));
+        handler.initialize();
+        endpointFailed(handler, configured);
+        scheduled.clear();
+
+        handler.dispose();
+        handler.initialize();
+        assertTimeoutPreemptively(Duration.ofSeconds(30), this::runScheduled);
+
+        assertTrue(connected.get(1, TimeUnit.SECONDS), "the configured address is tried first");
+        verify(participant, never()).lookupEndpoint(any(), any());
+    }
+
+    @Test
+    void upgradeOfADisposedSessionLeavesTheNewUpgradeAlone() throws Exception {
+        TestHandler handler = createHandler(config(null));
+        handler.initialize();
+        IpTransport upgraded = mock(IpTransport.class);
+        startSessionUpgrade(handler, upgraded);
+        Field lifecycle = HomekitBaseAccessoryHandler.class.getDeclaredField("lifecycle");
+        lifecycle.setAccessible(true);
+        int upgradeLifecycle = (int) lifecycle.get(handler);
+        IpTransport next = mock(IpTransport.class);
+        when(upgraded.get(any(), any())).thenAnswer(invocation -> {
+            handler.dispose();
+            handler.initialize();
+            startSessionUpgrade(handler, next); // the next lifecycle upgrades its own session
+            throw new IOException("closed");
+        });
+        Method fetch = HomekitBaseAccessoryHandler.class.getDeclaredMethod("fetchAccessoriesAfterUpgrade", int.class,
+                IpTransport.class);
+        fetch.setAccessible(true);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(30), () -> fetch.invoke(handler, upgradeLifecycle, upgraded));
+
+        Field upgrade = HomekitBaseAccessoryHandler.class.getDeclaredField("sessionUpgradeInProgress");
+        upgrade.setAccessible(true);
+        assertTrue(((AtomicBoolean) upgrade.get(handler)).get(), "the new session upgrade is still running");
+    }
+
     private static @Nullable HomekitEndpoint checkedEndpoint(TestHandler handler) throws Exception {
         Method checked = HomekitBaseAccessoryHandler.class.getDeclaredMethod("checkedEndpoint", String.class,
                 boolean.class);

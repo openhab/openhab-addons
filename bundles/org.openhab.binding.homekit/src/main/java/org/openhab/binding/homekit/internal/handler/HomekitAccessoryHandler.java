@@ -636,6 +636,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             }
             return;
         }
+        int generation = sessionGeneration();
         try {
             if (command instanceof StopMoveType stopMoveType && StopMoveType.STOP == stopMoveType) {
                 StopMoveLink stopMoveLink = stopMoveLinks.get(channelUID);
@@ -682,7 +683,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // shutting down; restore interrupt flag but otherwise do nothing
         } catch (Exception e) {
-            onCommunicationError(e, I18N_SUFFIX_ERROR_SENDING_COMMAND);
+            onCommunicationError(e, I18N_SUFFIX_ERROR_SENDING_COMMAND, generation);
         }
     }
 

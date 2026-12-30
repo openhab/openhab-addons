@@ -170,6 +170,11 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
     private volatile @Nullable HomekitEndpoint failedConfiguredEndpoint;
     // the announced endpoints that failed since the configured endpoint did; guarded by connectionWorkLock
     private final Set<HomekitEndpoint> failedAnnouncedEndpoints = new HashSet<>();
+    // the lifecycle that the endpoint failures above belong to; guarded by connectionWorkLock
+    private int endpointFailuresLifecycle = -1;
+    // incremented whenever the session is torn down, so that a request that fails on a replaced session does not
+    // report its failure against the current one; only written with connectionLock held
+    private volatile int sessionGeneration;
     private @Nullable ScheduledFuture<?> fetchAfterUpgradeTask;
 
     /**
@@ -253,6 +258,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             transport = ipTransport;
             ipTransport = null;
             transportEndpoint = null;
+            sessionGeneration++;
             endpointChangeDeferred = false;
             connectionAttemptDeferred = false;
         }
@@ -289,22 +295,33 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             return; // disposed since the upgrade; the flag belongs to a newer session now
         }
         try {
-            if (fetchAccessories() && isCurrentSession(upgradeLifecycle, upgradedTransport)) {
+            if (fetchAccessories(upgradedTransport) && isCurrentSession(upgradeLifecycle, upgradedTransport)) {
                 onConnectedThingAccessoriesLoaded();
             }
         } finally {
-            boolean attemptDeferred;
-            synchronized (connectionLock) {
-                fetchAfterUpgradeTask = null;
-                sessionUpgradeInProgress.set(false);
-                attemptDeferred = connectionAttemptDeferred;
-                connectionAttemptDeferred = false;
-            }
-            if (attemptDeferred) {
-                scheduleConnectionAttempt();
-            }
-            reconnectIfEndpointChangeDeferred();
+            finishSessionUpgrade(upgradeLifecycle);
         }
+    }
+
+    /**
+     * Ends the session upgrade and runs the work that was deferred while it ran, unless the handler was disposed
+     * meanwhile: the upgrade state then belongs to a newer lifecycle.
+     */
+    private void finishSessionUpgrade(int upgradeLifecycle) {
+        boolean attemptDeferred;
+        synchronized (connectionLock) {
+            if (upgradeLifecycle != lifecycle) {
+                return;
+            }
+            fetchAfterUpgradeTask = null;
+            sessionUpgradeInProgress.set(false);
+            attemptDeferred = connectionAttemptDeferred;
+            connectionAttemptDeferred = false;
+        }
+        if (attemptDeferred) {
+            scheduleConnectionAttempt();
+        }
+        reconnectIfEndpointChangeDeferred();
     }
 
     private boolean isCurrentSession(int sessionLifecycle, IpTransport transport) {
@@ -319,11 +336,12 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
      * @return true if the accessories were fetched
      * @see <a href="https://datatracker.ietf.org/doc/html/draft-ietf-homekit-http">HomeKit HTTP</a>
      */
-    private boolean fetchAccessories() {
+    private boolean fetchAccessories(IpTransport transport) {
+        int generation = sessionGeneration;
         try {
             accessories.clear();
-            String json = throttler.call(() -> new String(getIpTransport().get(ENDPOINT_ACCESSORIES, CONTENT_TYPE_HAP),
-                    StandardCharsets.UTF_8));
+            String json = throttler.call(
+                    () -> new String(transport.get(ENDPOINT_ACCESSORIES, CONTENT_TYPE_HAP), StandardCharsets.UTF_8));
             Accessories acc0 = GSON.fromJson(json, Accessories.class);
             if (acc0 instanceof Accessories acc1 && acc1.accessories instanceof List<Accessory> acc2) {
                 accessories.putAll(acc2.stream().filter(a -> Objects.nonNull(a.aid))
@@ -334,7 +352,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // shutting down; restore interrupt flag and do nothing
         } catch (Exception e) {
-            onCommunicationError(e, I18N_SUFFIX_ACCESSORY_FETCH_ERROR);
+            onCommunicationError(e, I18N_SUFFIX_ACCESSORY_FETCH_ERROR, generation);
         }
         return false;
     }
@@ -539,14 +557,14 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
 
             IpTransport upgradedTransport = getIpTransport();
             upgradedTransport.setSessionKeys(client.verify());
-            rwService = new CharacteristicReadWriteClient(getIpTransport());
+            rwService = new CharacteristicReadWriteClient(upgradedTransport);
             throttler.reset();
 
             logger.debug("{} restored pairing was verified", thing.getUID());
             endpointSucceeded();
             int upgradeLifecycle = attemptLifecycle;
             synchronized (connectionLock) {
-                if (active) {
+                if (active && !isStale()) {
                     fetchAfterUpgradeTask = scheduler.schedule(
                             () -> fetchAccessoriesAfterUpgrade(upgradeLifecycle, upgradedTransport),
                             MIN_CONNECTION_ATTEMPT_DELAY_SECONDS, TimeUnit.SECONDS);
@@ -567,6 +585,9 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             except = e;
         }
         logger.debug("{} restored pairing was not verified", thing.getUID(), except);
+        if (isStale()) {
+            return false; // disposed meanwhile; the failure says nothing about the current lifecycle
+        }
         endpointFailed(endpoint);
         sessionUpgradeInProgress.set(false);
         scheduleConnectionAttempt();
@@ -635,6 +656,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             connectionAttemptRunning = true;
             attemptLifecycle = lifecycle;
         }
+        forgetEndpointFailuresOfOlderLifecycle();
         try {
             // polling needs the transport that is about to be closed; it is restarted when the thing is online again
             cancelRefreshTasks();
@@ -644,6 +666,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                 ipTransport = null;
                 rwService = null;
                 transportEndpoint = null;
+                sessionGeneration++;
             }
             if (transport != null) { // close prior transport (if any)
                 transport.close();
@@ -794,6 +817,17 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
         }
     }
 
+    /**
+     * Forgets the endpoint failures of an earlier lifecycle, so that after a re-initialization the configured
+     * endpoint is tried first again. Must be called with {@link #connectionWorkLock} held.
+     */
+    private void forgetEndpointFailuresOfOlderLifecycle() {
+        if (endpointFailuresLifecycle != attemptLifecycle) {
+            endpointFailuresLifecycle = attemptLifecycle;
+            endpointSucceeded();
+        }
+    }
+
     private void endpointSucceeded() {
         failedEndpoint = null;
         failedConfiguredEndpoint = null;
@@ -871,6 +905,9 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             }
             return ipTransport;
         } catch (IOException e) {
+            if (isStale()) {
+                return null; // disposed meanwhile; do not report a status any more
+            }
             updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                     THING_STATUS_FMT.formatted("error.failed-to-connect", e.getMessage()));
         }
@@ -891,6 +928,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
                 pairingInProgress = true;
                 attemptLifecycle = lifecycle;
             }
+            forgetEndpointFailuresOfOlderLifecycle();
             try {
                 return pairInner(code, withExternalAuthentication);
             } finally {
@@ -1066,12 +1104,13 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
             bridgeHandler.enableEvents(enable);
             return;
         }
+        int generation = sessionGeneration;
         try {
             enableEventsOrThrow(enable);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // shutting down; restore interrupt flag and do nothing
         } catch (Exception e) {
-            onCommunicationError(e, I18N_SUFFIX_EVENT_SUBSCRIBE_ERROR);
+            onCommunicationError(e, I18N_SUFFIX_EVENT_SUBSCRIBE_ERROR, generation);
         }
     }
 
@@ -1119,6 +1158,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
         if (queries.isEmpty()) {
             return;
         }
+        int generation = sessionGeneration;
         final CharacteristicReadWriteClient rwService = this.rwService;
         if (rwService == null) {
             return; // not connected; a reconnection attempt is already scheduled
@@ -1129,7 +1169,7 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // shutting down; restore interrupt flag and do nothing
         } catch (Exception e) {
-            onCommunicationError(e, I18N_SUFFIX_POLLING_ERROR);
+            onCommunicationError(e, I18N_SUFFIX_POLLING_ERROR, generation);
         }
     }
 
@@ -1373,9 +1413,15 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
      * @param exception the communication exception that was thrown
      * @param i18nSuffix suffix of an i18n identifier; for example "event subscribe error" which gets
      *            expanded to the i18n text id "error.event-subscribe-error" for the UI
+     * @param generation the {@link #sessionGeneration()} when the failed request was started; a failure on a session
+     *            that has been replaced meanwhile is ignored, as the reconnect that replaced it is under way
      */
-    protected void onCommunicationError(Exception exception, String i18nSuffix) {
+    protected void onCommunicationError(Exception exception, String i18nSuffix, int generation) {
         String message = exception.toString();
+        if (generation != sessionGeneration()) {
+            logger.debug("{} {} {} on a replaced session; ignored", thing.getUID(), i18nSuffix, message);
+            return;
+        }
         logger.debug("{} {} {}, reconnecting..", thing.getUID(), i18nSuffix, message);
         if (logger.isTraceEnabled()) {
             try (StringWriter sw = new StringWriter(); PrintWriter pw = new PrintWriter(sw)) {
@@ -1387,6 +1433,17 @@ public abstract class HomekitBaseAccessoryHandler extends BaseThingHandler imple
         String description = THING_STATUS_FMT.formatted("error." + i18nSuffix.replace(' ', '-'), message);
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, description);
         scheduleConnectionAttempt();
+    }
+
+    /**
+     * Returns the generation of the session that requests are sent on: that of the bridge for a bridged accessory.
+     */
+    protected int sessionGeneration() {
+        if (isBridgedAccessory && getBridge() instanceof Bridge bridge
+                && bridge.getHandler() instanceof HomekitBaseAccessoryHandler bridgeHandler) {
+            return bridgeHandler.sessionGeneration();
+        }
+        return sessionGeneration;
     }
 
     /**
