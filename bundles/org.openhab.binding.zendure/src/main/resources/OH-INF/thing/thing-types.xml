@@ -1,0 +1,442 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="zendure"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<thing-type id="solarflow">
+		<label>SolarFlow</label>
+		<description>A Zendure SolarFlow battery storage system.</description>
+		<semantic-equipment-tag>Battery</semantic-equipment-tag>
+
+		<channel-groups>
+			<channel-group id="battery" typeId="battery"/>
+			<channel-group id="power" typeId="power"/>
+			<channel-group id="settings" typeId="settings"/>
+			<channel-group id="device" typeId="device"/>
+		</channel-groups>
+
+		<properties>
+			<property name="vendor">Zendure</property>
+		</properties>
+
+		<representation-property>serialNumber</representation-property>
+
+		<config-description>
+			<parameter name="hostname" type="text" required="true">
+				<context>network-address</context>
+				<label>Hostname</label>
+				<description>Hostname or IP address of the device.</description>
+			</parameter>
+			<parameter name="port" type="integer" min="1" max="65535">
+				<label>Port</label>
+				<description>HTTP port of the device.</description>
+				<default>80</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="refreshInterval" type="integer" unit="s" min="1">
+				<label>Refresh Interval</label>
+				<description>Interval the device is polled in seconds.</description>
+				<default>10</default>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<channel-group-type id="battery">
+		<label>Battery</label>
+		<description>State of all battery packs together.</description>
+		<channels>
+			<channel id="level" typeId="battery-level"/>
+			<channel id="state" typeId="battery-state"/>
+			<channel id="limit-state" typeId="limit-state"/>
+			<channel id="calibrating" typeId="calibrating"/>
+			<channel id="heating" typeId="heating"/>
+			<channel id="voltage" typeId="voltage"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="power">
+		<label>Power</label>
+		<description>Current power flows.</description>
+		<channels>
+			<channel id="grid-input" typeId="grid-input"/>
+			<channel id="home-output" typeId="home-output"/>
+			<channel id="battery-charge" typeId="battery-charge"/>
+			<channel id="battery-discharge" typeId="battery-discharge"/>
+			<channel id="solar-input" typeId="solar-input"/>
+			<channel id="off-grid" typeId="off-grid"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="settings">
+		<label>Settings</label>
+		<description>Current settings of the device.</description>
+		<channels>
+			<channel id="ac-mode" typeId="ac-mode"/>
+			<channel id="input-limit" typeId="input-limit"/>
+			<channel id="output-limit" typeId="output-limit"/>
+			<channel id="max-charge-power" typeId="max-charge-power"/>
+			<channel id="max-output-power" typeId="max-output-power"/>
+			<channel id="min-level" typeId="min-level"/>
+			<channel id="max-level" typeId="max-level"/>
+			<channel id="smart-mode" typeId="smart-mode"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="device">
+		<label>Device</label>
+		<description>State of the device itself.</description>
+		<channels>
+			<channel id="temperature" typeId="temperature"/>
+			<channel id="rssi" typeId="rssi"/>
+			<channel id="error" typeId="error"/>
+			<channel id="fault-level" typeId="fault-level"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="pack">
+		<label>Battery Pack</label>
+		<description>State of a single battery pack.</description>
+		<channels>
+			<channel id="level" typeId="battery-level"/>
+			<channel id="state" typeId="battery-state"/>
+			<channel id="power" typeId="pack-power"/>
+			<channel id="voltage" typeId="voltage"/>
+			<channel id="current" typeId="current"/>
+			<channel id="max-temperature" typeId="max-temperature"/>
+			<channel id="min-cell-voltage" typeId="min-cell-voltage"/>
+			<channel id="max-cell-voltage" typeId="max-cell-voltage"/>
+			<channel id="heating" typeId="heating"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-type id="battery-level">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Battery Level</label>
+		<description>State of charge.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Energy</property>
+		</tags>
+		<state readOnly="true" pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="battery-state">
+		<item-type>String</item-type>
+		<label>Battery State</label>
+		<description>Whether the battery is charging or discharging.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true">
+			<options>
+				<option value="STANDBY">Standby</option>
+				<option value="CHARGING">Charging</option>
+				<option value="DISCHARGING">Discharging</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="limit-state">
+		<item-type>String</item-type>
+		<label>Limit State</label>
+		<description>Whether the battery reached its maximum or minimum level.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true">
+			<options>
+				<option value="NORMAL">Normal</option>
+				<option value="CHARGE_LIMIT">Maximum level reached</option>
+				<option value="DISCHARGE_LIMIT">Minimum level reached</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="calibrating" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Calibrating</label>
+		<description>Whether the state of charge is being calibrated.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="heating" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Heating</label>
+		<description>Whether the battery is being heated.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="voltage" advanced="true">
+		<item-type unitHint="V">Number:ElectricPotential</item-type>
+		<label>Voltage</label>
+		<description>Battery voltage.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Voltage</property>
+		</tags>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+
+	<channel-type id="grid-input">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Grid Input</label>
+		<description>Power taken from the grid.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="home-output">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Home Output</label>
+		<description>Power supplied to the home.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="battery-charge">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Battery Charge</label>
+		<description>Power flowing into the battery.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="battery-discharge">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Battery Discharge</label>
+		<description>Power flowing out of the battery.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="solar-input">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Solar Input</label>
+		<description>Power of the solar panels connected to the device.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="off-grid" advanced="true">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Off-Grid Power</label>
+		<description>Power at the off-grid socket.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="ac-mode">
+		<item-type>String</item-type>
+		<label>AC Mode</label>
+		<description>Whether the device is set to charge from or to supply power to the home grid.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true">
+			<options>
+				<option value="INPUT">Input</option>
+				<option value="OUTPUT">Output</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="input-limit">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Input Limit</label>
+		<description>Power limit for charging from the grid.</description>
+		<tags>
+			<point>Status</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="output-limit">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Output Limit</label>
+		<description>Power limit for supplying the home.</description>
+		<tags>
+			<point>Status</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="max-charge-power" advanced="true">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Maximum Charge Power</label>
+		<description>Highest charge power the device allows.</description>
+		<tags>
+			<point>Status</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="max-output-power" advanced="true">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Maximum Output Power</label>
+		<description>Highest output power of the inverter.</description>
+		<tags>
+			<point>Status</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="min-level" advanced="true">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Minimum Level</label>
+		<description>State of charge at which discharging stops.</description>
+		<tags>
+			<point>Status</point>
+			<property>Energy</property>
+		</tags>
+		<state readOnly="true" pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="max-level" advanced="true">
+		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<label>Maximum Level</label>
+		<description>State of charge at which charging stops.</description>
+		<tags>
+			<point>Status</point>
+			<property>Energy</property>
+		</tags>
+		<state readOnly="true" pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="smart-mode" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Smart Mode</label>
+		<description>If on, changed settings are not written to the flash memory and are lost on a restart of the device.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="temperature" advanced="true">
+		<item-type unitHint="°C">Number:Temperature</item-type>
+		<label>Temperature</label>
+		<description>Temperature inside the device.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Temperature</property>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="rssi" advanced="true">
+		<item-type unitHint="dBm">Number:Power</item-type>
+		<label>Signal Strength</label>
+		<description>Wi-Fi signal strength.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>RSSI</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="error">
+		<item-type>Switch</item-type>
+		<label>Error</label>
+		<description>Whether the device reports an error.</description>
+		<tags>
+			<point>Alarm</point>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="fault-level" advanced="true">
+		<item-type>Number</item-type>
+		<label>Fault Level</label>
+		<description>Severity of a fault as reported by the device.</description>
+		<tags>
+			<point>Status</point>
+		</tags>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="pack-power">
+		<item-type unitHint="W">Number:Power</item-type>
+		<label>Power</label>
+		<description>Power of the battery pack.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Power</property>
+		</tags>
+		<state readOnly="true" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="current" advanced="true">
+		<item-type unitHint="A">Number:ElectricCurrent</item-type>
+		<label>Current</label>
+		<description>Battery current.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Current</property>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="max-temperature" advanced="true">
+		<item-type unitHint="°C">Number:Temperature</item-type>
+		<label>Maximum Temperature</label>
+		<description>Highest temperature in the battery pack.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Temperature</property>
+		</tags>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="min-cell-voltage" advanced="true">
+		<item-type unitHint="V">Number:ElectricPotential</item-type>
+		<label>Minimum Cell Voltage</label>
+		<description>Lowest voltage of a cell.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Voltage</property>
+		</tags>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+
+	<channel-type id="max-cell-voltage" advanced="true">
+		<item-type unitHint="V">Number:ElectricPotential</item-type>
+		<label>Maximum Cell Voltage</label>
+		<description>Highest voltage of a cell.</description>
+		<tags>
+			<point>Measurement</point>
+			<property>Voltage</property>
+		</tags>
+		<state readOnly="true" pattern="%.2f %unit%"/>
+	</channel-type>
+
+</thing:thing-descriptions>
