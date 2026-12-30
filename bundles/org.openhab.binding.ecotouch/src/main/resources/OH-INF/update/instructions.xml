@@ -23,6 +23,44 @@
 				<type>ecotouch:hysteresis_warmwater</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="3">
+			<add-channel id="disinfection_temp_set">
+				<type>ecotouch:disinfection_temp_set</type>
+			</add-channel>
+			<add-channel id="disinfection_start_hour">
+				<type>ecotouch:disinfection_start_hour</type>
+			</add-channel>
+			<add-channel id="disinfection_start_minute">
+				<type>ecotouch:disinfection_start_minute</type>
+			</add-channel>
+			<add-channel id="disinfection_max_duration">
+				<type>ecotouch:disinfection_max_duration</type>
+			</add-channel>
+			<add-channel id="disinfection_program">
+				<type>ecotouch:disinfection_program</type>
+			</add-channel>
+			<add-channel id="disinfection_monday">
+				<type>ecotouch:disinfection_monday</type>
+			</add-channel>
+			<add-channel id="disinfection_tuesday">
+				<type>ecotouch:disinfection_tuesday</type>
+			</add-channel>
+			<add-channel id="disinfection_wednesday">
+				<type>ecotouch:disinfection_wednesday</type>
+			</add-channel>
+			<add-channel id="disinfection_thursday">
+				<type>ecotouch:disinfection_thursday</type>
+			</add-channel>
+			<add-channel id="disinfection_friday">
+				<type>ecotouch:disinfection_friday</type>
+			</add-channel>
+			<add-channel id="disinfection_saturday">
+				<type>ecotouch:disinfection_saturday</type>
+			</add-channel>
+			<add-channel id="disinfection_sunday">
+				<type>ecotouch:disinfection_sunday</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 
 	<thing-type uid="ecotouch:air">
@@ -43,6 +81,44 @@
 		<instruction-set targetVersion="2">
 			<add-channel id="hysteresis_warmwater">
 				<type>ecotouch:hysteresis_warmwater</type>
+			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="3">
+			<add-channel id="disinfection_temp_set">
+				<type>ecotouch:disinfection_temp_set</type>
+			</add-channel>
+			<add-channel id="disinfection_start_hour">
+				<type>ecotouch:disinfection_start_hour</type>
+			</add-channel>
+			<add-channel id="disinfection_start_minute">
+				<type>ecotouch:disinfection_start_minute</type>
+			</add-channel>
+			<add-channel id="disinfection_max_duration">
+				<type>ecotouch:disinfection_max_duration</type>
+			</add-channel>
+			<add-channel id="disinfection_program">
+				<type>ecotouch:disinfection_program</type>
+			</add-channel>
+			<add-channel id="disinfection_monday">
+				<type>ecotouch:disinfection_monday</type>
+			</add-channel>
+			<add-channel id="disinfection_tuesday">
+				<type>ecotouch:disinfection_tuesday</type>
+			</add-channel>
+			<add-channel id="disinfection_wednesday">
+				<type>ecotouch:disinfection_wednesday</type>
+			</add-channel>
+			<add-channel id="disinfection_thursday">
+				<type>ecotouch:disinfection_thursday</type>
+			</add-channel>
+			<add-channel id="disinfection_friday">
+				<type>ecotouch:disinfection_friday</type>
+			</add-channel>
+			<add-channel id="disinfection_saturday">
+				<type>ecotouch:disinfection_saturday</type>
+			</add-channel>
+			<add-channel id="disinfection_sunday">
+				<type>ecotouch:disinfection_sunday</type>
 			</add-channel>
 		</instruction-set>
 	</thing-type>

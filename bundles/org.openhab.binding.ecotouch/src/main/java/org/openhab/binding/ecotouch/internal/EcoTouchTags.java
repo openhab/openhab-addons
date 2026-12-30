@@ -1178,8 +1178,103 @@ public enum EcoTouchTags {
                     "Bypass Mode" };
         }
     },
-
-    ;
+    DISINFECTION_TEMP_SET {
+        {
+            command = "disinfection_temp_set";
+            unit = CELSIUS;
+            tagName = "A168";
+            type = Type.Analog;
+            divisor = 10;
+        }
+    },
+    DISINFECTION_START_HOUR {
+        {
+            command = "disinfection_start_hour";
+            tagName = "I505";
+            type = Type.Word;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_START_MINUTE {
+        {
+            command = "disinfection_start_minute";
+            tagName = "I506";
+            type = Type.Word;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_MAX_DURATION {
+        {
+            command = "disinfection_max_duration";
+            tagName = "I507";
+            type = Type.Word;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_PROGRAM {
+        {
+            command = "disinfection_program";
+            tagName = "I508";
+            type = Type.Word;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_MONDAY {
+        {
+            command = "disinfection_monday";
+            tagName = "D153";
+            type = Type.Bitfield;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_TUESDAY {
+        {
+            command = "disinfection_tuesday";
+            tagName = "D154";
+            type = Type.Bitfield;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_WEDNESDAY {
+        {
+            command = "disinfection_wednesday";
+            tagName = "D155";
+            type = Type.Bitfield;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_THURSDAY {
+        {
+            command = "disinfection_thursday";
+            tagName = "D156";
+            type = Type.Bitfield;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_FRIDAY {
+        {
+            command = "disinfection_friday";
+            tagName = "D157";
+            type = Type.Bitfield;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_SATURDAY {
+        {
+            command = "disinfection_saturday";
+            tagName = "D158";
+            type = Type.Bitfield;
+            divisor = 1;
+        }
+    },
+    DISINFECTION_SUNDAY {
+        {
+            command = "disinfection_sunday";
+            tagName = "D159";
+            type = Type.Bitfield;
+            divisor = 1;
+        }
+    };
 
     /**
      * Represents the heatpump command as it will be used in *.items

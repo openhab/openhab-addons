@@ -68,6 +68,18 @@ Advanced channels:
 | date_day                         | Number:Dimensionless | yes       | Day                                                                     |
 | date_month                       | Number:Dimensionless | yes       | Month                                                                   |
 | date_year                        | Number:Dimensionless | yes       | Year                                                                    |
+| disinfection_friday              | Switch               | no        | Enable disinfection on Friday                                           |
+| disinfection_max_duration        | Number               | no        | Maximum runtime in hours for thermal disinfection (1..12)               |
+| disinfection_monday              | Switch               | no        | Enable disinfection on Monday                                           |
+| disinfection_program             | Number               | no        | Weekly schedule mode (0 = None, 1 = Day, 2 = All)                       |
+| disinfection_saturday            | Switch               | no        | Enable disinfection on Saturday                                         |
+| disinfection_start_hour          | Number               | no        | Start hour for thermal disinfection (0..23)                             |
+| disinfection_start_minute        | Number               | no        | Start minute for thermal disinfection (0..59)                           |
+| disinfection_sunday              | Switch               | no        | Enable disinfection on Sunday (D159)                                    |
+| disinfection_temp_set            | Number:Temperature   | no        | Target temperature for thermal disinfection                             |
+| disinfection_thursday            | Switch               | no        | Enable disinfection on Thursday                                         |
+| disinfection_tuesday             | Switch               | no        | Enable disinfection on Tuesday                                          |
+| disinfection_wednesday           | Switch               | no        | Enable disinfection on Wednesday                                        |
 | enable_pool                      | Switch               | no        | Enable Pool                                                             |
 | enable_pv                        | Switch               | no        | Enable PV                                                               |
 | hysteresis_heating               | Number:Temperature   | no        | Hysteresis Heating                                                      |
