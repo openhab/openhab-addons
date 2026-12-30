@@ -83,8 +83,8 @@ Here are the steps:
 1. _The LED on your RM device will illuminate solidly_
 1. Point your IR/RF remote control at your RM device and keep pressing the button you'd like to learn. For RF, this can take 10-30 seconds
 1. _The LED on your RM device will extinguish once it has identified the command_
-1. If the command has been identified succesfully, the channel will have changed it name to "Learn command" or _RF command learnt_
-1. If no success, the channel will be named "NULL". Look in the logs on your openHAB server for any issues - try under the Developer Tools section of Main UI.
+1. Selecting _Learn IR command_ only puts the device into learning mode; it does not wait for a code to be captured. The channel will show that learning is in progress, and the captured code is only retrieved in the next step.
+1. If the device cannot be reached, the channel will be named "NULL". Look in the logs on your openHAB server for any issues - try under the Developer Tools section of Main UI.
 1. Check and save the IR/RF command by clicking the item once more and select "Check and save command"
 1. Keep pressing the remote control with the command to check and save
 1. If successfull, the channel will change name to the command saved

@@ -12,7 +12,9 @@
  */
 package org.openhab.binding.broadlink.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.broadlink.internal.BroadlinkBindingConstants.*;
@@ -32,6 +34,7 @@ import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 import org.openhab.binding.broadlink.internal.BroadlinkBindingConstants;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.test.storage.VolatileStorageService;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.types.State;
@@ -213,6 +216,88 @@ public class BroadlinkRemoteModel4HandlerTest extends AbstractBroadlinkThingHand
     }
 
     @Test
+    public void extractResponsePayloadReturnsEmptyWhenLengthFieldIsFour() throws IOException {
+        BroadlinkRemoteModel4MiniHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing,
+                commandDescriptionProvider, new VolatileStorageService());
+        setMocksForTesting(model4);
+
+        // Length field of 4 covers only the command word: no payload has been learnt yet.
+        byte[] payload = { 0x04, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00 };
+        byte[] response = generateReceivedBroadlinkMessage(payload);
+
+        assertArrayEquals(new byte[0], model4.extractResponsePayload(response));
+    }
+
+    @Test
+    public void extractResponsePayloadReturnsCodeWhenLengthFieldIncludesIt() throws IOException {
+        BroadlinkRemoteModel4MiniHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing,
+                commandDescriptionProvider, new VolatileStorageService());
+        setMocksForTesting(model4);
+
+        // Length field of 10 covers the command word plus the 6-byte code.
+        byte[] payload = { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26, 0x00, (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96,
+                0x00, 0x00, 0x00, 0x00 };
+        byte[] response = generateReceivedBroadlinkMessage(payload);
+
+        assertArrayEquals(new byte[] { 0x26, 0x00, (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96 },
+                model4.extractResponsePayload(response));
+    }
+
+    @Test
+    public void checkingLearntCodeRetriesUntilCodeIsAvailable() throws IOException {
+        BroadlinkRemoteModel4MiniHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing,
+                commandDescriptionProvider, storageService);
+        setMocksForTesting(model4);
+
+        byte[] noCodeYet = generateReceivedBroadlinkMessage(new byte[] { 0x04, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+        byte[] learntCode = generateReceivedBroadlinkMessage(new byte[] { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26,
+                0x00, (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96, 0x00, 0x00, 0x00, 0x00 });
+        Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
+                .thenReturn(noCodeYet, learntCode);
+
+        model4.handleLearningCommand(LEARNING_CONTROL_COMMAND_CHECK);
+
+        verify(mockSocket, times(2)).sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString());
+        assertEquals("26008c009296", irStorage.get("DEVICE_ON"));
+    }
+
+    @Test
+    public void checkingLearntCodeRejectsSensorShapedPayload() throws IOException {
+        BroadlinkRemoteModel4MiniHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing,
+                commandDescriptionProvider, storageService);
+        setMocksForTesting(model4);
+
+        // A 6-byte sensor-shaped reply (as stored for DENON_GAME) is not an IR code.
+        byte[] sensorReply = generateReceivedBroadlinkMessage(new byte[] { 0x0a, 0x00, 0x24, 0x00, 0x00, 0x00, 0x17,
+                0x18, 0x20, 0x1f, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00 });
+        byte[] learntCode = generateReceivedBroadlinkMessage(new byte[] { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26,
+                0x00, (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96, 0x00, 0x00, 0x00, 0x00 });
+        Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
+                .thenReturn(sensorReply, learntCode);
+
+        model4.handleLearningCommand(LEARNING_CONTROL_COMMAND_CHECK);
+
+        verify(mockSocket, times(2)).sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString());
+        assertEquals("26008c009296", irStorage.get("DEVICE_ON"));
+    }
+
+    @Test
+    public void getStatusFromDeviceRejectsEmptySensorPayload() throws IOException {
+        BroadlinkRemoteModel4MiniHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing,
+                commandDescriptionProvider, new VolatileStorageService());
+        setMocksForTesting(model4);
+        // Length field of 4: no sensor payload (e.g. while the device is learning).
+        byte[] noSensors = generateReceivedBroadlinkMessage(new byte[] { 0x04, 0x00, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
+        Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
+                .thenReturn(noSensors);
+
+        assertThrows(BroadlinkStatusException.class, model4::getStatusFromDevice);
+    }
+
+    @Test
     public void sendsExpectedBytesWhenEnteringLearnMode() throws IOException {
         VolatileStorageService storageService = new VolatileStorageService();
         ArgumentCaptor<Byte> commandCaptor = ArgumentCaptor.forClass(Byte.class);
@@ -251,5 +336,25 @@ public class BroadlinkRemoteModel4HandlerTest extends AbstractBroadlinkThingHand
         assertEquals(0x00, sentBytes[13]);
         assertEquals(0x00, sentBytes[14]);
         assertEquals(0x00, sentBytes[15]);
+    }
+
+    @Test
+    public void enteringLearnModeDoesNotClaimACodeWasLearnt() {
+        VolatileStorageService storageService = new VolatileStorageService();
+        BroadlinkRemoteHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing, commandDescriptionProvider,
+                storageService);
+        setMocksForTesting(model4);
+        reset(mockCallback);
+
+        model4.handleLearningCommand(LEARNING_CONTROL_COMMAND_LEARN);
+
+        ArgumentCaptor<ChannelUID> channelCaptor = ArgumentCaptor.forClass(ChannelUID.class);
+        ArgumentCaptor<State> stateCaptor = ArgumentCaptor.forClass(State.class);
+        verify(mockCallback, atLeastOnce()).stateUpdated(channelCaptor.capture(), stateCaptor.capture());
+
+        List<ChannelUID> channels = channelCaptor.getAllValues();
+        List<State> states = stateCaptor.getAllValues();
+        assertEquals(new ChannelUID(thing.getUID(), LEARNING_CONTROL_CHANNEL), channels.get(channels.size() - 1));
+        assertEquals(new StringType("Learning... press remote button, then CHECK"), states.get(states.size() - 1));
     }
 }

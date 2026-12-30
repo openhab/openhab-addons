@@ -41,6 +41,7 @@ import org.openhab.core.util.HexUtils;
  *
  * @author Cato Sognen - Initial contribution
  * @author John Marshall - V3 rewrite with dynamic command description provider
+ * @author Simmon Yau - Poll for learnt IR codes instead of storing an empty response
  */
 @NonNullByDefault
 public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
@@ -130,57 +131,79 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
     }
 
     private void handleIRCommand(String irCommand, boolean replacement) {
-        try {
-            String message = "";
-            if (replacement) {
-                message = "Modifying ";
-            } else {
-                message = "Adding ";
-            }
-
-            BroadlinkMappingService mappingService = this.mappingService;
-            if (mappingService == null) {
-                logger.warn("Mapping service is null, this should not happen");
-                updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL, new StringType("NULL"));
-                return;
-            }
-
-            byte[] response = sendCommand(COMMAND_BYTE_CHECK_LEARNT_DATA, "send learnt code check command");
-
-            if (response == null) {
-                logger.warn("Got nothing back while getting learnt code");
-                updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL, new StringType("NULL"));
-            } else {
-                logger.debug("Received response with length {}", response.length);
-                String hexString = Utils.toHexString(extractResponsePayload(response));
-                String cmdLabel = null;
-                if (replacement) {
-                    cmdLabel = mappingService.replaceCode(irCommand, hexString, CodeType.IR);
-                    message = "modified";
-                } else {
-                    cmdLabel = mappingService.storeCode(irCommand, hexString, CodeType.IR);
-                    message = "saved";
-                }
-                if (cmdLabel != null) {
-                    logger.info("Learnt code '{}' ", hexString);
-                    updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
-                            new StringType("IR command " + irCommand + " " + message));
-                } else {
-                    if (replacement) {
-                        logger.debug("Command label not previously stored. Skipping");
-                        updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
-                                new StringType("IR command " + irCommand + " does not exist"));
-                    } else {
-                        logger.debug("Command label previously stored. Skipping");
-                        updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
-                                new StringType("IR command " + irCommand + " already  exists"));
-                    }
-                }
-            }
-        } catch (IOException e) {
-            logger.warn("Exception while attempting to check learnt code: {}", e.getMessage(), e);
+        BroadlinkMappingService mappingService = this.mappingService;
+        if (mappingService == null) {
+            logger.warn("Mapping service is null, this should not happen");
             updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL, new StringType("NULL"));
+            return;
         }
+
+        byte[] learntPayload = pollForLearnedIRCode();
+        if (learntPayload == null) {
+            updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL, new StringType("NULL"));
+            return;
+        }
+
+        String hexString = Utils.toHexString(learntPayload);
+        String cmdLabel;
+        String message;
+        if (replacement) {
+            cmdLabel = mappingService.replaceCode(irCommand, hexString, CodeType.IR);
+            message = "modified";
+        } else {
+            cmdLabel = mappingService.storeCode(irCommand, hexString, CodeType.IR);
+            message = "saved";
+        }
+        if (cmdLabel != null) {
+            logger.info("Learnt code '{}' ", hexString);
+            updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
+                    new StringType("IR command " + irCommand + " " + message));
+        } else if (replacement) {
+            logger.debug("Command label not previously stored. Skipping");
+            updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
+                    new StringType("IR command " + irCommand + " does not exist"));
+        } else {
+            logger.debug("Command label previously stored. Skipping");
+            updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
+                    new StringType("IR command " + irCommand + " already  exists"));
+        }
+    }
+
+    /**
+     * Poll the device for a learnt IR code instead of trusting a single
+     * CHECK response. While no code has been captured yet the device
+     * either reports an error or returns a payload that is not a learnt
+     * code; storing such a payload as if it were a code produced bogus
+     * entries such as {@code "00"}. Returns {@code null} if no code
+     * appeared within the timeout.
+     */
+    private byte @Nullable [] pollForLearnedIRCode() {
+        long timeout = System.currentTimeMillis() + 30 * 1000;
+        while (System.currentTimeMillis() < timeout) {
+            try {
+                byte[] response = sendCommand(COMMAND_BYTE_CHECK_LEARNT_DATA, "send learnt code check command");
+                if (response != null) {
+                    byte[] payload = extractResponsePayload(response);
+                    // Learnt IR codes always start with 0x26. Rejecting anything else
+                    // (empty, all-zero, or a short sensor-shaped reply such as
+                    // 1718201f0500) keeps non-code payloads out of the code store.
+                    if (payload.length > 0 && payload[0] == 0x26) {
+                        return payload;
+                    }
+                    logger.debug("No learnt code yet, retrying...");
+                }
+            } catch (IOException e) {
+                logger.debug("Learnt code not ready yet: {}", e.getMessage());
+            }
+            try {
+                TimeUnit.MILLISECONDS.sleep(500);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        logger.debug("Timed out waiting for learnt IR code");
+        return null;
     }
 
     @SuppressWarnings("null")
@@ -205,9 +228,16 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
             case BroadlinkBindingConstants.LEARNING_CONTROL_COMMAND_LEARN: {
                 updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
                         new StringType(BroadlinkBindingConstants.LEARNING_CONTROL_COMMAND_LEARN));
-                sendCommand(COMMAND_BYTE_ENTER_LEARNING, "enter remote code learning mode");
-                updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
-                        new StringType(BroadlinkBindingConstants.LEARNING_CONTROL_COMMAND_LEARN + " done"));
+                // Entering learning mode only arms the device; the code is captured
+                // asynchronously and is retrieved later by CHECK, so "done" here
+                // would wrongly imply a code has already been learnt.
+                byte[] response = sendCommand(COMMAND_BYTE_ENTER_LEARNING, "enter remote code learning mode");
+                if (response == null) {
+                    updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL, new StringType("NULL"));
+                } else {
+                    updateState(BroadlinkBindingConstants.LEARNING_CONTROL_CHANNEL,
+                            new StringType("Learning... press remote button, then CHECK"));
+                }
                 break;
             }
             case BroadlinkBindingConstants.LEARNING_CONTROL_COMMAND_CHECK: {
