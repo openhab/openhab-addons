@@ -43,6 +43,11 @@ import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
 
+/**
+ * Tests for {@link XSenseCloudDiscoveryService}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseCloudDiscoveryServiceTest {
 

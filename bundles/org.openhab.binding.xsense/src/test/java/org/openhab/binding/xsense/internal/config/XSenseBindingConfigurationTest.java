@@ -20,6 +20,11 @@ import java.util.Map;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Tests for {@link XSenseBindingConfiguration}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseBindingConfigurationTest {
 

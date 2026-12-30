@@ -25,6 +25,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+/**
+ * Tests for {@link XSenseCognitoSrp}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseCognitoSrpTest {
 

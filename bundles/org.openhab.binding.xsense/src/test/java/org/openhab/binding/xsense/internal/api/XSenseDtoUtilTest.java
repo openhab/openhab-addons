@@ -17,6 +17,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Tests for {@link XSenseDtoUtil}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseDtoUtilTest {
 

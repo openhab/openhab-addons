@@ -19,6 +19,11 @@ import org.junit.jupiter.api.Test;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 
+/**
+ * Tests for {@link XSenseChannelState}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseChannelStateTest {
 

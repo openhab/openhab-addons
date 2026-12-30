@@ -28,6 +28,11 @@ import org.openhab.binding.xsense.internal.api.dto.XSenseApiDto.StationList;
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
+/**
+ * Tests for {@link XSenseApiDto}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseApiDtoTest {
 

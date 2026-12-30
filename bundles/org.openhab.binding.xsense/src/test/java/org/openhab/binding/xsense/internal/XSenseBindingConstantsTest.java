@@ -18,6 +18,11 @@ import static org.openhab.binding.xsense.internal.XSenseBindingConstants.*;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Tests for {@link XSenseBindingConstants}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @NonNullByDefault
 public class XSenseBindingConstantsTest {
 

@@ -25,6 +25,11 @@ import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 
+/**
+ * Tests for {@link XSenseChannelLabeler}.
+ *
+ * @author Markus Michels - Initial contribution
+ */
 @SuppressWarnings({ "null" })
 @NonNullByDefault
 public class XSenseChannelLabelerTest {
