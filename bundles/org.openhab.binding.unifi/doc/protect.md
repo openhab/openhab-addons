@@ -86,7 +86,7 @@ If you prefer to manually create an API key:
 1. In the UniFi Protect UI, go to Settings → Control Plane → Integrations and create an API token.
 1. Copy the token and paste it into the `token` field in the NVR bridge configuration.
 
-<img src="keys.png" width="600" alt="Protect API key creation">
+<img src="./keys.png" width="600" alt="Protect API key creation">
 
 ### `camera` Configuration
 
@@ -445,7 +445,7 @@ Where `unifi:camera:home:1234567890` is the camera's Thing UID and `high` is the
 
 You can either use the String URL or select the Item linked to the channel in the MainUI video widget.
 
-<img src="video-card.png" width="600" alt="video widget settings">
+<img src="./video-card.png" width="600" alt="video widget settings">
 
 It's also highly recommended to use the camera's Snapshot URL property or the Item linked to the `snapshot-url` channel to get the live snapshot image URL which can be used for the poster image option in the MainUI video widget.
 
