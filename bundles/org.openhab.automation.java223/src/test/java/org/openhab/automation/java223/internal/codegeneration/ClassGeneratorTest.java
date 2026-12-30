@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.lang.reflect.Type;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -26,6 +27,10 @@ import org.junit.jupiter.api.Test;
  */
 @NonNullByDefault
 public class ClassGeneratorTest {
+
+    private List<NestedTypeContainer.Nested> nestedTypes = List.of();
+
+    private GenericOuter<String>.Inner<Integer> nestedGenericOwner = new GenericOuter<String>().new Inner<>();
 
     @Test
     public void parseArgumentTypeFullClassNameTest() {
@@ -66,6 +71,70 @@ public class ClassGeneratorTest {
         assertTrue(imports.contains("fake.Set"), "Missing import statement");
         assertTrue(imports.contains("org.openhab.core.automation.annotation.RuleAction"), "Missing import statement");
         assertEquals(4, imports.size());
+    }
+
+    @Test
+    public void parseArgumentTypeBinaryNestedClassNameTest() {
+        Set<String> imports = new HashSet<>();
+        String nestedArrayType = "java.util.List<" + NestedTypeContainer.Nested.class.getName() + "[]>";
+        String className = SourceGenerator.parseArgumentType(new FakeType(nestedArrayType), imports);
+
+        assertEquals("List<Nested[]>", className);
+        assertTrue(imports.contains(List.class.getCanonicalName()), "Missing generic type import");
+        assertTrue(imports.contains(NestedTypeContainer.Nested.class.getCanonicalName()), "Missing nested type import");
+    }
+
+    @Test
+    public void parseArgumentTypeNestedClassTest() {
+        Set<String> imports = new HashSet<>();
+        String className = SourceGenerator.parseArgumentType(NestedTypeContainer.Nested.class, imports);
+
+        assertEquals("Nested", className);
+        assertTrue(imports.contains(NestedTypeContainer.Nested.class.getCanonicalName()), "Missing nested type import");
+    }
+
+    @Test
+    public void parseArgumentTypeNestedClassArrayTest() {
+        Set<String> imports = new HashSet<>();
+        String className = SourceGenerator.parseArgumentType(NestedTypeContainer.Nested[].class, imports);
+
+        assertEquals("Nested[]", className);
+        assertTrue(imports.contains(NestedTypeContainer.Nested.class.getCanonicalName()), "Missing nested type import");
+    }
+
+    @Test
+    public void parseArgumentTypeNestedClassGenericTest() throws NoSuchFieldException {
+        Set<String> imports = new HashSet<>();
+        Type type = getClass().getDeclaredField("nestedTypes").getGenericType();
+        String className = SourceGenerator.parseArgumentType(type, imports);
+
+        assertEquals("List<Nested>", className);
+        assertTrue(imports.contains(List.class.getCanonicalName()), "Missing generic type import");
+        assertTrue(imports.contains(NestedTypeContainer.Nested.class.getCanonicalName()), "Missing nested type import");
+    }
+
+    @Test
+    public void parseArgumentTypeNestedClassWithParameterizedOwnerTest() throws NoSuchFieldException {
+        Set<String> imports = new HashSet<>();
+        Type type = getClass().getDeclaredField("nestedGenericOwner").getGenericType();
+        String className = SourceGenerator.parseArgumentType(type, imports);
+
+        assertEquals("GenericOuter<String>.Inner<Integer>", className);
+        assertTrue(imports.contains(GenericOuter.class.getCanonicalName()), "Missing outer type import");
+        assertTrue(imports.contains(String.class.getCanonicalName()), "Missing type argument import");
+        assertTrue(imports.contains(Integer.class.getCanonicalName()), "Missing nested type argument import");
+    }
+
+    public static class NestedTypeContainer {
+
+        public static class Nested {
+        }
+    }
+
+    public static class GenericOuter<T> {
+
+        public class Inner<U> {
+        }
     }
 
     public static class FakeType implements Type {

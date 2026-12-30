@@ -14,8 +14,13 @@ package org.openhab.automation.java223.internal.codegeneration;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,14 +34,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -612,56 +616,134 @@ public class SourceGenerator {
      * @return a user-friendly printable name (without full package)
      */
     protected static String parseArgumentType(Type type, Set<String> imports) {
-        return parseArgumentType(type.getTypeName(), imports);
+        return parseArgumentType(type, imports, Set.of(), null);
     }
 
     private static String parseArgumentType(Type type, Set<String> imports, Set<String> classesToAddToDependenciesLib,
-            Class<?> originalActionClass) {
-        String typeName = type.getTypeName();
-        String originalTypeName = originalActionClass.getName();
-        Matcher originalTypeMatcher = Pattern.compile("(?<![\\p{javaJavaIdentifierPart}.])"
-                + Pattern.quote(originalTypeName) + "(?![\\p{javaJavaIdentifierPart}.])").matcher(typeName);
-        if (!originalTypeMatcher.find()) {
-            return parseArgumentType(typeName, imports);
+            @Nullable Class<?> originalActionClass) {
+        if (type instanceof Class<?> clazz) {
+            if (clazz.isArray()) {
+                return parseArgumentType(Objects.requireNonNull(clazz.getComponentType()), imports,
+                        classesToAddToDependenciesLib, originalActionClass) + "[]";
+            }
+            if (clazz.isPrimitive()) {
+                return clazz.getName();
+            }
+            if (originalActionClass != null) {
+                addClassAndEnclosingTypesToDependencies(clazz, classesToAddToDependenciesLib);
+            }
+            if (clazz == originalActionClass) {
+                return canonicalName(clazz);
+            }
+            String canonicalName = canonicalName(clazz);
+            imports.add(canonicalName);
+            Optional<String> simpleName = className(canonicalName);
+            return simpleName.isPresent() ? simpleName.get() : canonicalName;
         }
+        if (type instanceof ParameterizedType parameterizedType) {
+            Type rawType = parameterizedType.getRawType();
+            String rawTypeName;
+            if (rawType instanceof Class<?> rawClass && rawClass == originalActionClass) {
+                addClassAndEnclosingTypesToDependencies(rawClass, classesToAddToDependenciesLib);
+                rawTypeName = canonicalName(rawClass);
+            } else if (rawType instanceof Class<?> rawClass
+                    && parameterizedType.getOwnerType() instanceof ParameterizedType ownerType
+                    && !Modifier.isStatic(rawClass.getModifiers())) {
+                if (originalActionClass != null) {
+                    addClassAndEnclosingTypesToDependencies(rawClass, classesToAddToDependenciesLib);
+                }
+                rawTypeName = parseArgumentType(ownerType, imports, classesToAddToDependenciesLib, originalActionClass)
+                        + "." + rawClass.getSimpleName();
+            } else {
+                rawTypeName = parseArgumentType(rawType, imports, classesToAddToDependenciesLib, originalActionClass);
+            }
+            String typeArguments = Arrays.stream(parameterizedType.getActualTypeArguments())
+                    .map(typeArgument -> parseArgumentType(typeArgument, imports, classesToAddToDependenciesLib,
+                            originalActionClass))
+                    .collect(Collectors.joining(", "));
+            return rawTypeName + "<" + typeArguments + ">";
+        }
+        if (type instanceof GenericArrayType genericArrayType) {
+            return parseArgumentType(genericArrayType.getGenericComponentType(), imports, classesToAddToDependenciesLib,
+                    originalActionClass) + "[]";
+        }
+        if (type instanceof WildcardType wildcardType) {
+            Type[] lowerBounds = wildcardType.getLowerBounds();
+            if (lowerBounds.length > 0) {
+                return "? super " + parseArgumentType(lowerBounds[0], imports, classesToAddToDependenciesLib,
+                        originalActionClass);
+            }
+            Type[] upperBounds = wildcardType.getUpperBounds();
+            if (upperBounds.length == 0 || upperBounds[0] == Object.class) {
+                return "?";
+            }
+            return "? extends "
+                    + parseArgumentType(upperBounds[0], imports, classesToAddToDependenciesLib, originalActionClass);
+        }
+        if (type instanceof TypeVariable<?> typeVariable) {
+            return typeVariable.getName();
+        }
+        return parseArgumentType(type.getTypeName(), imports);
+    }
 
-        String originalTypePlaceholder = "OriginalActionTypePlaceholder";
-        while (typeName.contains(originalTypePlaceholder)) {
-            originalTypePlaceholder += "_";
+    private static String canonicalName(Class<?> clazz) {
+        return Objects.requireNonNullElse(clazz.getCanonicalName(), clazz.getName());
+    }
+
+    private static void addClassAndEnclosingTypesToDependencies(Class<?> clazz, Set<String> dependencies) {
+        @Nullable
+        Class<?> currentClass = clazz;
+        while (currentClass != null) {
+            dependencies.add(currentClass.getName());
+            currentClass = currentClass.getDeclaringClass();
         }
-        classesToAddToDependenciesLib.add(originalTypeName);
-        String typeWithPlaceholder = originalTypeMatcher.replaceAll(Matcher.quoteReplacement(originalTypePlaceholder));
-        return parseArgumentType(typeWithPlaceholder, imports).replace(originalTypePlaceholder,
-                originalActionClass.getCanonicalName());
     }
 
     private static String parseArgumentType(String typeName, Set<String> imports) {
-        String currentName = "";
+        StringBuilder currentName = new StringBuilder();
         StringBuilder friendlyFullType = new StringBuilder();
         for (int i = 0; i < typeName.length(); i++) {
             char ch = typeName.charAt(i);
-            boolean isAOKClassCharacter = Character.isLetter(ch) || Character.isDigit(ch)
-                    || Character.valueOf(ch).equals('_') || Character.valueOf(ch).equals('.');
+            boolean isAOKClassCharacter = Character.isJavaIdentifierPart(ch) || ch == '.';
             if (isAOKClassCharacter) {
-                currentName += ch;
+                currentName.append(ch);
             }
             if (!isAOKClassCharacter || i == typeName.length() - 1) {
                 if (!currentName.isEmpty()) {
-                    Optional<String> classNameOfAPackage = className(currentName);
+                    String typeNameToken = currentName.toString();
+                    String sourceTypeName = typeNameToken.contains("$") ? canonicalNestedTypeName(typeNameToken)
+                            : typeNameToken;
+                    Optional<String> classNameOfAPackage = className(sourceTypeName);
                     if (classNameOfAPackage.isPresent()) {
-                        imports.add(currentName);
+                        imports.add(sourceTypeName);
                         friendlyFullType.append(classNameOfAPackage.get());
                     } else {
-                        friendlyFullType.append(currentName);
+                        friendlyFullType.append(sourceTypeName);
                     }
                 }
                 if (!isAOKClassCharacter) {
                     friendlyFullType.append(ch);
                 }
-                currentName = "";
+                currentName.setLength(0);
             }
         }
         return friendlyFullType.toString();
+    }
+
+    private static String canonicalNestedTypeName(String typeName) {
+        ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
+        if (contextClassLoader != null) {
+            try {
+                return canonicalName(Class.forName(typeName, false, contextClassLoader));
+            } catch (ClassNotFoundException e) {
+                // Try the class loader which loaded this generator below.
+            }
+        }
+        try {
+            return canonicalName(Class.forName(typeName, false, SourceGenerator.class.getClassLoader()));
+        } catch (ClassNotFoundException e) {
+            return typeName;
+        }
     }
 
     @Nullable

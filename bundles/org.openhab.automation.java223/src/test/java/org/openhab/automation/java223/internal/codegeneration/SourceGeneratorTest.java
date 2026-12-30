@@ -345,6 +345,56 @@ public class SourceGeneratorTest {
         }
     }
 
+    @Test
+    public void generatedActionsUseCanonicalNestedTypeNames() throws Exception {
+        @SuppressWarnings("unchecked")
+        ServiceReference<ThingActions> reference = mock(ServiceReference.class);
+        NestedTypesThingActions actions = new NestedTypesThingActions();
+        DependencyGenerator dependencyGenerator = mock(DependencyGenerator.class);
+        when(bundleContext.getServiceReferences(ThingActions.class, null)).thenReturn(List.of(reference));
+        when(bundleContext.getService(reference)).thenReturn(actions);
+        sourceGenerator = new SourceGenerator(new SourceWriter(tempDir), dependencyGenerator,
+                mock(InjectedCodeGenerator.class), itemRegistry, thingRegistry, moduleTypeRegistry, bundleContext,
+                scheduledPool);
+
+        Method method = SourceGenerator.class.getDeclaredMethod("internalGenerateActions");
+        method.setAccessible(true);
+        method.invoke(sourceGenerator);
+
+        Path path = generatedPath(NestedTypesThingActions.SCOPE, NestedTypesThingActions.class);
+        String source = Files.readString(path);
+        String nestedTypeName = NestedPayload.class.getCanonicalName();
+        assertTrue(source.contains("NestedPayload echoNested(NestedPayload param0)"),
+                "The nested action type must use a source-compatible name:\n" + source);
+        assertTrue(source.contains("List<NestedPayload> echoNestedList(List<NestedPayload> param0)"),
+                "Nested types must be rendered inside generic arguments:\n" + source);
+        assertTrue(source.contains("NestedPayload[] echoNestedArray(NestedPayload[] param0)"),
+                "Nested types must be rendered inside arrays:\n" + source);
+        assertTrue(source.contains("import " + nestedTypeName + ";"),
+                "The canonical nested type must be imported:\n" + source);
+        assertFalse(source.contains("$"), "Binary nested type names must not appear in generated source:\n" + source);
+        verify(dependencyGenerator)
+                .setClassesToAddToDependenciesLib(argThat(classes -> classes.contains(NestedPayload.class.getName())
+                        && classes.contains(SourceGeneratorTest.class.getName())));
+
+        Path compiledClasses = tempDir.resolve("compiled");
+        GeneratedSourceCompiler.compile(path, compiledClasses);
+        String generatedClassName = SourceWriter.getPackageName(SourceGenerator.GENERATED,
+                NestedTypesThingActions.SCOPE) + "." + NestedTypesThingActions.class.getSimpleName();
+        try (URLClassLoader classLoader = new URLClassLoader(new URL[] { compiledClasses.toUri().toURL() },
+                getClass().getClassLoader())) {
+            Class<?> generatedClass = classLoader.loadClass(generatedClassName);
+            Object wrapper = requireNonNullResult(generatedClass.getConstructor(ScriptThingActions.class, String.class)
+                    .newInstance((ScriptThingActions) (scope, thingUID) -> actions, "nested"));
+            NestedPayload payload = new NestedPayload();
+
+            assertSame(payload, requireNonNullResult(
+                    generatedClass.getMethod("echoNested", NestedPayload.class).invoke(wrapper, payload)));
+            assertEquals(List.of(payload), requireNonNullResult(
+                    generatedClass.getMethod("echoNestedList", List.class).invoke(wrapper, List.of(payload))));
+        }
+    }
+
     /**
      * The descriptions of the actions and of their parameters are inserted inside Javadoc comments: they must not be
      * able to close the comment prematurely, otherwise the rest of the description is interpreted as Java code.
@@ -500,6 +550,40 @@ public class SourceGeneratorTest {
             public @Nullable ThingHandler getThingHandler() {
                 return null;
             }
+        }
+    }
+
+    public static class NestedPayload {
+    }
+
+    @ThingActionsScope(name = "nestedtypes")
+    public static class NestedTypesThingActions implements ThingActions {
+
+        static final String SCOPE = "nestedtypes";
+
+        @RuleAction(label = "Return nested action type")
+        public NestedPayload echoNested(@ActionInput(name = "payload") NestedPayload payload) {
+            return payload;
+        }
+
+        @RuleAction(label = "Return a generic nested action type")
+        public List<NestedPayload> echoNestedList(@ActionInput(name = "payloads") List<NestedPayload> payloads) {
+            return payloads;
+        }
+
+        @RuleAction(label = "Return a nested action type array")
+        public NestedPayload[] echoNestedArray(@ActionInput(name = "payloads") NestedPayload[] payloads) {
+            return payloads;
+        }
+
+        @Override
+        public void setThingHandler(ThingHandler handler) {
+            // nothing to do
+        }
+
+        @Override
+        public @Nullable ThingHandler getThingHandler() {
+            return null;
         }
     }
 
