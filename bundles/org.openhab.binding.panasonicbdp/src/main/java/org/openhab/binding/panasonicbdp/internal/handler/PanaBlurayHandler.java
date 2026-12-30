@@ -72,16 +72,15 @@ public class PanaBlurayHandler extends BaseThingHandler {
     private static final int REQUEST_TIMEOUT = 5000;
 
     private @Nullable ScheduledFuture<?> refreshJob;
-    private @Nullable ScheduledFuture<?> cancelWakeOnLanJob;
 
     private String urlStr = "http://%host%/WAN/dvdr/dvdr_ctrl.cgi";
     private String nonceUrlStr = "http://%host%/cgi-bin/get_nonce.cgi";
     private int refreshInterval = DEFAULT_REFRESH_PERIOD_SEC;
+    private volatile long wakeOnLanTime = -1L;
     private String macAddress = EMPTY;
     private String playerMode = EMPTY;
     private String playerKey = EMPTY;
     private boolean debounce = true;
-    private boolean isWakeOnLan = false;
     private boolean authEnabled = false;
     private Object sequenceLock = new Object();
     private ThingTypeUID thingTypeUID = THING_TYPE_BD_PLAYER;
@@ -163,12 +162,18 @@ public class PanaBlurayHandler extends BaseThingHandler {
             if (playerStatusArr.length >= 4) {
                 if (getThing().getStatus() != ThingStatus.ONLINE) {
                     updateStatus(ThingStatus.ONLINE);
-                    // the Thing is in standby mode when it comes online from WakeOnLan, now send ON command
-                    if (isWakeOnLan) {
-                        logger.debug("WakeOnLan was succesful, sending ON command");
-                        final String response = sendCommand(new Fields(POWER_ON_CMD), urlStr, true);
-                        if (!response.isBlank()) {
-                            debounce = false;
+                }
+
+                // the Thing is in standby mode when it comes online from WakeOnLan, now send ON command if WOL
+                // packet was sent less than 5 minutes ago
+                if (OFF_STATUS.equals(playerStatusArr[3]) && wakeOnLanTime != -1L) {
+                    synchronized (sequenceLock) {
+                        // recheck: OFF may have cleared it while we waited
+                        if (wakeOnLanTime != -1L && System.currentTimeMillis() - wakeOnLanTime < 5 * 60 * 1000L) {
+                            logger.debug("WakeOnLan was successful, sending ON command");
+                            if (!sendCommand(new Fields(POWER_ON_CMD), urlStr, true).isBlank()) {
+                                debounce = false;
+                            }
                         }
                     }
                 }
@@ -190,10 +195,9 @@ public class PanaBlurayHandler extends BaseThingHandler {
                     }
                 }
 
-                // reset isWakeOnLan flag if commanded power ON was successful
-                if (isWakeOnLan && !OFF_STATUS.equals(playerMode)) {
-                    isWakeOnLan = false;
-                    cancelWakeOnLanJob();
+                // reset wakeOnLanTime if commanded power ON was successful
+                if (wakeOnLanTime != -1L && !OFF_STATUS.equals(playerMode)) {
+                    wakeOnLanTime = -1L;
                 }
 
                 if (debounce) {
@@ -259,18 +263,9 @@ public class PanaBlurayHandler extends BaseThingHandler {
             this.refreshJob = null;
         }
 
-        cancelWakeOnLanJob();
         updateState(PLAYER_STATUS, offlineStr);
         playerMode = EMPTY;
-        isWakeOnLan = false;
-    }
-
-    private void cancelWakeOnLanJob() {
-        ScheduledFuture<?> cancelWakeOnLanJob = this.cancelWakeOnLanJob;
-        if (cancelWakeOnLanJob != null) {
-            cancelWakeOnLanJob.cancel(true);
-            this.cancelWakeOnLanJob = null;
-        }
+        wakeOnLanTime = -1L;
     }
 
     @Override
@@ -280,9 +275,9 @@ public class PanaBlurayHandler extends BaseThingHandler {
                 logger.debug("Unsupported refresh command: {}", command);
             } else if (POWER.equals(channelUID.getId()) || CONTROL.equals(channelUID.getId())
                     || BUTTON.equals(channelUID.getId())) {
-                if (isWakeOnLan && (command == OnOffType.OFF || "POWEROFF".equals(command.toString()))) {
-                    isWakeOnLan = false;
-                    cancelWakeOnLanJob();
+                // cancel automatic power on from WOL if power off command received
+                if (wakeOnLanTime != -1L && (command == OnOffType.OFF || "POWEROFF".equals(command.toString()))) {
+                    wakeOnLanTime = -1L;
                 }
 
                 final String commandStr;
@@ -290,9 +285,9 @@ public class PanaBlurayHandler extends BaseThingHandler {
                     // if UHD thing and offline, attempt WakeOnLan to try to wake it up
                     if (command == OnOffType.ON && !macAddress.isBlank()
                             && this.getThing().getStatus() == ThingStatus.OFFLINE) {
-                        isWakeOnLan = WakeOnLanUtility.sendWOLPacket(macAddress);
-                        cancelWakeOnLanJob();
-                        this.cancelWakeOnLanJob = scheduler.schedule(() -> isWakeOnLan = false, 5, TimeUnit.MINUTES);
+                        if (WakeOnLanUtility.sendWOLPacket(macAddress)) {
+                            wakeOnLanTime = System.currentTimeMillis();
+                        }
                         return;
                     }
 
