@@ -116,6 +116,7 @@ public class BindingInjector {
         } catch (IllegalAccessException | IllegalArgumentException | SecurityException | InstantiationException
                 | InvocationTargetException e) {
             LOGGER.error("Cannot inject bindings or libs", e);
+            throw new Java223Exception("Cannot inject bindings or libs", e);
         }
     }
 
