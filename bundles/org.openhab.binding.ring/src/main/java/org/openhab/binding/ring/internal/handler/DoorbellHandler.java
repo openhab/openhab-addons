@@ -62,9 +62,9 @@ public class DoorbellHandler extends RingDeviceHandler {
     }
 
     @Override
-    public void initialize() {
+    protected void setUpDevice() {
         logger.debug("Initializing Doorbell handler");
-        super.initialize(Doorbell.class);
+        setUpDevice(Doorbell.class);
         String kind = thing.getProperties().get(THING_PROPERTY_KIND);
         if (kind != null && !kind.isEmpty()) {
             if (MOTION_DETECTION_KINDS.contains(kind)) {
@@ -141,6 +141,7 @@ public class DoorbellHandler extends RingDeviceHandler {
     @Override
     protected void minuteTick() {
         logger.debug("DoorbellHandler - minuteTick - device {}", getThing().getUID().getId());
+        linkMissingDevice();
         if (device == null) {
             logger.debug("Device data is not yet available for {}. Skipping tick.", getThing().getUID().getId());
             return;

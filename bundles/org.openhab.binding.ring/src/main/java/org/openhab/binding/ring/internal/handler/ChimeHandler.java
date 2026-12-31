@@ -32,9 +32,9 @@ public class ChimeHandler extends RingDeviceHandler {
     }
 
     @Override
-    public void initialize() {
+    protected void setUpDevice() {
         logger.debug("Initializing Chime handler");
-        super.initialize(Chime.class);
+        setUpDevice(Chime.class);
     }
 
     @Override
@@ -50,6 +50,7 @@ public class ChimeHandler extends RingDeviceHandler {
     @Override
     protected void minuteTick() {
         logger.debug("ChimeHandler - minuteTick - device {}", getThing().getUID().getId());
+        linkMissingDevice();
         if (device == null) {
             logger.debug("Device data is not yet available for {}. Skipping tick.", getThing().getUID().getId());
             return;
