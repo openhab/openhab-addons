@@ -167,6 +167,27 @@ class ShellyBaseHandlerAlarmReportTest {
     }
 
     @Test
+    void gen2FloodWakeupAndStatusTriggerOnce() throws Exception {
+        setProfile(true);
+        handler.updateChannel(FLOOD, OnOffType.OFF, false);
+        handler.updateWakeupReason(List.of("alarm"));
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler).postEvent(ALARM_TYPE_ALARM, true);
+        verify(handler, never()).postEvent(ALARM_TYPE_FLOOD, true);
+    }
+
+    @Test
+    void gen1FloodInRainModeDoesNotTrigger() throws Exception {
+        ShellyDeviceProfile profile = setProfile(false);
+        profile.settings.rainSensor = true;
+        handler.updateChannel(FLOOD, OnOffType.OFF, false);
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler, never()).postEvent(anyString(), anyBoolean());
+    }
+
+    @Test
     void restoredAlarmStateDoesNotTrigger() throws Exception {
         setProfile(true);
         handler.updateChannel(FLOOD, OnOffType.ON, false);
@@ -174,12 +195,13 @@ class ShellyBaseHandlerAlarmReportTest {
         verify(handler, never()).postEvent(anyString(), anyBoolean());
     }
 
-    private void setProfile(boolean gen2) throws Exception {
+    private ShellyDeviceProfile setProfile(boolean gen2) throws Exception {
         ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUSFLOOD);
         profile.isGen2 = gen2;
         setField("profile", profile);
         setField("cache", new ShellyChannelCache(handler));
         doNothing().when(handler).publishState(anyString(), any());
+        return profile;
     }
 
     private void setField(String fieldName, Object value) throws Exception {

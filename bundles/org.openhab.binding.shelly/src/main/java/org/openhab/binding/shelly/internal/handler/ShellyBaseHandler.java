@@ -1222,11 +1222,16 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
 
     record AlarmReport(String event, Set<AlarmSource> sources, double timestamp) {
         /**
-         * Two reports from the same source are always separate alarms.
+         * Two reports from the same source are always separate alarms. A Flood may report its alarm as FLOOD and as
+         * wakeup reason ALARM.
          */
         boolean isSameAlarm(String otherEvent, AlarmSource source, double otherTimestamp) {
-            return event.equals(otherEvent) && !sources.contains(source)
+            return alarmId(event).equals(alarmId(otherEvent)) && !sources.contains(source)
                     && Math.abs(otherTimestamp - timestamp) <= ALARM_REPORT_WINDOW_SEC;
+        }
+
+        private static String alarmId(String event) {
+            return ALARM_TYPE_FLOOD.equals(event) ? ALARM_TYPE_ALARM : event;
         }
 
         AlarmReport withSource(AlarmSource source) {
@@ -1241,9 +1246,13 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
      * A value restored at start-up (previous state unknown) isn't reported.
      */
     private void checkAlarmState(String channelId, State previous, State value) {
+        boolean flood = FLOOD_CHANNEL_ID.equals(channelId);
         if (OnOffType.ON.equals(value) && OnOffType.OFF.equals(previous)) {
-            boolean gen2Flood = FLOOD_CHANNEL_ID.equals(channelId) && profile.isGen2;
-            reportAlarm(gen2Flood ? ALARM_TYPE_FLOOD : ALARM_TYPE_ALARM, AlarmSource.STATUS);
+            if (flood && !profile.isGen2 && getBool(profile.settings.rainSensor)) {
+                // in Rain Mode the Flood reports water without an alarm
+                return;
+            }
+            reportAlarm(flood && profile.isGen2 ? ALARM_TYPE_FLOOD : ALARM_TYPE_ALARM, AlarmSource.STATUS);
         } else if (OnOffType.OFF.equals(value) && OnOffType.ON.equals(previous)) {
             lastAlarmReport.set(null);
         }
