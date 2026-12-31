@@ -126,7 +126,8 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
     private boolean ready = false;
     private final TranslationService translationService;
     private final MatterFirmwareProvider firmwareProvider;
-    private final TimeSynchronizer timeSynchronizer;
+    private final TimeZoneProvider timeZoneProvider;
+    private volatile TimeSynchronizer timeSynchronizer;
 
     public ControllerHandler(Bridge bridge, MatterWebsocketService websocketService,
             TranslationService translationService, MatterFirmwareProvider firmwareProvider,
@@ -135,6 +136,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         this.websocketService = websocketService;
         this.translationService = translationService;
         this.firmwareProvider = firmwareProvider;
+        this.timeZoneProvider = timeZoneProvider;
         this.timeSynchronizer = new TimeSynchronizer(client, timeZoneProvider, Clock.systemUTC());
     }
 
@@ -150,6 +152,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterDiscov
         MatterControllerClient newClient = new MatterControllerClient();
         ClientListener listener = new ClientListener(newClient);
         client = newClient;
+        timeSynchronizer = new TimeSynchronizer(newClient, timeZoneProvider, Clock.systemUTC());
         clientListener = listener;
         newClient.addListener(listener);
         updateStatus(ThingStatus.UNKNOWN);

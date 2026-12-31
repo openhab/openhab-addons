@@ -481,6 +481,24 @@ public class ControllerHandlerTest {
         verify(newClient).initializeNode(eq(NODE_ID), any());
     }
 
+    @Test
+    public void nodeGetsTimeFromNewClientAfterSettingsChange(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        when(nodeHandler.getThing().getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        MatterControllerClient newClient = restart(userData).get(1);
+        when(newClient.requestAllNodeData(any())).thenReturn(completedVoid());
+        when(newClient.clusterCommand(any(), any(), any(), any()))
+                .thenReturn(CompletableFuture.completedFuture(JsonNull.INSTANCE));
+        handler.onReady();
+
+        handler.onEvent(nodeState(NODE_ID, NodeState.CONNECTED));
+        handler.onEvent(timeSyncNodeData());
+
+        verify(newClient).clusterCommand(eq(NODE_ID), eq(0), any(), any());
+    }
+
     /**
      * Links a node handler whose Thing is a child of the controller, so status updates reach it
      */
