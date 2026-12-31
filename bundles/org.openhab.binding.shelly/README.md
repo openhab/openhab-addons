@@ -1978,6 +1978,8 @@ RTSP streaming is disabled by default, switch on `rtspEnabled` to use the stream
 The Thing properties `rtspStreamMain` (`rtsp://<device ip>/stream/0`) and `rtspStreamSub` (`rtsp://<device ip>/stream/1`, lower resolution) contain the stream URLs.
 The URLs never include credentials, so the device password doesn't end up in a Thing property.
 If device authentication is enabled, configure user `admin` and the device password in your video client.
+Video clients that support only MD5 digest or Basic authentication (e.g. ffmpeg-based ones) can't log in with this account, unless the device password was set with an MD5 hash.
+For them, set up the additional ONVIF account for video clients in the device settings and use its user and password instead.
 
 The `storage*` channels report the microSD card (or the NFS share configured in the Shelly app), they are refreshed with every poll cycle.
 `diagnostics#totalFS` and `freeFS` refer to the device's internal filesystem, which the camera reports as 0.
