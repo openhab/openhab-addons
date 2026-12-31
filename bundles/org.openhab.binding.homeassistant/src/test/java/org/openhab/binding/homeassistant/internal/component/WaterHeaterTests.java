@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openhab.binding.homeassistant.internal.ComponentChannel;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
 import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
@@ -158,18 +159,58 @@ public class WaterHeaterTests extends AbstractComponentTests {
                 anyBoolean());
     }
 
-    @Test
-    public void testOverlappingStartsWaitForInitialUpdate() throws Exception {
+    private ComponentChannel buildTargetChannel(NumberValue cache, ChannelStateUpdateListener listener) {
         var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
                 {"platform": "water_heater", "temperature_command_topic": "boiler/set"}
                 """);
+        return component.buildChannel("target", ComponentChannelType.TEMPERATURE, cache, "Target", listener)
+                .stateTopic("boiler/state").withInitialState(QuantityType.valueOf(43.3, SIUnits.CELSIUS)).build(false);
+    }
+
+    @Test
+    public void testStopDuringInitialCacheUpdate() throws Exception {
+        var listener = mock(ChannelStateUpdateListener.class);
+        var cache = spy(new NumberValue(null, null, null, SIUnits.CELSIUS));
+        var channel = buildTargetChannel(cache, listener);
+        var stopped = new AtomicReference<CompletableFuture<?>>();
+        doAnswer(invocation -> {
+            stopped.set(channel.stop());
+            return invocation.callRealMethod();
+        }).when(cache).update(QuantityType.valueOf(43.3, SIUnits.CELSIUS));
+
+        channel.start(bridgeConnection, mock(ScheduledExecutorService.class), 0).get(5, TimeUnit.SECONDS);
+        stopped.get().get(5, TimeUnit.SECONDS);
+        assertThat(cache.getChannelState(), is(UnDefType.NULL));
+        verifyNoInteractions(listener);
+        verify(bridgeConnection, never()).subscribe(eq("boiler/state"), any());
+    }
+
+    @Test
+    public void testStopFromOverlappingStartCompletion() throws Exception {
+        var listener = mock(ChannelStateUpdateListener.class);
+        var scheduler = mock(ScheduledExecutorService.class);
+        var channel = buildTargetChannel(new NumberValue(null, null, null, SIUnits.CELSIUS), listener);
+        var stopped = new AtomicReference<CompletableFuture<?>>();
+        doAnswer(invocation -> {
+            stopped.set(channel.start(bridgeConnection, scheduler, 0).thenCompose(v -> channel.stop()));
+            return null;
+        }).when(listener).updateChannelState(channel.getChannel().getUID(),
+                QuantityType.valueOf(43.3, SIUnits.CELSIUS));
+
+        channel.start(bridgeConnection, scheduler, 0).get(5, TimeUnit.SECONDS);
+        stopped.get().get(5, TimeUnit.SECONDS);
+        verify(bridgeConnection).subscribe(eq("boiler/state"), any());
+        verify(bridgeConnection).unsubscribe(eq("boiler/state"), any());
+        assertThat(channel.getState().hasSubscribed(), is(false));
+        assertThat(channel.getState().getCache().getChannelState(), is(UnDefType.NULL));
+    }
+
+    @Test
+    public void testOverlappingStartsWaitForInitialUpdate() throws Exception {
         var listener = mock(ChannelStateUpdateListener.class);
         var scheduler = mock(ScheduledExecutorService.class);
         var initial = QuantityType.valueOf(43.3, SIUnits.CELSIUS);
-        var channel = component
-                .buildChannel("target", ComponentChannelType.TEMPERATURE,
-                        new NumberValue(null, null, null, SIUnits.CELSIUS), "Target", listener)
-                .stateTopic("boiler/state").withInitialState(initial).build(false);
+        var channel = buildTargetChannel(new NumberValue(null, null, null, SIUnits.CELSIUS), listener);
         var overlapping = new AtomicReference<CompletableFuture<?>>();
         doAnswer(invocation -> {
             overlapping.set(channel.start(bridgeConnection, scheduler, 0));

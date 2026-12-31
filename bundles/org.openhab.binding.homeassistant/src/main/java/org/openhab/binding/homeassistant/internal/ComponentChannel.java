@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import javax.measure.Unit;
@@ -75,7 +74,9 @@ public class ComponentChannel {
     private final @Nullable CommandDescription commandDescription;
     private final ChannelStateUpdateListener channelStateUpdateListener;
     private final @Nullable State initialState;
-    private final AtomicReference<@Nullable CompletableFuture<@Nullable Void>> initialization = new AtomicReference<>();
+    private volatile @Nullable CompletableFuture<@Nullable Void> startup;
+    private CompletableFuture<@Nullable Void> stopped = CompletableFuture.completedFuture(null);
+    private boolean initialStateApplied;
 
     private ComponentChannel(HomeAssistantChannelState channelState, Channel channel, @Nullable ChannelType channelType,
             @Nullable StateDescription stateDescription, @Nullable CommandDescription commandDescription,
@@ -129,41 +130,72 @@ public class ComponentChannel {
     }
 
     public CompletableFuture<@Nullable Void> stop() {
-        CompletableFuture<@Nullable Void> stopped = channelState.stop();
-        return initialState == null ? stopped : stopped.thenRun(() -> {
-            var pending = initialization.getAndSet(null);
-            if (pending != null) {
-                pending.cancel(false);
+        if (initialState == null) {
+            return channelState.stop();
+        }
+
+        CompletableFuture<@Nullable Void> pending;
+        var result = new CompletableFuture<@Nullable Void>();
+        synchronized (this) {
+            var current = startup;
+            if (current == null && !stopped.isCompletedExceptionally()) {
+                return stopped;
             }
-        });
+            startup = null;
+            pending = current == null ? stopped : current;
+            stopped = result;
+        }
+
+        // Invalidate the start immediately, but let any in-flight update or subscription finish before cleanup.
+        pending.handle((v, error) -> null).thenCompose(v -> channelState.stop())
+                .thenRun(() -> initialStateApplied = false).whenComplete((v, error) -> complete(result, error));
+        return result;
     }
 
     public CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection, ScheduledExecutorService scheduler,
             int timeout) {
-        // Make sure we set the callback again which might have been nulled during a stop
-        channelState.setChannelStateUpdateListener(this.channelStateUpdateListener);
-
         State initial = initialState;
         if (initial == null) {
+            channelState.setChannelStateUpdateListener(channelStateUpdateListener);
             return channelState.start(connection, scheduler, timeout);
         }
 
-        // A retained message can arrive during subscribe, so overlapping starts must wait for both updates.
-        var ready = new CompletableFuture<@Nullable Void>();
-        var pending = initialization.compareAndExchange(null, ready);
-        if (pending != null) {
-            return pending.thenCompose(v -> channelState.start(connection, scheduler, timeout));
-        }
-        try {
-            channelState.getCache().update(initial);
-            channelStateUpdateListener.updateChannelState(channel.getUID(), initial);
-        } catch (RuntimeException e) {
-            initialization.compareAndSet(ready, null);
-            ready.completeExceptionally(e);
-            throw e;
+        CompletableFuture<@Nullable Void> previousStop;
+        var result = new CompletableFuture<@Nullable Void>();
+        synchronized (this) {
+            var current = startup;
+            if (current != null && !current.isDone()) {
+                return current;
+            }
+            startup = result;
+            previousStop = stopped;
         }
 
-        return ready.complete(null) ? channelState.start(connection, scheduler, timeout) : ready;
+        // Listener and broker callbacks can re-enter start or stop. Publish the shared future before invoking either.
+        previousStop.thenCompose(v -> {
+            if (startup != result) {
+                return CompletableFuture.<@Nullable Void> completedFuture(null);
+            }
+            channelState.setChannelStateUpdateListener(channelStateUpdateListener);
+            if (!initialStateApplied) {
+                channelState.getCache().update(initial);
+                if (startup == result) {
+                    channelStateUpdateListener.updateChannelState(channel.getUID(), initial);
+                    initialStateApplied = true;
+                }
+            }
+            return startup == result ? channelState.start(connection, scheduler, timeout)
+                    : CompletableFuture.<@Nullable Void> completedFuture(null);
+        }).whenComplete((v, error) -> complete(result, error));
+        return result;
+    }
+
+    private static void complete(CompletableFuture<@Nullable Void> result, @Nullable Throwable error) {
+        if (error == null) {
+            result.complete(null);
+        } else {
+            result.completeExceptionally(error);
+        }
     }
 
     public ChannelDefinition channelDefinition() {
