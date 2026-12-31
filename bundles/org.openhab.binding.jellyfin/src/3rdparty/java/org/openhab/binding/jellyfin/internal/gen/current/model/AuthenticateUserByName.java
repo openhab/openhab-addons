@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * The authenticate user by name request body.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class AuthenticateUserByName {
     public static final String JSON_PROPERTY_USERNAME = "Username";
     private @org.eclipse.jdt.annotation.Nullable String username;
@@ -143,24 +143,14 @@ public class AuthenticateUserByName {
 
         // add `Username` to the URL query string
         if (getUsername() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sUsername%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getUsername()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sUsername%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getUsername()))));
         }
 
         // add `Pw` to the URL query string
         if (getPw() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPw%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPw()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPw%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPw()))));
         }
 
         return joiner.toString();

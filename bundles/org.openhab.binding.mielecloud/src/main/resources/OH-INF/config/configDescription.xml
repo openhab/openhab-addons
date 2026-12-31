@@ -8,6 +8,12 @@
 			<label>@text/thing-type.config.mielecloud.device.deviceIdentifier.label</label>
 			<description>@text/thing-type.config.mielecloud.device.deviceIdentifier.description</description>
 		</parameter>
+		<parameter name="fetchActions" type="boolean">
+			<default>true</default>
+			<label>@text/thing-type.config.mielecloud.device.fetchActions.label</label>
+			<description>@text/thing-type.config.mielecloud.device.fetchActions.description</description>
+			<advanced>true</advanced>
+		</parameter>
 	</config-description>
 
 </config-description:config-descriptions>

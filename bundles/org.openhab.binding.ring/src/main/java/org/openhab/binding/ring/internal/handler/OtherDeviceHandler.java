@@ -66,9 +66,9 @@ public class OtherDeviceHandler extends RingDeviceHandler {
     }
 
     @Override
-    public void initialize() {
+    protected void setUpDevice() {
         logger.debug("Initializing Other Device handler");
-        super.initialize(OtherDevice.class);
+        setUpDevice(OtherDevice.class);
         String kind = thing.getProperties().get(THING_PROPERTY_KIND);
         if (kind != null && !kind.isEmpty()) {
             if (BATTERY_KINDS.contains(kind)) {
@@ -136,6 +136,7 @@ public class OtherDeviceHandler extends RingDeviceHandler {
     @Override
     protected void minuteTick() {
         logger.debug("OtherDeviceHandler - minuteTick - device {}", getThing().getUID().getId());
+        linkMissingDevice();
         if (device == null) {
             logger.debug("Device data is not yet available for {}. Skipping tick.", getThing().getUID().getId());
             return;

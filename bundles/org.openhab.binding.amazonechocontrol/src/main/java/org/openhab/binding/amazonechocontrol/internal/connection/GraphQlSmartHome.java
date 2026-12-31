@@ -40,6 +40,7 @@ import com.google.gson.JsonPrimitive;
 final class GraphQlSmartHome {
     static final String PATH = "/nexus/v1/graphql";
     static final int ENDPOINTS_PER_REQUEST = 20;
+    static final int DEVICE_QUERIES_PER_REQUEST = 50;
 
     private static final String FEATURES_QUERY = "query getEndpointFeatures($endpointIds: [String]!) {"
             + " listEndpoints(listEndpointsInput: {latencyTolerance: LOW, endpointIds: $endpointIds,"
@@ -52,6 +53,10 @@ final class GraphQlSmartHome {
             + " ... on TemperatureSensor { value { value scale } timeOfSample }"
             + " ... on DetectionState { detectionStateValue timeOfSample }"
             + " ... on Reachability { reachabilityStatusValue timeOfSample } } } } } }";
+
+    private static final String DEVICE_QUERY_MUTATION = "mutation queryDevicesOnce($endpointIds: [EndpointId!]!) {"
+            + " requestEndpointQualityOfService(qualityOfServiceInput: {endpoints: $endpointIds,"
+            + " configuration: {typeOfExperience: ONE_TIME_POLL}}) { errors { message } } }";
 
     private static final String CONTROL_MUTATION = "mutation setEndpointFeatures("
             + "$setEndpointFeaturesInput: SetEndpointFeaturesInput!) {"
@@ -97,11 +102,19 @@ final class GraphQlSmartHome {
     }
 
     static JsonObject featuresRequest(List<String> endpointIds) {
+        return operation("getEndpointFeatures", FEATURES_QUERY, endpointIdsVariable(endpointIds));
+    }
+
+    static JsonObject deviceQueryRequest(List<String> endpointIds) {
+        return operation("queryDevicesOnce", DEVICE_QUERY_MUTATION, endpointIdsVariable(endpointIds));
+    }
+
+    private static JsonObject endpointIdsVariable(List<String> endpointIds) {
         JsonArray ids = new JsonArray();
         endpointIds.forEach(ids::add);
         JsonObject variables = new JsonObject();
         variables.add("endpointIds", ids);
-        return operation("getEndpointFeatures", FEATURES_QUERY, variables);
+        return variables;
     }
 
     static boolean hasEndpoints(@Nullable JsonObject response) {
@@ -174,6 +187,11 @@ final class GraphQlSmartHome {
             }
         }
         return true;
+    }
+
+    static boolean isDeviceQueryAccepted(JsonObject response) {
+        return arrayAt(response, "errors").isEmpty()
+                && arrayAt(response, "data", "requestEndpointQualityOfService", "errors").isEmpty();
     }
 
     private static @Nullable JsonObject phoenixState(JsonElement feature, JsonElement property) {

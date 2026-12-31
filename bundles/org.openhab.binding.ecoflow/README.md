@@ -9,6 +9,10 @@ It discovers devices and communicates to them by using the cloud services provid
 - Delta 2 power station (`delta2`)
 - Delta 2 Max power station (`delta2-max`)
 - PowerStream micro inverter (`powerstream`)
+- STREAM micro inverter (`stream-microinverter`)
+- STREAM AC home solar system (`stream-ac`)
+- STREAM Max home solar system (`stream-max`)
+- STREAM Pro, STREAM AC Pro, STREAM Ultra and STREAM Ultra X home solar systems (`stream-pro`)
 
 ## Discovery
 
@@ -137,6 +141,59 @@ Remarks:
 - [1] Possible states: 'idle', 'starting', 'synchronized' and 'disconnected'.
 - [2] The range of valid values is 0..600/800 W. The upper limit depends on inverter type.
 - [3] Possible states: 'prioIsSupply' (prefer AC output over battery storage), 'prioIsStorage' (prefer battery storage over AC output)
+
+## STREAM Micro Inverter Channels
+
+The list below lists all channels supported for the STREAM micro inverter.
+
+| Channel               | Type                     | Description                                      | Read Only | Remarks |
+|-----------------------|--------------------------|--------------------------------------------------|-----------|---------|
+| status#temperature    | Number:Temperature       | Inverter temperature                             | Yes       |         |
+| status#wifi-rssi      | Number:Power             | Wi-Fi signal strength in dBm                     | Yes       |         |
+| grid#voltage          | Number:ElectricPotential | AC voltage                                       | Yes       |         |
+| grid#frequency        | Number:Frequency         | AC frequency                                     | Yes       |         |
+| grid#current          | Number:ElectricCurrent   | AC output current                                | Yes       |         |
+| grid#power            | Number:Power             | AC output power                                  | Yes       |         |
+| grid#connection-state | String                   | Grid connection state as reported by the device  | Yes       | [1]     |
+| grid#feed-limit       | Number:Power             | Configured limit for the power fed into the grid | Yes       |         |
+| grid#feed-max         | Number:Power             | Maximum power the device can feed into the grid  | Yes       |         |
+| pv-input#voltage      | Number:ElectricPotential | Panel 1 voltage                                  | Yes       |         |
+| pv-input#current      | Number:ElectricCurrent   | Panel 1 current                                  | Yes       |         |
+| pv-input#power        | Number:Power             | Panel 1 power                                    | Yes       |         |
+| pv-input2#voltage     | Number:ElectricPotential | Panel 2 voltage                                  | Yes       |         |
+| pv-input2#current     | Number:ElectricCurrent   | Panel 2 current                                  | Yes       |         |
+| pv-input2#power       | Number:Power             | Panel 2 power                                    | Yes       |         |
+
+Remarks:
+
+- [1] For example 'PANEL_FEED_GRID' while the inverter is feeding power into the grid.
+
+The STREAM micro inverter is powered by the solar panels, so it goes offline at sunset and comes back online at sunrise.
+
+## STREAM Home Solar System Channels
+
+The list below lists all channels supported for the STREAM AC, Max, Pro, AC Pro, Ultra and Ultra X home solar systems.
+
+| Channel                 | Type         | Description                               | Read Only | Remarks |
+|-------------------------|--------------|-------------------------------------------|-----------|---------|
+| status#load-power       | Number:Power | Power drawn by the connected loads        | Yes       |         |
+| status#operating-mode   | String       | Operating mode                            | No        | [1]     |
+| grid#feed-enabled       | Switch       | Whether feeding into the grid is enabled  | No        |         |
+| grid#power              | Number:Power | Grid input power                          | Yes       |         |
+| battery#battery-level   | Number       | Battery charge level (0-100%)             | Yes       |         |
+| battery#charge-limit    | Dimmer       | Upper charge limit (0-100%)               | Yes       |         |
+| battery#discharge-limit | Dimmer       | Lower discharge limit (0-100%)            | Yes       |         |
+| battery#backup-reserve  | Dimmer       | Charge level reserved for backup (0-100%) | No        |         |
+| battery#charge-power    | Number:Power | Battery charge power                      | Yes       |         |
+| pv-input#power          | Number:Power | Total solar input power                   | Yes       |         |
+| ac-output#enabled       | Switch       | Whether (first) AC output is enabled      | No        | [2]     |
+| ac-output#enabled2      | Switch       | Whether second AC output is enabled       | No        | [3]     |
+
+Remarks:
+
+- [1] Possible states: 'self-powered' and 'ai-schedule'. The state is undefined while any other mode is active.
+- [2] Not available for STREAM AC.
+- [3] Only available for `stream-pro` devices.
 
 ## Configuration in .things Files
 

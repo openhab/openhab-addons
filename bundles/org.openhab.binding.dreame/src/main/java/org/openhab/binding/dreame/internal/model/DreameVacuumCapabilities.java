@@ -835,6 +835,51 @@ public final class DreameVacuumCapabilities {
             Map.entry("r2355", 1019), Map.entry("r2360", 1019), Map.entry("r2360w", 1019), Map.entry("r2367", 5),
             Map.entry("r2386", 1114), Map.entry("r2398", 1019), Map.entry("r2421", 1019));
 
+    // Models with the MOPPING_AFTER_SWEEPING capability in the same DEVICE_INFO.
+    // Mop-pad lifting alone is not enough (for example p2114a).
+    private static final Set<String> MOPPING_AFTER_SWEEPING_MODELS = Set.copyOf(Arrays.asList("""
+            c102cn c102gl d103cn d110ch r2212 r2215 r2235 r2235a r2253 r2253b r2253c r2253d r2253m r2253t r2253u r2253w
+            r2263 r2273 r2273a r2310 r2310a r2310b r2310d r2310e r2310f r2310g r2313 r2316 r2316p r2317 r2332 r2338
+            r2338a r2338h r2345a r2345h r2350 r2355 r2360 r2360w r2361a r2367 r2375 r2377 r2385 r2385a r2386 r2394a
+            r2394f r2394j r2394k r2394l r2394s r2394u r2398 r2401 r2401a r2401h r2401u r2412 r2416 r24162 r2416a r2416c
+            r2416f r2416h r2416n r2421 r2424 r2426 r2427 r2427a r2427c r2427r r2430 r2430a r2430u r2432 r2432b r2435
+            r2437 r2440 r2441 r2443 r24495 r2449a r2449b r2449k r2450m r2455 r2462 r2462a r2465a r2465b r2465h r2467
+            r2469a r2469x r2473 r2473s r2475a r2475h r2475t r2483 r2485 r2487 r2488 r2489 r24896 r24898 r2489a r2489b
+            r2489c r2489d r2489e r2489f r2489h r2489j r2489k r2489l r2489p r2489q r2489s r2489t r2489u r2489z r2491
+            r24916 r2491a r2492a r2492b r2492j r2493 r2495 r2501 r2501l r2501p r2502 r2504 r2505 r2505z r2507 r2508
+            r2513 r25135 r2513a r2513f r2513h r2513k r2513p r2513u r2515 r2518 r2518a r2518f r2518j r2518p r2519a r2520
+            r2525a r2525e r2525h r2527 r2527a r2527b r2527g r2527h r2527j r2527q r2527t r2527u r2531 r2532a r2532d
+            r2532h r2532v r2532w r2532z r2535 r2538a r2538z r2548 r25513 r2551a r2551h r2553 r2560 r2561 r2562a r2562b
+            r2562c r2562h r2562k r2562s r2562t r2562u r2571 r2572 r2573 r2574 r2575 r2576 r25799 r2579a r2579c r2579h
+            r2579k r2580 r2581 r2582a r2582c r2582h r2582k r2584g r25856 r25857 r25858 r25859 r2587a r2587h r2599 r2599h
+            r2599k r2599u r500a r500b r500b1 r500c r500c1 r500da r500n r500vh r500vp r500xb r500yb r500yc r500ye r500yt
+            r500za r500zc r500zh r500zk r5016 r501ba r501bc r501bk r501bt r501da r501h r501he r501s r501st r501t r501tt
+            r501ua r501uh r501uw r501vr r501vt r501w r501wu r5020a r5021a r5021b r5021c r5021h r5021k r5021s r5021t
+            r5021u r5022a r5023a r5023e r5024b r5024t r5025b r5025t r502ca r502k3 r502ka r502ke r502la r502le r502lh
+            r502mf r502mn r502mt r502va r5039 r50391 r50393 r50395 r50397 r50398 r50399 r5039a r5039e r5039f r5039h
+            r5039r r5039w r50485 r5048a r5048h r5049 r50573 r5057a r5057k r5057r r5061 r5061a r5061e r50625 r5062a
+            r5062h r5062k r5064t r5064u r5082a r5082c r5085 r50855 r5089b r5089u r5090a r5099 r5099a r5099e r5099g
+            r5099h r5099k r5104h r5109f r510a r510b r510b1 r510c r510c1 r510n r5117 r512g r5139 r51395 r5149 r5185
+            r51855 r5189j r5189u r520b r520b1 r520c r520c1 r520n r522kf r5239f r5299 r542q r5730 r5730c r5732a r5747
+            r5765h r5765k r5765p r5765q r5765u r5766 r5766h r5766k r5766q r5769 r57695 r57698 r5769a r5769f r5769g
+            r5769h r5769q r5769t r5770 r5770a r5770g r5770h r5770q r5770t r5871 r58715 r590q r590qf r5977a r5977c r5977f
+            r5977g r5977h r5977k r5977t r5978a r5978h r5978q r59795 r59796 r59797 r59799 r5979a r5979f r5979g r5979h
+            r5979t r5979u r6001a r6011 r6012 r6015a r6016 r6017b r6017q r6018a r6018c r6047a r60u2k r6101h r6111 r6112
+            r6116 r6117j r6216 r67095 r6709a r6709c r6709g r6709h r6710a r6710g r6710h r6710t r9301 r9302 r9304 r9305
+            r9309a r9311 r9312 r9316a r9316h r9316k r9317a r9401 r9406 r9408 r9416 r94165 r9416d r9419 r9419a r9419e
+            r9419h r9419t r9420 r9421 r9421t r9422 r9425 r9426 r9426x r9427 r9427h r9427x r9428 r9430 r9434 r94345
+            r94346 r9434h r9434j r9434l r9434v r9441 r9445a r9445d r9445g r9446a r9446b r9446c r9446h r9446j r9446k
+            r9455 r9455z r9461 r9471 r9471z r9473 r9473e r9474 r94745 r9476 r9477 r9478 r9479 r9480 r9482 r9483 r9486
+            r9486z r9487 r9488 r9489 r9490 r9491 r9493a r9493c r9493h r9498 r9503 r95046 r95049 r9504a r9506 r9507b
+            r9508b r9513 r9515a r9515e r9516 r9517 r9518 r9519 r95285 r9528a r9528h r9533a r9533h r9533t r9535a r9535h
+            r9535n r95385 r9538a r9538b r9538c r9538e r9538h r9538k r9538l r9538t r9538u r95406 r9540a r9540h r9540k
+            r9540n r9540u r9543 r9543a r9543b r95445 r9544a r9544b r9544t r95475 r95476 r9547a r9547c r9547h r9547k
+            r9548 r9549 r9551
+            """.strip().split("\\s+")));
+
+    private static final Map<String, Integer> MOPPING_AFTER_SWEEPING_MIN_FIRMWARE = Map.of("r2215", 1513, "r2235", 1513,
+            "r2235a", 1513);
+
     private DreameVacuumCapabilities() {
     }
 
@@ -852,6 +897,19 @@ public final class DreameVacuumCapabilities {
             return false;
         }
         Integer minimum = NEW_STATE_MIN_FIRMWARE.get(model);
+        return minimum == null || firmwareBuild(device.version()) >= minimum;
+    }
+
+    /**
+     * Mopping after sweeping (cleaning mode 3): the robot sweeps first with lifted mop pads, then mops. Unknown or
+     * unparsable firmware builds count as too old for models that need a minimum build.
+     */
+    public static boolean supportsMoppingAfterSweeping(DreameDevice device) {
+        String model = modelSuffix(device);
+        if (!MOPPING_AFTER_SWEEPING_MODELS.contains(model)) {
+            return false;
+        }
+        Integer minimum = MOPPING_AFTER_SWEEPING_MIN_FIRMWARE.get(model);
         return minimum == null || firmwareBuild(device.version()) >= minimum;
     }
 

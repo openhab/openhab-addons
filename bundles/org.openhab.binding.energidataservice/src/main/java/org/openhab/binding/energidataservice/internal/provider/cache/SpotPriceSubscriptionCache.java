@@ -81,7 +81,7 @@ public class SpotPriceSubscriptionCache extends ElectricityPriceSubscriptionCach
     public boolean arePricesFullyCached() {
         LocalDate date = LocalDate.now(clock);
 
-        if (LocalTime.now(clock).isAfter(DAILY_REFRESH_TIME_CET)) {
+        if (LocalTime.now(clock).isAfter(DAILY_DAY_AHEAD_REFRESH_TIME_CET)) {
             date = date.plusDays(1);
         }
 

@@ -18,10 +18,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
@@ -31,9 +34,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.ocpp.internal.config.OcppServerConfiguration;
@@ -46,6 +52,7 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 
+import eu.chargetime.ocpp.model.Confirmation;
 import eu.chargetime.ocpp.model.Request;
 import eu.chargetime.ocpp.model.core.BootNotificationRequest;
 import eu.chargetime.ocpp.model.core.ChangeConfigurationConfirmation;
@@ -135,6 +142,14 @@ class OcppBootConfigTest {
         }
     }
 
+    private static void awaitSize(List<?> list, int size) throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 3000;
+        while (list.size() < size && System.currentTimeMillis() < deadline) {
+            Thread.sleep(20);
+        }
+        assertEquals(size, list.size());
+    }
+
     private void awaitReady() throws InterruptedException {
         long deadline = System.currentTimeMillis() + 3000;
         while (!handler.isReady() && System.currentTimeMillis() < deadline) {
@@ -169,10 +184,14 @@ class OcppBootConfigTest {
         CompletableFuture<eu.chargetime.ocpp.model.Confirmation> firstProbe = new CompletableFuture<>();
         when(transport.send(any(), any())).thenReturn(firstProbe);
 
-        handler.sendNow(new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
-                eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification));
-        handler.sendNow(new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
-                eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification));
+        handler.sendNow(
+                new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
+                        eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification),
+                unbooted());
+        handler.sendNow(
+                new eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest(
+                        eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification),
+                unbooted());
 
         verify(transport, timeout(1000).times(1)).send(any(), any());
         verify(transport, org.mockito.Mockito.after(400).times(1)).send(any(), any());
@@ -243,7 +262,7 @@ class OcppBootConfigTest {
     void aReplyFromTheChargerCountsAsActivity() {
         clearInvocations(callback);
 
-        handler.sendNow(new GetConfigurationRequest());
+        handler.sendNow(new GetConfigurationRequest(), unbooted());
 
         verify(callback, timeout(2000)).stateUpdated(eq(new ChannelUID(CP_UID, CHANNEL_LAST_SEEN)), any());
     }
@@ -265,7 +284,7 @@ class OcppBootConfigTest {
     void aReplyOnAReplacedSessionDoesNotCountAsActivity() {
         CompletableFuture<eu.chargetime.ocpp.model.Confirmation> pending = new CompletableFuture<>();
         when(transport.send(any(), any())).thenReturn(pending);
-        handler.sendNow(new GetConfigurationRequest());
+        handler.sendNow(new GetConfigurationRequest(), unbooted());
         handler.onConnected(UUID.randomUUID());
         org.mockito.Mockito.clearInvocations(callback);
 
@@ -286,14 +305,16 @@ class OcppBootConfigTest {
 
     @Test
     void anAcceptedConfigurationIsNotSentAgainOnTheNextBoot() {
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
         verify(transport, timeout(2000)).send(any(),
                 eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        awaitBootConfigRounds(connector, 1);
 
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
-
-        verify(transport, timeout(1000).times(1)).send(any(),
-                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        awaitBootConfigRounds(connector, 2);
+        verify(transport).send(any(), eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
     }
 
     @Test
@@ -422,13 +443,15 @@ class OcppBootConfigTest {
         serverConfig.extraConfig = List.of("DynamicCircuitCurrent=16");
         reportConfiguration(Map.of("DynamicCircuitCurrent", "16", "AuthorizeRemoteTxRequests", "false"));
 
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
         verify(transport, timeout(3000)).send(any(), eq(new ChangeConfigurationRequest("DynamicCircuitCurrent", "16")));
+        awaitBootConfigRounds(connector, 1);
 
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
-
-        verify(transport, org.mockito.Mockito.after(1500).times(1)).send(any(),
-                eq(new ChangeConfigurationRequest("DynamicCircuitCurrent", "16")));
+        awaitBootConfigRounds(connector, 2);
+        verify(transport).send(any(), eq(new ChangeConfigurationRequest("DynamicCircuitCurrent", "16")));
     }
 
     @Test
@@ -461,6 +484,410 @@ class OcppBootConfigTest {
             // a burst ends by refreshing the connector statuses; the next boot must not take it over mid-flight
             verify(connector, timeout(3000).times(boot)).requestStatus();
         }
+    }
+
+    @Test
+    void aSecondBootTakesOverTheBurstInsteadOfRunningASecondOne() {
+        serverConfig.extraConfig = List.of("VendorKey=42");
+        CompletableFuture<Confirmation> firstStep = new CompletableFuture<>();
+        AtomicBoolean vendorKeyRejected = new AtomicBoolean();
+        when(transport.send(any(), any())).thenAnswer(invocation -> {
+            Request request = invocation.getArgument(1);
+            record(request);
+            if (request instanceof GetConfigurationRequest) {
+                return CompletableFuture.completedFuture(configurationAnswer(Map.of()));
+            }
+            if (request instanceof ChangeConfigurationRequest change
+                    && "AuthorizeRemoteTxRequests".equals(change.getKey())) {
+                return firstStep;
+            }
+            if (request instanceof ChangeConfigurationRequest change && "VendorKey".equals(change.getKey())
+                    && vendorKeyRejected.compareAndSet(false, true)) {
+                return CompletableFuture
+                        .completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected));
+            }
+            return CompletableFuture.completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+        });
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(),
+                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        firstStep.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000).times(2)).send(any(),
+                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        verify(transport, after(500).times(1)).send(any(), eq(new ChangeConfigurationRequest("VendorKey", "42")));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000).times(3)).send(any(),
+                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+    }
+
+    @Test
+    void anOvertakenBurstDoesNotUseUpATry() {
+        CompletableFuture<Confirmation> firstStep = new CompletableFuture<>();
+        AtomicBoolean held = new AtomicBoolean();
+        when(transport.send(any(), any())).thenAnswer(invocation -> {
+            Request request = invocation.getArgument(1);
+            record(request);
+            if (request instanceof GetConfigurationRequest) {
+                return CompletableFuture.completedFuture(configurationAnswer(Map.of()));
+            }
+            return held.compareAndSet(false, true) ? firstStep
+                    : CompletableFuture
+                            .completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected));
+        });
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(),
+                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        firstStep.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+        verify(connector, timeout(3000).times(1)).requestStatus();
+
+        for (int boot = 2; boot <= 4; boot++) {
+            handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+            verify(connector, timeout(3000).times(boot)).requestStatus();
+        }
+
+        // The overtaken burst and the three tries that count.
+        verify(transport, after(500).times(4)).send(any(),
+                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        verify(connector, times(4)).requestStatus();
+    }
+
+    @Test
+    void aBurstThatFailsAndIsOvertakenEveryTimeIsGivenUp() {
+        ChangeConfigurationRequest step = new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false");
+        List<CompletableFuture<Confirmation>> answers = new CopyOnWriteArrayList<>();
+        when(transport.send(any(), any())).thenAnswer(invocation -> {
+            Request request = invocation.getArgument(1);
+            record(request);
+            if (request instanceof GetConfigurationRequest) {
+                return CompletableFuture.completedFuture(configurationAnswer(Map.of()));
+            }
+            CompletableFuture<Confirmation> answer = new CompletableFuture<>();
+            answers.add(answer);
+            return answer;
+        });
+
+        for (int boot = 1; boot <= 5; boot++) {
+            handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+            answers.forEach(
+                    answer -> answer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected)));
+            if (boot <= 3) {
+                verify(transport, timeout(3000).times(boot)).send(any(), eq(step));
+            }
+        }
+
+        // The fourth may have started before the third was counted.
+        verify(transport, after(500).atMost(4)).send(any(), eq(step));
+    }
+
+    @Test
+    void aBootConfigWriteStillQueuedWhenANewerBootArrivesIsNotSent() {
+        ChangeConfigurationRequest write = new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false");
+        ChangeConfigurationRequest unrelated = new ChangeConfigurationRequest("Unrelated", "1");
+        CompletableFuture<Confirmation> firstRead = new CompletableFuture<>();
+        CompletableFuture<Confirmation> unrelatedAnswer = new CompletableFuture<>();
+        AtomicBoolean read = new AtomicBoolean();
+        when(transport.send(any(), any())).thenAnswer(invocation -> {
+            Request request = invocation.getArgument(1);
+            if (request instanceof GetConfigurationRequest) {
+                return read.compareAndSet(false, true) ? firstRead
+                        : CompletableFuture.completedFuture(configurationAnswer(Map.of()));
+            }
+            return unrelated.equals(request) ? unrelatedAnswer
+                    : CompletableFuture
+                            .completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+        });
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(), any(GetConfigurationRequest.class));
+        handler.send(unrelated);
+        firstRead.complete(configurationAnswer(Map.of()));
+        verify(transport, timeout(3000)).send(any(), eq(unrelated));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        unrelatedAnswer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), eq(write));
+        verify(transport, after(500).times(1)).send(any(), eq(write));
+    }
+
+    @Test
+    void anAnswerArrivingWhileANewerBootIsTakenInDoesNotBringTheNextWrite() {
+        serverConfig.extraConfig = List.of("VendorKey=42");
+        ChangeConfigurationRequest firstWrite = new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false");
+        CompletableFuture<Confirmation> firstAnswer = new CompletableFuture<>();
+        when(transport.send(any(), eq(firstWrite))).thenReturn(firstAnswer);
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(), eq(firstWrite));
+        doAnswer(invocation -> {
+            firstAnswer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+            verify(transport, never()).send(any(), eq(new ChangeConfigurationRequest("VendorKey", "42")));
+            return null;
+        }).when(connector).onChargerBooted();
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        assertTrue(firstAnswer.isDone());
+    }
+
+    @Test
+    void aBootArrivingAsTheReconnectFallbackMakesTheChargerReadyKeepsTheQueueShut() {
+        AtomicBoolean booted = new AtomicBoolean();
+        handler = new OcppChargePointHandler(handler.getThing()) {
+            @Override
+            boolean becomeReady(UUID expectedSession, @Nullable BootConfigRun run) {
+                if (run != null && booted.compareAndSet(false, true)) {
+                    onBootNotification(new BootNotificationRequest("vendor", "model"));
+                }
+                return super.becomeReady(expectedSession, run);
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        handler.onConnected(session);
+        realConnector(1);
+        handler.send(new ChangeConfigurationRequest("Key", "1"));
+
+        handler.reconnectedWithoutBoot(session);
+
+        assertTrue(booted.get());
+        assertFalse(handler.isReady());
+        verify(transport, after(300).never()).send(any(), any());
+
+        handler.onBootConfirmationSent(session);
+        verify(transport, timeout(3000)).send(any(), eq(new ChangeConfigurationRequest("Key", "1")));
+        verify(transport, timeout(3000)).send(any(), any(GetConfigurationRequest.class));
+        verify(transport, after(300).times(1)).send(any(), any(GetConfigurationRequest.class));
+    }
+
+    @Test
+    void aBootArrivingWhileTheQueueIsFlushedHoldsBackTheRest() {
+        ChangeConfigurationRequest first = new ChangeConfigurationRequest("First", "1");
+        ChangeConfigurationRequest second = new ChangeConfigurationRequest("Second", "1");
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+        handler.send(first);
+        handler.send(second);
+        when(transport.send(any(), eq(first))).thenAnswer(invocation -> {
+            handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+            return CompletableFuture.completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+        });
+
+        handler.reconnectedWithoutBoot(session);
+
+        assertFalse(handler.isReady());
+        verify(transport, after(300).never()).send(any(), eq(second));
+        verify(connector, never()).onChargePointReady();
+
+        handler.onBootConfirmationSent(session);
+        verify(transport, timeout(3000)).send(any(), eq(second));
+        verify(connector, timeout(3000)).onChargePointReady();
+    }
+
+    @Test
+    void aBootHoldsBackWhatWaitsBehindAnUnansweredRequest() throws InterruptedException {
+        handler.onHeartbeat();
+        awaitReady();
+        ChangeConfigurationRequest first = new ChangeConfigurationRequest("First", "1");
+        ChangeConfigurationRequest older = new ChangeConfigurationRequest("Limit", "older");
+        ChangeConfigurationRequest between = new ChangeConfigurationRequest("Limit", "between");
+        ChangeConfigurationRequest newer = new ChangeConfigurationRequest("Limit", "newer");
+        CompletableFuture<Confirmation> firstResult = new CompletableFuture<>();
+        when(transport.send(any(), eq(first))).thenReturn(firstResult);
+        // Stays busy with the boot, so its answer and the backstop cannot come in between.
+        OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
+        doAnswer(invocation -> {
+            handler.send(newer);
+            firstResult.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+            verify(transport, after(300).never()).send(any(), eq(older));
+            return null;
+        }).when(busy).onChargerBooted();
+        handler.registerConnector(1, busy);
+        handler.send(first);
+        handler.send(older);
+        handler.send(between);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(busy).onChargerBooted();
+        handler.onBootConfirmationSent(session);
+
+        verify(transport, timeout(3000)).send(any(), eq(newer));
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(transport);
+        order.verify(transport).send(any(), eq(older));
+        order.verify(transport).send(any(), eq(between));
+        order.verify(transport).send(any(), eq(newer));
+    }
+
+    @Test
+    void aMessageDoesNotMakeAChargerReadyWhoseBootIsUnanswered() {
+        OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
+        doAnswer(invocation -> {
+            handler.onHeartbeat();
+            verify(busy, after(300).never()).onChargePointReady();
+            return null;
+        }).when(busy).onChargerBooted();
+        handler.registerConnector(1, busy);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        verify(busy).onChargerBooted();
+        assertFalse(handler.isReady());
+        handler.onBootConfirmationSent(session);
+        assertTrue(handler.isReady());
+    }
+
+    @Test
+    void theBackstopOfAnEarlierBootDoesNotAnswerForANewerOne() {
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        handler.onBootConfirmationSent(session);
+        OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
+        java.util.concurrent.atomic.AtomicInteger readyDuringBoot = new java.util.concurrent.atomic.AtomicInteger();
+        doAnswer(invocation -> {
+            Thread.sleep(600);
+            readyDuringBoot.set(handler.isReady() ? 1 : 0);
+            return null;
+        }).when(busy).onChargerBooted();
+        handler.registerConnector(1, busy);
+        verify(busy, after(500).never()).onChargerBooted();
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        verify(busy).onChargerBooted();
+        assertEquals(0, readyDuringBoot.get());
+    }
+
+    @Test
+    void theStatusRequestsOfTheReconnectFallbackEndWithANewerBoot() {
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> read = new CompletableFuture<>();
+        when(transport.send(any(), any(GetConfigurationRequest.class))).thenReturn(read);
+        realConnector(1);
+        handler.reconnectedWithoutBoot(session);
+        verify(transport, timeout(3000)).send(any(), any(GetConfigurationRequest.class));
+
+        // Overtakes the fallback and stays busy, so nothing the newer boot sends itself is seen here.
+        OcppConnectorHandler busy = mock(OcppConnectorHandler.class);
+        doAnswer(invocation -> {
+            read.complete(configurationAnswer(Map.of()));
+            verify(transport, after(300).never()).send(any(), argThat(OcppBootConfigTest::isStatusTrigger));
+            return null;
+        }).when(busy).onChargerBooted();
+        handler.registerConnector(2, busy);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        verify(busy).onChargerBooted();
+    }
+
+    @Test
+    void anOlderBootStillBeingTakenInLeavesTheTasksOfItsReplacementAlone() {
+        UUID replacement = UUID.randomUUID();
+        AtomicBoolean replaced = new AtomicBoolean();
+        OcppConnectorHandler slow = mock(OcppConnectorHandler.class);
+        doAnswer(invocation -> {
+            if (replaced.compareAndSet(false, true)) {
+                handler.onConnected(replacement);
+                handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+            }
+            return null;
+        }).when(slow).onChargerBooted();
+        handler.registerConnector(1, slow);
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        // No boot confirmation is reported, so this also needs the replacement's readiness backstop.
+        verify(transport, timeout(4000)).send(eq(replacement), any(GetConfigurationRequest.class));
+        verify(transport, timeout(3000)).send(eq(replacement),
+                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+    }
+
+    @Test
+    void theReconnectFallbackLeavesAnAcceptedBootAlone() {
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+
+        handler.reconnectedWithoutBoot(session);
+
+        assertFalse(handler.isReady());
+        handler.onBootConfirmationSent(session);
+        verify(transport, timeout(3000)).send(any(), any(GetConfigurationRequest.class));
+        verify(transport, after(500).times(1)).send(any(), any(GetConfigurationRequest.class));
+    }
+
+    @Test
+    void aMeasurandNegotiationCutShortByABootDoesNotUseUpATry() throws InterruptedException {
+        String full = "Energy.Active.Import.Register,Power.Active.Import,Temperature";
+        String shorter = "Energy.Active.Import.Register,Power.Active.Import";
+        serverConfig.meterValuesData = full;
+        serverConfig.disableRemoteTxAuthorization = false;
+        ChangeConfigurationRequest first = new ChangeConfigurationRequest("MeterValuesSampledData", full);
+        List<CompletableFuture<Confirmation>> answers = new CopyOnWriteArrayList<>();
+        when(transport.send(any(), any())).thenAnswer(invocation -> {
+            Request request = invocation.getArgument(1);
+            if (request instanceof GetConfigurationRequest) {
+                return CompletableFuture.completedFuture(configurationAnswer(Map.of()));
+            }
+            if (first.equals(request)) {
+                CompletableFuture<Confirmation> answer = new CompletableFuture<>();
+                answers.add(answer);
+                return answer;
+            }
+            return CompletableFuture.completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+        });
+
+        for (int boot = 1; boot <= 5; boot++) {
+            handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+            answers.forEach(
+                    answer -> answer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected)));
+            awaitSize(answers, boot);
+        }
+        answers.forEach(answer -> answer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected)));
+
+        verify(transport, timeout(3000)).send(any(),
+                eq(new ChangeConfigurationRequest("MeterValuesSampledData", shorter)));
+    }
+
+    @Test
+    void anOvertakenBurstDoesNotKeepNegotiatingMeasurands() {
+        String full = "Energy.Active.Import.Register,Power.Active.Import,Temperature";
+        String shorter = "Energy.Active.Import.Register,Power.Active.Import";
+        serverConfig.meterValuesData = full;
+        serverConfig.disableRemoteTxAuthorization = false;
+        CompletableFuture<Confirmation> firstAnswer = new CompletableFuture<>();
+        AtomicBoolean held = new AtomicBoolean();
+        when(transport.send(any(), any())).thenAnswer(invocation -> {
+            Request request = invocation.getArgument(1);
+            record(request);
+            if (request instanceof GetConfigurationRequest) {
+                return CompletableFuture.completedFuture(configurationAnswer(Map.of()));
+            }
+            if (request instanceof ChangeConfigurationRequest change && "MeterValuesSampledData".equals(change.getKey())
+                    && change.getValue().contains("Temperature")) {
+                return held.compareAndSet(false, true) ? firstAnswer
+                        : CompletableFuture
+                                .completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected));
+            }
+            return CompletableFuture.completedFuture(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+        });
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(),
+                eq(new ChangeConfigurationRequest("MeterValuesSampledData", full)));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        firstAnswer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Rejected));
+
+        verify(transport, timeout(3000).times(2)).send(any(),
+                eq(new ChangeConfigurationRequest("MeterValuesSampledData", full)));
+        verify(transport, after(500).times(1)).send(any(),
+                eq(new ChangeConfigurationRequest("MeterValuesSampledData", shorter)));
     }
 
     /** The charger stays silent on GetConfiguration but answers everything else. */
@@ -540,13 +967,16 @@ class OcppBootConfigTest {
 
     @Test
     void aChangedConfigurationIsSentAgainOnTheNextBoot() {
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
         verify(transport, timeout(3000)).send(any(),
                 eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        awaitBootConfigRounds(connector, 1);
 
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
-        verify(transport, org.mockito.Mockito.after(1500).times(1)).send(any(),
-                eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
+        awaitBootConfigRounds(connector, 2);
+        verify(transport).send(any(), eq(new ChangeConfigurationRequest("AuthorizeRemoteTxRequests", "false")));
 
         serverConfig.extraConfig = List.of("VendorKey=42");
         handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
@@ -849,6 +1279,97 @@ class OcppBootConfigTest {
                 org.mockito.ArgumentMatchers.anyInt());
     }
 
+    @Test
+    void aListVersionAnsweredAfterANewerBootDoesNotBringTheListTwice() {
+        chargerKeepingItsLocalList(0);
+        CompletableFuture<Confirmation> firstAnswer = new CompletableFuture<>();
+        when(transport.send(any(), argThat(OcppBootConfigTest::asksListVersion))).thenReturn(firstAnswer)
+                .thenReturn(CompletableFuture.completedFuture(
+                        new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0)));
+        handler.handleCommand(new org.openhab.core.thing.ChannelUID(CP_UID, "local-auth-list"),
+                new org.openhab.core.library.types.StringType("RFID-A"));
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(), argThat(OcppBootConfigTest::asksListVersion));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        firstAnswer.complete(new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0));
+
+        verify(transport, timeout(3000)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+        verify(transport, after(500).times(1)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+    }
+
+    @Test
+    void aListVersionRequestStillQueuedWhenANewerBootArrivesIsNotSent() {
+        chargerKeepingItsLocalList(0);
+        ChangeConfigurationRequest unrelated = new ChangeConfigurationRequest("Unrelated", "1");
+        CompletableFuture<Confirmation> unrelatedAnswer = new CompletableFuture<>();
+        CompletableFuture<Confirmation> firstRead = new CompletableFuture<>();
+        when(transport.send(any(), any(GetConfigurationRequest.class))).thenReturn(firstRead)
+                .thenReturn(CompletableFuture.completedFuture(
+                        configurationAnswer(Map.of("SupportedFeatureProfiles", "Core,LocalAuthListManagement"))));
+        when(transport.send(any(), eq(unrelated))).thenReturn(unrelatedAnswer);
+        handler.handleCommand(new org.openhab.core.thing.ChannelUID(CP_UID, "local-auth-list"),
+                new org.openhab.core.library.types.StringType("RFID-A"));
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(), any(GetConfigurationRequest.class));
+        handler.send(unrelated);
+        firstRead.complete(configurationAnswer(Map.of("SupportedFeatureProfiles", "Core,LocalAuthListManagement")));
+        verify(transport, timeout(3000)).send(any(), eq(unrelated));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        unrelatedAnswer.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+        verify(transport, after(500).times(1)).send(any(), argThat(OcppBootConfigTest::asksListVersion));
+    }
+
+    @Test
+    void aListChangedByHandIsStillSentAfterANewerBoot() {
+        chargerKeepingItsLocalList(0);
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        // Asked for once the boot configuration is through, so the charger is ready and its list support known.
+        verify(connector, timeout(3000)).requestStatus();
+        CompletableFuture<Confirmation> answer = new CompletableFuture<>();
+        when(transport.send(any(), argThat(OcppBootConfigTest::asksListVersion))).thenReturn(answer);
+        // The newer boot finds no list support, so only the change itself can bring the list.
+        when(transport.send(any(), any(GetConfigurationRequest.class)))
+                .thenReturn(CompletableFuture.completedFuture(configurationAnswer(Map.of())));
+        handler.handleCommand(new org.openhab.core.thing.ChannelUID(CP_UID, "local-auth-list"),
+                new org.openhab.core.library.types.StringType("RFID-A"));
+        verify(transport, timeout(3000)).send(any(), argThat(OcppBootConfigTest::asksListVersion));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        answer.complete(new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0));
+
+        verify(transport, timeout(3000)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+    }
+
+    @Test
+    void aListWithdrawnByANewerBootIsSentEvenWhenThatBootCannotReadTheConfiguration() {
+        chargerKeepingItsLocalList(0);
+        CompletableFuture<Confirmation> firstAnswer = new CompletableFuture<>();
+        when(transport.send(any(), argThat(OcppBootConfigTest::asksListVersion))).thenReturn(firstAnswer)
+                .thenReturn(CompletableFuture.completedFuture(
+                        new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0)));
+        handler.handleCommand(new org.openhab.core.thing.ChannelUID(CP_UID, "local-auth-list"),
+                new org.openhab.core.library.types.StringType("RFID-A"));
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        verify(transport, timeout(3000)).send(any(), argThat(OcppBootConfigTest::asksListVersion));
+        when(transport.send(any(), any(GetConfigurationRequest.class)))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("no answer")));
+
+        handler.onBootNotification(new BootNotificationRequest("vendor", "model"));
+        firstAnswer.complete(new eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionConfirmation(0));
+
+        verify(transport, timeout(3000)).send(any(), argThat(r -> sentList(r, "RFID-A")));
+    }
+
+    private static boolean asksListVersion(Request request) {
+        return request instanceof eu.chargetime.ocpp.model.localauthlist.GetLocalListVersionRequest;
+    }
+
     /** Supports a local list, holds {@code version}, and still reports the boot setting, so a reboot skips it. */
     private void chargerKeepingItsLocalList(int version) {
         when(transport.send(any(), any())).thenAnswer(invocation -> {
@@ -881,9 +1402,106 @@ class OcppBootConfigTest {
         return java.util.Arrays.equals(sentTags, tags);
     }
 
+    /** A round has asked for the connector statuses once its settings are recorded as applied. */
+    private static void awaitBootConfigRounds(OcppConnectorHandler connector, int rounds) {
+        verify(connector, timeout(3000).times(rounds)).requestStatus();
+    }
+
+    private OcppChargePointHandler.BootConfigRun unbooted() {
+        return new OcppChargePointHandler.BootConfigRun(session, 0);
+    }
+
     private static boolean isStatusTrigger(Request request) {
         return request instanceof eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequest trigger && trigger
                 .getRequestedMessage() == eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.StatusNotification;
+    }
+
+    private CompletableFuture<eu.chargetime.ocpp.model.Confirmation> holdTheQueue() {
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = new CompletableFuture<>();
+        ChangeConfigurationRequest first = new ChangeConfigurationRequest("First", "1");
+        when(transport.send(any(), eq(first))).thenReturn(inFlight);
+        handler.send(first);
+        verify(transport, timeout(3000)).send(any(), eq(first));
+        return inFlight;
+    }
+
+    private OcppConnectorHandler chargingConnector(int transactionId) throws InterruptedException {
+        OcppConnectorHandler connector = realConnector(1);
+        handler.onBootConfirmationSent(session);
+        awaitReady();
+        connector.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 0,
+                java.time.ZonedDateTime.parse("2026-12-27T10:00:00Z")), transactionId, connector.outlet());
+        return connector;
+    }
+
+    private void command(OcppConnectorHandler connector, org.openhab.core.library.types.OnOffType onOff) {
+        connector.handleCommand(new org.openhab.core.thing.ChannelUID(connector.getThing().getUID(), CHANNEL_CHARGING),
+                onOff);
+    }
+
+    private static Request aStopOf(int transactionId) {
+        return argThat(r -> r instanceof eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest stop
+                && stop.getTransactionId() == transactionId);
+    }
+
+    @Test
+    void aStopWaitingBehindAnotherRequestIsSent() throws InterruptedException {
+        OcppConnectorHandler connector = chargingConnector(7);
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
+        command(connector, org.openhab.core.library.types.OnOffType.OFF);
+        verify(transport, never()).send(any(), aStopOf(7));
+
+        inFlight.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), aStopOf(7));
+    }
+
+    @Test
+    void aStartWithdrawsAStopWaitingBehindAnotherRequest() throws InterruptedException {
+        OcppConnectorHandler connector = chargingConnector(7);
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
+        command(connector, org.openhab.core.library.types.OnOffType.OFF);
+        command(connector, org.openhab.core.library.types.OnOffType.ON);
+
+        inFlight.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(),
+                argThat(r -> r instanceof eu.chargetime.ocpp.model.core.RemoteStartTransactionRequest));
+        verify(transport, never()).send(any(), aStopOf(7));
+    }
+
+    @Test
+    void aRetriedStopPastItsDeadlineIsNotSentWhenItsTurnComes() throws InterruptedException {
+        OcppConnectorHandler connector = chargingConnector(7);
+        when(transport.send(any(), aStopOf(7))).thenReturn(CompletableFuture.failedFuture(new TimeoutException()));
+        command(connector, org.openhab.core.library.types.OnOffType.OFF);
+        verify(transport, timeout(3000)).send(any(), aStopOf(7));
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
+        connector.onChargePointReady();
+        connector.unansweredStopMillis = -1;
+        ChangeConfigurationRequest last = new ChangeConfigurationRequest("Last", "1");
+        handler.send(last);
+
+        inFlight.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), eq(last));
+        verify(transport).send(any(), aStopOf(7));
+    }
+
+    @Test
+    void aStopWhoseChargeEndedMeanwhileIsNotSent() throws InterruptedException {
+        OcppConnectorHandler connector = chargingConnector(7);
+        CompletableFuture<eu.chargetime.ocpp.model.Confirmation> inFlight = holdTheQueue();
+        command(connector, org.openhab.core.library.types.OnOffType.OFF);
+        connector.onTransactionStarted(new eu.chargetime.ocpp.model.core.StartTransactionRequest(1, "tag", 0,
+                java.time.ZonedDateTime.parse("2026-12-27T11:00:00Z")), 8, connector.outlet());
+        ChangeConfigurationRequest last = new ChangeConfigurationRequest("Last", "1");
+        handler.send(last);
+
+        inFlight.complete(new ChangeConfigurationConfirmation(ConfigurationStatus.Accepted));
+
+        verify(transport, timeout(3000)).send(any(), eq(last));
+        verify(transport, never()).send(any(), aStopOf(7));
     }
 
     private OcppConnectorHandler realConnector(int connectorId) {

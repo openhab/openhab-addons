@@ -30,6 +30,7 @@ import java.util.concurrent.TimeoutException;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.Test;
 
 import com.google.gson.JsonObject;
@@ -146,16 +147,51 @@ class TedeeCloudApiTest {
     }
 
     @Test
+    void listsAndDeletesPins() throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn(
+                "{\"result\":{\"listVersion\":3,\"pins\":[{\"id\":1,\"alias\":\"Cleaner\"},{\"id\":2,\"alias\":null}]}}");
+
+        assertEquals(List.of(new TedeePin(1, "Cleaner"), new TedeePin(2, "")), api.getPins(DEVICE_ID));
+
+        verify(client).newRequest("https://api.tedee.com/api/v37/my/lock/12345/pin");
+        verify(request).method(HttpMethod.GET);
+
+        when(response.getStatus()).thenReturn(204);
+
+        api.deletePin(DEVICE_ID, 7);
+
+        verify(client).newRequest("https://api.tedee.com/api/v37/my/lock/12345/pin/7");
+        verify(request).method(HttpMethod.DELETE);
+
+        when(response.getStatus()).thenReturn(404);
+        TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.deletePin(DEVICE_ID, 7));
+        assertEquals(404, failure.getStatus());
+    }
+
+    @Test
     void createPinUsesCloudPinEndpoint()
             throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(response);
         when(response.getStatus()).thenReturn(201);
+        when(response.getContentAsString()).thenReturn("{\"result\":{\"id\":3}}");
 
         JsonObject pin = new JsonObject();
         pin.addProperty("pin", "827364");
         api.createPin(DEVICE_ID, pin);
 
         verify(client).newRequest("https://api.tedee.com/api/v37/my/lock/12345/pin");
+
+        when(response.getContentAsString()).thenReturn("{\"result\":null}");
+        assertThrows(TedeeApiException.class, () -> api.createPin(DEVICE_ID, pin));
+
+        when(response.getStatus()).thenReturn(428);
+        when(response.getReason()).thenReturn("Precondition Required");
+        TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.createPin(DEVICE_ID, pin));
+        assertEquals("Tedee Cloud HTTP 428 Precondition Required: the lock is disconnected or not set up for PINs; "
+                + "check that a keypad is paired with the lock", failure.getMessage());
     }
 }

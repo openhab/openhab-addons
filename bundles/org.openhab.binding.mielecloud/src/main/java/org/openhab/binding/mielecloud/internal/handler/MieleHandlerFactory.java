@@ -14,6 +14,8 @@ package org.openhab.binding.mielecloud.internal.handler;
 
 import static org.openhab.binding.mielecloud.internal.MieleCloudBindingConstants.*;
 
+import java.math.BigDecimal;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.function.Function;
@@ -25,6 +27,7 @@ import org.openhab.binding.mielecloud.internal.webservice.DefaultMieleWebservice
 import org.openhab.binding.mielecloud.internal.webservice.MieleWebservice;
 import org.openhab.binding.mielecloud.internal.webservice.MieleWebserviceConfiguration;
 import org.openhab.binding.mielecloud.internal.webservice.MieleWebserviceFactory;
+import org.openhab.binding.mielecloud.internal.webservice.RequestBudget;
 import org.openhab.binding.mielecloud.internal.webservice.language.CombiningLanguageProvider;
 import org.openhab.binding.mielecloud.internal.webservice.language.OpenHabLanguageProvider;
 import org.openhab.core.i18n.LocaleProvider;
@@ -37,13 +40,17 @@ import org.openhab.core.thing.binding.ThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerFactory;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Factory producing the {@link ThingHandler}s for all things supported by this binding.
  *
  * @author Roland Edelhoff - Initial contribution
  * @author Björn Lange - Added language provider, added support for multiple bridges
+ * @author Lukas Brinias - Add request budget configuration
  */
 @NonNullByDefault
 @Component(service = ThingHandlerFactory.class, configurationPid = "binding.mielecloud")
@@ -54,18 +61,48 @@ public class MieleHandlerFactory extends BaseThingHandlerFactory {
             THING_TYPE_DISHWASHER, THING_TYPE_HOOD, THING_TYPE_DISH_WARMER, THING_TYPE_ROBOTIC_VACUUM_CLEANER,
             THING_TYPE_HOB_WITH_VAPOR_EXTRACTION);
 
+    private final Logger logger = LoggerFactory.getLogger(MieleHandlerFactory.class);
+
     private final HttpClientFactory httpClientFactory;
     private final OAuthTokenRefresher tokenRefresher;
     private final LocaleProvider localeProvider;
 
     private final MieleWebserviceFactory webserviceFactory = new DefaultMieleWebserviceFactory();
 
+    /**
+     * The cloud counts requests per public IP address, so all bridges share this one budget.
+     */
+    private final RequestBudget requestBudget = new RequestBudget(RequestBudget.DEFAULT_REQUESTS_PER_MINUTE);
+
     @Activate
     public MieleHandlerFactory(@Reference HttpClientFactory httpClientFactory,
-            @Reference OAuthTokenRefresher tokenRefresher, @Reference LocaleProvider localeProvider) {
+            @Reference OAuthTokenRefresher tokenRefresher, @Reference LocaleProvider localeProvider,
+            Map<String, Object> config) {
         this.httpClientFactory = httpClientFactory;
         this.tokenRefresher = tokenRefresher;
         this.localeProvider = localeProvider;
+        applyConfiguration(config);
+    }
+
+    @Modified
+    protected void modified(Map<String, Object> config) {
+        applyConfiguration(config);
+    }
+
+    private void applyConfiguration(Map<String, Object> config) {
+        int requestsPerMinute = RequestBudget.DEFAULT_REQUESTS_PER_MINUTE;
+        Object configured = config.get(CONFIG_PARAM_REQUESTS_PER_MINUTE);
+        if (configured != null) {
+            try {
+                requestsPerMinute = new BigDecimal(configured.toString()).intValue();
+            } catch (NumberFormatException e) {
+                logger.warn("Ignoring invalid value '{}' of {}, using {}.", configured,
+                        CONFIG_PARAM_REQUESTS_PER_MINUTE, requestsPerMinute);
+            }
+        }
+        requestBudget.setLimit(requestsPerMinute);
+        logger.debug("The binding sends at most {} REST requests per minute to the Miele cloud.",
+                requestBudget.getLimit());
     }
 
     @Override
@@ -115,7 +152,8 @@ public class MieleHandlerFactory extends BaseThingHandlerFactory {
         Function<ScheduledExecutorService, MieleWebservice> webserviceFactoryFunction = scheduler -> webserviceFactory
                 .create(MieleWebserviceConfiguration.builder().withHttpClientFactory(httpClientFactory)
                         .withLanguageProvider(languageProvider).withTokenRefresher(tokenRefresher)
-                        .withServiceHandle(thing.getUID().getAsString()).withScheduler(scheduler).build());
+                        .withServiceHandle(thing.getUID().getAsString()).withScheduler(scheduler)
+                        .withRequestBudget(requestBudget).build());
 
         return new MieleBridgeHandler((Bridge) thing, webserviceFactoryFunction, tokenRefresher, languageProvider);
     }

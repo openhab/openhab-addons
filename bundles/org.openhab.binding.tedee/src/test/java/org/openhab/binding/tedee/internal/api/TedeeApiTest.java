@@ -14,6 +14,7 @@
 package org.openhab.binding.tedee.internal.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.RETURNS_SELF;
@@ -26,6 +27,8 @@ import static org.mockito.Mockito.when;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -112,6 +115,7 @@ class TedeeApiTest {
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(response);
         when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn("{\"id\":3}");
 
         JsonObject pin = new JsonObject();
         pin.addProperty("pin", "827364");
@@ -131,6 +135,75 @@ class TedeeApiTest {
         expected.addProperty("alias", "");
         expected.addProperty("weekdays", 127);
         assertEquals(expected, body);
+
+        for (String content : List.of("", "{}", "{\"id\":null}")) {
+            when(response.getContentAsString()).thenReturn(content);
+            assertThrows(TedeeApiException.class, () -> api.createPin(DEVICE_ID, pin), content);
+        }
+    }
+
+    @Test
+    void listsAndDeletesPins() throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+        when(response.getContentAsString()).thenReturn(
+                "{\"listVersion\":3,\"pins\":[{\"id\":1,\"alias\":\"Cleaner\"},{\"id\":2,\"alias\":null}]}");
+
+        assertEquals(List.of(new TedeePin(1, "Cleaner"), new TedeePin(2, "")), api.getPins(DEVICE_ID));
+
+        verify(client).newRequest("http://192.0.2.10:80/v1.0/lock/12345/pin");
+        verify(request).method(HttpMethod.GET);
+        verify(request).timeout(60, TimeUnit.SECONDS);
+
+        when(response.getStatus()).thenReturn(204);
+
+        api.deletePin(DEVICE_ID, 7);
+
+        verify(client).newRequest("http://192.0.2.10:80/v1.0/lock/12345/pin/7");
+        verify(request).method(HttpMethod.DELETE);
+
+        when(response.getStatus()).thenReturn(404);
+        TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.deletePin(DEVICE_ID, 7));
+        assertEquals(404, failure.getStatus());
+    }
+
+    @Test
+    void reportsWhyTheLockRefusedARequest() throws InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(406);
+        when(response.getReason()).thenReturn("Not Acceptable");
+
+        Map.of("{\"error-code\":7,\"error-description\":\"BLE API error\"}", "the lock reported NO_PERMISSION (code 7)",
+                "{\"error-code\":8}",
+                "the lock reported NOT_CONFIGURED (code 8); check that a keypad is paired with the lock",
+                "{\"error-code\":99}", "the lock reported unknown error (code 99)",
+                "{\"error-description\":\"Invalid BLE response\"}", "the lock gave no reason", //
+                "", "the lock gave no reason").forEach((content, reason) -> {
+                    when(response.getContentAsString()).thenReturn(content);
+                    TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.getPins(DEVICE_ID));
+                    assertEquals("Tedee HTTP 406 Not Acceptable: " + reason, failure.getMessage());
+                });
+
+        // For a lock operation, the same code means that the pull spring is disabled.
+        when(response.getContentAsString()).thenReturn("{\"error-code\":8}");
+        TedeeApiException failure = assertThrows(TedeeApiException.class, () -> api.pull(DEVICE_ID));
+        assertEquals("Tedee HTTP 406 Not Acceptable: the lock reported NOT_CONFIGURED (code 8)", failure.getMessage());
+    }
+
+    @Test
+    void getPinsRejectsMalformedList() throws InterruptedException, ExecutionException, TimeoutException {
+        when(client.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenReturn(response);
+        when(response.getStatus()).thenReturn(200);
+
+        for (String content : List.of("", "[]", "<html>", "{}", "{\"pins\":null}",
+                "{\"pins\":[{\"id\":1},{\"alias\":\"Guest\"}]}", "{\"pins\":[null]}")) {
+            when(response.getContentAsString()).thenReturn(content);
+
+            assertThrows(TedeeApiException.class, () -> api.getPins(DEVICE_ID), content);
+        }
     }
 
     @Test
@@ -151,16 +224,16 @@ class TedeeApiTest {
                 .getAsJsonObject();
         JsonObject header = callback.getAsJsonArray("headers").get(0).getAsJsonObject();
 
-        assertEquals(TedeeBindingConstants.WEBHOOK_SECRET_HEADER, header.get("header_name").getAsString());
-        assertEquals("secret", header.get("header_value").getAsString());
+        assertEquals(expectedSecretHeader(), header);
         assertTrue(callback.get("headers").isJsonArray());
         verify(request).timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         assertTrue(String.valueOf(content.getContentType()).startsWith("application/json"));
     }
 
     @Test
-    void updateCallbackUsesPutAndTimeout()
-            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException {
+    @SuppressWarnings("null")
+    void updateCallbackUsesPutAndIncludesWebhookSecretHeader()
+            throws TedeeApiException, InterruptedException, ExecutionException, TimeoutException, IOException {
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(response);
         when(response.getStatus()).thenReturn(204);
@@ -170,6 +243,22 @@ class TedeeApiTest {
         verify(client).newRequest("http://192.0.2.10:80/v1.0/callback/1");
         verify(request).method(HttpMethod.PUT);
         verify(request).timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request).body(contentCaptor.capture());
+        JsonObject callback = JsonParser
+                .parseString(Content.Source.asString(contentCaptor.getValue(), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        assertEquals("http://192.0.2.20:8080/tedee/webhook", callback.get("url").getAsString());
+        assertEquals("POST", callback.get("method").getAsString());
+        assertEquals(1, callback.getAsJsonArray("headers").size());
+        assertEquals(expectedSecretHeader(), callback.getAsJsonArray("headers").get(0));
+    }
+
+    private static JsonObject expectedSecretHeader() {
+        JsonObject header = new JsonObject();
+        header.addProperty(TedeeBindingConstants.WEBHOOK_SECRET_HEADER, "secret");
+        return header;
     }
 
     @SuppressWarnings("unchecked")

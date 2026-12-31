@@ -30,6 +30,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -82,6 +83,7 @@ import com.google.gson.JsonSyntaxException;
  * with the Zoneminder server.
  *
  * @author Mark Hilbush - Initial contribution
+ * @author Zachary Christiansen - Preserve monitor cache on failed refresh
  */
 @NonNullByDefault
 public class ZmBridgeHandler extends BaseBridgeHandler {
@@ -104,7 +106,9 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
 
     private @Nullable Future<?> refreshMonitorsJob;
 
-    private List<Monitor> savedMonitors = new ArrayList<>();
+    private volatile ZmMonitorCache.State monitorState = ZmMonitorCache.State.unloaded();
+    private final AtomicInteger configGeneration = new AtomicInteger();
+    private final ZmPendingMonitorSelection pendingMonitorSelections = new ZmPendingMonitorSelection();
 
     private String host = "";
     private boolean useSSL;
@@ -134,6 +138,8 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
 
     @Override
     public void initialize() {
+        resetRuntimeState();
+        cancelRefreshJob();
         ZmBridgeConfig config = getConfigAs(ZmBridgeConfig.class);
 
         Integer value;
@@ -153,9 +159,10 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
         portNumber = config.portNumber != null ? Integer.toString(config.portNumber) : null;
         urlPath = "/".equals(config.urlPath) ? "" : config.urlPath;
 
-        // If user and password are configured, then use Zoneminder authentication
         if (config.user != null && config.pass != null) {
             zmAuth = new ZmAuth(this, config.user, config.pass);
+        } else {
+            zmAuth = new ZmAuth(this);
         }
         if (isHostValid()) {
             updateStatus(ThingStatus.ONLINE);
@@ -165,7 +172,14 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
 
     @Override
     public void dispose() {
+        resetRuntimeState();
         cancelRefreshJob();
+    }
+
+    private void resetRuntimeState() {
+        configGeneration.incrementAndGet();
+        monitorState = ZmMonitorCache.State.unloaded();
+        pendingMonitorSelections.clear();
     }
 
     @Override
@@ -201,16 +215,25 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
 
     private void handleMonitorIdCommand(Command command, String monitorIdChannelId, String urlChannelId, String type) {
         if (command instanceof RefreshType || command == OnOffType.OFF) {
+            pendingMonitorSelections.forget(urlChannelId);
             updateState(monitorIdChannelId, UnDefType.UNDEF);
             updateState(urlChannelId, UnDefType.UNDEF);
-        } else if (command instanceof StringType) {
-            String id = command.toString();
-            if (isMonitorIdValid(id)) {
-                updateState(urlChannelId, new StringType(buildStreamUrl(id, type)));
-            } else {
+        } else if (command instanceof StringType stringCommand) {
+            String id = stringCommand.toString();
+            if (!ZmMonitorCache.isUsableMonitorId(monitorState, id)) {
+                pendingMonitorSelections.forget(urlChannelId);
                 updateState(monitorIdChannelId, UnDefType.UNDEF);
                 updateState(urlChannelId, UnDefType.UNDEF);
+                return;
             }
+            if (!zmAuth.hasCachedAuthorization()) {
+                pendingMonitorSelections
+                        .remember(new ZmPendingMonitorSelection.Request(monitorIdChannelId, urlChannelId, type, id));
+                logger.debug("Bridge: Not authorized; remembering stream URL update for monitor {}", id);
+                return;
+            }
+            pendingMonitorSelections.forget(urlChannelId);
+            updateState(urlChannelId, new StringType(buildStreamUrl(id, type)));
         }
     }
 
@@ -238,7 +261,7 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
     }
 
     public List<Monitor> getSavedMonitors() {
-        return savedMonitors;
+        return monitorState.monitors();
     }
 
     public Gson getGson() {
@@ -311,48 +334,56 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
     }
 
     @SuppressWarnings("null")
-    private synchronized List<Monitor> getMonitors() {
-        List<Monitor> monitorList = new ArrayList<>();
-        if (!zmAuth.isAuthorized()) {
-            return monitorList;
+    private synchronized @Nullable List<Monitor> getMonitors(int generation) {
+        if (generation != configGeneration.get() || !zmAuth.isAuthorized()) {
+            return null;
         }
         try {
             String response = executeGet(buildUrl("/api/monitors.json"));
-            MonitorsDTO monitorsDTO = GSON.fromJson(response, MonitorsDTO.class);
-            if (monitorsDTO != null && monitorsDTO.monitorItems != null) {
-                List<StateOption> options = new ArrayList<>();
-                for (MonitorItemDTO monitorItemDTO : monitorsDTO.monitorItems) {
-                    MonitorDTO monitorDTO = monitorItemDTO.monitor;
-                    MonitorStatusDTO monitorStatusDTO = monitorItemDTO.monitorStatus;
-                    if (monitorDTO != null && monitorStatusDTO != null) {
-                        Monitor monitor = new Monitor(monitorDTO.id, monitorDTO.name, monitorDTO.function,
-                                monitorDTO.enabled, monitorStatusDTO.status);
-                        extractEventCounts(monitor, monitorItemDTO);
-                        monitor.setImageUrl(buildStreamUrl(monitorDTO.id, STREAM_IMAGE));
-                        monitor.setVideoUrl(buildStreamUrl(monitorDTO.id, STREAM_VIDEO));
-                        monitorList.add(monitor);
-                        options.add(new StateOption(monitorDTO.id, "Monitor " + monitorDTO.id));
-                    }
-                }
-                // Update state options
-                stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_IMAGE_MONITOR_ID),
-                        options);
-                stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_VIDEO_MONITOR_ID),
-                        options);
-                // Only update alarm and event info for monitors whose handlers are initialized
-                Set<String> ids = monitorHandlers.keySet();
-                for (Monitor m : monitorList) {
-                    if (ids.contains(m.getId())) {
-                        m.setState(getState(m.getId()));
-                        m.setLastEvent(getLastEvent(m.getId()));
-                    }
-                }
-                updateRunStates();
+            if (response == null || generation != configGeneration.get()) {
+                return null;
             }
+            MonitorsDTO monitorsDTO = GSON.fromJson(response, MonitorsDTO.class);
+            if (monitorsDTO == null || monitorsDTO.monitorItems == null) {
+                return null;
+            }
+            List<Monitor> monitorList = new ArrayList<>();
+            List<StateOption> options = new ArrayList<>();
+            for (MonitorItemDTO monitorItemDTO : monitorsDTO.monitorItems) {
+                MonitorDTO monitorDTO = monitorItemDTO.monitor;
+                MonitorStatusDTO monitorStatusDTO = monitorItemDTO.monitorStatus;
+                if (monitorDTO != null && monitorStatusDTO != null) {
+                    Monitor monitor = new Monitor(monitorDTO.id, monitorDTO.name, monitorDTO.function,
+                            monitorDTO.enabled, monitorStatusDTO.status);
+                    extractEventCounts(monitor, monitorItemDTO);
+                    monitor.setImageUrl(buildStreamUrl(monitorDTO.id, STREAM_IMAGE));
+                    monitor.setVideoUrl(buildStreamUrl(monitorDTO.id, STREAM_VIDEO));
+                    monitorList.add(monitor);
+                    options.add(new StateOption(monitorDTO.id, "Monitor " + monitorDTO.id));
+                }
+            }
+            if (generation != configGeneration.get()) {
+                return null;
+            }
+            // Update state options
+            stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_IMAGE_MONITOR_ID),
+                    options);
+            stateDescriptionProvider.setStateOptions(new ChannelUID(getThing().getUID(), CHANNEL_VIDEO_MONITOR_ID),
+                    options);
+            // Only update alarm and event info for monitors whose handlers are initialized
+            Set<String> ids = monitorHandlers.keySet();
+            for (Monitor m : monitorList) {
+                if (ids.contains(m.getId())) {
+                    m.setState(getState(m.getId()));
+                    m.setLastEvent(getLastEvent(m.getId()));
+                }
+            }
+            updateRunStates();
+            return monitorList;
         } catch (JsonSyntaxException e) {
             logger.debug("Bridge: JsonSyntaxException: {}", e.getMessage(), e);
         }
-        return monitorList;
+        return null;
     }
 
     private void extractEventCounts(Monitor monitor, MonitorItemDTO monitorItemDTO) {
@@ -544,10 +575,6 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
         return sb;
     }
 
-    private boolean isMonitorIdValid(String id) {
-        return savedMonitors.stream().filter(monitor -> id.equals(monitor.getId())).findAny().isPresent();
-    }
-
     private boolean isHostValid() {
         logger.debug("Bridge: Checking for valid Zoneminder host: {}", host);
         VersionDTO version = getVersion();
@@ -618,15 +645,52 @@ public class ZmBridgeHandler extends BaseBridgeHandler {
         return false;
     }
 
-    @SuppressWarnings("null")
     private void refreshMonitors() {
-        List<Monitor> monitors = getMonitors();
-        savedMonitors = monitors;
-        for (Monitor monitor : monitors) {
+        int generation = configGeneration.get();
+        @Nullable
+        List<Monitor> monitors = getMonitors(generation);
+        if (generation != configGeneration.get()) {
+            logger.debug("Bridge: Discarding stale monitor refresh after configuration change");
+            return;
+        }
+        ZmMonitorCache.State previous = monitorState;
+        monitorState = ZmMonitorCache.applyRefresh(previous, monitors);
+        if (monitors == null) {
+            logger.debug("Bridge: Monitor refresh failed, keeping last known list of {} monitors",
+                    previous.monitors().size());
+            return;
+        }
+        if (monitors.isEmpty()) {
+            logger.debug("Bridge: Monitor refresh returned an empty monitor list");
+            updateState(CHANNEL_IMAGE_URL, UnDefType.UNDEF);
+            updateState(CHANNEL_VIDEO_URL, UnDefType.UNDEF);
+            pendingMonitorSelections.clear();
+            return;
+        }
+        applyPendingMonitorSelections();
+        for (Monitor monitor : monitorState.monitors()) {
             ZmMonitorHandler handler = monitorHandlers.get(monitor.getId());
             if (handler != null) {
                 handler.updateStatus(monitor);
             }
+        }
+    }
+
+    private void applyPendingMonitorSelections() {
+        if (!zmAuth.hasCachedAuthorization()) {
+            return;
+        }
+        ZmMonitorCache.State state = monitorState;
+        for (ZmPendingMonitorSelection.Resolution resolution : ZmPendingMonitorSelection.resolve(state,
+                pendingMonitorSelections.snapshot())) {
+            ZmPendingMonitorSelection.Request request = resolution.request();
+            if (!resolution.usable()) {
+                updateState(request.monitorIdChannelId(), UnDefType.UNDEF);
+                updateState(request.urlChannelId(), UnDefType.UNDEF);
+            } else {
+                updateState(request.urlChannelId(), new StringType(buildStreamUrl(request.id(), request.type())));
+            }
+            pendingMonitorSelections.forget(request.urlChannelId());
         }
     }
 

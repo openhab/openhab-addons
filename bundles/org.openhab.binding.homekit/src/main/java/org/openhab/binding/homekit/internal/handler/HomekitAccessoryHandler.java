@@ -42,6 +42,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
+import java.util.stream.Collectors;
 
 import javax.measure.Unit;
 import javax.measure.format.MeasurementParseException;
@@ -111,6 +112,7 @@ import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
+import org.openhab.core.thing.type.ChannelGroupDefinition;
 import org.openhab.core.thing.type.ChannelGroupType;
 import org.openhab.core.thing.type.ChannelGroupTypeRegistry;
 import org.openhab.core.thing.type.ChannelType;
@@ -431,6 +433,15 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
+     * Returns the name the accessory gave to the service of a channel group, or null if it has none, in which case
+     * the group label is just the service type.
+     */
+    private static @Nullable String getServiceName(ChannelGroupDefinition groupDef, ChannelGroupType channelGroupType) {
+        String label = groupDef.getLabel();
+        return label == null || label.isBlank() || label.equals(channelGroupType.getLabel()) ? null : label;
+    }
+
+    /**
      * Creates channels for the accessory based on its services and characteristics.
      * Only parses the one relevant accessory in the list, as each handler is for a single accessory.
      * Iterates through that accessory's services and characteristics to create appropriate channels.
@@ -458,7 +469,13 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
 
         // create the channels
         Map<String, Channel> uniqueChannelsMap = new HashMap<>(); // use map to prevent duplicate Channel ID
-        accessory.getChannelGroupDefinitions(thing.getUID(), typeProvider, i18nProvider, bundle).forEach(groupDef -> {
+        List<ChannelGroupDefinition> groupDefs = accessory.getChannelGroupDefinitions(thing.getUID(), typeProvider,
+                i18nProvider, bundle);
+        // services of the same type (e.g. the zones of a presence sensor) end up in the same channel group,
+        // so their channels can only be told apart by the name of their service
+        Map<String, Long> groupIdCounts = groupDefs.stream()
+                .collect(Collectors.groupingBy(ChannelGroupDefinition::getId, Collectors.counting()));
+        groupDefs.forEach(groupDef -> {
             logger.trace("{} ChannelGroupDefinition id:{}, typeUID:{}, label:{}, description:{}", thing.getUID(),
                     groupDef.getId(), groupDef.getTypeUID(), groupDef.getLabel(), groupDef.getDescription());
 
@@ -499,7 +516,12 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
                                     .withAutoUpdatePolicy(channelType.getAutoUpdatePolicy())
                                     .withDefaultTags(channelType.getTags()).withKind(channelType.getKind())
                                     .withProperties(chanDef.getProperties()).withType(channelType.getUID());
-                            Optional.ofNullable(chanDef.getLabel()).ifPresent(builder::withLabel);
+                            String serviceName = groupIdCounts.getOrDefault(groupDef.getId(), 1L) > 1
+                                    ? getServiceName(groupDef, channelGroupType)
+                                    : null;
+                            Optional.ofNullable(chanDef.getLabel())
+                                    .map(label -> serviceName == null ? label : serviceName + " " + label)
+                                    .ifPresent(builder::withLabel);
                             Optional.ofNullable(chanDef.getDescription()).ifPresent(builder::withDescription);
                             Channel channel = builder.build();
                             uniqueChannelsMap.put(channelId, channel);
@@ -614,6 +636,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             }
             return;
         }
+        int generation = sessionGeneration();
         try {
             if (command instanceof StopMoveType stopMoveType && StopMoveType.STOP == stopMoveType) {
                 StopMoveLink stopMoveLink = stopMoveLinks.get(channelUID);
@@ -660,7 +683,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt(); // shutting down; restore interrupt flag but otherwise do nothing
         } catch (Exception e) {
-            onCommunicationError(e, I18N_SUFFIX_ERROR_SENDING_COMMAND);
+            onCommunicationError(e, I18N_SUFFIX_ERROR_SENDING_COMMAND, generation);
         }
     }
 
@@ -856,6 +879,12 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             @Nullable String legacyOwnerRecord, Map<String, Channel> channels) {
         Map<String, Channel> channelsByIid = mapChannelsByIid(channels);
         Long legacyOwner = legacyHsbOwner(legacyOwnerRecord, lightModelsByService);
+        // like the characteristic channels of repeated services, the combined HSB channels of several lights can
+        // only be told apart by the name of their service
+        String colorLabel = lightModelsByService.size() > 1 && channelTypeRegistry.getChannelType(
+                DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR) instanceof ChannelType colorType
+                        ? colorType.getLabel()
+                        : null;
         List<LightModelInstance> instances = new ArrayList<>();
         for (Service service : accessory.services) {
             if (!(service.iid instanceof Long serviceIid)
@@ -873,9 +902,14 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
             String hsbChannelId = serviceIid.equals(legacyOwner) ? LEGACY_HSB_CHANNEL_ID
                     : LEGACY_HSB_CHANNEL_ID + "-" + serviceIid;
             ChannelUID uid = new ChannelUID(thing.getUID(), hsbChannelId);
-            Channel hsbChannel = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
+            ChannelBuilder hsbBuilder = ChannelBuilder.create(uid, CoreItemFactory.COLOR)
                     .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR)
-                    .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR).build();
+                    .withType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR);
+            // a service without a name of its own keeps the plain label, as its type does not tell the lights apart
+            if (colorLabel != null && service.getName() instanceof String serviceName) {
+                hsbBuilder.withLabel(serviceName + " " + colorLabel);
+            }
+            Channel hsbChannel = hsbBuilder.build();
             channels.put(uid.getId(), hsbChannel); // add to channels map
             logChannelInformation(hsbChannel);
             instances.add(new LightModelInstance(lightModel, uid, List.copyOf(links)));
@@ -1784,12 +1818,27 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
     }
 
     /**
-     * Returns the camera's IP address; a bridged accessory has none of its own, so it uses the bridge's.
+     * Returns the camera's IP address: that of the current connection, which a bridged accessory shares with its
+     * bridge. The address may be found via mDNS rather than configured, so the configuration is only a fallback.
      */
     private @Nullable String remoteIpAddress() {
+        String connected = connectedIpAddress();
+        if (connected != null) {
+            return connected;
+        }
         Configuration config = isBridgedAccessory && getBridge() instanceof Bridge bridge ? bridge.getConfiguration()
                 : getConfig();
-        return config.get(CONFIG_IP_ADDRESS) instanceof String ip ? ip : null;
+        return config.get(CONFIG_IP_ADDRESS) instanceof String ip && !ip.isBlank() ? ip : null;
+    }
+
+    /**
+     * Returns the camera's address for a new media session. go2rtc keeps running when the binding reconnects to the
+     * camera at another address, so the address of the current connection is used, and the one go2rtc was started
+     * with only if there is no connection.
+     */
+    private String cameraSessionAddress(Go2RtcEndpoint endpoint) {
+        String current = remoteIpAddress();
+        return current != null ? current : endpoint.remoteAddress();
     }
 
     /**
@@ -2133,7 +2182,7 @@ public class HomekitAccessoryHandler extends HomekitBaseAccessoryHandler
 
             if (action == Go2RtcDemand.Action.OPEN) {
                 try {
-                    openCameraSession(pump, endpoint.remoteAddress());
+                    openCameraSession(pump, cameraSessionAddress(endpoint));
                 } catch (Exception e) {
                     synchronized (this) {
                         go2rtcDemand.openFailed(Instant.now());

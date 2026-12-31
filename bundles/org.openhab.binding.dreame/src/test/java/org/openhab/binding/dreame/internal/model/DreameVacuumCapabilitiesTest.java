@@ -82,6 +82,8 @@ class DreameVacuumCapabilitiesTest {
         assertFalse(DreameVacuumCapabilities.usesReversedCleaningMode(olderMova, false));
         assertTrue(DreameVacuumCapabilities.usesNewStateSchema(movaV50));
         assertTrue(DreameVacuumCapabilities.usesReversedCleaningMode(movaV50, false));
+        assertFalse(DreameVacuumCapabilities.supportsMoppingAfterSweeping(olderMova));
+        assertTrue(DreameVacuumCapabilities.supportsMoppingAfterSweeping(movaV50));
     }
 
     private static DreameDevice device(String model, String version) {

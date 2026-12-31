@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Update existing playlist user dto. Fields set to &#x60;null&#x60; will not be updated and keep their current values.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class UpdatePlaylistUserDto {
     public static final String JSON_PROPERTY_CAN_EDIT = "CanEdit";
     private @org.eclipse.jdt.annotation.Nullable Boolean canEdit;
@@ -118,13 +118,8 @@ public class UpdatePlaylistUserDto {
 
         // add `CanEdit` to the URL query string
         if (getCanEdit() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sCanEdit%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getCanEdit()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sCanEdit%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getCanEdit()))));
         }
 
         return joiner.toString();

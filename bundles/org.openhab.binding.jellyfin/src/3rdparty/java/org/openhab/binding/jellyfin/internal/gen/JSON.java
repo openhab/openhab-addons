@@ -21,23 +21,25 @@ import java.util.Set;
 import org.openhab.binding.jellyfin.internal.gen.current.model.*;
 
 import com.fasterxml.jackson.annotation.*;
-import com.fasterxml.jackson.databind.*;
-import com.fasterxml.jackson.databind.json.JsonMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+import tools.jackson.databind.*;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.cfg.EnumFeature;
+import tools.jackson.databind.json.JsonMapper;
+
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class JSON {
     private ObjectMapper mapper;
 
     public JSON() {
-        mapper = JsonMapper.builder().serializationInclusion(JsonInclude.Include.NON_NULL)
+        JsonMapper.Builder jsonMapperBuilder = JsonMapper.builder()
+                .changeDefaultPropertyInclusion(v -> v.withValueInclusion(JsonInclude.Include.NON_NULL))
                 .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
                 .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
                 .enable(DeserializationFeature.FAIL_ON_INVALID_SUBTYPE)
-                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS)
-                .enable(SerializationFeature.WRITE_ENUMS_USING_TO_STRING)
-                .enable(DeserializationFeature.READ_ENUMS_USING_TO_STRING).defaultDateFormat(new RFC3339DateFormat())
-                .addModule(new JavaTimeModule()).build();
+                .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).enable(EnumFeature.WRITE_ENUMS_USING_TO_STRING)
+                .enable(EnumFeature.READ_ENUMS_USING_TO_STRING).defaultDateFormat(new RFC3339DateFormat());
+        mapper = jsonMapperBuilder.build();
     }
 
     /**
@@ -46,7 +48,7 @@ public class JSON {
      * @param dateFormat Date format
      */
     public void setDateFormat(DateFormat dateFormat) {
-        mapper.setDateFormat(dateFormat);
+        mapper = ((JsonMapper) mapper).rebuild().defaultDateFormat(dateFormat).build();
     }
 
     /**
@@ -78,7 +80,7 @@ public class JSON {
     /**
      * Helper class to register the discriminator mappings.
      */
-    @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+    @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
     private static class ClassDiscriminatorMapping {
         // The model class name.
         Class<?> modelClass;
@@ -110,7 +112,7 @@ public class JSON {
                 // Get the value of the discriminator property, if present in the input payload.
                 node = node.get(discriminatorName);
                 if (node != null && node.isValueNode()) {
-                    String discrValue = node.asText();
+                    String discrValue = node.asString();
                     if (discrValue != null) {
                         return discrValue;
                     }

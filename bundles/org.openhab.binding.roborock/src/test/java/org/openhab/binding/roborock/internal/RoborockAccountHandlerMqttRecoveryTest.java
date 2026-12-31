@@ -39,6 +39,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
+import org.openhab.binding.roborock.internal.api.GetUrlByEmail;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.storage.Storage;
@@ -48,6 +49,8 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+
+import com.google.gson.Gson;
 
 /**
  * Tests MQTT connection failure, recovery, and cancellation without network access.
@@ -337,6 +340,24 @@ class RoborockAccountHandlerMqttRecoveryTest {
         retry.getValue().run();
         assertEquals(3, clients.constructed().size());
         verifyStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    @Test
+    void loginCodeIsRequestedWhenApiReturnsNullCountry() throws Exception {
+        when(storage.get("token")).thenReturn(null);
+        when(storage.get("rriot")).thenReturn(null);
+        GetUrlByEmail response = new Gson().fromJson("""
+                {"code":200,"msg":"success",
+                 "data":{"url":"https://api.example.invalid","country":null,"countrycode":null}}
+                """, GetUrlByEmail.class);
+
+        handler.initialize();
+        RoborockWebTargets targets = webTargets.constructed().getFirst();
+        when(targets.getUrlByEmail("test@example.invalid")).thenReturn(response);
+        submitted.remove().run();
+
+        verify(targets).requestCode("https://api.example.invalid", "test@example.invalid");
+        verifyStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR);
     }
 
     private void initializeAndConnect() {

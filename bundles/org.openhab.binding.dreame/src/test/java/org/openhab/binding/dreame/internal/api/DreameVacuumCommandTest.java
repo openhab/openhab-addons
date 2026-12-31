@@ -59,12 +59,138 @@ class DreameVacuumCommandTest {
                 response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0}]}}")).when(f.request)
                 .send();
 
-        f.client.getVacuumProperties(device("dreame.vacuum.r9445d"), channel -> false, () -> true);
         f.client.setVacuumSetting(device("dreame.vacuum.r9445d"), DreameVacuumSetting.CLEANING_MODE, 0, () -> true);
 
         var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
                 .getAsJsonArray("params").get(0).getAsJsonObject();
         assertEquals(5122, property.get("value").getAsInt());
+    }
+
+    @Test
+    void sendsMoppingAfterSweepingForSupportingModel() throws Exception {
+        Fixture f = new Fixture();
+        List<String> bodies = new ArrayList<>();
+        doAnswer(invocation -> {
+            Request.Content content = invocation.getArgument(0);
+            bodies.add(Content.Source.asString(content, StandardCharsets.UTF_8));
+            return f.request;
+        }).when(f.request).body(any(Request.Content.class));
+        doReturn(response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":5120}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0}]}}")).when(f.request)
+                .send();
+        DreameDevice device = device("dreame.vacuum.r2538a");
+
+        f.client.setVacuumSetting(device, DreameVacuumSetting.CLEANING_MODE, 3, () -> true);
+
+        var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
+                .getAsJsonArray("params").get(0).getAsJsonObject();
+        assertEquals(5123, property.get("value").getAsInt());
+    }
+
+    @Test
+    void rejectsMoppingAfterSweepingForNonLiftingModel() throws Exception {
+        Fixture f = new Fixture();
+
+        assertThrows(DreameCloudException.class, () -> f.client.setVacuumSetting(device("dreame.vacuum.p2008"),
+                DreameVacuumSetting.CLEANING_MODE, 3, () -> true));
+        verify(f.request, never()).send();
+    }
+
+    @Test
+    void rejectsMoppingAfterSweepingForLiftingModelWithoutTheMode() throws Exception {
+        Fixture f = new Fixture();
+
+        // p2114a lifts its mop pads but does not offer mopping after sweeping.
+        assertThrows(DreameCloudException.class, () -> f.client.setVacuumSetting(device("dreame.vacuum.p2114a"),
+                DreameVacuumSetting.CLEANING_MODE, 3, () -> true));
+        verify(f.request, never()).send();
+    }
+
+    @Test
+    void requiresFirmwareBuildForMoppingAfterSweeping() throws Exception {
+        Fixture f = new Fixture();
+        assertThrows(DreameCloudException.class,
+                () -> f.client.setVacuumSetting(device("dreame.vacuum.r2215", "4.1.9_1512"),
+                        DreameVacuumSetting.CLEANING_MODE, 3, () -> true));
+        verify(f.request, never()).send();
+
+        List<String> bodies = new ArrayList<>();
+        doAnswer(invocation -> {
+            Request.Content content = invocation.getArgument(0);
+            bodies.add(Content.Source.asString(content, StandardCharsets.UTF_8));
+            return f.request;
+        }).when(f.request).body(any(Request.Content.class));
+        doReturn(response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":5120}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0}]}}")).when(f.request)
+                .send();
+        DreameDevice device = device("dreame.vacuum.r2215", "4.1.9_1513");
+
+        f.client.setVacuumSetting(device, DreameVacuumSetting.CLEANING_MODE, 3, () -> true);
+
+        var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
+                .getAsJsonArray("params").get(0).getAsJsonObject();
+        assertEquals(5123, property.get("value").getAsInt());
+    }
+
+    @Test
+    void buildsCleaningModeWriteFromReportedValueWithoutPriorPoll() throws Exception {
+        Fixture f = new Fixture();
+        List<String> bodies = new ArrayList<>();
+        doAnswer(invocation -> {
+            Request.Content content = invocation.getArgument(0);
+            bodies.add(Content.Source.asString(content, StandardCharsets.UTF_8));
+            return f.request;
+        }).when(f.request).body(any(Request.Content.class));
+        // Mop settings in the upper bits (0x1520) must survive; only the two mode bits change.
+        doReturn(response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":5408}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0}]}}")).when(f.request)
+                .send();
+
+        f.client.setVacuumSetting(device("dreame.vacuum.r2538a"), DreameVacuumSetting.CLEANING_MODE, 3, () -> true);
+
+        assertEquals(2, bodies.size());
+        var read = JsonParser.parseString(bodies.getFirst()).getAsJsonObject().getAsJsonObject("data");
+        assertEquals("get_properties", read.get("method").getAsString());
+        var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
+                .getAsJsonArray("params").get(0).getAsJsonObject();
+        assertEquals(5411, property.get("value").getAsInt());
+    }
+
+    @Test
+    void doesNotWriteCleaningModeWhenCurrentValueIsUnknown() throws Exception {
+        Fixture f = new Fixture();
+        doReturn(response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":-1}]}}")).when(f.request)
+                .send();
+
+        assertThrows(DreameCloudException.class, () -> f.client.setVacuumSetting(device("dreame.vacuum.r2538a"),
+                DreameVacuumSetting.CLEANING_MODE, 3, () -> true));
+        verify(f.request, times(1)).send();
+    }
+
+    @Test
+    void keepsConfirmedSelfWashBaseAcrossPartialModeRead() throws Exception {
+        Fixture f = new Fixture();
+        List<String> bodies = new ArrayList<>();
+        doAnswer(invocation -> {
+            Request.Content content = invocation.getArgument(0);
+            bodies.add(Content.Source.asString(content, StandardCharsets.UTF_8));
+            return f.request;
+        }).when(f.request).body(any(Request.Content.class));
+        // The poll confirms the self-wash base (4/25); the read before the write returns 4/23 only.
+        doReturn(response(
+                "{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":2},{\"siid\":4,\"piid\":25,\"code\":0,\"value\":0}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0,\"value\":2}]}}"),
+                response("{\"code\":0,\"data\":{\"result\":[{\"siid\":4,\"piid\":23,\"code\":0}]}}")).when(f.request)
+                .send();
+        DreameDevice device = device("dreame.vacuum.p2008");
+
+        f.client.getVacuumProperties(device, channel -> false, () -> true);
+        f.client.setVacuumSetting(device, DreameVacuumSetting.CLEANING_MODE, 0, () -> true);
+
+        // With a self-wash base, SWEEPING uses the reversed encoding (2) on this non-lifting model.
+        var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
+                .getAsJsonArray("params").get(0).getAsJsonObject();
+        assertEquals(2, property.get("value").getAsInt());
     }
 
     @Test
@@ -81,7 +207,6 @@ class DreameVacuumCommandTest {
                 .send();
         DreameDevice device = device("dreame.vacuum.p2008");
 
-        f.client.getVacuumProperties(device, channel -> false, () -> true);
         f.client.setVacuumSetting(device, DreameVacuumSetting.CLEANING_MODE, 0, () -> true);
 
         var property = JsonParser.parseString(bodies.getLast()).getAsJsonObject().getAsJsonObject("data")
@@ -364,28 +489,29 @@ class DreameVacuumCommandTest {
                 {"siid":3,"piid":2,"value":1},
                 {"siid":4,"piid":1,"code":0,"value":"6"},
                 {"siid":4,"piid":7,"code":0,"value":1},
+                {"siid":4,"piid":17,"code":0,"value":1},
                 {"siid":9,"piid":2,"code":0,"value":87},
                 {"siid":12,"piid":3,"code":0,"value":42}]}}
                 """), response("""
                 {"code":0,"data":{"result":[{"siid":4,"piid":20,"code":0,"value":1}]}}
                 """), response("{\"code\":0,\"data\":{\"result\":[]}}")).when(f.request).send();
         assertEquals(
-                new DreameVacuumProperties(Map.of("3/1", 99, "2/2", 0, "4/7", 1, "9/2", 87, "12/3", 42, "4/20", 1),
-                        Map.of()),
+                new DreameVacuumProperties(
+                        Map.of("3/1", 99, "2/2", 0, "4/7", 1, "4/17", 1, "9/2", 87, "12/3", 42, "4/20", 1), Map.of()),
                 f.client.getVacuumProperties(device("dreame.vacuum.r9445d"), channel -> true, () -> true));
-        assertEquals(List.of(30, 12, 12, 12, 6), bodies.stream().map(body -> JsonParser.parseString(body)
+        assertEquals(List.of(31, 12, 12, 12, 6), bodies.stream().map(body -> JsonParser.parseString(body)
                 .getAsJsonObject().getAsJsonObject("data").getAsJsonArray("params").size()).toList());
         int[][] expected = { { 0, 2, 1 }, { 1, 2, 2 }, { 2, 3, 1 }, { 3, 3, 2 }, { 4, 4, 1 }, { 5, 4, 2 }, { 6, 4, 3 },
                 { 7, 4, 4 }, { 8, 4, 5 }, { 9, 4, 7 }, { 10, 4, 23 }, { 11, 4, 25 }, { 12, 4, 40 }, { 13, 4, 50 },
                 { 14, 9, 1 }, { 15, 9, 2 }, { 16, 10, 1 }, { 17, 10, 2 }, { 18, 11, 1 }, { 19, 11, 2 }, { 20, 12, 2 },
                 { 21, 12, 3 }, { 22, 12, 4 }, { 23, 16, 1 }, { 24, 16, 2 }, { 25, 18, 1 }, { 26, 18, 2 }, { 27, 20, 1 },
-                { 28, 20, 2 }, { 29, 15, 3 }, { 30, 4, 20 }, { 31, 4, 41 }, { 32, 4, 58 }, { 33, 4, 60 }, { 34, 4, 63 },
-                { 35, 4, 64 }, { 36, 17, 1 }, { 37, 17, 2 }, { 38, 19, 1 }, { 39, 19, 2 }, { 40, 24, 1 }, { 41, 24, 2 },
-                { 42, 25, 1 }, { 43, 25, 2 }, { 44, 26, 1 }, { 45, 26, 2 }, { 46, 27, 1 }, { 47, 27, 2 }, { 48, 27, 3 },
-                { 49, 27, 4 }, { 50, 27, 5 }, { 51, 27, 9 }, { 52, 27, 15 }, { 53, 27, 18 }, { 54, 27, 26 },
-                { 55, 27, 27 }, { 56, 29, 1 }, { 57, 29, 2 }, { 58, 30, 1 }, { 59, 30, 2 }, { 60, 31, 1 },
-                { 61, 31, 2 }, { 62, 32, 1 }, { 63, 32, 2 }, { 64, 33, 1 }, { 65, 33, 2 }, { 66, 35, 1 }, { 67, 35, 2 },
-                { 68, 37, 1 }, { 69, 37, 2 }, { 70, 38, 1 }, { 71, 38, 2 } };
+                { 28, 20, 2 }, { 29, 15, 3 }, { 72, 4, 17 }, { 30, 4, 20 }, { 31, 4, 41 }, { 32, 4, 58 }, { 33, 4, 60 },
+                { 34, 4, 63 }, { 35, 4, 64 }, { 36, 17, 1 }, { 37, 17, 2 }, { 38, 19, 1 }, { 39, 19, 2 }, { 40, 24, 1 },
+                { 41, 24, 2 }, { 42, 25, 1 }, { 43, 25, 2 }, { 44, 26, 1 }, { 45, 26, 2 }, { 46, 27, 1 }, { 47, 27, 2 },
+                { 48, 27, 3 }, { 49, 27, 4 }, { 50, 27, 5 }, { 51, 27, 9 }, { 52, 27, 15 }, { 53, 27, 18 },
+                { 54, 27, 26 }, { 55, 27, 27 }, { 56, 29, 1 }, { 57, 29, 2 }, { 58, 30, 1 }, { 59, 30, 2 },
+                { 60, 31, 1 }, { 61, 31, 2 }, { 62, 32, 1 }, { 63, 32, 2 }, { 64, 33, 1 }, { 65, 33, 2 }, { 66, 35, 1 },
+                { 67, 35, 2 }, { 68, 37, 1 }, { 69, 37, 2 }, { 70, 38, 1 }, { 71, 38, 2 } };
         var parameters = bodies.stream()
                 .map(body -> JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("data"))
                 .peek(data -> assertEquals("get_properties", data.get("method").getAsString()))
@@ -432,14 +558,14 @@ class DreameVacuumCommandTest {
         doReturn(base, base, optional, action, optional).when(f.request).send();
 
         f.client.getVacuumProperties(vacuum, channel -> false, () -> true);
-        assertEquals(List.of(30), propertyCounts);
+        assertEquals(List.of(31), propertyCounts);
 
         f.client.getVacuumProperties(vacuum, channel -> {
             if ("relocation-status".equals(channel)) {
                 return true;
             }
             if ("water-outlet-filter-time-left".equals(channel)) {
-                assertEquals(List.of(30, 30, 12), propertyCounts);
+                assertEquals(List.of(31, 31, 12), propertyCounts);
                 FutureTask<Boolean> pause = new FutureTask<>(() -> {
                     f.client.callVacuumAction(vacuum, DreameVacuumAction.PAUSE, () -> true);
                     return true;
@@ -451,7 +577,7 @@ class DreameVacuumCommandTest {
             return false;
         }, () -> true);
 
-        assertEquals(List.of(30, 30, 12, 6), propertyCounts);
+        assertEquals(List.of(31, 31, 12, 6), propertyCounts);
         verify(f.request, times(5)).send();
     }
 
@@ -496,6 +622,10 @@ class DreameVacuumCommandTest {
 
     private static DreameDevice device(String model) {
         return new DreameDevice("test", "test", model, "", "", "eu.host:8883", "");
+    }
+
+    private static DreameDevice device(String model, String version) {
+        return new DreameDevice("test", "test", model, version, "", "eu.host:8883", "");
     }
 
     private static com.google.gson.JsonObject property(String body) {

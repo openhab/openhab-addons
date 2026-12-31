@@ -21,7 +21,6 @@ import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeDevice;
-import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeDevice.DriverIdentity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -79,14 +78,8 @@ public class SmartHomeDeviceStateGroupUpdateCalculator {
                     updateIntervalInSeconds = UPDATE_INTERVAL_PRIVATE_SKILLS_IN_SECONDS;
                 }
             } else {
-                boolean isSkillDevice = false;
-                DriverIdentity driverIdentity = shd.driverIdentity;
-                isSkillDevice = driverIdentity != null && "SKILL".equals(driverIdentity.namespace);
-                if (isSkillDevice) {
-                    updateIntervalInSeconds = updateIntervalSkillsInSeconds;
-                } else {
-                    updateIntervalInSeconds = updateIntervalAmazonInSeconds;
-                }
+                updateIntervalInSeconds = shd.isSkillDevice() ? updateIntervalSkillsInSeconds
+                        : updateIntervalAmazonInSeconds;
             }
         }
         shd.updateIntervalInSeconds = updateIntervalInSeconds;

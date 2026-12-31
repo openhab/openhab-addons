@@ -17,10 +17,10 @@ import static java.util.Objects.requireNonNull;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
 import org.openhab.binding.emby.internal.EmbyBridgeListener;
 import org.openhab.binding.emby.internal.model.EmbyPlayStateModel;
@@ -45,7 +45,7 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
 
     private @Nullable URI wsUri;
     private @Nullable EmbyClientSocket socket;
-    private @Nullable ScheduledExecutorService schedulerInstance;
+    private boolean disposed;
 
     private int refreshRate = 0;
 
@@ -59,17 +59,20 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
 
     @Override
     public synchronized void onConnectionClosed() {
+        if (disposed) {
+            return;
+        }
         listener.updateConnectionState(false);
     }
 
     @Override
     public synchronized void onConnectionOpened() {
-        listener.updateConnectionState(true);
-
-        // local copy + guard for socket:
+        if (disposed) {
+            return;
+        }
         final EmbyClientSocket sock = this.socket;
-        // once the connection is open, start sessions (if connected)
         if (sock != null && sock.isConnected()) {
+            listener.updateConnectionState(true);
             sock.sendCommand("SessionsStart", "0," + refreshRate);
         } else {
             logger.warn("onConnectionOpened() called but socket is not yet connected");
@@ -77,26 +80,31 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
     }
 
     public synchronized void connect(String setHostName, int port, String apiKey, ScheduledExecutorService scheduler,
-            int refreshRate) {
-        this.schedulerInstance = scheduler;
+            int refreshRate, boolean useHttps) {
         this.hostname = setHostName;
         this.embyport = port;
         this.refreshRate = refreshRate;
+        if (disposed) {
+            return;
+        }
 
         try {
             close(); // tear down any previous socket
 
-            // build and store the WS URI
-            wsUri = new URI("ws", null, hostname, embyport, null, "api_key=" + apiKey, null);
+            wsUri = EmbyHTTPUtils.websocketUri(useHttps, hostname, embyport, apiKey);
 
             // create and start the socket
             EmbyClientSocket localSocket = requireNonNull(
                     new EmbyClientSocket(this, wsUri, scheduler, sharedWebSocketClient),
                     "EmbyClientSocket constructor returned null");
+            if (disposed) {
+                localSocket.close();
+                return;
+            }
             localSocket.attemptReconnect();
             this.socket = localSocket;
         } catch (URISyntaxException e) {
-            logger.error("Exception constructing URI host={}, port={}", hostname, embyport, e);
+            logger.error("Invalid Emby websocket URI host={}, port={}: {}", hostname, embyport, e.getReason());
         }
     }
 
@@ -110,53 +118,49 @@ public class EmbyConnection implements EmbyClientSocketEventListener, AutoClosea
     }
 
     /**
-     * Cleans up all resources held by this connection:
-     * - closes the WebSocket socket (stopping any reconnection loops)
-     * - shuts down the scheduler if present
+     * Closes the WebSocket and cancels reconnects. Does not shut down the Thing
+     * scheduler — that is a shared openHAB pool.
      */
     public synchronized void dispose() {
-        // close the socket
+        disposed = true;
         close();
-        ScheduledExecutorService localScheduler = schedulerInstance;
-        // shut down the scheduler
-        if (localScheduler != null) {
-            try {
-                localScheduler.shutdownNow();
-                if (!localScheduler.awaitTermination(5, TimeUnit.SECONDS)) {
-                    logger.warn("Scheduler did not terminate cleanly");
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                logger.warn("Interrupted while shutting down scheduler", e);
-            }
-            schedulerInstance = null;
-        }
-
-        listener.updateConnectionState(false);
         logger.debug("Disposed EmbyConnection for {}:{}", hostname, embyport);
     }
 
     @Override
-    public void handleEvent(EmbyPlayStateModel playstate) {
+    public synchronized void handleEvent(EmbyPlayStateModel playstate, Session originating) {
+        if (disposed) {
+            return;
+        }
+        final EmbyClientSocket sock = this.socket;
+        if (sock == null || !sock.isCurrentSession(originating)) {
+            logger.debug("Ignoring playback event from superseded websocket session");
+            return;
+        }
         logger.debug("Received event from EMBY server, passing to bridge: host={}, port={}", hostname, embyport);
-        listener.handleEvent(playstate, hostname, embyport);
+        listener.handleEvent(playstate, hostname, embyport, this);
     }
 
-    public boolean checkConnection() {
+    public boolean isConnected() {
         final EmbyClientSocket sock = this.socket;
-        if (!(sock instanceof EmbyClientSocket) || !sock.isConnected()) {
-            logger.debug("Connection down, scheduling reconnect to {}", wsUri);
-            if (sock instanceof EmbyClientSocket) {
-                sock.attemptReconnect();
-            }
-            return false;
+        return sock != null && sock.isConnected();
+    }
+
+    public void attemptReconnect() {
+        if (disposed) {
+            return;
         }
-        return true;
+        final EmbyClientSocket sock = this.socket;
+        if (sock == null) {
+            return;
+        }
+        logger.debug("Connection down, scheduling reconnect to {}:{}", hostname, embyport);
+        sock.attemptReconnect();
     }
 
     public String getConnectionName() {
         // blow up early if no URI
         final URI uri = requireNonNull(wsUri, "EmbyConnection not initialized (call connect() first)");
-        return uri.toString();
+        return uri.getScheme() + "://" + uri.getHost() + ":" + uri.getPort();
     }
 }

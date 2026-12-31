@@ -64,6 +64,7 @@ public abstract class AbstractMieleThingHandler extends BaseThingHandler {
     protected ActionsState latestActionsState = new ActionsState(getDeviceId(), null);
 
     private final Logger logger = LoggerFactory.getLogger(this.getClass());
+    private final CommandQueue commandQueue = new CommandQueue(scheduler);
 
     /**
      * Creates a new {@link AbstractMieleThingHandler}.
@@ -146,6 +147,7 @@ public abstract class AbstractMieleThingHandler extends BaseThingHandler {
 
     @Override
     public void dispose() {
+        commandQueue.clear();
     }
 
     /**
@@ -198,20 +200,25 @@ public abstract class AbstractMieleThingHandler extends BaseThingHandler {
     }
 
     private void performPutAction(Runnable action, Consumer<Exception> onError) {
-        scheduler.execute(() -> {
-            try {
-                action.run();
-            } catch (TooManyRequestsException e) {
+        commandQueue.submit(action, e -> {
+            if (e instanceof TooManyRequestsException) {
                 updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, I18NKeys.THING_STATUS_DESCRIPTION_RATELIMIT);
-                onError.accept(e);
-            } catch (Exception e) {
-                onError.accept(e);
             }
+            onError.accept(e);
         });
     }
 
     protected final String getDeviceId() {
         return getConfig().get(MieleCloudBindingConstants.CONFIG_PARAM_DEVICE_IDENTIFIER).toString();
+    }
+
+    /**
+     * Gets whether the actions of this device are fetched from the REST endpoint after its state changes
+     * ({@code true}, the default) or taken from the announcements received via SSE ({@code false}).
+     */
+    final boolean isFetchingActions() {
+        Object fetchActions = getConfig().get(MieleCloudBindingConstants.CONFIG_PARAM_FETCH_ACTIONS);
+        return fetchActions == null || Boolean.parseBoolean(fetchActions.toString());
     }
 
     /**

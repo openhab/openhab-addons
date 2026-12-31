@@ -294,6 +294,13 @@ public class ShellyComponents {
                         toQuantityType((double) (SHELLY_MAX_ROLLER_POS - pos), Units.PERCENT));
                 updated |= thingHandler.updateChannel(groupName, CHANNEL_ROL_CONTROL_POS,
                         toQuantityType((double) pos, Units.PERCENT));
+            } else if (!state.isEmpty() && !SHELLY_ALWD_ROLLER_TURN_STOP.equals(state)) {
+                // A command already changed the state of the linked Items. If the roller ends up at its previous
+                // position (e.g. reversed while moving), the cache would suppress the update and the Items would keep
+                // the wrong state. Not done when the command is sent, because the device may still report the old
+                // position until the roller starts moving.
+                thingHandler.publishNextUpdate(groupName, CHANNEL_ROL_CONTROL_CONTROL);
+                thingHandler.publishNextUpdate(groupName, CHANNEL_ROL_CONTROL_POS);
             }
 
             updated |= thingHandler.updateChannel(groupName, CHANNEL_ROL_CONTROL_STATE, new StringType(state));
@@ -678,12 +685,14 @@ public class ShellyComponents {
                 updated |= thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_STATE,
                         getOpenClosed(getString(sdata.sensor.state).equalsIgnoreCase(SHELLY_API_DWSTATE_OPEN)));
                 String sensorError = sdata.sensorError;
-                boolean changed = thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR,
-                        getStringType(sensorError));
+                State errorState = getStringType(sensorError);
+                // updateChannel() also returns true for an unchanged value while the channel cache is disabled
+                boolean changed = !errorState
+                        .equals(thingHandler.getChannelValue(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR));
+                updated |= thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR, errorState);
                 if (changed && !"0".equals(sensorError)) {
                     thingHandler.postEvent(getString(sdata.sensorError), true);
                 }
-                updated |= changed;
             }
             if (sdata.tmp != null && getBool(sdata.tmp.isValid)) {
                 Double temp = getString(sdata.tmp.units).toUpperCase(Locale.ROOT).equals(SHELLY_TEMP_CELSIUS)

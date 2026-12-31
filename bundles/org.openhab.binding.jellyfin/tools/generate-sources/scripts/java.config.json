@@ -14,6 +14,7 @@
   "hideGenerationTimestamp": true,
   "ignoreAnyOfInEnum": true,
   "openApiNullable": false,
-  "templateDir": "tools/generate-sources/scripts/templates",
+  "useJackson3": true,
+  "useJakartaEe": true,
   "outputEncoding": "UTF-8"
 }

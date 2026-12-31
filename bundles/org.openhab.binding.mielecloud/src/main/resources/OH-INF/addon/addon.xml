@@ -8,6 +8,19 @@
 	<description>This is the cloud-based Miele@home binding.</description>
 	<connection>cloud</connection>
 
+	<config-description>
+		<parameter name="requestsPerMinute" type="integer" min="1">
+			<default>5</default>
+			<label>Requests per Minute</label>
+			<description>Maximum number of REST requests per minute the binding sends to the Miele cloud, shared by all
+				accounts.
+				The cloud answers requests above its limit with HTTP 503 and does not publish the limit. Five
+				per minute is what was
+				observed.</description>
+			<advanced>true</advanced>
+		</parameter>
+	</config-description>
+
 	<discovery-methods>
 		<discovery-method>
 			<service-type>mdns</service-type>

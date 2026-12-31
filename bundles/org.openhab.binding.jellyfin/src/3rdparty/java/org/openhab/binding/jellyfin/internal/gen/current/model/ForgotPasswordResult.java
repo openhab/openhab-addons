@@ -12,18 +12,18 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.time.OffsetDateTime;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * ForgotPasswordResult
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class ForgotPasswordResult {
     public static final String JSON_PROPERTY_ACTION = "Action";
     private @org.eclipse.jdt.annotation.Nullable ForgotPasswordAction action;
@@ -170,35 +170,20 @@ public class ForgotPasswordResult {
 
         // add `Action` to the URL query string
         if (getAction() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sAction%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getAction()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sAction%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getAction()))));
         }
 
         // add `PinFile` to the URL query string
         if (getPinFile() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPinFile%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPinFile()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPinFile%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPinFile()))));
         }
 
         // add `PinExpirationDate` to the URL query string
         if (getPinExpirationDate() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sPinExpirationDate%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getPinExpirationDate()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sPinExpirationDate%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getPinExpirationDate()))));
         }
 
         return joiner.toString();

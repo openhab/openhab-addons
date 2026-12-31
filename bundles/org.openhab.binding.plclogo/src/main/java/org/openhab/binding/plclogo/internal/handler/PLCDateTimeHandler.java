@@ -196,6 +196,7 @@ public class PLCDateTimeHandler extends PLCCommonHandler {
             final var text = "Time".equalsIgnoreCase(block) ? "Time" : "Date";
 
             final var tBuilder = editThing();
+            tBuilder.withoutChannels(thing.getChannels());
 
             var label = thing.getLabel();
             if (label == null) {
