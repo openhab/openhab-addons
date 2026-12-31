@@ -43,26 +43,19 @@ class SchedulerTaskTest {
     }
 
     @Test
-    void runsAgainAfterRunBecameDueWhileRunning() {
+    void triesAgainShortlyIfDueWhileRunning() {
         action = task::run;
 
         task.run();
 
         assertEquals(1, runs);
-        verify(scheduler).submit(task);
-    }
+        verify(scheduler).schedule(task, 1, TimeUnit.SECONDS);
 
-    @Test
-    void doesNotRunAgainIfCancelledWhileRunning() {
         action = () -> {
-            task.run();
-            task.cancel();
         };
-
         task.run();
 
-        assertEquals(1, runs);
-        verifyNoInteractions(scheduler);
+        assertEquals(2, runs);
     }
 
     @Test

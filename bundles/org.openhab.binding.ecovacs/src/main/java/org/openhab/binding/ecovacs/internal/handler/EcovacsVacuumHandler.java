@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -59,6 +60,7 @@ import org.openhab.binding.ecovacs.internal.api.commands.GetVolumeCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetWaterSystemPresentCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetWorkModeCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GoChargingCommand;
+import org.openhab.binding.ecovacs.internal.api.commands.IotDeviceCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.PauseCleaningCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.PlaySoundCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.ResumeCleaningCommand;
@@ -553,23 +555,22 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         if (device == null) {
             return;
         }
-        Map<String, SettingSupportCheck.Result> results = new LinkedHashMap<>();
+        Map<String, SettingSupport> results = new LinkedHashMap<>();
         try {
             if (device.hasCapability(DeviceCapability.MAPPING)) {
-                results.put(CHANNEL_ID_ACTIVE_MAP, SettingSupportCheck.check(device, new GetSavedMapsCommand()));
+                results.put(CHANNEL_ID_ACTIVE_MAP, checkSettingSupport(device, new GetSavedMapsCommand()));
             }
             if (device.hasCapability(DeviceCapability.MOPPING_SYSTEM)) {
-                results.put(CHANNEL_ID_WORK_MODE, SettingSupportCheck.check(device, new GetWorkModeCommand()));
+                results.put(CHANNEL_ID_WORK_MODE, checkSettingSupport(device, new GetWorkModeCommand()));
             }
-            results.put(CHANNEL_ID_CLEANING_INTENSITY,
-                    SettingSupportCheck.check(device, new GetCleaningIntensityCommand()));
+            results.put(CHANNEL_ID_CLEANING_INTENSITY, checkSettingSupport(device, new GetCleaningIntensityCommand()));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return;
         }
         ThingBuilder builder = editThing();
         boolean hasChanges = false;
-        for (Map.Entry<String, SettingSupportCheck.Result> entry : results.entrySet()) {
+        for (Map.Entry<String, SettingSupport> entry : results.entrySet()) {
             switch (entry.getValue()) {
                 case SUPPORTED -> hasChanges |= restoreChannel(builder, entry.getKey());
                 case UNSUPPORTED -> hasChanges |= removeUnsupportedChannel(builder, entry.getKey());
@@ -580,6 +581,40 @@ public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDev
         if (hasChanges) {
             updateThing(builder.build());
             scheduleNextPoll(0);
+        }
+    }
+
+    enum SettingSupport {
+        SUPPORTED,
+        UNSUPPORTED,
+        /** the device couldn't be reached */
+        UNKNOWN
+    }
+
+    /**
+     * Checks support for a setting by querying it. Newer devices reject queries they don't support, older ones don't
+     * answer them at all. So a query without an answer only counts as unsupported if the device answers a query every
+     * device supports right afterwards; otherwise the device is assumed to be temporarily unreachable.
+     */
+    SettingSupport checkSettingSupport(EcovacsDevice device, IotDeviceCommand<? extends Optional<?>> query)
+            throws InterruptedException {
+        String queryName = query.getClass().getSimpleName();
+        try {
+            return device.sendCommand(query).isPresent() ? SettingSupport.SUPPORTED : SettingSupport.UNSUPPORTED;
+        } catch (EcovacsApiException e) {
+            if (!(e.getCause() instanceof TimeoutException)) {
+                logger.debug("{}: Checking support for {} failed: {}", serialNumber, queryName, e.getMessage());
+                return SettingSupport.UNKNOWN;
+            }
+        }
+        try {
+            device.sendCommand(new GetBatteryInfoCommand());
+            logger.debug("{}: Device doesn't answer {}, considering it unsupported", serialNumber, queryName);
+            return SettingSupport.UNSUPPORTED;
+        } catch (EcovacsApiException e) {
+            logger.debug("{}: Device is not reachable, support for {} is unknown: {}", serialNumber, queryName,
+                    e.getMessage());
+            return SettingSupport.UNKNOWN;
         }
     }
 
