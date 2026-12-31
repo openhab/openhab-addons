@@ -696,10 +696,6 @@ This is an in-place type change on the same channel ID, not a rename, so there i
 `white#temperature` and `lightN#temperature` were hybrid hybrid `Dimmer` and `Number:Temperature` channels and are now pure `Number:Temperature` only.
 So `Dimmer` type items that were linked to `...#temperature` need to be relinked to the counterpart `...#temperature-pct` channels.
 
-Also the `brightnessAutoOn` configuration parameter is removed.
-A brightness value greater than 0 now always switches the light ON.
-A value of 0 switches it OFF.
-
 ### Extra Channels Features for Lights according to openHAB Light Control Convention
 
 The Shelly lighting ecosystem exposes different mixes of channels for different light models according to their different capabilities.
