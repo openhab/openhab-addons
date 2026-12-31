@@ -2660,7 +2660,7 @@ See notes on discovery of Shelly BLU devices above.
 |         | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
 |         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
 | status2 | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
+|         | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 2                                         |
 |         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
 | battery | batteryLevel  | Number:Dimensionless | yes       | Battery Level in %                                                                  |
 |         | lowBattery    | Switch               | yes       | Low battery alert (< 20%)                                                           |
@@ -2890,12 +2890,14 @@ then
         message = "Battery levels:\n"
 
         var report = gBattery.allMembers.filter([ state instanceof QuantityType ]).sortBy([ state instanceof QuantityType ]).map[
-        name + ": " + state.format("%d%%\n") ]
+        name + ": " + (state as QuantityType<?>).toUnit("%").format("%.0f%%\n") ]
         message = message + report
 
         message = message + "\nBattery Level:\n"
         gBattery?.allMembers.forEach([sw|
-            message = message + sw.name + ": " + sw.state.format("%d%%\n")
+            if (sw.state instanceof QuantityType) {
+                message = message + sw.name + ": " + (sw.state as QuantityType<?>).toUnit("%").format("%.0f%%\n")
+            }
         ])
 
         sendMail(mailTo, "Home: LOW Battery Alert!", message)
