@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -155,6 +156,23 @@ class SolarmanUpdaterTest {
         assertEquals(65535, power.intValue());
         assertEquals(Units.WATT, power.getUnit());
         verify(protocol).readRegisters(connection, (byte) 3, 100, 101);
+    }
+
+    @Test
+    void publishesEnergyFromNonConsecutiveRegisters() throws SolarmanException {
+        var definition = Objects.requireNonNull(new DefinitionParser().parseDefinition("test-profile"));
+        ParameterItem energy = definition.getParameters().getLast().getItems().getFirst();
+        deviceRegisters.put(78, new byte[] { 0x12, 0x34 });
+        deviceRegisters.put(79, new byte[] { 0x7F, (byte) 0xFF });
+        deviceRegisters.put(80, new byte[] { 0, 1 });
+        AtomicReference<@Nullable State> state = new AtomicReference<>();
+        SolarmanChannelUpdater reader = new SolarmanChannelUpdater((uid, value) -> state.set(value));
+        assertTrue(reader.fetchDataFromLogger(List.of(definition.getRequests().get(1)), connector, protocol,
+                Map.of(energy, CHANNEL)).hasSuccessfulResponses());
+        QuantityType<?> total = assertInstanceOf(QuantityType.class, Objects.requireNonNull(state.get()));
+        assertEquals(new BigDecimal("7019.6"), total.toBigDecimal());
+        assertEquals(MetricPrefix.KILO(Units.WATT_HOUR), total.getUnit());
+        verify(protocol).readRegisters(connection, (byte) 3, 78, 80);
     }
 
     @ParameterizedTest
