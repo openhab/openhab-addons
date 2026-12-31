@@ -16,10 +16,10 @@ It is only possible to query the last value and not other historic values becaus
 
 The service can be configured via the UI or in `services/mvstore.cfg`:
 
-| Parameter | Default | Description |
-|---|---|---|
-| `commitInterval` | `5` | Interval in seconds between batched commits to disk. `0` commits immediately on every item store. Positive values buffer and coalesce repeated item changes in memory and write all dirty items in a single transaction per interval, performing zero disk writes when idle. Pending changes are always flushed on shutdown. |
-| `compression` | `LZF` | Chunk compression algorithm used by MVStore (`NONE`, `LZF`, or `DEFLATE`). `LZF` offers fast compression with minimal CPU overhead; `DEFLATE` minimizes disk writes and file size. |
+| Parameter        | Default | Description                                                                                                                                                                                                                                                                                                                  |
+|------------------|---------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `commitInterval` | `5`     | Interval in seconds between batched commits to disk. `0` commits immediately on every item store. Positive values buffer and coalesce repeated item changes in memory and write all dirty items in a single transaction per interval, performing zero disk writes when idle. Pending changes are always flushed on shutdown. |
+| `compression`    | `LZF`   | Chunk compression algorithm used by MVStore (`NONE`, `LZF`, or `DEFLATE`). `LZF` offers fast compression with minimal CPU overhead; `DEFLATE` minimizes disk writes and file size.                                                                                                                                           |
 
 ## Migrating from MapDB
 

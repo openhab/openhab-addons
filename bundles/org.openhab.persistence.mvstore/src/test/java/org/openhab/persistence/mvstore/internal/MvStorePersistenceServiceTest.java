@@ -15,11 +15,13 @@ package org.openhab.persistence.mvstore.internal;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,6 +29,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.h2.mvstore.DataUtils;
 import org.h2.mvstore.MVMap;
 import org.h2.mvstore.MVStore;
 import org.junit.jupiter.api.AfterEach;
@@ -128,7 +131,7 @@ class MvStorePersistenceServiceTest {
         assertEquals("MVStore", service.getLabel(null));
         assertEquals("MVStore", service.getLabel(Locale.GERMAN));
         assertEquals(List.of(PersistenceStrategy.Globals.RESTORE, PersistenceStrategy.Globals.CHANGE),
-                service.getDefaultStrategies());
+                service.getSuggestedStrategies());
         assertEquals(5, service.getConfiguration().commitInterval);
         assertEquals(MvStoreConfiguration.Compression.LZF, service.getConfiguration().compression);
     }
@@ -293,9 +296,10 @@ class MvStorePersistenceServiceTest {
         assertEquals(new DecimalType(22.1), persisted.getLastState());
         assertEquals(lastUpdate.truncatedTo(ChronoUnit.SECONDS),
                 persisted.getTimestamp().truncatedTo(ChronoUnit.SECONDS));
-        assertNotNull(persisted.getLastStateChange());
+        ZonedDateTime persistedLastStateChange = persisted.getLastStateChange();
+        assertNotNull(persistedLastStateChange);
         assertEquals(lastChange.truncatedTo(ChronoUnit.SECONDS),
-                persisted.getLastStateChange().truncatedTo(ChronoUnit.SECONDS));
+                persistedLastStateChange.truncatedTo(ChronoUnit.SECONDS));
     }
 
     @ParameterizedTest
@@ -318,10 +322,14 @@ class MvStorePersistenceServiceTest {
         Map<String, PersistenceItemInfo> byName = infos.stream()
                 .collect(Collectors.toMap(PersistenceItemInfo::getName, Function.identity()));
         assertEquals(2, byName.size());
-        assertEquals(Integer.valueOf(1), byName.get("Info1").getCount());
-        assertNull(byName.get("Info1").getEarliest());
-        assertNotNull(byName.get("Info1").getLatest());
-        assertEquals(Integer.valueOf(1), byName.get("Info2").getCount());
+        PersistenceItemInfo info1 = byName.get("Info1");
+        PersistenceItemInfo info2 = byName.get("Info2");
+        assertNotNull(info1);
+        assertNotNull(info2);
+        assertEquals(Integer.valueOf(1), info1.getCount());
+        assertNull(info1.getEarliest());
+        assertNotNull(info1.getLatest());
+        assertEquals(Integer.valueOf(1), info2.getCount());
     }
 
     @Test
@@ -630,6 +638,7 @@ class MvStorePersistenceServiceTest {
         assertTrue(Files.exists(dbFile));
 
         try (MVStore externalLock = new MVStore.Builder().fileName(dbFile.toAbsolutePath().toString()).open()) {
+            assertFalse(externalLock.isClosed());
             MvStorePersistenceService contended = new MvStorePersistenceService(tempDir);
             contended.activate(Map.of("commitInterval", 60));
 
@@ -691,5 +700,100 @@ class MvStorePersistenceServiceTest {
         FilterCriteria incompatible = new FilterCriteria().setItemName("TempQty").setState(new QuantityType<>("5 kg"))
                 .setOperator(FilterCriteria.Operator.GT);
         assertFalse(service.query(incompatible).iterator().hasNext());
+    }
+
+    @Test
+    void readsHandleClosedStoreWithoutThrowing() {
+        service.deactivate();
+        service = new MvStorePersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        when(stringItem.getName()).thenReturn("CommittedItem");
+        when(stringItem.getState()).thenReturn(new StringType("OnDisk"));
+        service.store(stringItem);
+        service.deactivate();
+
+        service.activate(Map.of("commitInterval", 60));
+        when(numberItem.getName()).thenReturn("PendingItem");
+        when(numberItem.getState()).thenReturn(new DecimalType(99));
+        service.store(numberItem);
+
+        MVStore rawStore = service.getStoreForTest();
+        assertNotNull(rawStore);
+        rawStore.closeImmediately();
+
+        assertNull(service.persistedItem("CommittedItem", null));
+        assertFalse(service.query(new FilterCriteria().setItemName("CommittedItem")).iterator().hasNext());
+        assertPersistedState("PendingItem", new DecimalType(99));
+
+        Set<PersistenceItemInfo> infos = service.getItemInfo();
+        assertEquals(1, infos.size());
+        assertEquals("PendingItem", infos.iterator().next().getName());
+    }
+
+    @Test
+    void closedStoreRecoversOnFlushAndDeactivate() throws Exception {
+        service.deactivate();
+        service = new MvStorePersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        when(stringItem.getName()).thenReturn("RecoverOnFlush");
+        when(stringItem.getState()).thenReturn(new StringType("FlushedAfterReopen"));
+        service.store(stringItem);
+
+        MVStore rawStore = service.getStoreForTest();
+        assertNotNull(rawStore);
+        rawStore.closeImmediately();
+
+        service.modified(Map.of("commitInterval", 0));
+        waitForCommits(1, 5000);
+
+        // Now verify deactivate() also reopens a closed store to flush pending writes
+        service.modified(Map.of("commitInterval", 60));
+        when(numberItem.getName()).thenReturn("RecoverOnShutdown");
+        when(numberItem.getState()).thenReturn(new DecimalType(77));
+        service.store(numberItem);
+
+        MVStore reopenedStore = service.getStoreForTest();
+        assertNotNull(reopenedStore);
+        reopenedStore.closeImmediately();
+
+        service.deactivate();
+        service.activate(Map.of("commitInterval", 60));
+
+        assertPersistedState("RecoverOnFlush", new StringType("FlushedAfterReopen"));
+        assertPersistedState("RecoverOnShutdown", new DecimalType(77));
+    }
+
+    @Test
+    void unsupportedStoreFormatIsNotTreatedAsCorruption() throws Exception {
+        when(stringItem.getName()).thenReturn("FormatTest");
+        when(stringItem.getState()).thenReturn(new StringType("Original"));
+        service.store(stringItem);
+        service.deactivate();
+
+        Path dbPath = tempDir.resolve("storage.mv.db");
+        byte[] content = Files.readAllBytes(dbPath);
+        int blockSize = 4096;
+        for (int offset = 0; offset < 2 * blockSize && offset + blockSize <= content.length; offset += blockSize) {
+            String block = new String(content, offset, blockSize, StandardCharsets.ISO_8859_1);
+            int fletcherIdx = block.indexOf(",fletcher:");
+            assertTrue(fletcherIdx > 0, "Expected MVStore header to contain fletcher checksum");
+            String body = block.substring(0, fletcherIdx).replace("format:3", "format:2");
+            byte[] bodyBytes = body.getBytes(StandardCharsets.ISO_8859_1);
+            int fletcher = DataUtils.getFletcher32(bodyBytes, 0, bodyBytes.length);
+            String patchedBlock = body + ",fletcher:" + Integer.toHexString(fletcher) + "\n";
+            byte[] patchedBytes = patchedBlock.getBytes(StandardCharsets.ISO_8859_1);
+            Arrays.fill(content, offset, offset + blockSize, (byte) 0);
+            System.arraycopy(patchedBytes, 0, content, offset, patchedBytes.length);
+        }
+        Files.write(dbPath, content);
+
+        service = new MvStorePersistenceService(tempDir);
+        service.activate(Map.of("commitInterval", 60));
+
+        assertTrue(Files.exists(dbPath));
+        assertFalse(Files.exists(tempDir.resolve("backup")));
+        assertNull(service.getStoreForTest());
     }
 }

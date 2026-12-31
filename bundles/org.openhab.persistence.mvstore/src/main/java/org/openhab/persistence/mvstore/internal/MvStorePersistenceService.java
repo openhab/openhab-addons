@@ -178,6 +178,7 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
                 logger.debug("MVStore compression changed from {} to {}, reopening store", oldConfig.compression,
                         newConfig.compression);
                 cancelPeriodicFlush();
+                cancelRetryFlush();
                 flushInternal();
                 closeStore(false);
                 if (!openStore(newConfig.compression)) {
@@ -211,7 +212,14 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
         try {
             cancelPeriodicFlush();
             cancelRetryFlush();
-            flushInternal();
+            FlushOutcome outcome = flushInternal();
+            if (outcome == FlushOutcome.STORE_CLOSED) {
+                outcome = reopenStoreAndFlush();
+            }
+            if (outcome != FlushOutcome.OK && !pendingWrites.isEmpty()) {
+                logger.warn("Discarding {} pending item state(s) on shutdown because MVStore flush failed",
+                        pendingWrites.size());
+            }
             pendingWrites.clear();
             immediateFlushScheduled.set(false);
             retryFlushScheduled.set(false);
@@ -238,14 +246,25 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
         try {
             flushLock.lock();
             try {
+                MVStore localStore = store;
                 Map<String, String> localMap = map;
-                if (localMap == null && pendingWrites.isEmpty()) {
+                boolean storeOpen = localStore != null && localMap != null && !localStore.isClosed();
+                if (!storeOpen && pendingWrites.isEmpty()) {
                     return Set.of();
                 }
                 Map<String, PersistenceItemInfo> itemsByName = new HashMap<>();
-                if (localMap != null) {
-                    localMap.values().stream().map(this::deserialize).flatMap(Optional::stream)
-                            .forEach(item -> itemsByName.put(item.getName(), item));
+                if (storeOpen && localStore != null && localMap != null) {
+                    try {
+                        localMap.values().stream().map(this::deserialize).flatMap(Optional::stream)
+                                .forEach(item -> itemsByName.put(item.getName(), item));
+                    } catch (MVStoreException e) {
+                        if (isStoreClosedException(e, localStore)) {
+                            logger.debug("Skipping MVStore read in getItemInfo because store is closed: {}",
+                                    e.getMessage());
+                        } else {
+                            throw e;
+                        }
+                    }
                 }
                 for (MvStoreItem pending : pendingWrites.values()) {
                     itemsByName.put(pending.getName(), pending.copy());
@@ -269,7 +288,7 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
         lifecycleLock.readLock().lock();
         try {
             if (!active) {
-                logger.info("Skipping store of item '{}' because persistence service is not active", item.getName());
+                logger.debug("Skipping store of item '{}' because persistence service is not active", item.getName());
                 return;
             }
             // PersistenceManager passes SimpleItemConfiguration.alias which can be null
@@ -316,11 +335,7 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
             if (pending != null) {
                 candidate = pending.copy();
             } else {
-                Map<String, String> localMap = map;
-                if (localMap == null) {
-                    return List.of();
-                }
-                String json = localMap.get(itemName);
+                String json = readFromStore(itemName);
                 if (json == null) {
                     return List.of();
                 }
@@ -352,7 +367,7 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
         return true;
     }
 
-    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @SuppressWarnings("unchecked")
     private static boolean matchesState(State itemState, State filterState, Operator operator) {
         return switch (operator) {
             case EQ -> itemState.equals(filterState);
@@ -388,11 +403,7 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
                 copy.setName(itemName);
                 return copy;
             }
-            Map<String, String> localMap = map;
-            if (localMap == null) {
-                return null;
-            }
-            String json = localMap.get(key);
+            String json = readFromStore(key);
             if (json == null) {
                 return null;
             }
@@ -407,8 +418,29 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
         }
     }
 
+    private @Nullable String readFromStore(String key) {
+        MVStore localStore = store;
+        Map<String, String> localMap = map;
+        if (localStore == null || localMap == null || localStore.isClosed()) {
+            return null;
+        }
+        try {
+            return localMap.get(key);
+        } catch (MVStoreException e) {
+            if (isStoreClosedException(e, localStore)) {
+                logger.debug("Skipping MVStore read for '{}' because store is closed: {}", key, e.getMessage());
+                return null;
+            }
+            throw e;
+        }
+    }
+
+    private static boolean isStoreClosedException(MVStoreException e, MVStore localStore) {
+        return e.getErrorCode() == DataUtils.ERROR_CLOSED || localStore.isClosed();
+    }
+
     @Override
-    public List<PersistenceStrategy> getDefaultStrategies() {
+    public List<PersistenceStrategy> getSuggestedStrategies() {
         return List.of(PersistenceStrategy.Globals.RESTORE, PersistenceStrategy.Globals.CHANGE);
     }
 
@@ -418,6 +450,11 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
 
     MvStoreConfiguration getConfiguration() {
         return configuration;
+    }
+
+    @Nullable
+    MVStore getStoreForTest() {
+        return store;
     }
 
     private boolean openStore(MvStoreConfiguration.Compression compression) {
@@ -439,7 +476,13 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
             closeQuietly(openedStore);
             openedStore = null;
 
-            if (Files.exists(dbPath) && isCorruptedStoreException(e, dbPath)) {
+            if (Files.exists(dbPath) && isUnsupportedFormatException(e)) {
+                logger.warn(
+                        "The MVStore file '{}' uses an unsupported store format: {}. Please back up or remove the file to create a new store.",
+                        dbPath, e.getMessage());
+                logger.warn("MVStore persistence service activation has failed.");
+                return false;
+            } else if (Files.exists(dbPath) && isCorruptedStoreException(e, dbPath)) {
                 logger.warn("The MVStore file '{}' appears corrupted: {}. Backing up and creating a new store.", dbPath,
                         e.getMessage());
                 if (!backupCorruptedFile(dbPath)) {
@@ -465,6 +508,17 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
         store = openedStore;
         map = openedMap;
         return true;
+    }
+
+    private static boolean isUnsupportedFormatException(Throwable e) {
+        Throwable current = e;
+        while (current != null) {
+            if (current instanceof MVStoreException mvEx) {
+                return mvEx.getErrorCode() == DataUtils.ERROR_UNSUPPORTED_FORMAT;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private static boolean isCorruptedStoreException(Throwable e, Path dbPath) {
@@ -645,18 +699,26 @@ public class MvStorePersistenceService implements QueryablePersistenceService {
             if (!active) {
                 return FlushOutcome.OK;
             }
-            MVStore localStore = store;
-            if (localStore == null || localStore.isClosed()) {
-                logger.warn("MVStore was closed unexpectedly; attempting to reopen store");
-                closeStore(false);
-                if (!openStore(configuration.compression)) {
-                    return FlushOutcome.FAILED;
-                }
-            }
-            return flushInternal();
+            return reopenStoreAndFlush();
         } finally {
             lifecycleLock.writeLock().unlock();
         }
+    }
+
+    /**
+     * Reopens a closed MVStore and flushes pending writes.
+     * Must be called while holding {@code lifecycleLock.writeLock()}.
+     */
+    private FlushOutcome reopenStoreAndFlush() {
+        MVStore localStore = store;
+        if (localStore == null || localStore.isClosed()) {
+            logger.warn("MVStore was closed unexpectedly; attempting to reopen store");
+            closeStore(false);
+            if (!openStore(configuration.compression)) {
+                return FlushOutcome.FAILED;
+            }
+        }
+        return flushInternal();
     }
 
     /**

@@ -11,3 +11,10 @@ https://www.eclipse.org/legal/epl-2.0/.
 == Source Code
 
 https://github.com/openhab/openhab-addons
+
+== Third-party Content
+
+h2-mvstore
+* License: MPL 2.0 or EPL 1.0
+* Project: https://h2database.com/html/mvstore.html
+* Source: https://github.com/h2database/h2database

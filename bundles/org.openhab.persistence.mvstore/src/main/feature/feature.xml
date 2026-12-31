@@ -4,7 +4,6 @@
 
 	<feature name="openhab-persistence-mvstore" description="MVStore Persistence" version="${project.version}">
 		<feature>openhab-runtime-base</feature>
-		<bundle dependency="true">mvn:com.h2database/h2-mvstore/2.1.212</bundle>
 		<bundle start-level="80">mvn:org.openhab.addons.bundles/org.openhab.persistence.mvstore/${project.version}</bundle>
 	</feature>
 
