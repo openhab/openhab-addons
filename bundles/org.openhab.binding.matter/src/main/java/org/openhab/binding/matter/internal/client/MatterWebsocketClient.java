@@ -267,7 +267,7 @@ public class MatterWebsocketClient
                 logger.debug("result type: {} ", response.type);
                 if (response.type != ResponseType.RESULT_SUCCESS) {
                     future.completeExceptionally(new MatterRequestException(response.error,
-                            MatterErrorCode.fromErrorId(response.errorId), true));
+                            MatterErrorCode.fromErrorId(response.errorId), true, response.clusterCode));
                 } else {
                     future.complete(response.result);
                 }

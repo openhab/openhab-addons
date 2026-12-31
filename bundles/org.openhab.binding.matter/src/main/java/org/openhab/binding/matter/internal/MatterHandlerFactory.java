@@ -26,6 +26,7 @@ import org.openhab.binding.matter.internal.handler.EndpointHandler;
 import org.openhab.binding.matter.internal.handler.NodeHandler;
 import org.openhab.binding.matter.internal.util.MatterUIDUtils;
 import org.openhab.binding.matter.internal.util.TranslationService;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
@@ -54,19 +55,22 @@ public class MatterHandlerFactory extends BaseThingHandlerFactory {
     private final MatterConfigDescriptionProvider configDescriptionProvider;
     private final TranslationService translationService;
     private final MatterFirmwareProvider firmwareProvider;
+    private final TimeZoneProvider timeZoneProvider;
 
     @Activate
     public MatterHandlerFactory(@Reference MatterWebsocketService websocketService,
             @Reference MatterStateDescriptionOptionProvider stateDescriptionProvider,
             @Reference MatterChannelTypeProvider channelGroupTypeProvider,
             @Reference MatterConfigDescriptionProvider configDescriptionProvider,
-            @Reference TranslationService translationService, @Reference MatterFirmwareProvider firmwareProvider) {
+            @Reference TranslationService translationService, @Reference MatterFirmwareProvider firmwareProvider,
+            @Reference TimeZoneProvider timeZoneProvider) {
         this.websocketService = websocketService;
         this.stateDescriptionProvider = stateDescriptionProvider;
         this.channelGroupTypeProvider = channelGroupTypeProvider;
         this.configDescriptionProvider = configDescriptionProvider;
         this.translationService = translationService;
         this.firmwareProvider = firmwareProvider;
+        this.timeZoneProvider = timeZoneProvider;
     }
 
     @Override
@@ -81,7 +85,7 @@ public class MatterHandlerFactory extends BaseThingHandlerFactory {
 
         if (THING_TYPE_CONTROLLER.equals(thingTypeUID)) {
             ControllerHandler controllerHandler = new ControllerHandler((Bridge) thing, websocketService,
-                    translationService, firmwareProvider);
+                    translationService, firmwareProvider, timeZoneProvider);
             return controllerHandler;
         }
 

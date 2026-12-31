@@ -278,6 +278,17 @@ public class MatterControllerClient extends MatterWebsocketClient {
     }
 
     /**
+     * Send a command to a cluster, but fail instead of holding the command back while the node is asleep
+     *
+     * @see #clusterCommand(BigInteger, Integer, String, ClusterCommand)
+     */
+    public CompletableFuture<JsonElement> clusterCommandIfAwake(BigInteger nodeId, Integer endpointId,
+            String clusterName, ClusterCommand command) {
+        Object[] clusterArgs = { String.valueOf(nodeId), endpointId, clusterName, command.commandName, command.args };
+        return sendMessage("clusters", "commandIfAwake", clusterArgs);
+    }
+
+    /**
      * Write an attribute to a cluster
      * 
      * @param nodeId the node ID to write the attribute to

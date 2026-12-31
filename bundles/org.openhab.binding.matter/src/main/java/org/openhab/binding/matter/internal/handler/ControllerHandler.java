@@ -16,6 +16,7 @@ import static org.openhab.binding.matter.internal.MatterBindingConstants.*;
 
 import java.io.File;
 import java.math.BigInteger;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -54,11 +55,13 @@ import org.openhab.binding.matter.internal.client.dto.ws.OtaUpdateStatusMessage;
 import org.openhab.binding.matter.internal.client.dto.ws.PhysicalDeviceProperties;
 import org.openhab.binding.matter.internal.config.ControllerConfiguration;
 import org.openhab.binding.matter.internal.controller.MatterControllerClient;
+import org.openhab.binding.matter.internal.controller.TimeSynchronizer;
 import org.openhab.binding.matter.internal.discovery.MatterDiscoveryHandler;
 import org.openhab.binding.matter.internal.discovery.MatterDiscoveryService;
 import org.openhab.binding.matter.internal.util.TranslationService;
 import org.openhab.core.OpenHAB;
 import org.openhab.core.i18n.LocaleProvider;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
@@ -119,15 +122,18 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
     private boolean ready = false;
     private final TranslationService translationService;
     private final MatterFirmwareProvider firmwareProvider;
+    private final TimeSynchronizer timeSynchronizer;
 
     public ControllerHandler(Bridge bridge, MatterWebsocketService websocketService,
-            TranslationService translationService, MatterFirmwareProvider firmwareProvider) {
+            TranslationService translationService, MatterFirmwareProvider firmwareProvider,
+            TimeZoneProvider timeZoneProvider) {
         super(bridge);
         client = new MatterControllerClient();
         client.addListener(this);
         this.websocketService = websocketService;
         this.translationService = translationService;
         this.firmwareProvider = firmwareProvider;
+        this.timeSynchronizer = new TimeSynchronizer(client, timeZoneProvider, Clock.systemUTC());
     }
 
     @Override
@@ -147,6 +153,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         ready = false;
         client.removeListener(this);
         cancelReconnect();
+        timeSynchronizer.stop();
         outstandingNodeRequests.clear();
         synchronized (pendingDataRequests) {
             pendingDataRequests.values().forEach(t -> t.cancel(false));
@@ -283,6 +290,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
                             translationService.getTranslation(THING_STATUS_DETAIL_CONTROLLER_WAITING_FOR_DATA));
                     requestAllNodeData(message.nodeId);
                 }
+                timeSynchronizer.nodeConnected(message.nodeId);
                 break;
             case STRUCTURECHANGED:
                 // A structure change means the node's endpoints/clusters changed, so the channels must be rebuilt
@@ -308,6 +316,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
                 connectionStates.put(message.nodeId, message.state);
                 scheduleOffline(message.nodeId, message.state);
                 clearPendingDataRequest(message.nodeId);
+                timeSynchronizer.nodeDisconnected(message.nodeId);
                 break;
             default:
         }
@@ -331,6 +340,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
             return;
         }
         handler.onEvent(message);
+        timeSynchronizer.onEvent(message);
     }
 
     @Override
@@ -373,6 +383,9 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
             return;
         }
         handler.updateIcdState(message);
+        if (message.event == IcdEvent.CHECKED_IN) {
+            timeSynchronizer.nodeCheckedIn(message.nodeId);
+        }
         if (message.event == IcdEvent.CHECK_IN_MISSED) {
             updateEndpointStatuses(message.nodeId, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
                     translationService.getTranslation(THING_STATUS_DETAIL_NODE_CHECK_IN_MISSED));
@@ -403,6 +416,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         ready = true;
         updateStatus(ThingStatus.ONLINE);
         cancelReconnect();
+        timeSynchronizer.start(scheduler);
         linkedNodes.keySet().forEach(nodeId -> updateNode(nodeId));
     }
 
@@ -427,6 +441,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         connectionStates.remove(nodeId);
         pendingPhysicalProperties.remove(nodeId);
         enumeratedNodes.remove(nodeId);
+        timeSynchronizer.nodeRemoved(nodeId);
         NodeHandler handler = linkedNodes.remove(nodeId);
         if (handler != null) {
             firmwareProvider.removeFirmwareInfo(handler.getThing().getUID());
@@ -583,6 +598,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         disconnectedNodes.remove(node.id);
         if (handler != null) {
             handler.updateNode(node);
+            timeSynchronizer.nodeUpdated(node);
         } else {
             discoverChildNode(node);
         }
@@ -681,6 +697,7 @@ public class ControllerHandler extends BaseBridgeHandler implements MatterClient
         // The bridge may have been restarted independently while we were disconnected; the next
         // reconnect must perform a full enumeration even for sleepy nodes.
         enumeratedNodes.clear();
+        timeSynchronizer.stop();
         client.disconnect();
         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, message);
         reconnect();
