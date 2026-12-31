@@ -14,10 +14,12 @@ package org.openhab.binding.homeassistant.internal.component;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -35,6 +37,7 @@ import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.binding.mqtt.generic.values.OnOffValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
+import org.openhab.core.io.transport.mqtt.MqttBrokerConnection;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -165,6 +168,31 @@ public class WaterHeaterTests extends AbstractComponentTests {
                 """);
         return component.buildChannel("target", ComponentChannelType.TEMPERATURE, cache, "Target", listener)
                 .stateTopic("boiler/state").withInitialState(QuantityType.valueOf(43.3, SIUnits.CELSIUS)).build(false);
+    }
+
+    @Test
+    public void testRestartAfterFailedUnsubscribe() throws Exception {
+        var listener = mock(ChannelStateUpdateListener.class);
+        var scheduler = mock(ScheduledExecutorService.class);
+        var channel = buildTargetChannel(new NumberValue(null, null, null, SIUnits.CELSIUS), listener);
+        var replacement = mock(MqttBrokerConnection.class);
+        doReturn(CompletableFuture.completedFuture(true)).when(replacement).subscribe(eq("boiler/state"), any());
+        doReturn(CompletableFuture.completedFuture(true)).when(replacement).unsubscribe(eq("boiler/state"), any());
+        doReturn(CompletableFuture.failedFuture(new IllegalStateException()), CompletableFuture.completedFuture(true))
+                .when(bridgeConnection).unsubscribe(eq("boiler/state"), any());
+
+        channel.start(bridgeConnection, scheduler, 0).get(5, TimeUnit.SECONDS);
+        publishMessage("boiler/state", "50");
+        var failedStop = channel.stop();
+        assertThrows(ExecutionException.class, () -> failedStop.get(5, TimeUnit.SECONDS));
+
+        channel.start(replacement, scheduler, 0).get(5, TimeUnit.SECONDS);
+        channel.start(replacement, scheduler, 0).get(5, TimeUnit.SECONDS);
+        verify(bridgeConnection, times(2)).unsubscribe(eq("boiler/state"), any());
+        verify(replacement).subscribe(eq("boiler/state"), any());
+        verify(replacement, never()).unsubscribe(eq("boiler/state"), any());
+        assertThat(channel.getState().getCache().getChannelState(), is(QuantityType.valueOf(43.3, SIUnits.CELSIUS)));
+        channel.stop().get(5, TimeUnit.SECONDS);
     }
 
     @Test

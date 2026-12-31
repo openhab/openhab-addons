@@ -147,9 +147,13 @@ public class ComponentChannel {
         }
 
         // Invalidate the start immediately, but let any in-flight update or subscription finish before cleanup.
-        pending.handle((v, error) -> null).thenCompose(v -> channelState.stop())
-                .thenRun(() -> initialStateApplied = false).whenComplete((v, error) -> complete(result, error));
+        pending.handle((v, error) -> null).thenCompose(v -> stopChannelState())
+                .whenComplete((v, error) -> complete(result, error));
         return result;
+    }
+
+    private CompletableFuture<@Nullable Void> stopChannelState() {
+        return channelState.stop().thenRun(() -> initialStateApplied = false);
     }
 
     public CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection, ScheduledExecutorService scheduler,
@@ -172,9 +176,13 @@ public class ComponentChannel {
         }
 
         // Listener and broker callbacks can re-enter start or stop. Publish the shared future before invoking either.
-        previousStop.thenCompose(v -> {
-            if (startup != result) {
-                return CompletableFuture.<@Nullable Void> completedFuture(null);
+        // ChannelState clears its connection and cache only after unsubscribe succeeds.
+        previousStop.exceptionallyCompose(error -> stopChannelState()).thenCompose(v -> {
+            synchronized (this) {
+                if (startup != result) {
+                    return CompletableFuture.<@Nullable Void> completedFuture(null);
+                }
+                stopped = CompletableFuture.completedFuture(null);
             }
             channelState.setChannelStateUpdateListener(channelStateUpdateListener);
             if (!initialStateApplied) {
