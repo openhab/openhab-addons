@@ -18,7 +18,6 @@ import static org.mockito.Mockito.*;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -51,6 +50,7 @@ import org.openhab.core.types.State;
  *
  * @author Patrik Gfeller - Initial contribution
  * @author Leo Siepel - Time quantity regression tests
+ * @author Patrik Gfeller - Deterministic timestamp refresher test
  */
 @NonNullByDefault
 class ClientHandlerExtrapolationTest {
@@ -64,7 +64,7 @@ class ClientHandlerExtrapolationTest {
 
     @BeforeEach
     void setUp() {
-        exec = Executors.newSingleThreadScheduledExecutor();
+        exec = mock(ScheduledExecutorService.class);
         percentageChannelUpdated.set(false);
         extrapolator = new PlaybackExtrapolator(
                 // linked-channel checker: all channels linked
@@ -114,32 +114,31 @@ class ClientHandlerExtrapolationTest {
     }
 
     @Test
-    void testExtrapolationIncrementsPositionTicks() throws InterruptedException {
+    void testExtrapolationIncrementsPositionTicks() {
         SessionInfoDto session = buildPlayingSession(0L, 100_000_000L);
 
         extrapolator.start(session);
-
-        // Wait slightly more than one tick interval
-        Thread.sleep(1_200);
+        ArgumentCaptor<Runnable> tick = ArgumentCaptor.forClass(Runnable.class);
+        verify(exec).scheduleWithFixedDelay(tick.capture(), eq(1L), eq(1L), eq(TimeUnit.SECONDS));
+        tick.getValue().run();
 
         long pos = extrapolator.getExtrapolatedPositionTicks();
-        // After one tick: position must have advanced by exactly 10_000_000 ticks
         assertEquals(10_000_000L, pos, "Position should have advanced by one tick (10_000_000) after ~1 s");
     }
 
     @Test
-    void testExtrapolationDoesNotStartWhenPaused() throws InterruptedException {
+    void testExtrapolationDoesNotStartWhenPaused() {
         SessionInfoDto session = buildSession(0L, 100_000_000L, true);
 
         extrapolator.start(session);
-        Thread.sleep(1_200);
 
+        verify(exec, never()).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         assertEquals(-1L, extrapolator.getExtrapolatedPositionTicks(),
                 "Extrapolation must not start when session is paused");
     }
 
     @Test
-    void testExtrapolationDoesNotStartWithoutPlayingItem() throws InterruptedException {
+    void testExtrapolationDoesNotStartWithoutPlayingItem() {
         SessionInfoDto session = new SessionInfoDto();
         session.setId("sess-no-item");
         PlayerStateInfo playState = new PlayerStateInfo();
@@ -149,18 +148,20 @@ class ClientHandlerExtrapolationTest {
         // NowPlayingItem deliberately not set
 
         extrapolator.start(session);
-        Thread.sleep(1_200);
 
+        verify(exec, never()).scheduleWithFixedDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class));
         assertEquals(-1L, extrapolator.getExtrapolatedPositionTicks(),
                 "Extrapolation must not start without a NowPlayingItem");
     }
 
     @Test
-    void testStopResetsPosition() throws InterruptedException {
+    void testStopResetsPosition() {
         SessionInfoDto session = buildPlayingSession(0L, 100_000_000L);
 
         extrapolator.start(session);
-        Thread.sleep(1_200);
+        ArgumentCaptor<Runnable> tick = ArgumentCaptor.forClass(Runnable.class);
+        verify(exec).scheduleWithFixedDelay(tick.capture(), eq(1L), eq(1L), eq(TimeUnit.SECONDS));
+        tick.getValue().run();
 
         assertTrue(extrapolator.getExtrapolatedPositionTicks() > 0);
 
@@ -170,21 +171,34 @@ class ClientHandlerExtrapolationTest {
     }
 
     @Test
-    void testTimestampRefresherIsCalledEachTick() throws InterruptedException {
+    void testTimestampRefresherIsCalledEachTick() {
+        ScheduledExecutorService scheduler = mock(ScheduledExecutorService.class);
+        PlaybackExtrapolator extrapolation = new PlaybackExtrapolator(channel -> true, (channel, state) -> {
+        }, refreshCount::incrementAndGet, scheduler);
         SessionInfoDto session = buildPlayingSession(0L, 100_000_000L);
 
-        extrapolator.start(session);
-        Thread.sleep(2_200);
+        try {
+            extrapolation.start(session);
+            ArgumentCaptor<Runnable> tick = ArgumentCaptor.forClass(Runnable.class);
+            verify(scheduler).scheduleWithFixedDelay(tick.capture(), eq(1L), eq(1L), eq(TimeUnit.SECONDS));
 
-        assertTrue(refreshCount.get() >= 2, "Timestamp refresher should have been called at least twice after ~2 s");
+            tick.getValue().run();
+            tick.getValue().run();
+
+            assertEquals(2, refreshCount.get(), "Timestamp refresher should be called once per tick");
+        } finally {
+            extrapolation.dispose();
+        }
     }
 
     @Test
-    void testPercentageChannelIsUpdated() throws InterruptedException {
+    void testPercentageChannelIsUpdated() {
         SessionInfoDto session = buildPlayingSession(0L, 100_000_000L);
 
         extrapolator.start(session);
-        Thread.sleep(1_200);
+        ArgumentCaptor<Runnable> tick = ArgumentCaptor.forClass(Runnable.class);
+        verify(exec).scheduleWithFixedDelay(tick.capture(), eq(1L), eq(1L), eq(TimeUnit.SECONDS));
+        tick.getValue().run();
 
         assertTrue(percentageChannelUpdated.get(), "Percentage channel should be updated when runtime is known");
     }
