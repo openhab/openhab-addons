@@ -147,9 +147,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     private final PowerCheck powerCheck = new PowerCheck(this,
             check -> scheduler.schedule(check, POWER_CHECK_DELAY_MS, TimeUnit.MILLISECONDS), this::awaitsPowerOn,
             this::hasArtMode, this::isTvWithoutArtModeReportedOn, this::poweredOn);
-    private final MediaRendererSearch mediaRendererSearch = new MediaRendererSearch(
-            search -> scheduler.schedule(search, MEDIA_RENDERER_SEARCH_DELAY_MS, TimeUnit.MILLISECONDS),
-            this::isMediaRendererMissing, this::searchMediaRenderer);
+    private volatile MediaRendererSearch mediaRendererSearch = newMediaRendererSearch();
 
     /** Description of the json returned for the information endpoint */
     @NonNullByDefault({})
@@ -713,6 +711,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     @Override
     public void initialize() {
         disposed = false;
+        mediaRendererSearch = newMediaRendererSearch();
         updateStatus(ThingStatus.UNKNOWN);
 
         logger.debug("{}: Initializing Samsung TV handler for uid '{}'", host, getThing().getUID());
@@ -756,6 +755,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     public void dispose() {
         logger.debug("{}: Disposing SamsungTvHandler", host);
         disposed = true;
+        mediaRendererSearch.cancel();
         stopPolling();
         wolTask.cancel();
         ipControl = null;
@@ -1050,9 +1050,16 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
         mediaRendererSearch.devicesChecked();
     }
 
+    private MediaRendererSearch newMediaRendererSearch() {
+        return new MediaRendererSearch(
+                search -> scheduler.schedule(search, MEDIA_RENDERER_SEARCH_DELAY_MS, TimeUnit.MILLISECONDS),
+                this::isMediaRendererMissing, this::searchMediaRenderer);
+    }
+
     boolean isMediaRendererMissing() {
-        return !disposed && findServiceInstance(MediaRendererService.SERVICE_NAME).isEmpty() && upnpService
-                .getRegistry().getRemoteDevices().stream().anyMatch(device -> host.equals(Utils.getHost(device)));
+        List<String> knownTypes = upnpService.getRegistry().getRemoteDevices().stream()
+                .filter(device -> host.equals(Utils.getHost(device))).map(Utils::getType).toList();
+        return !knownTypes.isEmpty() && !knownTypes.contains(MediaRendererService.SERVICE_NAME);
     }
 
     private void searchMediaRenderer() {

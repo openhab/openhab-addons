@@ -38,6 +38,7 @@ The binding has the following configuration options, which can be set for "bindi
 
 The Samsung TV Thing requires the host name and port address as a configuration value in order for the binding to know how to access it.
 Samsung TV's publish several UPnP devices and the hostname is used to recognize those UPnP devices.
+If the binding finds other UPnP devices of the TV but not its MediaRenderer, it searches the network for the MediaRenderer.
 Port address is used for remote control emulation protocol.
 Additionally, a refresh interval can be configured in milliseconds to specify how often TV resources are polled. Default is 1000 ms.
 

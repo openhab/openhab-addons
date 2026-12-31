@@ -12,14 +12,15 @@
  */
 package org.openhab.binding.samsungtv.internal.handler;
 
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.Future;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
- * The {@link MediaRendererSearch} asks a TV for its MediaRenderer if only other devices of the TV were found. jUPnP
+ * The {@link MediaRendererSearch} searches for the MediaRenderer of a TV if only other devices of it were found. jUPnP
  * drops a device whose description cannot be read, and the TV may not announce it again for a long time.
  *
  * @author Martin Littkovsky - Initial contribution
@@ -27,25 +28,48 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 class MediaRendererSearch {
 
-    private final AtomicBoolean queued = new AtomicBoolean();
-    private final Consumer<Runnable> afterAnnouncements;
+    private final Function<Runnable, Future<?>> afterAnnouncements;
     private final BooleanSupplier missing;
     private final Runnable search;
+    private @Nullable Future<?> queuedSearch;
+    private boolean cancelled;
 
-    MediaRendererSearch(Consumer<Runnable> afterAnnouncements, BooleanSupplier missing, Runnable search) {
+    MediaRendererSearch(Function<Runnable, Future<?>> afterAnnouncements, BooleanSupplier missing, Runnable search) {
         this.afterAnnouncements = afterAnnouncements;
         this.missing = missing;
         this.search = search;
     }
 
     void devicesChecked() {
-        if (missing.getAsBoolean() && queued.compareAndSet(false, true)) {
-            afterAnnouncements.accept(this::searchIfStillMissing);
+        if (missing.getAsBoolean()) {
+            queueSearch();
+        }
+    }
+
+    /**
+     * Final, so that a check still running for a disposed handler cannot queue a search after a restart.
+     */
+    synchronized void cancel() {
+        cancelled = true;
+        Future<?> queuedSearch = this.queuedSearch;
+        if (queuedSearch != null) {
+            queuedSearch.cancel(false);
+        }
+    }
+
+    private synchronized void queueSearch() {
+        if (!cancelled && queuedSearch == null) {
+            queuedSearch = afterAnnouncements.apply(this::searchIfStillMissing);
         }
     }
 
     private void searchIfStillMissing() {
-        queued.set(false);
+        synchronized (this) {
+            queuedSearch = null;
+            if (cancelled) {
+                return;
+            }
+        }
         if (missing.getAsBoolean()) {
             search.run();
         }
