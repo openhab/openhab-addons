@@ -28,7 +28,6 @@ import org.openhab.core.persistence.ModifiablePersistenceService;
 import org.openhab.core.persistence.PersistenceItemInfo;
 import org.openhab.core.persistence.strategy.PersistenceStrategy;
 import org.openhab.core.types.State;
-import org.openhab.persistence.victoriametrics.internal.VictoriaMetricsStateConvertUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -99,13 +98,8 @@ final class VictoriaMetricsModifiablePersistenceService implements ModifiablePer
                     + "are stored", item.getName(), date, FUTURE_TOLERANCE.toSeconds());
             return;
         }
-        State itemState = VictoriaMetricsStateConvertUtils.toItemState(state, item);
-        if (itemState == null) {
-            logger.warn("State {} of item '{}' for {} is not stored, the item does not accept it", state,
-                    item.getName(), date);
-            return;
-        }
-        service.store(item, itemState, timeStamp, alias);
+        // core converts the state to the state the item holds before it reaches this service
+        service.store(item, state, timeStamp, alias);
     }
 
     @Override

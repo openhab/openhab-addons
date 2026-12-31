@@ -150,42 +150,6 @@ public class VictoriaMetricsStateConvertUtils {
     }
 
     /**
-     * Converts a state to the state the item would hold, as the core items do in {@code setState}: states of a type
-     * the item does not accept are rejected, the others are converted, e.g. {@code ON} for a Dimmer item to 100 and a
-     * quantity for a Number item to the item unit. A group item with a base item does this through its base item.
-     * <p>
-     * openHAB passes states stored with a timestamp unconverted, while {@link Item#getState()} is already converted.
-     * Storing a state the item would not hold could not be read back correctly, e.g. a quantity in another unit is read
-     * in the item unit without the unit tag, and a number stored for a Color item cannot be read as a color.
-     *
-     * @param state the state to convert
-     * @param item the item the state is stored for
-     * @return the state the item would hold, or <code>null</code> if the item would not accept it
-     */
-    public static @Nullable State toItemState(State state, Item item) {
-        Item baseItem = item instanceof GroupItem groupItem ? groupItem.getBaseItem() : item;
-        if (baseItem == null) { // a group item without base item holds any state
-            return state;
-        }
-        if (baseItem.getAcceptedDataTypes().stream().noneMatch(type -> type.isInstance(state))) {
-            return null;
-        }
-        if (baseItem instanceof NumberItem numberItem) {
-            Unit<?> unit = numberItem.getUnit();
-            if (state instanceof QuantityType<?> quantity) {
-                return unit != null ? quantity.toInvertibleUnit(unit) : new DecimalType(quantity.toBigDecimal());
-            }
-            return state instanceof DecimalType decimal && unit != null
-                    ? new QuantityType<>(decimal.toBigDecimal(), unit)
-                    : state;
-        }
-        Class<? extends State> stateType = baseItem instanceof ColorItem ? HSBType.class
-                : baseItem instanceof DimmerItem || baseItem instanceof RollershutterItem ? PercentType.class : null;
-        State converted = stateType != null ? state.as(stateType) : null;
-        return converted != null ? converted : state;
-    }
-
-    /**
      * Converts an exported value to a {@link State} which is suitable for the given {@link Item}
      *
      * @param value the exported value: a number, the components of a state, or the label value of a string state
