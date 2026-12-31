@@ -321,8 +321,8 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
             throw new FreeAtHomeHttpCommunicationException(0,
                     "Http communication interrupted [ " + e.getMessage() + " ]");
-        } catch (ExecutionException | TimeoutException | JsonParseException e) {
-            throw new FreeAtHomeHttpCommunicationException(0, "No description of device " + id + ": " + e.getMessage());
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            throw new FreeAtHomeHttpCommunicationException(0, "No description of device " + id + ": " + e);
         }
     }
 

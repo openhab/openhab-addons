@@ -38,6 +38,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -201,6 +202,7 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         verifyStatus(1, ThingStatus.UNKNOWN, ThingStatusDetail.NONE);
         verify(bridgeHandler).registerDeviceStateListener(DEVICE_ID, handler);
         assertEquals(2, retries.size(), "An initialized device must not be read again");
+        verify(scheduler, times(2)).schedule(any(Runnable.class), eq(30L), eq(TimeUnit.SECONDS));
         verifyNoInteractions(sharedPool);
     }
 
@@ -222,14 +224,17 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
     }
 
     static List<Consumer<FreeAtHomeDeviceHandler>> eventsThatOutdateARetry() {
-        return List.of(FreeAtHomeDeviceHandler::dispose, FreeAtHomeDeviceHandler::onDeviceRemoved, handler -> handler
-                .bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null)));
+        return List.of(FreeAtHomeDeviceHandler::initialize, FreeAtHomeDeviceHandler::dispose,
+                FreeAtHomeDeviceHandler::onDeviceRemoved, handler -> handler
+                        .bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null)));
     }
 
-    @Test
-    public void requestThatFailsAfterDisposeIsNotRepeated() throws FreeAtHomeHttpCommunicationException {
+    @ParameterizedTest
+    @MethodSource("eventsThatOutdateARetry")
+    public void outdatedRequestThatFailsIsNotRepeated(Consumer<FreeAtHomeDeviceHandler> event)
+            throws FreeAtHomeHttpCommunicationException {
         when(bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID)).thenAnswer(invocation -> {
-            handler.dispose();
+            event.accept(handler);
             throw new FreeAtHomeHttpCommunicationException(0, "interrupted");
         });
 

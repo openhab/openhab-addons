@@ -34,6 +34,7 @@ import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
@@ -89,8 +90,11 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', value = { "404 | Not Found", "503 | <html></html>",
             "503 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": {} } }", "200 | ``", "200 | {}",
             "200 | { \"00000000-0000-0000-0000-000000000000\": {} }",
-            "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": {} } }", "200 | { \"00000000-0000" })
-    public void answerWithoutDescriptionIsACommunicationError(int status, String content) throws Exception {
+            "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": {} } }", "200 | { \"00000000-0000",
+            "503 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": {} } } }",
+            "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": { \"displayName\": {} } } } }",
+            "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": { \"channels\": null } } } }" })
+    public void unusableAnswerIsACommunicationError(int status, String content) throws Exception {
         answer(status, content);
 
         assertThrows(FreeAtHomeHttpCommunicationException.class,
@@ -107,13 +111,12 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
 
     @Test
     public void interruptedValueRequestLeavesTheGatewayOnline() throws Exception {
-        when(request.send()).thenThrow(new InterruptedException());
+        assertInterruptLeavesTheGatewayOnline(() -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0000"));
+    }
 
-        assertThrows(FreeAtHomeHttpCommunicationException.class,
-                () -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0000"));
-
-        assertTrue(Thread.interrupted(), "The interrupt must stay visible to the caller");
-        verify(callback, never()).statusUpdated(any(), any());
+    @Test
+    public void interruptedCommandLeavesTheGatewayOnline() throws Exception {
+        assertInterruptLeavesTheGatewayOnline(() -> bridgeHandler.setDatapoint(DEVICE_ID, "ch0000", "idp0000", "1"));
     }
 
     @Test
@@ -128,6 +131,15 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
 
         verify(deviceHandler).onDeviceAdded();
         verifyNoMoreInteractions(deviceHandler, otherHandler);
+    }
+
+    private void assertInterruptLeavesTheGatewayOnline(Executable deviceRequest) throws Exception {
+        when(request.send()).thenThrow(new InterruptedException());
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class, deviceRequest);
+
+        assertTrue(Thread.interrupted(), "The interrupt must stay visible to the caller");
+        verify(callback, never()).statusUpdated(any(), any());
     }
 
     private void answer(int status, String content) throws Exception {
