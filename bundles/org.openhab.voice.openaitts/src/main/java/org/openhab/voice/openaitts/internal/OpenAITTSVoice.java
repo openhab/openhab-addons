@@ -24,9 +24,11 @@ import org.openhab.core.voice.tts.Voice;
 public class OpenAITTSVoice implements Voice {
 
     private final String label;
+    private final Locale locale;
 
-    public OpenAITTSVoice(String label) {
+    public OpenAITTSVoice(String label, Locale locale) {
         this.label = label;
+        this.locale = locale;
     }
 
     /**
@@ -56,6 +58,6 @@ public class OpenAITTSVoice implements Voice {
      */
     @Override
     public Locale getLocale() {
-        return Locale.ENGLISH;
+        return locale;
     }
 }

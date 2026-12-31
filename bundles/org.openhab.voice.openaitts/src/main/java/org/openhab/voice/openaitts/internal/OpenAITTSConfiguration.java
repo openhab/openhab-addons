@@ -39,6 +39,7 @@ public class OpenAITTSConfiguration {
 
     public String apiKey = "";
     public String apiUrl = OPENAI_CHAT_COMPLETIONS_URL;
+    public String availableVoices = "";
     public String model = "";
     public Double speed = 1.0;
     public String instructions = "";

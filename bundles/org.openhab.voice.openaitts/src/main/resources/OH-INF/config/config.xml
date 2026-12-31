@@ -34,6 +34,15 @@
 			</options>
 			<limitToOptions>false</limitToOptions>
 		</parameter>
+		<parameter name="availableVoices" type="text" groupName="tts">
+			<label>Available voices</label>
+			<description>If empty, default openai voices 'nova, alloy, ash, ballad, coral, sage, echo, fable, onyx, shimmer and
+				verse' with their default language 'en' are available. Other voices from custom openai compatible services can be
+				specified like 'voice:language', 'nova:en' or 'martin:de' are supported too. If no language is specified, English
+				is
+				used as a fallback.</description>
+			<default>nova,alloy,ash,ballad,coral,sage,echo,fable,onyx,shimmer,verse</default>
+		</parameter>
 		<parameter name="instructions" type="text" groupName="tts">
 			<label>Instructions</label>
 			<description>Control the voice of your generated audio with additional instructions. Does not work with tts-1 or
