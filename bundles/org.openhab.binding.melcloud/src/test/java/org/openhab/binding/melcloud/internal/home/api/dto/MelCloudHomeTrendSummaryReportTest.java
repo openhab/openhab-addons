@@ -13,6 +13,7 @@
 package org.openhab.binding.melcloud.internal.home.api.dto;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -20,6 +21,8 @@ import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+
+import com.google.gson.Gson;
 
 /**
  * Unit tests for {@link MelCloudHomeTrendSummaryReport}, in particular the synthetic-datapoint filtering that
@@ -102,6 +105,36 @@ class MelCloudHomeTrendSummaryReportTest {
 
         // Assert
         assertEquals(Optional.of(4.0), latest);
+    }
+
+    @Test
+    void whenResponseUsesCapitalizedKeysThenGetLatestOutdoorTemperatureReturnsTheReading() {
+        // Arrange: the key casing the endpoint currently uses on the wire
+        String json = "{\"Datasets\":[{\"Label\":\"OUTDOOR_TEMPERATURE\",\"Data\":[{\"X\":\"2026-12-31T12:15:24\",\"Y\":6.5}]}]}";
+
+        // Act
+        Optional<Double> latest = parse(json).getLatestOutdoorTemperature();
+
+        // Assert
+        assertEquals(Optional.of(6.5), latest);
+    }
+
+    @Test
+    void whenResponseUsesLowerCaseKeysThenGetLatestOutdoorTemperatureReturnsTheReading() {
+        // Arrange
+        String json = "{\"datasets\":[{\"label\":\"OUTDOOR_TEMPERATURE\",\"data\":[{\"x\":\"2026-12-31T12:15:24\",\"y\":6.5}]}]}";
+
+        // Act
+        Optional<Double> latest = parse(json).getLatestOutdoorTemperature();
+
+        // Assert
+        assertEquals(Optional.of(6.5), latest);
+    }
+
+    private static MelCloudHomeTrendSummaryReport parse(String json) {
+        MelCloudHomeTrendSummaryReport report = new Gson().fromJson(json, MelCloudHomeTrendSummaryReport.class);
+        assertNotNull(report);
+        return report;
     }
 
     @Test
