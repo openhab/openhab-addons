@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.mielecloud.internal.webservice;
 
+import java.util.function.Predicate;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.ProcessAction;
 import org.slf4j.Logger;
@@ -55,6 +57,11 @@ public final class UnavailableMieleWebservice implements MieleWebservice {
     @Override
     public void fetchActions(String deviceId) {
         logger.warn("Cannot fetch actions for device '{}': The Miele cloud service is not available.", deviceId);
+    }
+
+    @Override
+    public void setFetchActionsPolicy(Predicate<String> policy) {
+        logger.warn("Cannot set the policy for fetching actions: The Miele cloud service is not available.");
     }
 
     @Override

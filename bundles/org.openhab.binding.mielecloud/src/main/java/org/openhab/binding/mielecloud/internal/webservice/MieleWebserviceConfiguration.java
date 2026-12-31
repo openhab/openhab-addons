@@ -32,6 +32,7 @@ public final class MieleWebserviceConfiguration {
     private final OAuthTokenRefresher tokenRefresher;
     private final String serviceHandle;
     private final ScheduledExecutorService scheduler;
+    private final RequestBudget requestBudget;
 
     private MieleWebserviceConfiguration(MieleWebserviceConfigurationBuilder builder) {
         this.httpClientFactory = getOrThrow(builder.httpClientFactory, "httpClientFactory");
@@ -39,6 +40,9 @@ public final class MieleWebserviceConfiguration {
         this.tokenRefresher = getOrThrow(builder.tokenRefresher, "tokenRefresher");
         this.serviceHandle = getOrThrow(builder.serviceHandle, "serviceHandle");
         this.scheduler = getOrThrow(builder.scheduler, "scheduler");
+        RequestBudget requestBudget = builder.requestBudget;
+        this.requestBudget = requestBudget != null ? requestBudget
+                : new RequestBudget(RequestBudget.DEFAULT_REQUESTS_PER_MINUTE);
     }
 
     private static <T> T getOrThrow(@Nullable T object, String objectName) {
@@ -83,6 +87,14 @@ public final class MieleWebserviceConfiguration {
         return scheduler;
     }
 
+    /**
+     * Gets the budget limiting the REST requests sent to the Miele cloud. Pass the same instance to every webservice
+     * that shares a public IP address, because the cloud counts per address.
+     */
+    public RequestBudget getRequestBudget() {
+        return requestBudget;
+    }
+
     public static MieleWebserviceConfigurationBuilder builder() {
         return new MieleWebserviceConfigurationBuilder();
     }
@@ -98,6 +110,8 @@ public final class MieleWebserviceConfiguration {
         private String serviceHandle;
         @Nullable
         private ScheduledExecutorService scheduler;
+        @Nullable
+        private RequestBudget requestBudget;
 
         private MieleWebserviceConfigurationBuilder() {
         }
@@ -124,6 +138,11 @@ public final class MieleWebserviceConfiguration {
 
         public MieleWebserviceConfigurationBuilder withScheduler(ScheduledExecutorService scheduler) {
             this.scheduler = scheduler;
+            return this;
+        }
+
+        public MieleWebserviceConfigurationBuilder withRequestBudget(RequestBudget requestBudget) {
+            this.requestBudget = requestBudget;
             return this;
         }
 

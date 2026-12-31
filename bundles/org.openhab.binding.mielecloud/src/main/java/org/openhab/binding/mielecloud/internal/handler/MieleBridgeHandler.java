@@ -133,7 +133,9 @@ public class MieleBridgeHandler extends BaseBridgeHandler
 
     public void initializeWebservice() {
         try {
-            webService = webserviceFactory.get();
+            MieleWebservice newWebservice = webserviceFactory.get();
+            newWebservice.setFetchActionsPolicy(this::isFetchingActions);
+            webService = newWebservice;
         } catch (MieleWebserviceInitializationException e) {
             logger.warn("Failed to initialize webservice.", e);
             updateStatus(ThingStatus.OFFLINE);
@@ -458,6 +460,19 @@ public class MieleBridgeHandler extends BaseBridgeHandler
         }
 
         invokeOnThingHandlers(deviceIdentifier, handler -> handler.onDeviceRemoved());
+    }
+
+    /**
+     * Gets whether there is a thing for the given device whose actions are fetched from the REST endpoint. This is
+     * looked
+     * up whenever an event arrives, so a changed thing configuration takes effect at once.
+     */
+    boolean isFetchingActions(String deviceIdentifier) {
+        return getThing().getThings().stream().map(Thing::getHandler)
+                .filter(handler -> handler instanceof AbstractMieleThingHandler)
+                .map(handler -> (AbstractMieleThingHandler) handler)
+                .filter(handler -> deviceIdentifier.equals(handler.getDeviceId()))
+                .anyMatch(AbstractMieleThingHandler::isFetchingActions);
     }
 
     private void invokeOnThingHandlers(String deviceIdentifier, Consumer<AbstractMieleThingHandler> action) {
