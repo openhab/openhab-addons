@@ -32,6 +32,7 @@ import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeCloudApi;
 import org.openhab.binding.tedee.internal.api.TedeeKeypad;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
+import org.openhab.binding.tedee.internal.api.TedeePin;
 import org.openhab.binding.tedee.internal.configuration.TedeeCloudConfiguration;
 import org.openhab.binding.tedee.internal.discovery.TedeeCloudDiscoveryService;
 import org.openhab.core.thing.Bridge;
@@ -224,6 +225,16 @@ public class TedeeCloudBridgeHandler extends BaseBridgeHandler implements TedeeT
     @Override
     public void createPin(int id, JsonObject pin) throws TedeeApiException {
         apiOrThrow().createPin(id, pin);
+    }
+
+    @Override
+    public List<TedeePin> getPins(int id) throws TedeeApiException {
+        return apiOrThrow().getPins(id);
+    }
+
+    @Override
+    public void deletePin(int id, int pinId) throws TedeeApiException {
+        apiOrThrow().deletePin(id, pinId);
     }
 
     /**

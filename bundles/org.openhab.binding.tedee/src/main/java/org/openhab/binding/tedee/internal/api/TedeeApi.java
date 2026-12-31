@@ -47,6 +47,17 @@ import com.google.gson.JsonParser;
 @NonNullByDefault
 public class TedeeApi implements TedeeClient {
     private static final int REQUEST_TIMEOUT_SECONDS = 10;
+    // The bridge reads the PINs from the lock over Bluetooth, which takes about 45 seconds for 250 PINs.
+    private static final int PIN_LIST_TIMEOUT_SECONDS = 60;
+    private static final String LOCK_PATH = "/lock/";
+    private static final String PIN_PATH = "/pin";
+    private static final String LOCK_ERROR_CODE = "error-code";
+    // Result codes of the lock from the Bridge API 1.19, starting with code 1.
+    private static final List<String> LOCK_ERRORS = List.of("INVALID_PARAM", "ERROR", "BUSY", "NOT_FOUND",
+            "NOT_CALIBRATED", "UNLOCK_ALREADY_CALLED_BY_AUTOUNLOCK", "NO_PERMISSION", "NOT_CONFIGURED", "DISMOUNTED",
+            "UNLOCK_ALREADY_CALLED_BY_OTHER_OPERATION", "FLASH_MEMORY_FULL", "DATA_LIMIT_REACHED",
+            "BATTERY_TOO_LOW_FOR_UPDATE");
+    private static final int LOCK_ERROR_NOT_CONFIGURED = 8;
 
     private final HttpClient client;
     private final Gson gson = new Gson();
@@ -157,7 +168,26 @@ public class TedeeApi implements TedeeClient {
         request.body(new StringRequestContent("application/json", localPin.toString(), StandardCharsets.UTF_8));
         ContentResponse response = execute(request);
         if (response.getStatus() < HttpStatus.OK_200 || response.getStatus() >= HttpStatus.MULTIPLE_CHOICES_300) {
-            throw error(response);
+            throw pinError(response);
+        }
+        TedeePin.requireId(parse(response));
+    }
+
+    @Override
+    public List<TedeePin> getPins(int id) throws TedeeApiException {
+        ContentResponse response = execute(newRequest(LOCK_PATH + id + PIN_PATH, HttpMethod.GET)
+                .timeout(PIN_LIST_TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        if (response.getStatus() != HttpStatus.OK_200) {
+            throw pinError(response);
+        }
+        return TedeePin.parseList(parse(response));
+    }
+
+    @Override
+    public void deletePin(int id, int pinId) throws TedeeApiException {
+        ContentResponse response = execute(newRequest(LOCK_PATH + id + PIN_PATH + "/" + pinId, HttpMethod.DELETE));
+        if (!HttpStatus.isSuccess(response.getStatus())) {
+            throw pinError(response);
         }
     }
 
@@ -275,8 +305,53 @@ public class TedeeApi implements TedeeClient {
         }
     }
 
+    private static JsonElement parse(ContentResponse response) throws TedeeApiException {
+        try {
+            return JsonParser.parseString(response.getContentAsString());
+        } catch (RuntimeException e) {
+            throw new TedeeApiException("Invalid Tedee JSON response", HttpStatus.INTERNAL_SERVER_ERROR_500, e);
+        }
+    }
+
+    private TedeeApiException pinError(ContentResponse response) {
+        TedeeApiException error = error(response);
+        return response.getStatus() == HttpStatus.NOT_ACCEPTABLE_406
+                && lockErrorCode(response) == LOCK_ERROR_NOT_CONFIGURED
+                        ? new TedeeApiException(error.getMessage() + TedeePin.KEYPAD_HINT, error.getStatus())
+                        : error;
+    }
+
     private TedeeApiException error(ContentResponse response) {
-        return new TedeeApiException("Tedee HTTP " + response.getStatus() + " " + response.getReason(),
-                response.getStatus());
+        String message = "Tedee HTTP " + response.getStatus() + " " + response.getReason();
+        if (response.getStatus() == HttpStatus.NOT_ACCEPTABLE_406) {
+            message += ": " + lockError(lockErrorCode(response));
+        }
+        return new TedeeApiException(message, response.getStatus());
+    }
+
+    /**
+     * Describes why the lock refused a request that the bridge passed on to it.
+     */
+    private static String lockError(int code) {
+        if (code == 0) {
+            return "the lock gave no reason";
+        }
+        String name = code > 0 && code <= LOCK_ERRORS.size() ? LOCK_ERRORS.get(code - 1) : "unknown error";
+        return "the lock reported " + name + " (code " + code + ")";
+    }
+
+    /**
+     * Reads the result code of the lock from an error response.
+     *
+     * @return the result code, or 0 if the response has none
+     */
+    private static int lockErrorCode(ContentResponse response) {
+        try {
+            JsonElement code = parse(response).getAsJsonObject().get(LOCK_ERROR_CODE);
+            return code == null ? 0 : code.getAsInt();
+        } catch (TedeeApiException | RuntimeException e) {
+            // The HTTP status alone already identifies the failure.
+            return 0;
+        }
     }
 }

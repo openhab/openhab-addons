@@ -51,6 +51,12 @@ public final class TedeeBindingConstants {
 
     public static final String C_PIN_RESULT = "pin-result";
 
+    public static final String ACTION_LOCK = "LOCK";
+    public static final String ACTION_UNLOCK = "UNLOCK";
+    public static final String ACTION_UNLOCK_NO_PULL = "UNLOCK_NO_PULL";
+    public static final String ACTION_UNLOCK_OR_PULL = "UNLOCK_OR_PULL";
+    public static final String ACTION_PULL = "PULL";
+
     public static final String C_AUTO_LOCK_ENABLED = "auto-lock-enabled";
     public static final String C_AUTO_LOCK_DELAY = "auto-lock-delay";
     public static final String C_AUTO_LOCK_IMPLICIT_ENABLED = "auto-lock-implicit-enabled";

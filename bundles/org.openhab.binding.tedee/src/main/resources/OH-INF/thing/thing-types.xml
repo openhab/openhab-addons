@@ -106,6 +106,19 @@
 				<description>Interval in seconds for reading the lock status.</description>
 				<default>300</default>
 			</parameter>
+			<parameter name="unlockMode" type="text">
+				<label>Unlock Mode</label>
+				<description>How the lock is unlocked when the lock channel receives OFF. Unlock also pulls the spring if automatic
+					pull spring is enabled on the lock. Unlock or Pull additionally pulls the spring of a lock that is already
+					unlocked, which can open the door.</description>
+				<options>
+					<option value="UNLOCK">Unlock</option>
+					<option value="UNLOCK_NO_PULL">Unlock without Pull</option>
+					<option value="UNLOCK_OR_PULL">Unlock or Pull</option>
+				</options>
+				<limitToOptions>true</limitToOptions>
+				<default>UNLOCK</default>
+			</parameter>
 		</config-description>
 	</thing-type>
 

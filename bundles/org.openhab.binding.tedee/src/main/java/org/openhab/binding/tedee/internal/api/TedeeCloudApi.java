@@ -51,6 +51,7 @@ public class TedeeCloudApi implements TedeeClient {
     private static final long MAX_RETRY_AFTER_SECONDS = 3600;
     private static final String BASE = "https://api.tedee.com/api/v37";
     private static final String LOCKS_PATH = "/my/lock/";
+    private static final String PIN_PATH = "/pin";
     private static final String LOCK_OPERATION_PATH = "/operation/";
     private static final String LOCK_OPERATION = "lock";
     private static final String UNLOCK_OPERATION = "unlock";
@@ -194,7 +195,26 @@ public class TedeeCloudApi implements TedeeClient {
                 StandardCharsets.UTF_8));
         ContentResponse response = execute(request);
         if (response.getStatus() < HttpStatus.OK_200 || response.getStatus() >= HttpStatus.MULTIPLE_CHOICES_300) {
-            throw error(response);
+            throw pinError(response);
+        }
+        TedeePin.requireId(parseObject(response.getContentAsString()).get("result"));
+    }
+
+    @Override
+    public List<TedeePin> getPins(int id) throws TedeeApiException {
+        ContentResponse response = execute(client.newRequest(BASE + LOCKS_PATH + id + PIN_PATH).method(HttpMethod.GET));
+        if (response.getStatus() != HttpStatus.OK_200) {
+            throw pinError(response);
+        }
+        return TedeePin.parseList(parseObject(response.getContentAsString()).get("result"));
+    }
+
+    @Override
+    public void deletePin(int id, int pinId) throws TedeeApiException {
+        ContentResponse response = execute(
+                client.newRequest(BASE + LOCKS_PATH + id + PIN_PATH + "/" + pinId).method(HttpMethod.DELETE));
+        if (!HttpStatus.isSuccess(response.getStatus())) {
+            throw pinError(response);
         }
     }
 
@@ -377,6 +397,14 @@ public class TedeeCloudApi implements TedeeClient {
             }
         }
         return "";
+    }
+
+    private TedeeApiException pinError(ContentResponse response) {
+        TedeeApiException error = error(response);
+        // Tedee: "Lock is disconnected or device setup is incorrect"
+        return response.getStatus() == HttpStatus.PRECONDITION_REQUIRED_428 ? new TedeeApiException(
+                error.getMessage() + ": the lock is disconnected or not set up for PINs" + TedeePin.KEYPAD_HINT,
+                error.getStatus()) : error;
     }
 
     private TedeeApiException error(ContentResponse response) {
