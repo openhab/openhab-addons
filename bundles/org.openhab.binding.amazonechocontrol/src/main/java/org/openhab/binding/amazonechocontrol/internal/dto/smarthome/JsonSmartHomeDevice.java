@@ -51,6 +51,11 @@ public class JsonSmartHomeDevice implements SmartHomeBaseDevice {
         return Objects.requireNonNullElse(capabilities, List.of());
     }
 
+    public boolean isSkillDevice() {
+        DriverIdentity driverIdentity = this.driverIdentity;
+        return driverIdentity != null && "SKILL".equals(driverIdentity.namespace);
+    }
+
     @Override
     public @Nullable String findId() {
         return applianceId;

@@ -149,6 +149,7 @@ public class AccountHandler extends BaseBridgeHandler implements PushConnection.
     private volatile boolean notificationPollSuspended = false;
 
     private final LinkedBlockingQueue<String> requestedDeviceUpdates = new LinkedBlockingQueue<>();
+    private final Set<@Nullable String> queriedSkillDeviceIds = new HashSet<>();
     private @Nullable SmartHomeDeviceStateGroupUpdateCalculator smartHomeDeviceStateGroupUpdateCalculator;
 
     private AccountHandlerConfig handlerConfig = new AccountHandlerConfig();
@@ -1071,7 +1072,7 @@ public class AccountHandler extends BaseBridgeHandler implements PushConnection.
         deviceUpdates.forEach(this::updateSmartHomeState);
     }
 
-    private synchronized void updateSmartHomeState(@Nullable String deviceFilterId) {
+    synchronized void updateSmartHomeState(@Nullable String deviceFilterId) {
         try {
             logger.trace("updateSmartHomeState started with deviceFilterId={}", deviceFilterId);
             if (!connection.isLoggedIn()) {
@@ -1096,8 +1097,20 @@ public class AccountHandler extends BaseBridgeHandler implements PushConnection.
                     SmartHomeBaseDevice baseDevice = jsonIdSmartHomeDeviceMapping.get(id);
                     devicesToUpdate.addAll(SmartHomeDeviceHandler.getSupportedSmartHomeDevices(baseDevice, allDevices));
                 }
+                devicesToUpdate.stream().filter(device -> queriedSkillDeviceIds.contains(device.findId()))
+                        .forEach(targetDevices::add);
+                queriedSkillDeviceIds.clear();
                 smartHomeDeviceStateGroupUpdateCalculator.removeDevicesWithNoUpdate(devicesToUpdate);
-                targetDevices.addAll(devicesToUpdate);
+                Set<SmartHomeBaseDevice> skillDevices = new HashSet<>();
+                for (JsonSmartHomeDevice device : devicesToUpdate) {
+                    if (device.isSkillDevice()) {
+                        skillDevices.add(device);
+                        queriedSkillDeviceIds.add(device.findId());
+                    } else {
+                        targetDevices.add(device);
+                    }
+                }
+                connection.requestDeviceQuery(skillDevices);
                 if (targetDevices.isEmpty()) {
                     return;
                 }
