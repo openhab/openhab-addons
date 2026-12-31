@@ -63,8 +63,8 @@ Fragment-Host: org.openhab.binding.avmfritz
 	org.glassfish.jaxb.runtime;version='[4.0.10,4.0.11)',\
 	org.glassfish.jaxb.txw2;version='[4.0.10,4.0.11)',\
 	org.hamcrest;version='[3.0.0,3.0.1)',\
-	org.jupnp;version='[4.0.0,4.0.1)',\
-	org.jupnp.transport.jetty12;version='[4.0.0,4.0.1)',\
+	org.jupnp;version='[4.0.1,4.0.2)',\
+	org.jupnp.transport.jetty12;version='[4.0.1,4.0.2)',\
 	org.mockito.mockito-core;version='[5.25.0,5.25.1)',\
 	org.objectweb.asm;version='[9.11.1,9.11.2)',\
 	org.objectweb.asm.commons;version='[9.11.1,9.11.2)',\
