@@ -17,9 +17,11 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.xsense.internal.api.CloudResponses.*;
 
+import java.io.EOFException;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -130,6 +132,18 @@ public class XSenseApiClientTest {
         when(request.send()).thenThrow(new TimeoutException());
 
         assertFalse(loginFailure().isAuthenticationFailure());
+    }
+
+    @Test
+    public void connectionFailureIsReportedWithoutHttpClientDetails() throws Exception {
+        when(request.send()).thenThrow(new ExecutionException(new EOFException("HttpConnectionOverHTTP@1a2b3c")));
+
+        XSenseApiException e = loginFailure();
+
+        String message = String.valueOf(e.getMessage());
+        assertFalse(message.contains("HttpConnectionOverHTTP"), message);
+        assertTrue(message.endsWith("connection closed by the server"), message);
+        assertFalse(e.isAuthenticationFailure());
     }
 
     @Test

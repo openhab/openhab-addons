@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.xsense.internal.api;
 
+import java.io.EOFException;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -29,6 +31,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
+
+import javax.net.ssl.SSLException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -447,11 +451,29 @@ public class XSenseApiClient {
             }
             return content;
         } catch (ExecutionException | TimeoutException e) {
-            throw new XSenseApiException("Request to " + url + " failed: " + e.getMessage(), e);
+            logger.debug("Request to {} failed: {}", url, e.toString());
+            throw new XSenseApiException("Request to " + url + " failed: " + failureReason(e), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new XSenseApiException("Request to " + url + " interrupted", e);
         }
+    }
+
+    /**
+     * Returns a short reason for the thing status, because the messages of the HTTP client contain internal details.
+     */
+    private static String failureReason(Exception e) {
+        Throwable cause = e instanceof ExecutionException ? e.getCause() : e;
+        if (cause instanceof TimeoutException) {
+            return "no response in time";
+        } else if (cause instanceof UnknownHostException) {
+            return "host not found";
+        } else if (cause instanceof SSLException) {
+            return "secure connection failed";
+        } else if (cause instanceof EOFException) {
+            return "connection closed by the server";
+        }
+        return "connection failed";
     }
 
     /**
