@@ -14,6 +14,7 @@ package org.openhab.binding.energidataservice.internal.provider.cache;
 
 import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.mockito.Mockito.*;
 import static org.openhab.binding.energidataservice.internal.EnergiDataServiceBindingConstants.*;
 
 import java.math.BigDecimal;
@@ -21,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -36,6 +38,56 @@ import org.openhab.binding.energidataservice.internal.api.dto.DatahubPricelistRe
 @NonNullByDefault
 @ExtendWith(MockitoExtension.class)
 public class DatahubPriceSubscriptionCacheTest {
+
+    @Test
+    void emptyResponseIsRememberedUntilMorningRefresh() {
+        Clock clock = mock(Clock.class);
+        when(clock.withZone(DATAHUB_TIMEZONE)).thenReturn(clock);
+        when(clock.getZone()).thenReturn(DATAHUB_TIMEZONE);
+        when(clock.instant()).thenReturn(Instant.parse("2024-09-30T07:29:59Z"));
+        DatahubPriceSubscriptionCache cache = new DatahubPriceSubscriptionCache(clock);
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(false));
+        assertThat(cache.put(List.of()), is(false));
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(true));
+        assertThat(cache.areTariffsValidTomorrow(), is(false));
+
+        when(clock.instant()).thenReturn(Instant.parse("2024-09-30T07:30:00Z"));
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(false));
+        cache.put(List.of());
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(true));
+
+        when(clock.instant()).thenReturn(Instant.parse("2024-09-30T22:00:00Z"));
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(true));
+        when(clock.instant()).thenReturn(Instant.parse("2024-10-01T07:29:59Z"));
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(true));
+        when(clock.instant()).thenReturn(Instant.parse("2024-10-01T07:30:00Z"));
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(false));
+    }
+
+    @Test
+    void expiringTariffsCanBeFetchedAgainOnFollowingDay() {
+        Clock clock = mock(Clock.class);
+        when(clock.withZone(DATAHUB_TIMEZONE)).thenReturn(clock);
+        when(clock.getZone()).thenReturn(DATAHUB_TIMEZONE);
+        when(clock.instant()).thenReturn(Instant.parse("2024-09-29T10:00:00Z"));
+        DatahubPriceSubscriptionCache cache = new DatahubPriceSubscriptionCache(clock);
+        LocalDateTime from = LocalDateTime.parse("2024-09-29T00:00:00");
+        LocalDateTime to = LocalDateTime.parse("2024-10-01T00:00:00");
+        populateWithDatahubPrices(cache, from, to);
+        assertThat(cache.areTariffsValidTomorrow(), is(true));
+
+        when(clock.instant()).thenReturn(Instant.parse("2024-09-30T10:00:00Z"));
+        assertThat(cache.areTariffsValidTomorrow(), is(false));
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(false));
+        assertThat(populateWithDatahubPrices(cache, from, to), is(false));
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(true));
+
+        when(clock.instant()).thenReturn(Instant.parse("2024-10-01T10:00:00Z"));
+        assertThat(cache.wereTariffsFetchedThisPeriod(), is(false));
+        populateWithDatahubPrices(cache, to, to.plusDays(2));
+        assertThat(cache.areTariffsValidTomorrow(), is(true));
+        assertThat(cache.get(clock.instant()), is(BigDecimal.ZERO));
+    }
 
     @Test
     void areTariffsValidTomorrowTwoDaysBeforeEnding() {
