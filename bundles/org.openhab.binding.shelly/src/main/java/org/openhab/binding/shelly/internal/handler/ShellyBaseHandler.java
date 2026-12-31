@@ -21,6 +21,7 @@ import static org.openhab.core.thing.Thing.*;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -113,6 +114,10 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                     Shelly2ApiJsonDTO.SHELLY2_EVENT_OTAPROGRESS, Shelly2ApiJsonDTO.SHELLY2_EVENT_OTADONE,
                     SHELLY_EVENT_ROLLER_CALIB, ALARM_TYPE_NONE)
             .map(e -> e.toUpperCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
+
+    private static final String FLOOD_CHANNEL_ID = mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_FLOOD);
+    private static final Set<String> ALARM_STATE_CHANNEL_IDS = Set.of(FLOOD_CHANNEL_ID,
+            mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_SMOKE));
 
     protected final Logger logger = LoggerFactory.getLogger(ShellyBaseHandler.class);
     protected final ShellyChannelDefinitions channelDefinitions;
@@ -1197,24 +1202,50 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     }
 
     @Override
-    public void reportAlarm(String event, boolean fromWakeup) {
-        AlarmReport report = new AlarmReport(event, fromWakeup, now());
-        // A matched pair is dropped, so the next report counts as a new alarm
-        AlarmReport previous = lastAlarmReport.getAndUpdate(last -> report.isSameAlarm(last) ? null : report);
-        if (report.isSameAlarm(previous)) {
+    public void reportAlarm(String event, AlarmSource source) {
+        double now = now();
+        AlarmReport previous = lastAlarmReport
+                .getAndUpdate(last -> last != null && last.isSameAlarm(event, source, now) ? last.withSource(source)
+                        : new AlarmReport(event, EnumSet.of(source), now));
+        if (previous != null && previous.isSameAlarm(event, source, now)) {
             logger.debug("{}: {} was already reported, ignore", thingName, event);
             return;
         }
         postEvent(event, true);
     }
 
-    record AlarmReport(String event, boolean fromWakeup, double timestamp) {
+    @Override
+    public void clearAlarm() {
+        lastAlarmReport.set(null);
+        postEvent(ALARM_TYPE_NONE, true);
+    }
+
+    record AlarmReport(String event, Set<AlarmSource> sources, double timestamp) {
         /**
          * Two reports from the same source are always separate alarms.
          */
-        boolean isSameAlarm(@Nullable AlarmReport other) {
-            return other != null && fromWakeup != other.fromWakeup && event.equals(other.event)
-                    && Math.abs(timestamp - other.timestamp) <= ALARM_REPORT_WINDOW_SEC;
+        boolean isSameAlarm(String otherEvent, AlarmSource source, double otherTimestamp) {
+            return event.equals(otherEvent) && !sources.contains(source)
+                    && Math.abs(otherTimestamp - timestamp) <= ALARM_REPORT_WINDOW_SEC;
+        }
+
+        AlarmReport withSource(AlarmSource source) {
+            EnumSet<AlarmSource> all = EnumSet.copyOf(sources);
+            all.add(source);
+            return new AlarmReport(event, all, timestamp);
+        }
+    }
+
+    /**
+     * Battery devices may report an alarm only with their status, e.g. Flood Gen4 or a second alarm on the Flood.
+     * A value restored at start-up (previous state unknown) isn't reported.
+     */
+    private void checkAlarmState(String channelId, State previous, State value) {
+        if (OnOffType.ON.equals(value) && OnOffType.OFF.equals(previous)) {
+            boolean gen2Flood = FLOOD_CHANNEL_ID.equals(channelId) && profile.isGen2;
+            reportAlarm(gen2Flood ? ALARM_TYPE_FLOOD : ALARM_TYPE_ALARM, AlarmSource.STATUS);
+        } else if (OnOffType.OFF.equals(value) && OnOffType.ON.equals(previous)) {
+            lastAlarmReport.set(null);
         }
     }
 
@@ -1679,8 +1710,8 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             if (changed) {
                 String event = reason.toUpperCase(Locale.ROOT);
                 if (ALARM_TYPE_ALARM.equals(event) || ALARM_TYPE_ALARM_TEST.equals(event)) {
-                    // the Plus Smoke also sends these as NotifyEvent
-                    reportAlarm(event, true);
+                    // the Plus Smoke also sends these as NotifyEvent, the Flood reports them with its status
+                    reportAlarm(event, AlarmSource.WAKEUP);
                 } else {
                     postEvent(event, true);
                 }
@@ -1727,7 +1758,11 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         if (stopping) {
             return false;
         }
+        State previous = ALARM_STATE_CHANNEL_IDS.contains(channelId) ? cache.getValue(channelId) : null;
         boolean updated = cache.updateChannel(channelId, value, force);
+        if (previous != null) {
+            checkAlarmState(channelId, previous, value);
+        }
 
         String replacementChannelId = ShellyChannelDefinitions.getReplacementChannelId(channelId);
         if (replacementChannelId != null) {

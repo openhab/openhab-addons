@@ -25,7 +25,6 @@ import static org.mockito.Mockito.when;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.ALARM_TYPE_ALARM;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.ALARM_TYPE_ALARM_TEST;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.ALARM_TYPE_FLOOD;
-import static org.openhab.binding.shelly.internal.ShellyBindingConstants.ALARM_TYPE_NONE;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.ALARM_TYPE_SENSOR_ERROR;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYPLUSFLOOD;
 import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLY2_EVENT_FLOOD_ALARM;
@@ -52,6 +51,7 @@ import org.openhab.binding.shelly.internal.config.ShellyApiConfiguration;
 import org.openhab.binding.shelly.internal.config.ShellyBindingConfiguration;
 import org.openhab.binding.shelly.internal.config.ShellyBindingRuntimeConfig;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
+import org.openhab.binding.shelly.internal.handler.ShellyThingInterface.AlarmSource;
 import org.openhab.binding.shelly.internal.handler.ShellyThingTable;
 import org.openhab.core.net.NetworkAddressService;
 import org.openhab.core.thing.Thing;
@@ -69,59 +69,59 @@ import com.google.gson.Gson;
 public class Shelly2FloodNotifyEventTest {
 
     @Test
-    void floodAlarmPostsFloodAlarm() throws ShellyApiException {
+    void floodAlarmReportsFloodAlarm() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(eventJson(SHELLY2_EVENT_FLOOD_ALARM));
-        verify(f.thing).postEvent(ALARM_TYPE_FLOOD, true);
+        verify(f.thing).reportAlarm(ALARM_TYPE_FLOOD, AlarmSource.EVENT);
     }
 
     @Test
-    void floodAlarmOffPostsNone() throws ShellyApiException {
+    void floodAlarmOffClearsAlarm() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(eventJson(SHELLY2_EVENT_FLOOD_ALARM_OFF));
-        verify(f.thing).postEvent(ALARM_TYPE_NONE, true);
+        verify(f.thing).clearAlarm();
     }
 
     @Test
-    void floodCableUnpluggedPostsSensorError() throws ShellyApiException {
+    void floodCableUnpluggedReportsSensorError() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(eventJson(SHELLY2_EVENT_FLOOD_CABLE_UNPLUGGED));
-        verify(f.thing).postEvent(ALARM_TYPE_SENSOR_ERROR, true);
+        verify(f.thing).reportAlarm(ALARM_TYPE_SENSOR_ERROR, AlarmSource.EVENT);
     }
 
     @Test
-    void bareFloodAlarmFromFloodComponentPostsFloodAlarm() throws ShellyApiException {
+    void bareFloodAlarmFromFloodComponentReportsFloodAlarm() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(componentEventJson("flood:0", "alarm"));
-        verify(f.thing).postEvent(ALARM_TYPE_FLOOD, true);
+        verify(f.thing).reportAlarm(ALARM_TYPE_FLOOD, AlarmSource.EVENT);
     }
 
     @Test
-    void bareCableUnpluggedFromFloodComponentPostsSensorError() throws ShellyApiException {
+    void bareCableUnpluggedFromFloodComponentReportsSensorError() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(componentEventJson("flood:0", "cable_unplugged"));
-        verify(f.thing).postEvent(ALARM_TYPE_SENSOR_ERROR, true);
+        verify(f.thing).reportAlarm(ALARM_TYPE_SENSOR_ERROR, AlarmSource.EVENT);
     }
 
     @Test
     void smokeAlarmTestPostsAlarmTest() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(componentEventJson("smoke:0", "alarm_test"));
-        verify(f.thing).reportAlarm(ALARM_TYPE_ALARM_TEST, false);
+        verify(f.thing).reportAlarm(ALARM_TYPE_ALARM_TEST, AlarmSource.EVENT);
     }
 
     @Test
     void smokeAlarmPostsAlarm() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(componentEventJson("smoke:0", "alarm"));
-        verify(f.thing).reportAlarm(ALARM_TYPE_ALARM, false);
+        verify(f.thing).reportAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT);
     }
 
     @Test
-    void qualifiedSmokeAlarmOffPostsNone() throws ShellyApiException {
+    void qualifiedSmokeAlarmOffClearsAlarm() throws ShellyApiException {
         Fixture f = build();
         f.rpc.onNotifyEvent(eventJson(SHELLY2_EVENT_SMOKE_ALARM_OFF));
-        verify(f.thing).postEvent(ALARM_TYPE_NONE, true);
+        verify(f.thing).clearAlarm();
     }
 
     @Test
@@ -129,6 +129,7 @@ public class Shelly2FloodNotifyEventTest {
         Fixture f = build();
         f.rpc.onNotifyEvent(componentEventJson("input:0", "alarm"));
         verify(f.thing, never()).postEvent(any(), anyBoolean());
+        verify(f.thing, never()).reportAlarm(any(), any());
     }
 
     @Test
@@ -136,6 +137,7 @@ public class Shelly2FloodNotifyEventTest {
         Fixture f = build();
         f.rpc.onNotifyEvent(eventJson("some.unknown.event"));
         verify(f.thing, never()).postEvent(any(), anyBoolean());
+        verify(f.thing, never()).reportAlarm(any(), any());
     }
 
     private static String eventJson(String event) {

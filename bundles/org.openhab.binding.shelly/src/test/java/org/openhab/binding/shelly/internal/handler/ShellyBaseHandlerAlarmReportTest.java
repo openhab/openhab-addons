@@ -16,8 +16,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
+import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYPLUSFLOOD;
+import static org.openhab.binding.shelly.internal.util.ShellyUtils.mkChannelId;
 
 import java.lang.reflect.Field;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
@@ -27,17 +30,24 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
 import org.openhab.binding.shelly.internal.handler.ShellyBaseHandler.AlarmReport;
+import org.openhab.binding.shelly.internal.handler.ShellyThingInterface.AlarmSource;
+import org.openhab.binding.shelly.internal.util.ShellyChannelCache;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.types.UnDefType;
 import org.slf4j.LoggerFactory;
 
 /**
- * Tests that an alarm reported as event and as wakeup reason triggers once, while separate alarms are kept.
+ * Tests that an alarm reported as event, as wakeup reason and with the status triggers once, while separate alarms
+ * are kept.
  *
  * @author Markus Michels - Initial contribution
  */
 @NonNullByDefault({})
 class ShellyBaseHandlerAlarmReportTest {
+    private static final String FLOOD = mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_FLOOD);
+
     private ShellyBaseHandler handler;
 
     @BeforeEach
@@ -55,7 +65,7 @@ class ShellyBaseHandlerAlarmReportTest {
     @ValueSource(strings = { ALARM_TYPE_ALARM, ALARM_TYPE_ALARM_TEST })
     void wakeupReasonBeforeEventTriggersOnce(String alarm) {
         handler.updateWakeupReason(List.of(alarm.toLowerCase(Locale.ROOT)));
-        handler.reportAlarm(alarm, false);
+        handler.reportAlarm(alarm, AlarmSource.EVENT);
 
         verify(handler, times(1)).postEvent(alarm, true);
     }
@@ -63,7 +73,7 @@ class ShellyBaseHandlerAlarmReportTest {
     @ParameterizedTest
     @ValueSource(strings = { ALARM_TYPE_ALARM, ALARM_TYPE_ALARM_TEST })
     void eventBeforeWakeupReasonTriggersOnce(String alarm) {
-        handler.reportAlarm(alarm, false);
+        handler.reportAlarm(alarm, AlarmSource.EVENT);
         handler.updateWakeupReason(List.of(alarm.toLowerCase(Locale.ROOT)));
 
         verify(handler, times(1)).postEvent(alarm, true);
@@ -72,16 +82,16 @@ class ShellyBaseHandlerAlarmReportTest {
     @Test
     void eventAfterMatchedReportsIsNewAlarm() {
         handler.updateWakeupReason(List.of("alarm_test"));
-        handler.reportAlarm(ALARM_TYPE_ALARM_TEST, false);
-        handler.reportAlarm(ALARM_TYPE_ALARM_TEST, false);
+        handler.reportAlarm(ALARM_TYPE_ALARM_TEST, AlarmSource.EVENT);
+        handler.reportAlarm(ALARM_TYPE_ALARM_TEST, AlarmSource.EVENT);
 
         verify(handler, times(2)).postEvent(ALARM_TYPE_ALARM_TEST, true);
     }
 
     @Test
     void repeatedEventsAreSeparateAlarms() {
-        handler.reportAlarm(ALARM_TYPE_ALARM, false);
-        handler.reportAlarm(ALARM_TYPE_ALARM, false);
+        handler.reportAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT);
+        handler.reportAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT);
 
         verify(handler, times(2)).postEvent(ALARM_TYPE_ALARM, true);
     }
@@ -89,20 +99,87 @@ class ShellyBaseHandlerAlarmReportTest {
     @Test
     void alarmAfterAlarmTestIsNotSuppressed() {
         handler.updateWakeupReason(List.of("alarm_test"));
-        handler.reportAlarm(ALARM_TYPE_ALARM, false);
+        handler.reportAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT);
 
         verify(handler).postEvent(ALARM_TYPE_ALARM_TEST, true);
         verify(handler).postEvent(ALARM_TYPE_ALARM, true);
     }
 
     @Test
-    void reportsAreOnlyMatchedWithinWindow() {
-        AlarmReport wakeup = new AlarmReport(ALARM_TYPE_ALARM, true, 1000);
+    void alarmAfterClearIsNotSuppressed() {
+        handler.updateWakeupReason(List.of("alarm"));
+        handler.clearAlarm();
+        handler.reportAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT);
 
-        assertTrue(new AlarmReport(ALARM_TYPE_ALARM, false, 1000 + ShellyBaseHandler.ALARM_REPORT_WINDOW_SEC)
-                .isSameAlarm(wakeup));
-        assertFalse(new AlarmReport(ALARM_TYPE_ALARM, false, 1001 + ShellyBaseHandler.ALARM_REPORT_WINDOW_SEC)
-                .isSameAlarm(wakeup));
+        verify(handler, times(2)).postEvent(ALARM_TYPE_ALARM, true);
+    }
+
+    @Test
+    void reportsFromThreeSourcesTriggerOnce() {
+        handler.reportAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT);
+        handler.reportAlarm(ALARM_TYPE_ALARM, AlarmSource.WAKEUP);
+        handler.reportAlarm(ALARM_TYPE_ALARM, AlarmSource.STATUS);
+
+        verify(handler, times(1)).postEvent(ALARM_TYPE_ALARM, true);
+    }
+
+    @Test
+    void reportsAreOnlyMatchedWithinWindow() {
+        AlarmReport wakeup = new AlarmReport(ALARM_TYPE_ALARM, EnumSet.of(AlarmSource.WAKEUP), 1000);
+
+        assertTrue(wakeup.isSameAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT,
+                1000 + ShellyBaseHandler.ALARM_REPORT_WINDOW_SEC));
+        assertFalse(wakeup.isSameAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT,
+                1001 + ShellyBaseHandler.ALARM_REPORT_WINDOW_SEC));
+    }
+
+    @Test
+    void gen2FloodStatusTriggersFloodAlarm() throws Exception {
+        setProfile(true);
+        handler.updateChannel(FLOOD, OnOffType.OFF, false);
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler).postEvent(ALARM_TYPE_FLOOD, true);
+    }
+
+    @Test
+    void gen2FloodEventAndStatusTriggerOnce() throws Exception {
+        setProfile(true);
+        handler.updateChannel(FLOOD, OnOffType.OFF, false);
+        handler.reportAlarm(ALARM_TYPE_FLOOD, AlarmSource.EVENT);
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler, times(1)).postEvent(ALARM_TYPE_FLOOD, true);
+    }
+
+    @Test
+    void gen1FloodTriggersEveryAlarm() throws Exception {
+        setProfile(false);
+        handler.updateChannel(FLOOD, OnOffType.OFF, false);
+        handler.updateWakeupReason(List.of("alarm"));
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+        handler.updateChannel(FLOOD, OnOffType.OFF, false);
+        // the wakeup reason stays "alarm", only the status reports the second alarm
+        handler.updateWakeupReason(List.of("alarm"));
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler, times(2)).postEvent(ALARM_TYPE_ALARM, true);
+    }
+
+    @Test
+    void restoredAlarmStateDoesNotTrigger() throws Exception {
+        setProfile(true);
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler, never()).postEvent(anyString(), anyBoolean());
+    }
+
+    private void setProfile(boolean gen2) throws Exception {
+        ShellyDeviceProfile profile = new ShellyDeviceProfile(THING_TYPE_SHELLYPLUSFLOOD);
+        profile.isGen2 = gen2;
+        setField("profile", profile);
+        setField("cache", new ShellyChannelCache(handler));
+        doNothing().when(handler).publishState(anyString(), any());
     }
 
     private void setField(String fieldName, Object value) throws Exception {

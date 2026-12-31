@@ -94,6 +94,7 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyPresenceJsonDTO.Shelly
 import org.openhab.binding.shelly.internal.config.ShellyApiConfiguration;
 import org.openhab.binding.shelly.internal.handler.ShellyComponents;
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface;
+import org.openhab.binding.shelly.internal.handler.ShellyThingInterface.AlarmSource;
 import org.openhab.binding.shelly.internal.handler.ShellyThingTable;
 import org.openhab.binding.shelly.internal.util.ShellyVersionComparator;
 import org.openhab.core.library.unit.SIUnits;
@@ -756,27 +757,27 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                     break;
                 case SHELLY2_EVENT_FLOOD_ALARM:
                     logger.debug("{}: Flood alarm triggered", thingName);
-                    getThing().postEvent(ALARM_TYPE_FLOOD, true);
+                    getThing().reportAlarm(ALARM_TYPE_FLOOD, AlarmSource.EVENT);
                     break;
                 case SHELLY2_EVENT_FLOOD_ALARM_OFF:
                     logger.debug("{}: Flood alarm cleared", thingName);
-                    getThing().postEvent(ALARM_TYPE_NONE, true);
+                    getThing().clearAlarm();
                     break;
                 case SHELLY2_EVENT_FLOOD_CABLE_UNPLUGGED:
                     logger.debug("{}: Flood sensor cable unplugged", thingName);
-                    getThing().postEvent(ALARM_TYPE_SENSOR_ERROR, true);
+                    getThing().reportAlarm(ALARM_TYPE_SENSOR_ERROR, AlarmSource.EVENT);
                     break;
                 case SHELLY2_EVENT_SMOKE_ALARM:
                     logger.debug("{}: Smoke alarm triggered", thingName);
-                    getThing().reportAlarm(ALARM_TYPE_ALARM, false);
+                    getThing().reportAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT);
                     break;
                 case SHELLY2_EVENT_SMOKE_ALARM_TEST:
                     logger.debug("{}: Smoke alarm test", thingName);
-                    getThing().reportAlarm(ALARM_TYPE_ALARM_TEST, false);
+                    getThing().reportAlarm(ALARM_TYPE_ALARM_TEST, AlarmSource.EVENT);
                     break;
                 case SHELLY2_EVENT_SMOKE_ALARM_OFF:
                     logger.debug("{}: Smoke alarm cleared", thingName);
-                    getThing().postEvent(ALARM_TYPE_NONE, true);
+                    getThing().clearAlarm();
                     break;
                 case SHELLY2_EVENT_BLE_SCAN_RESULT:
                     logger.trace("{}: Ignoring {} event from non-BLU BLE scanner", thingName, event);
