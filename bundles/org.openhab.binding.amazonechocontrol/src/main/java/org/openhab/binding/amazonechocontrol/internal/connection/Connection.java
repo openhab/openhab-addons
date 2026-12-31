@@ -726,6 +726,28 @@ public class Connection {
         smartHomeEndpointIdByEntityId = Map.copyOf(endpointIdByEntityId);
     }
 
+    /** Makes Amazon query the devices, because it answers state requests from a cache that can be days old. */
+    public void requestDeviceQuery(Set<SmartHomeBaseDevice> devices) {
+        List<String> endpointIds = List.copyOf(graphQlEndpointsOf(devices).keySet());
+        for (int from = 0; from < endpointIds.size(); from += GraphQlSmartHome.DEVICE_QUERIES_PER_REQUEST) {
+            List<String> batch = endpointIds.subList(from,
+                    Math.min(endpointIds.size(), from + GraphQlSmartHome.DEVICE_QUERIES_PER_REQUEST));
+            requestBuilder.post(getAlexaServer() + GraphQlSmartHome.PATH)
+                    .withContent(GraphQlSmartHome.deviceQueryRequest(batch)).retry(false).send(JsonObject.class)
+                    .whenComplete((response, e) -> logDeviceQuery(batch.size(), response, e));
+        }
+    }
+
+    private void logDeviceQuery(int devices, @Nullable JsonObject response, @Nullable Throwable e) {
+        if (response == null) {
+            logger.debug("Querying {} devices failed", devices, e);
+        } else if (GraphQlSmartHome.isDeviceQueryAccepted(response)) {
+            logger.debug("Amazon queries {} devices", devices);
+        } else {
+            logger.debug("Amazon refused to query {} devices", devices);
+        }
+    }
+
     public Map<String, JsonArray> getSmartHomeDeviceStatesJson(Set<SmartHomeBaseDevice> devices)
             throws ConnectionException {
         Map<String, String> applianceIdByEndpointId = graphQlEndpointsOf(devices);
