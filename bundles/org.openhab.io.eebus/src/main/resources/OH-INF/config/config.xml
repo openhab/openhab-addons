@@ -91,6 +91,12 @@
 			</options>
 		</parameter>
 
+		<parameter name="qrCode" type="text" groupName="pairing">
+			<context>qrcode</context>
+			<label>Pairing QR Code</label>
+			<description>Scan this code with the installer tool of the partner to pair with. It contains the SKI and SHIP ID of
+				openHAB.</description>
+		</parameter>
 		<parameter name="connectPolicy" type="text" groupName="pairing">
 			<label>Connect Policy</label>
 			<description>Which SHIP nodes found via mDNS openHAB connects to. TRUSTED only connects to nodes whose
