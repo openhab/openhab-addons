@@ -143,6 +143,19 @@ class ShellyBaseHandlerTrvSetpointTest {
     }
 
     @Test
+    void queuedSetpointIsSentBeforeStatusIsRead() throws Exception {
+        doThrow(unreachable()).doNothing().when(api).setValveTemperature(0, 20);
+
+        setTargetTemp(20);
+        poll();
+
+        // the command fails, the poll sends the queued target again before reading the status
+        InOrder order = inOrder(api);
+        order.verify(api, times(2)).setValveTemperature(0, 20);
+        order.verify(api).getStatus();
+    }
+
+    @Test
     void rejectedSetpointIsNotRetried() throws Exception {
         doThrow(new ShellyApiException("rejected")).when(api).setValveTemperature(0, 20);
 

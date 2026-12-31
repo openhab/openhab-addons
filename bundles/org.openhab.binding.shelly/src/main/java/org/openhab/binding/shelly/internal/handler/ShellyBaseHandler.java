@@ -809,6 +809,14 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                     logger.debug("{}: Status update triggered thing initialization", thingName);
                     initializeThing(); // may fire an exception if initialization failed
                 }
+                if (profile.isTRV) {
+                    // before reading the status, so it doesn't report the old target temperature
+                    try {
+                        sendPendingTrvTargetTemp();
+                    } catch (ShellyApiException e) {
+                        logger.debug("{}: Failed to apply queued target temperature: {}", thingName, e.toString());
+                    }
+                }
                 ShellySettingsStatus status = api.getStatus();
                 throttleRetryPending = false;
                 boolean restarted = checkRestarted(status);
@@ -818,13 +826,6 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
                 if (stopping) {
                     // dispose() may have run while the blocking calls above were in flight
                     return;
-                }
-                if (prf.isTRV) {
-                    try {
-                        sendPendingTrvTargetTemp();
-                    } catch (ShellyApiException e) {
-                        logger.debug("{}: Failed to apply queued target temperature: {}", thingName, e.toString());
-                    }
                 }
                 if (restarted) {
                     logger.debug("{}: Device restart #{} detected", thingName, stats.restarts);
