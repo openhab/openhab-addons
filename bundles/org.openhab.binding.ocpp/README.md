@@ -136,7 +136,7 @@ A charger that does not advertise the profile is left untouched.
 | cable-connected         | Switch                   | R          | Whether a vehicle cable is plugged in (derived)                                                 |
 | current-import-l1/l2/l3 | Number:ElectricCurrent   | R          | Imported current per phase (MeterValues)                                                        |
 | voltage-l1/l2/l3        | Number:ElectricPotential | R          | Voltage per phase (MeterValues)                                                                 |
-| current-offered         | Number:ElectricCurrent   | R          | Current offered to the vehicle                                                                  |
+| current-offered         | Number:ElectricCurrent   | R          | Current offered to the vehicle; the highest phase when the charger reports it per phase         |
 | power-active-import     | Number:Power             | R          | Active power imported                                                                           |
 | power-offered           | Number:Power             | R          | Power offered to the vehicle                                                                    |
 | energy-active-import    | Number:Energy            | R          | Energy register (Energy.Active.Import.Register)                                                 |
