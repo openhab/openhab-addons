@@ -17,13 +17,20 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.Mockito.*;
 
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.measure.quantity.Temperature;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.openhab.binding.homeassistant.internal.ComponentChannelType;
+import org.openhab.binding.mqtt.generic.ChannelStateUpdateListener;
 import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.binding.mqtt.generic.values.OnOffValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
@@ -32,6 +39,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.ImperialUnits;
+import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.types.UnDefType;
 
 /**
@@ -128,6 +136,57 @@ public class WaterHeaterTests extends AbstractComponentTests {
             assertState(component, WaterHeater.TARGET_TEMPERATURE_CHANNEL_ID,
                     QuantityType.valueOf(125, ImperialUnits.FAHRENHEIT));
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "C, false, false, 43.3 °C", "F, true, true, 110 °F", "C, true, false, NULL" })
+    public void testOmittedInitialTemperature(String unit, boolean hasStateTopic, boolean optimistic, String expected) {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "platform": "water_heater",
+                  "temperature_unit": "%s",
+                  "temperature_command_topic": "basement/boiler/temperature/set",
+                  %s
+                  "optimistic": %s
+                }
+                """.formatted(unit,
+                hasStateTopic ? "\"temperature_state_topic\": \"basement/boiler/temperature\"," : "", optimistic));
+        linkChannel(component, WaterHeater.TARGET_TEMPERATURE_CHANNEL_ID);
+        assertState(component, WaterHeater.TARGET_TEMPERATURE_CHANNEL_ID,
+                "NULL".equals(expected) ? UnDefType.NULL : QuantityType.valueOf(expected));
+        verify(bridgeConnection, never()).publish(eq("basement/boiler/temperature/set"), any(byte[].class), anyInt(),
+                anyBoolean());
+    }
+
+    @Test
+    public void testOverlappingStartsWaitForInitialUpdate() throws Exception {
+        var component = discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {"platform": "water_heater", "temperature_command_topic": "boiler/set"}
+                """);
+        var listener = mock(ChannelStateUpdateListener.class);
+        var scheduler = mock(ScheduledExecutorService.class);
+        var initial = QuantityType.valueOf(43.3, SIUnits.CELSIUS);
+        var channel = component
+                .buildChannel("target", ComponentChannelType.TEMPERATURE,
+                        new NumberValue(null, null, null, SIUnits.CELSIUS), "Target", listener)
+                .stateTopic("boiler/state").withInitialState(initial).build(false);
+        var overlapping = new AtomicReference<CompletableFuture<?>>();
+        doAnswer(invocation -> {
+            overlapping.set(channel.start(bridgeConnection, scheduler, 0));
+            verify(bridgeConnection, never()).subscribe(eq("boiler/state"), any());
+            return null;
+        }).doNothing().when(listener).updateChannelState(channel.getChannel().getUID(), initial);
+
+        channel.start(bridgeConnection, scheduler, 0).get(5, TimeUnit.SECONDS);
+        overlapping.get().get(5, TimeUnit.SECONDS);
+        verify(bridgeConnection).subscribe(eq("boiler/state"), any());
+        publishMessage("boiler/state", "50");
+        channel.start(bridgeConnection, scheduler, 0).get(5, TimeUnit.SECONDS);
+        assertThat(channel.getState().getCache().getChannelState(), is(QuantityType.valueOf(50, SIUnits.CELSIUS)));
+        channel.stop().get(5, TimeUnit.SECONDS);
+        channel.start(bridgeConnection, scheduler, 0).get(5, TimeUnit.SECONDS);
+        assertThat(channel.getState().getCache().getChannelState(), is(initial));
+        channel.stop().get(5, TimeUnit.SECONDS);
     }
 
     @Test

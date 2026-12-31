@@ -139,9 +139,12 @@ public class WaterHeater extends AbstractComponent<WaterHeater.Configuration> {
             return getBoolean("retain");
         }
 
-        @Nullable
-        Double getInitial() {
-            return getOptionalDouble("initial");
+        double getInitial(TemperatureUnit unit) {
+            Double initial = getOptionalDouble("initial");
+            if (initial != null) {
+                return initial;
+            }
+            return unit == TemperatureUnit.FAHRENHEIT ? 110 : 43.3;
         }
 
         @Nullable
@@ -245,7 +248,7 @@ public class WaterHeater extends AbstractComponent<WaterHeater.Configuration> {
             Double configMinTemp = config.getMinTemp(), configMaxTemp = config.getMaxTemp();
             BigDecimal minTemp = configMinTemp != null ? BigDecimal.valueOf(configMinTemp) : null;
             BigDecimal maxTemp = configMaxTemp != null ? BigDecimal.valueOf(configMaxTemp) : null;
-            Double initial = optimistic || temperatureStateTopic == null ? config.getInitial() : null;
+            Double initial = optimistic || temperatureStateTopic == null ? config.getInitial(temperatureUnit) : null;
             buildChannel(TARGET_TEMPERATURE_CHANNEL_ID, ComponentChannelType.TEMPERATURE,
                     new NumberValue(minTemp, maxTemp, precision, temperatureUnit.getUnit()), "Target Temperature",
                     componentContext.getUpdateListener())

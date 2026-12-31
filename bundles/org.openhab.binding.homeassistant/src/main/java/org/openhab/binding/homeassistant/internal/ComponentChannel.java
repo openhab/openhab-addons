@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 import javax.measure.Unit;
@@ -75,7 +75,7 @@ public class ComponentChannel {
     private final @Nullable CommandDescription commandDescription;
     private final ChannelStateUpdateListener channelStateUpdateListener;
     private final @Nullable State initialState;
-    private final AtomicBoolean initialStateApplied = new AtomicBoolean();
+    private final AtomicReference<@Nullable CompletableFuture<@Nullable Void>> initialization = new AtomicReference<>();
 
     private ComponentChannel(HomeAssistantChannelState channelState, Channel channel, @Nullable ChannelType channelType,
             @Nullable StateDescription stateDescription, @Nullable CommandDescription commandDescription,
@@ -130,7 +130,12 @@ public class ComponentChannel {
 
     public CompletableFuture<@Nullable Void> stop() {
         CompletableFuture<@Nullable Void> stopped = channelState.stop();
-        return initialState == null ? stopped : stopped.thenRun(() -> initialStateApplied.set(false));
+        return initialState == null ? stopped : stopped.thenRun(() -> {
+            var pending = initialization.getAndSet(null);
+            if (pending != null) {
+                pending.cancel(false);
+            }
+        });
     }
 
     public CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection, ScheduledExecutorService scheduler,
@@ -138,14 +143,27 @@ public class ComponentChannel {
         // Make sure we set the callback again which might have been nulled during a stop
         channelState.setChannelStateUpdateListener(this.channelStateUpdateListener);
 
-        // A retained MQTT message can arrive as soon as the channel subscribes.
         State initial = initialState;
-        if (initial != null && initialStateApplied.compareAndSet(false, true)) {
-            channelState.getCache().update(initial);
-            channelStateUpdateListener.updateChannelState(channel.getUID(), initial);
+        if (initial == null) {
+            return channelState.start(connection, scheduler, timeout);
         }
 
-        return channelState.start(connection, scheduler, timeout);
+        // A retained message can arrive during subscribe, so overlapping starts must wait for both updates.
+        var ready = new CompletableFuture<@Nullable Void>();
+        var pending = initialization.compareAndExchange(null, ready);
+        if (pending != null) {
+            return pending.thenCompose(v -> channelState.start(connection, scheduler, timeout));
+        }
+        try {
+            channelState.getCache().update(initial);
+            channelStateUpdateListener.updateChannelState(channel.getUID(), initial);
+        } catch (RuntimeException e) {
+            initialization.compareAndSet(ready, null);
+            ready.completeExceptionally(e);
+            throw e;
+        }
+
+        return ready.complete(null) ? channelState.start(connection, scheduler, timeout) : ready;
     }
 
     public ChannelDefinition channelDefinition() {
