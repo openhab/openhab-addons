@@ -32,7 +32,7 @@ To configure a station manually, use the [list of all available stations](https:
 
 ### Warning Levels
 
-<img align="right" src="doc/Marburg.png" alt="Marburg water level measurement station" width="450" height="500"/>
+<img align="right" src="./doc/Marburg.png" alt="Marburg water level measurement station" width="450" height="500"/>
 
 Each station has specific warning levels:
 

@@ -25,7 +25,7 @@ Modbus registers are available for all devices.
 
 The needed Things can be found in the **Modbus Binding** and have to be added manually without Discovery
 
-<img align="right" src="doc/E3DC_Modbus_Settings.png" alt="E3DC Modbus Settings"/>
+<img align="right" src="./doc/E3DC_Modbus_Settings.png" alt="E3DC Modbus Settings"/>
 
 1. Create _Modbus TCP Bridge_ with matching Settings of your E3DC Device
 
@@ -327,7 +327,7 @@ I like the Grafana approach and I used the [InfluxDB & Grafana Tutorial](https:/
 from the Community to set this up.
 I prepared my machine and I'm quite pleased with the results.
 
-<img align="right" src="doc/GrafanaPV.png" alt="Grafana PV monitoring dashboard"/>
+<img align="right" src="./doc/GrafanaPV.png" alt="Grafana PV monitoring dashboard"/>
 
 In the above picture there are two graphs
 
@@ -363,6 +363,6 @@ Items {
 
 Having these values in the timeline you're able to cross check how the forecast influences the Photovoltaic Production.
 
-<img align="right" src="doc/GrafanaCloudiness.png" alt="Grafana cloudiness forecast dashboard"/>
+<img align="right" src="./doc/GrafanaCloudiness.png" alt="Grafana cloudiness forecast dashboard"/>
 
 I personally would like to have more steering control of the E3DC to react on such forecast e.g. "stop charging the car if it gets too cloudy"
