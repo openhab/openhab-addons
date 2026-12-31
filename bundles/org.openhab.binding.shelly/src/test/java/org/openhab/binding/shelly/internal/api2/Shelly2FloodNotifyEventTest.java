@@ -177,6 +177,7 @@ public class Shelly2FloodNotifyEventTest {
         when(thing.getThing()).thenReturn(ohThing);
         when(thing.getHttpClient()).thenReturn(mock(HttpClient.class));
         when(thing.getProfile()).thenReturn(profile);
+        when(thing.areChannelsCreated()).thenReturn(true);
 
         ShellyBindingConfiguration raw = ShellyBindingConfiguration
                 .fromProperties(Map.of(ShellyBindingConfiguration.CONFIG_LOCAL_IP, "192.168.1.1"));
