@@ -45,6 +45,7 @@ import org.mockito.Mockito;
 import org.openhab.binding.shelly.internal.api.ShellyApiException;
 import org.openhab.binding.shelly.internal.api.ShellyDeviceProfile;
 import org.openhab.binding.shelly.internal.api1.Shelly1ApiJsonDTO.ShellyStatusSensor;
+import org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.Shelly2RpcNotifyStatus;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2StatusJsonDTO.Shelly2DeviceStatus.Shelly2DeviceStatusResult.Shelly2DeviceStatusFlood;
 import org.openhab.binding.shelly.internal.config.ShellyApiConfiguration;
@@ -56,6 +57,7 @@ import org.openhab.binding.shelly.internal.handler.ShellyThingTable;
 import org.openhab.core.net.NetworkAddressService;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingTypeUID;
+import org.openhab.core.thing.ThingUID;
 
 import com.google.gson.Gson;
 
@@ -167,6 +169,7 @@ public class Shelly2FloodNotifyEventTest {
 
         Thing ohThing = mock(Thing.class);
         when(ohThing.getThingTypeUID()).thenReturn(thingTypeUID);
+        when(ohThing.getUID()).thenReturn(new ThingUID(thingTypeUID, "test"));
 
         ShellyDeviceProfile profile = new ShellyDeviceProfile(thingTypeUID);
 
@@ -183,6 +186,8 @@ public class Shelly2FloodNotifyEventTest {
 
         Shelly2ApiRpc rpc = new Shelly2ApiRpc("test-flood", mock(ShellyThingTable.class), thing, config,
                 mock(WebSocketClient.class), mock(ScheduledExecutorService.class));
+
+        when(thing.getApi()).thenReturn(rpc);
 
         return new Fixture(rpc, thing);
     }
@@ -212,6 +217,51 @@ public class Shelly2FloodNotifyEventTest {
         assertThat(sdata.sensorError, is(nullValue()));
     }
 
+    @Test
+    void deltaKeepsFloodAlarmAndError() throws ShellyApiException {
+        Fixture f = build();
+        ShellyStatusSensor sdata = f.rpc.getSensorStatus();
+        f.rpc.onNotifyStatus(status("NotifyFullStatus", "flood:0", """
+                {"id":0,"alarm":true,"mute":false,"errors":["cable_unplugged"]}"""));
+
+        f.rpc.onNotifyStatus(status("NotifyStatus", "flood:0", "{\"mute\":true}"));
+        assertThat(sdata.flood, is(true));
+        assertThat(sdata.mute, is(true));
+        assertThat(sdata.sensorError, is("cable_unplugged"));
+
+        f.rpc.onNotifyStatus(status("NotifyStatus", "flood:0", "{\"errors\":[]}"));
+        assertThat(sdata.flood, is(true));
+        assertThat(sdata.sensorError, is(nullValue()));
+    }
+
+    @Test
+    void fullStatusWithoutErrorsClearsError() throws ShellyApiException {
+        Fixture f = build();
+        ShellyStatusSensor sdata = f.rpc.getSensorStatus();
+        f.rpc.onNotifyStatus(status("NotifyStatus", "flood:0", "{\"errors\":[\"cable_unplugged\"]}"));
+        assertThat(sdata.sensorError, is("cable_unplugged"));
+
+        f.rpc.onNotifyStatus(status("NotifyFullStatus", "flood:0", "{\"id\":0,\"alarm\":false,\"mute\":false}"));
+        assertThat(sdata.sensorError, is(nullValue()));
+    }
+
+    @Test
+    void deltaKeepsSmokeAlarm() throws ShellyApiException {
+        Fixture f = build();
+        ShellyStatusSensor sdata = f.rpc.getSensorStatus();
+        f.rpc.onNotifyStatus(status("NotifyFullStatus", "smoke:0", "{\"id\":0,\"alarm\":true,\"mute\":false}"));
+        f.rpc.onNotifyStatus(status("NotifyStatus", "smoke:0", "{\"mute\":true}"));
+
+        assertThat(sdata.smoke, is(true));
+        assertThat(sdata.mute, is(true));
+    }
+
+    private static Shelly2RpcNotifyStatus status(String method, String component, String json) {
+        return Objects.requireNonNull(new Gson().fromJson("""
+                {"src":"shellyfloodg4-test","method":"%s","params":{"ts":1.0,"%s":%s}}
+                """.formatted(method, component, json), Shelly2RpcNotifyStatus.class));
+    }
+
     private ShellyApiConfiguration apiConfig() {
         ShellyBindingConfiguration raw = ShellyBindingConfiguration
                 .fromProperties(Map.of(ShellyBindingConfiguration.CONFIG_LOCAL_IP, "192.168.1.1"));
@@ -226,7 +276,7 @@ public class Shelly2FloodNotifyEventTest {
         }
 
         void callUpdateFloodStatus(ShellyStatusSensor sdata, Shelly2DeviceStatusFlood flood) {
-            updateFloodStatus(sdata, flood);
+            updateFloodStatus(sdata, flood, true);
         }
 
         @Override

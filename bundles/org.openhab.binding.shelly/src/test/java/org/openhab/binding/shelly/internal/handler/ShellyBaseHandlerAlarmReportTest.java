@@ -17,12 +17,14 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.shelly.internal.ShellyBindingConstants.*;
 import static org.openhab.binding.shelly.internal.ShellyDevices.THING_TYPE_SHELLYPLUSFLOOD;
+import static org.openhab.binding.shelly.internal.api2.Shelly2ApiJsonDTO.SHELLY2_FLOOD_ALARMMODE_RAIN;
 import static org.openhab.binding.shelly.internal.util.ShellyUtils.mkChannelId;
 
 import java.lang.reflect.Field;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -35,6 +37,7 @@ import org.openhab.binding.shelly.internal.handler.ShellyBaseHandler.AlarmReport
 import org.openhab.binding.shelly.internal.handler.ShellyThingInterface.AlarmSource;
 import org.openhab.binding.shelly.internal.util.ShellyChannelCache;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.UnDefType;
 import org.slf4j.LoggerFactory;
 
@@ -47,6 +50,8 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault({})
 class ShellyBaseHandlerAlarmReportTest {
     private static final String FLOOD = mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_FLOOD);
+    private static final String SMOKE = mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_SMOKE);
+    private static final String SENSOR_ERROR = mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR);
 
     private ShellyBaseHandler handler;
 
@@ -56,6 +61,7 @@ class ShellyBaseHandlerAlarmReportTest {
         setField("logger", LoggerFactory.getLogger(ShellyBaseHandler.class));
         setField("lastWakeupReason", new AtomicReference<>(""));
         setField("lastAlarmReport", new AtomicReference<>());
+        setField("alarmStates", new ConcurrentHashMap<>());
         doReturn(UnDefType.NULL).when(handler).getChannelValue(anyString(), anyString());
         doReturn(true).when(handler).updateChannel(anyString(), anyString(), any());
         doNothing().when(handler).postEvent(anyString(), anyBoolean());
@@ -188,9 +194,72 @@ class ShellyBaseHandlerAlarmReportTest {
     }
 
     @Test
-    void restoredAlarmStateDoesNotTrigger() throws Exception {
+    void gen2FloodInRainModeDoesNotTrigger() throws Exception {
+        ShellyDeviceProfile profile = setProfile(true);
+        profile.floodAlarmMode = SHELLY2_FLOOD_ALARMMODE_RAIN;
+        handler.updateChannel(FLOOD, OnOffType.OFF, false);
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler, never()).postEvent(anyString(), anyBoolean());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    void firstAlarmAfterRestartTriggers(boolean gen2) throws Exception {
+        setProfile(gen2);
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler).postEvent(gen2 ? ALARM_TYPE_FLOOD : ALARM_TYPE_ALARM, true);
+    }
+
+    @Test
+    void reinitializationDoesNotRepeatActiveAlarm() throws Exception {
         setProfile(true);
         handler.updateChannel(FLOOD, OnOffType.ON, false);
+        setField("cache", new ShellyChannelCache(handler));
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler, times(1)).postEvent(ALARM_TYPE_FLOOD, true);
+    }
+
+    @Test
+    void statusOffEndsReportedAlarm() throws Exception {
+        setProfile(false);
+        handler.updateChannel(SMOKE, OnOffType.ON, false);
+        handler.updateChannel(SMOKE, OnOffType.OFF, false);
+        handler.reportAlarm(ALARM_TYPE_ALARM, AlarmSource.EVENT);
+
+        verify(handler, times(2)).postEvent(ALARM_TYPE_ALARM, true);
+    }
+
+    @Test
+    void clearedSensorErrorKeepsReportedFlood() throws Exception {
+        setProfile(true);
+        handler.updateChannel(SENSOR_ERROR, new StringType("cable_unplugged"), false);
+        handler.reportAlarm(ALARM_TYPE_FLOOD, AlarmSource.EVENT);
+        handler.updateChannel(SENSOR_ERROR, StringType.EMPTY, false);
+        handler.updateChannel(FLOOD, OnOffType.ON, false);
+
+        verify(handler, times(1)).postEvent(ALARM_TYPE_FLOOD, true);
+    }
+
+    @Test
+    void sensorErrorFromStatusTriggersOncePerFault() throws Exception {
+        setProfile(true);
+        StringType error = new StringType("cable_unplugged");
+        handler.updateChannel(SENSOR_ERROR, error, false);
+        handler.updateChannel(SENSOR_ERROR, error, false);
+        verify(handler, times(1)).postEvent(ALARM_TYPE_SENSOR_ERROR, true);
+
+        handler.updateChannel(SENSOR_ERROR, StringType.EMPTY, false);
+        handler.updateChannel(SENSOR_ERROR, error, false);
+        verify(handler, times(2)).postEvent(ALARM_TYPE_SENSOR_ERROR, true);
+    }
+
+    @Test
+    void sensorErrorOfGen1DeviceDoesNotTrigger() throws Exception {
+        setProfile(false);
+        handler.updateChannel(SENSOR_ERROR, new StringType("1"), false);
 
         verify(handler, never()).postEvent(anyString(), anyBoolean());
     }

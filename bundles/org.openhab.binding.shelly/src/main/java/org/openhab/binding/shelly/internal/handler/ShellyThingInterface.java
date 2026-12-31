@@ -116,8 +116,8 @@ public interface ShellyThingInterface {
     }
 
     /**
-     * Post an alarm which the device may report from several sources. Only the first report of each source pair
-     * triggers the alarm channel.
+     * Post an alarm which the device may report from several sources. Only the first report of an
+     * alarm triggers the alarm channel.
      *
      * @param event Alarm message
      * @param source How the device reported the alarm

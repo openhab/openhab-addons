@@ -59,7 +59,6 @@ import org.openhab.binding.shelly.internal.api2.dto.ShellyLightJsonDTO.Shelly2RG
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLoraJsonDTO.Shelly2DeviceStatusLora;
 import org.openhab.binding.shelly.internal.handler.LightModelAccessor.LightModels;
 import org.openhab.binding.shelly.internal.handler.ShellyLightModel.Mode;
-import org.openhab.binding.shelly.internal.handler.ShellyThingInterface.AlarmSource;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentBattery;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentMedia;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentThermostat;
@@ -776,14 +775,8 @@ public class ShellyComponents {
                 }
             }
             if (sdata.sensor == null && (sdata.sensorError != null || (profile.isFlood && profile.isGen2))) {
-                State previousError = thingHandler.getChannelValue(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR);
                 updated |= thingHandler.updateChannel(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR,
                         getStringType(sdata.sensorError));
-                // Flood Gen4 reports an unplugged cable only with its status, not as event
-                if (profile.isFlood && profile.isGen2 && sdata.sensorError != null
-                        && StringType.EMPTY.equals(previousError)) {
-                    thingHandler.reportAlarm(ALARM_TYPE_SENSOR_ERROR, AlarmSource.STATUS);
-                }
             }
 
             if (profile.isFlood && profile.isGen2) {

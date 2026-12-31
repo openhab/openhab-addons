@@ -656,7 +656,7 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
                 }
             }
             status.temperature = SHELLY_API_INVTEMP; // mark invalid
-            updated |= fillDeviceStatus(status, params, true);
+            updated |= fillDeviceStatus(status, params, true, !SHELLYRPC_METHOD_NOTIFYSTATUS.equals(message.method));
             if (getDouble(status.temperature) == SHELLY_API_INVTEMP) {
                 // no device temp available
                 status.temperature = null;
