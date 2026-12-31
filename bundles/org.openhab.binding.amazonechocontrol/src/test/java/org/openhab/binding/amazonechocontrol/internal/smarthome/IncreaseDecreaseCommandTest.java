@@ -12,9 +12,11 @@
  */
 package org.openhab.binding.amazonechocontrol.internal.smarthome;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.util.List;
 import java.util.Map;
@@ -102,6 +104,20 @@ class IncreaseDecreaseCommandTest {
         }
 
         verify(connection).smartHomeCommand("entity-1", action, Map.of(property, expected));
+    }
+
+    @ParameterizedTest
+    @MethodSource("twoSteps")
+    @SuppressWarnings("null")
+    void stepWithoutAKnownValueSendsNothing(Function<SmartHomeDeviceHandler, InterfaceHandler> creator, String property)
+            throws Exception {
+        Connection connection = mock(Connection.class);
+        InterfaceHandler handler = creator.apply(mock(SmartHomeDeviceHandler.class));
+
+        assertFalse(handler.handleCommand(connection, new JsonSmartHomeDevice(), "entity-1",
+                List.of(capabilityWith(property)), property, IncreaseDecreaseType.INCREASE));
+
+        verifyNoInteractions(connection);
     }
 
     private static JsonObject state(String property, int value) {

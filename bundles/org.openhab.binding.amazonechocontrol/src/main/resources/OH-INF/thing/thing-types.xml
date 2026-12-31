@@ -291,9 +291,9 @@
 		<label>Smart Home Device</label>
 		<description>Smart home device connected to Alexa</description>
 		<properties>
-			<property name="thingTypeVersion">3</property>
+			<property name="thingTypeVersion">2</property>
 		</properties>
-		<representation-property>id</representation-property>
+		<representation-property>uniqueId</representation-property>
 		<config-description>
 			<parameter name="id" type="text" required="true">
 				<label>Device Id</label>
@@ -310,7 +310,7 @@
 		<properties>
 			<property name="thingTypeVersion">1</property>
 		</properties>
-		<representation-property>id</representation-property>
+		<representation-property>uniqueId</representation-property>
 		<config-description>
 			<parameter name="id" type="text" required="true">
 				<label>Group Id</label>

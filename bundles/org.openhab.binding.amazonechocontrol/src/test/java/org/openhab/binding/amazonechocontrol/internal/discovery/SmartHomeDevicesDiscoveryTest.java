@@ -13,6 +13,7 @@
 package org.openhab.binding.amazonechocontrol.internal.discovery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.timeout;
@@ -24,6 +25,7 @@ import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBi
 import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeCapability;
@@ -44,9 +46,25 @@ import org.openhab.core.thing.ThingUID;
 class SmartHomeDevicesDiscoveryTest {
 
     @Test
+    void discoveredDeviceIsRecognizedByItsAccountAndId() {
+        DiscoveryResult result = discoverLampOf("account");
+
+        assertEquals("AAA_lamp", result.getProperties().get(DEVICE_PROPERTY_ID));
+        assertEquals("account:AAA_lamp", representationValue(result));
+    }
+
+    @Test
+    void sameDeviceOfTwoAccountsHasDifferentRepresentationValues() {
+        assertNotEquals(representationValue(discoverLampOf("first")), representationValue(discoverLampOf("second")));
+    }
+
+    private static @Nullable Object representationValue(DiscoveryResult result) {
+        return result.getProperties().get(result.getRepresentationProperty());
+    }
+
     @SuppressWarnings("null")
-    void discoveredDeviceIsRecognizedByItsId() {
-        AccountHandler accountHandler = accountHandlerWith(device("AAA_lamp", "entity-1"));
+    private static DiscoveryResult discoverLampOf(String accountId) {
+        AccountHandler accountHandler = accountHandlerWith(accountId, device("AAA_lamp", "entity-1"));
         DiscoveryListener listener = mock(DiscoveryListener.class);
         SmartHomeDevicesDiscovery discovery = new SmartHomeDevicesDiscovery();
         discovery.setThingHandler(accountHandler);
@@ -56,14 +74,13 @@ class SmartHomeDevicesDiscoveryTest {
 
         ArgumentCaptor<DiscoveryResult> result = ArgumentCaptor.forClass(DiscoveryResult.class);
         verify(listener, timeout(5000)).thingDiscovered(any(), result.capture());
-        assertEquals(DEVICE_PROPERTY_ID, result.getValue().getRepresentationProperty());
-        assertEquals("AAA_lamp", result.getValue().getProperties().get(DEVICE_PROPERTY_ID));
+        return result.getValue();
     }
 
     @SuppressWarnings("null")
-    private static AccountHandler accountHandlerWith(JsonSmartHomeDevice device) {
+    private static AccountHandler accountHandlerWith(String accountId, JsonSmartHomeDevice device) {
         Bridge account = mock(Bridge.class);
-        when(account.getUID()).thenReturn(new ThingUID(THING_TYPE_ACCOUNT, "account"));
+        when(account.getUID()).thenReturn(new ThingUID(THING_TYPE_ACCOUNT, accountId));
         AccountHandler accountHandler = mock(AccountHandler.class);
         when(accountHandler.getThing()).thenReturn(account);
         when(accountHandler.getSmartHomeDevicesDiscoveryMode()).thenReturn(1);

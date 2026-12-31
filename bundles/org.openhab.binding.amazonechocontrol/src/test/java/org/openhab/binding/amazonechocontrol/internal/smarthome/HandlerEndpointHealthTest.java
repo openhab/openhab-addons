@@ -12,7 +12,9 @@
  */
 package org.openhab.binding.amazonechocontrol.internal.smarthome;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -28,7 +30,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.amazonechocontrol.internal.handler.SmartHomeDeviceHandler;
 import org.openhab.binding.amazonechocontrol.internal.smarthome.InterfaceHandler.UpdateChannelResult;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.test.java.JavaTest;
+import org.openhab.core.types.UnDefType;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -60,7 +65,9 @@ class HandlerEndpointHealthTest extends JavaTest {
             "{health: {state: OK}, levelPercentage: 5} | OFF", //
             "{health: {state: WARNING}, levelPercentage: 80} | ON", //
             "{health: {state: CRITICAL}} | ON", //
-            "{health: {state: SOMETHING_NEW}} | ON", //
+            "{health: {state: UNKNOWN}, levelPercentage: 80} | OFF", //
+            "{health: {state: UNKNOWN}, levelPercentage: 5} | ON", //
+            "{health: {state: SOMETHING_NEW}, levelPercentage: 80} | OFF", //
             "{levelPercentage: 80} | OFF", //
             "{levelPercentage: 5} | ON" })
     @SuppressWarnings("null")
@@ -71,7 +78,33 @@ class HandlerEndpointHealthTest extends JavaTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "OK", "WARNING", "CRITICAL" })
+    @ValueSource(strings = { "{health: {state: UNKNOWN}}", "{health: {state: SOMETHING_NEW}}", "{health: {}}",
+            "{health: null, levelPercentage: null}" })
+    @SuppressWarnings("null")
+    void lowBatteryIsUndefinedWithoutKnownStateAndLevel(String battery) {
+        reportBattery(battery);
+
+        verify(deviceHandler).updateState("lowBattery", UnDefType.UNDEF);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    void aMissingBatteryValueChangesNothing() {
+        reportBattery("null");
+
+        verify(deviceHandler, never()).updateState(any(), any());
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    void theBatteryLevelIsReportedInPercent() {
+        reportBattery("{health: {state: OK}, levelPercentage: 80}");
+
+        verify(deviceHandler).updateState("batteryLevel", new QuantityType<>(80, Units.PERCENT));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "OK", "WARNING", "CRITICAL", "UNKNOWN" })
     void aKnownBatteryStateIsNotLogged(String state) {
         reportBattery("{health: {state: " + state + "}}");
 
@@ -84,7 +117,7 @@ class HandlerEndpointHealthTest extends JavaTest {
 
         reportBattery("{health: {state: SOMETHING_NEW}}");
         assertLogMessage(HandlerEndpointHealth.class, LogLevel.WARN,
-                "Unknown battery state SOMETHING_NEW of device sensor, treating it as low");
+                "Ignoring unknown battery state SOMETHING_NEW of device sensor");
 
         releaseLogger();
         interceptLogger();

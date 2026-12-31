@@ -88,14 +88,9 @@
 				<label>Humidity</label>
 				<tags>
 					<point>Measurement</point>
-					<property>Temperature</property>
+					<property>Humidity</property>
 				</tags>
 			</update-channel>
-		</instruction-set>
-		<!-- the handler creates the channels again, with the tags of their channel type -->
-		<instruction-set targetVersion="3">
-			<remove-channel id="relativeHumidity"/>
-			<remove-channel id="humidity"/>
 		</instruction-set>
 	</thing-type>
 

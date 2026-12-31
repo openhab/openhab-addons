@@ -15,9 +15,11 @@ package org.openhab.binding.amazonechocontrol.internal;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.DEVICE_PROPERTY_UNIQUE_ID;
 
 import java.io.InputStream;
 import java.lang.reflect.Field;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -36,7 +38,7 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 /**
- * Checks that the channel types in thing-types.xml and the constants in the code match.
+ * Checks thing-types.xml against the code: channel types, humidity pattern and representation property.
  *
  * @author Martin Littkovsky - Initial contribution
  */
@@ -72,6 +74,15 @@ class ChannelTypeConsistencyTest {
         String shown = assertDoesNotThrow(() -> new QuantityType<>("45.52 %").format(pattern));
 
         assertTrue(shown.matches("45[.,]5 %"), shown);
+    }
+
+    @Test
+    void smartHomeThingsAreRepresentedByTheirUniqueId() {
+        List<String> properties = elements("thing-type")
+                .filter(type -> type.getAttribute("id").startsWith("smartHomeDevice"))
+                .map(type -> type.getElementsByTagName("representation-property").item(0).getTextContent()).toList();
+
+        assertEquals(List.of(DEVICE_PROPERTY_UNIQUE_ID, DEVICE_PROPERTY_UNIQUE_ID), properties);
     }
 
     // reflection, because a list of the constants kept by hand could miss a new one
