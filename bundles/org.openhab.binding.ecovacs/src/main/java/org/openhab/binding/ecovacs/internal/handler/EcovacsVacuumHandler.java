@@ -133,6 +133,7 @@ import org.slf4j.LoggerFactory;
  * The {@link EcovacsVacuumHandler} is responsible for handling data and commands from/to vacuum cleaners.
  *
  * @author Danny Baumann - Initial contribution
+ * @author Andreas Rothstein - Map, saved maps, work mode and cleaning intensity channels
  */
 @NonNullByDefault
 public class EcovacsVacuumHandler extends BaseThingHandler implements EcovacsDevice.EventListener {
