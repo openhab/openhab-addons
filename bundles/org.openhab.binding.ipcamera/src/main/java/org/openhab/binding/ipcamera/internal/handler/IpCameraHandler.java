@@ -204,8 +204,7 @@ public class IpCameraHandler extends BaseThingHandler {
     private final AtomicInteger reolinkLoginFailures = new AtomicInteger();
     private volatile @Nullable ScheduledFuture<?> reolinkLoginRetryJob;
     private final Object reolinkLoginRetryLock = new Object();
-    // Bumped on every cancel, so a retry that is already running can tell that the initialization that scheduled
-    // it is no longer current and must not send a login with new configuration.
+    // Bumped on every cancel, so an in-flight retry can tell it is stale.
     private volatile long reolinkLoginRetryGeneration;
     private AtomicBoolean isOnline = new AtomicBoolean(); // Used so only 1 error is logged when a network issue occurs.
     private boolean firstAudioAlarm = false;
@@ -503,10 +502,6 @@ public class IpCameraHandler extends BaseThingHandler {
         sendHttpPOST(httpPostURL, content, false);
     }
 
-    /**
-     * Sends a POST request, optionally as a shutdown request that must still reach the camera after
-     * {@link #dispose()} marked the handler as disposed, e.g. the best-effort Reolink Logout.
-     */
     void sendHttpPOST(String httpPostURL, String content, boolean shutdownRequest) {
         FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST, httpPostURL);
         request.headers().set("Host", cameraConfig.getIp());
@@ -584,10 +579,7 @@ public class IpCameraHandler extends BaseThingHandler {
     void sendHttpRequest(String httpMethod, String httpRequestURLFull, @Nullable String digestString,
             boolean shutdownRequest) {
         if (disposing && !shutdownRequest) {
-            // A disposed handler has its event loop group and thread pool shut down, so the request must not touch
-            // them; commands arriving after disposal are dropped instead of failing with a rejected task. Shutdown
-            // requests, such as the Reolink Logout issued from dispose(), are the exception: their connection was
-            // already started and handleConnectionComplete() still writes them.
+            // Shutdown requests (the Reolink Logout from dispose()) must still reach the camera.
             logger.debug("Dropping {} request because the handler was disposed.", httpMethod);
             return;
         }
@@ -684,13 +676,6 @@ public class IpCameraHandler extends BaseThingHandler {
                 });
     }
 
-    /**
-     * Handles the completion of a connection attempt started by {@link #sendHttpRequest}. A request that completed
-     * after the handler was disposed is dropped, so that it does not open channels on the event loop group that is
-     * shutting down. A shutdown request, such as the best-effort Reolink Logout issued while disposing, is still
-     * written to the camera because its connection was already in flight when disposal started; the channel is closed
-     * right after the write.
-     */
     void handleConnectionComplete(@Nullable ChannelFuture future, FullHttpRequest request, String httpMethod,
             String httpRequestURL, String httpRequestURLFull, boolean shutdownRequest) {
         if (future == null) {
@@ -709,8 +694,6 @@ public class IpCameraHandler extends BaseThingHandler {
             return;
         }
         if (disposing) {
-            // The handler was disposed while the connection was being established, so drop the request instead of
-            // opening channels on a shutting down event loop group.
             Channel ch = future.channel();
             if (ch != null) {
                 ch.close();
@@ -1168,13 +1151,6 @@ public class IpCameraHandler extends BaseThingHandler {
         logoutReolinkToken(auth, false);
     }
 
-    /**
-     * Releases a Reolink token that is no longer used, so that the camera or NVR does not run out of sessions.
-     *
-     * @param auth the "&token=..." part of the URL that was used with this token
-     * @param shutdownRequest whether this logout is issued while disposing, in which case it must still reach the
-     *            camera even though {@link #dispose()} has marked the handler as disposed
-     */
     private void logoutReolinkToken(String auth, boolean shutdownRequest) {
         if (auth.startsWith("&token=") && auth.length() > 7 && !"&token=null".equals(auth)) {
             logger.debug("Logging out the previous Reolink token.");
@@ -1182,17 +1158,9 @@ public class IpCameraHandler extends BaseThingHandler {
         }
     }
 
-    /**
-     * Called when the camera answers a request made with the current token with "please login first". Requests a new
-     * token after a short delay instead of waiting for the next regular renewal, at most once per minute and only
-     * when no login retry is pending already, so that a camera that is still rebooting gets its spaced retries
-     * instead of several queued logins consuming the failure budget of {@link #reolinkLoginFailed()}.
-     */
+    /** "Please login first" reply: request a new token, at most once per minute. */
     public void reolinkTokenRejected() {
         if (!cameraConfig.useToken) {
-            return;
-        }
-        if (isReolinkLoginRetryPending()) {
             return;
         }
         long now = System.currentTimeMillis();
@@ -1204,11 +1172,7 @@ public class IpCameraHandler extends BaseThingHandler {
         scheduleReolinkLoginRetry(5000);
     }
 
-    /**
-     * Called when the camera answered a login request with a response that did not contain a valid token. A camera
-     * that is still rebooting can answer this way, so the login is retried a limited number of times before the
-     * failure is reported as a configuration error.
-     */
+    /** Login without a token (e.g. while rebooting): retry before reporting a configuration error. */
     public void reolinkLoginFailed() {
         if (disposing) {
             return;
@@ -1225,29 +1189,18 @@ public class IpCameraHandler extends BaseThingHandler {
         }
     }
 
-    /**
-     * Called when the camera answered a login request with a valid token, which resets the retry counter used by
-     * {@link #reolinkLoginFailed()} and cancels a pending login retry.
-     */
     public void reolinkLoginSucceeded() {
         cancelReolinkLoginRetry();
         reolinkLoginFailures.set(0);
     }
 
-    /**
-     * Schedules a login retry if no retry is pending already, so that the paths that ask for a new token do not queue
-     * several logins that would consume the failure budget faster than intended. The dedicated lock keeps the
-     * check-then-act atomic without contending with the handler monitor that the FFmpeg cleanup in offline() can
-     * hold for seconds.
-     */
+    /** Schedules a retry if none is pending; a dedicated lock avoids the handler monitor held by offline(). */
     private void scheduleReolinkLoginRetry(long delayMs) {
         synchronized (reolinkLoginRetryLock) {
             if (isReolinkLoginRetryPending()) {
                 return;
             }
             long generation = reolinkLoginRetryGeneration;
-            // Check the generation under the same lock that cancelReolinkLoginRetry() bumps it under, so a retry
-            // cannot slip past disposal or (re)initialization between the check and sending the login.
             reolinkLoginRetryJob = scheduleTask(() -> {
                 synchronized (reolinkLoginRetryLock) {
                     if (generation != reolinkLoginRetryGeneration) {
@@ -1264,13 +1217,9 @@ public class IpCameraHandler extends BaseThingHandler {
         return localRetryJob != null && !localRetryJob.isDone();
     }
 
-    /**
-     * Cancels a pending login retry, so that it cannot run after a login succeeded or against a re-initialized
-     * handler that would send the login with the new configuration.
-     */
     private void cancelReolinkLoginRetry() {
         synchronized (reolinkLoginRetryLock) {
-            // Bump the generation even when no retry is pending, so a retry that is already running is invalidated.
+            // Always bump, even with no pending retry, so an in-flight retry goes stale.
             reolinkLoginRetryGeneration++;
             ScheduledFuture<?> localRetryJob = reolinkLoginRetryJob;
             if (localRetryJob != null) {
@@ -1371,16 +1320,10 @@ public class IpCameraHandler extends BaseThingHandler {
         }
     }
 
-    /**
-     * Schedules a task on the camera event loop, dropping it when the event loop has already been terminated because
-     * the handler was disposed. A command that reaches a disposed handler would otherwise fail with a rejected task
-     * from netty instead of being ignored.
-     */
     private void scheduleOnEventLoop(Runnable task, long delayMs) {
         try {
             mainEventLoopGroup.schedule(task, delayMs, TimeUnit.MILLISECONDS);
         } catch (RejectedExecutionException e) {
-            // the handler is being disposed
         }
     }
 
@@ -1956,8 +1899,7 @@ public class IpCameraHandler extends BaseThingHandler {
 
     @Override
     public void initialize() {
-        // Cancel first, so a retry scheduled by the previous initialization is invalidated before disposing is
-        // cleared and the new thread pool and event loop group are installed.
+        // Invalidate retries from the previous initialization before clearing disposing.
         cancelReolinkLoginRetry();
         disposing = false;
         reolinkLoginFailures.set(0);
@@ -2192,8 +2134,6 @@ public class IpCameraHandler extends BaseThingHandler {
             reolinkAuth = "&token=null";
         }
         reolinkStatus.dispose();
-        // a pending login retry must not survive disposal, or a re-initialized handler would send the login with the
-        // new configuration
         cancelReolinkLoginRetry();
         offline();
         CameraServlet localServlet = servlet;
@@ -2201,8 +2141,7 @@ public class IpCameraHandler extends BaseThingHandler {
             localServlet.dispose();
             servlet = null;
         }
-        // The logout request above is the one exception that must still reach the camera, so the handler is only
-        // marked as disposed once it has been sent and before the event loop and the thread pool are shut down.
+        // Logout above must be sent before marking the handler disposed.
         disposing = true;
         threadPool.shutdown();
         // inform all group handlers that this camera has gone offline

@@ -29,8 +29,10 @@ import static org.mockito.Mockito.when;
 
 import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.ipcamera.internal.GroupTracker;
@@ -52,270 +54,155 @@ import io.netty.handler.codec.http.HttpMethod;
 import io.netty.handler.codec.http.HttpVersion;
 
 /**
- * Tests for the disposed handler guards and the Reolink login retry handling in {@link IpCameraHandler}.
- *
  * @author Simmon Yau - Initial contribution
  */
 @NonNullByDefault
 public class IpCameraHandlerTest {
 
-    /** Mirrors the retry delay used by the handler. */
     private static final long LOGIN_RETRY_DELAY_MS = 60_000L;
-    /** A shortened URL keeps the request off the network. */
     private static final String SHORTENED_URL = ":80/snapshot.jpg";
 
-    /**
-     * A command that arrives after the handler was disposed must be dropped instead of being sent to the event loop
-     * group that {@link IpCameraHandler#dispose()} shut down.
-     */
+    private IpCameraHandler handler = newHandler();
+
+    @AfterEach
+    void disposeHandler() {
+        handler.dispose();
+    }
+
     @Test
     void sendHttpRequestIsDroppedAfterDispose() {
-        IpCameraHandler handler = spy(newHandler());
-        try {
-            handler.initialize();
-            handler.dispose();
+        handler = spy(newHandler());
+        handler.initialize();
+        handler.dispose();
 
-            assertDoesNotThrow(() -> handler.sendHttpRequest("GET", SHORTENED_URL, null));
+        assertDoesNotThrow(() -> handler.sendHttpRequest("GET", SHORTENED_URL, null));
 
-            // The request has to be dropped before the handler does any work for it.
-            verify(handler, never()).getPortFromShortenedUrl(anyString());
-            verify(handler, never()).getTinyUrl(anyString());
-        } finally {
-            handler.dispose();
-        }
+        verify(handler, never()).getPortFromShortenedUrl(anyString());
+        verify(handler, never()).getTinyUrl(anyString());
     }
 
-    /**
-     * A shutdown request issued after the handler was disposed must pass the entry guard, so that the connection it
-     * started can still be written to the camera by the completion callback instead of being dropped upfront.
-     */
     @Test
     void shutdownRequestIsNotDroppedByEntryGuardAfterDispose() {
-        IpCameraHandler handler = spy(newHandler());
-        try {
-            handler.initialize();
-            handler.dispose();
+        handler = spy(newHandler());
+        handler.initialize();
+        handler.dispose();
 
-            // Call the overload directly: sendHttpPOST() builds the User-Agent from the OSGi bundle, which is
-            // unavailable in a plain unit test.
-            assertDoesNotThrow(() -> handler.sendHttpRequest("POST", SHORTENED_URL, null, true));
+        // sendHttpPOST() needs the OSGi bundle for the User-Agent header.
+        assertDoesNotThrow(() -> handler.sendHttpRequest("POST", SHORTENED_URL, null, true));
 
-            verify(handler).getPortFromShortenedUrl(SHORTENED_URL);
-            verify(handler).getTinyUrl(SHORTENED_URL);
-        } finally {
-            handler.dispose();
-        }
+        verify(handler).getPortFromShortenedUrl(SHORTENED_URL);
+        verify(handler).getTinyUrl(SHORTENED_URL);
     }
 
-    /**
-     * A bad login response is retried a limited number of times before the failure is reported as a configuration
-     * error, so a camera that is still rebooting does not leave the thing in a configuration error state.
-     */
     @Test
     void reolinkLoginIsRetriedBeforeReportingConfigurationError() {
-        IpCameraHandler handler = newSpyHandler();
-        try {
-            handler.reolinkLoginFailed();
-            handler.reolinkLoginFailed();
-            handler.reolinkLoginFailed();
+        handler = retryHandler();
 
-            verify(handler, times(3)).scheduleTask(any(Runnable.class), eq(LOGIN_RETRY_DELAY_MS));
-            verify(handler, never()).cameraConfigError(anyString());
+        handler.reolinkLoginFailed();
+        handler.reolinkLoginFailed();
+        handler.reolinkLoginFailed();
 
-            handler.reolinkLoginFailed();
+        verify(handler, times(3)).scheduleTask(any(Runnable.class), eq(LOGIN_RETRY_DELAY_MS));
+        verify(handler, never()).cameraConfigError(anyString());
 
-            verify(handler, times(3)).scheduleTask(any(Runnable.class), eq(LOGIN_RETRY_DELAY_MS));
-            verify(handler).cameraConfigError(anyString());
-        } finally {
-            handler.dispose();
-        }
+        handler.reolinkLoginFailed();
+
+        verify(handler, times(3)).scheduleTask(any(Runnable.class), eq(LOGIN_RETRY_DELAY_MS));
+        verify(handler).cameraConfigError(anyString());
     }
 
-    /** A successful login resets the retry counter, so later bad responses are retried again from the start. */
     @Test
     void reolinkLoginSucceededResetsRetryCounter() {
-        IpCameraHandler handler = newSpyHandler();
-        try {
-            handler.reolinkLoginFailed();
-            handler.reolinkLoginFailed();
-            handler.reolinkLoginSucceeded();
-            handler.reolinkLoginFailed();
-            handler.reolinkLoginFailed();
+        handler = retryHandler();
 
-            verify(handler, times(4)).scheduleTask(any(Runnable.class), eq(LOGIN_RETRY_DELAY_MS));
-            verify(handler, never()).cameraConfigError(anyString());
-        } finally {
-            handler.dispose();
-        }
+        handler.reolinkLoginFailed();
+        handler.reolinkLoginFailed();
+        handler.reolinkLoginSucceeded();
+        handler.reolinkLoginFailed();
+        handler.reolinkLoginFailed();
+
+        verify(handler, times(4)).scheduleTask(any(Runnable.class), eq(LOGIN_RETRY_DELAY_MS));
+        verify(handler, never()).cameraConfigError(anyString());
     }
 
-    /** A disposed handler must not schedule a login retry or report a configuration error anymore. */
     @Test
     void reolinkLoginIsIgnoredAfterDispose() {
-        IpCameraHandler handler = newSpyHandler();
-        try {
-            handler.dispose();
+        handler = retryHandler();
+        handler.dispose();
 
-            handler.reolinkLoginFailed();
-            handler.reolinkLoginFailed();
+        handler.reolinkLoginFailed();
+        handler.reolinkLoginFailed();
 
-            verify(handler, never()).scheduleTask(any(Runnable.class), anyLong());
-            verify(handler, never()).cameraConfigError(anyString());
-        } finally {
-            handler.dispose();
-        }
+        verify(handler, never()).scheduleTask(any(Runnable.class), anyLong());
+        verify(handler, never()).cameraConfigError(anyString());
     }
 
-    /**
-     * A "please login first" reply must not queue a second login while a retry is pending already, so that a camera
-     * that is still rebooting gets its spaced retries instead of several queued logins consuming the failure budget
-     * of {@link IpCameraHandler#reolinkLoginFailed()}.
-     */
     @Test
     void reolinkTokenRejectedDoesNotQueueSecondLoginWhileRetryPending() {
-        IpCameraHandler handler = newSpyHandler();
-        ScheduledFuture<?> pendingRetry = mock(ScheduledFuture.class);
-        when(pendingRetry.isDone()).thenReturn(false);
-        doReturn(pendingRetry).when(handler).scheduleTask(any(Runnable.class), anyLong());
-        try {
-            handler.reolinkLoginFailed();
-            handler.reolinkTokenRejected();
+        handler = retryHandler();
+        pendingRetry(handler);
 
-            verify(handler, times(1)).scheduleTask(any(Runnable.class), anyLong());
-            verify(handler, never()).cameraConfigError(anyString());
-        } finally {
-            handler.dispose();
-        }
+        handler.reolinkTokenRejected();
+
+        verify(handler, times(1)).scheduleTask(any(Runnable.class), anyLong());
+        verify(handler, never()).cameraConfigError(anyString());
     }
 
-    /** A pending login retry is cancelled when the login succeeds, so it cannot fire right after a good token. */
     @Test
     void reolinkLoginRetryIsCancelledWhenLoginSucceeds() {
-        IpCameraHandler handler = newSpyHandler();
-        ScheduledFuture<?> retry = mock(ScheduledFuture.class);
-        doReturn(retry).when(handler).scheduleTask(any(Runnable.class), anyLong());
-        try {
-            handler.reolinkLoginFailed();
+        handler = retryHandler();
+        ScheduledFuture<?> retry = pendingRetry(handler);
 
-            handler.reolinkLoginSucceeded();
+        handler.reolinkLoginSucceeded();
 
-            verify(retry).cancel(false);
-        } finally {
-            handler.dispose();
-        }
+        verify(retry).cancel(false);
     }
 
-    /**
-     * A pending login retry is cancelled on dispose, so that a configuration update that disposes and re-initializes
-     * the handler cannot let the old task send a login with the new configuration.
-     */
     @Test
     void reolinkLoginRetryIsCancelledOnDispose() {
-        IpCameraHandler handler = newSpyHandler();
-        ScheduledFuture<?> retry = mock(ScheduledFuture.class);
-        doReturn(retry).when(handler).scheduleTask(any(Runnable.class), anyLong());
-        try {
-            handler.reolinkLoginFailed();
+        handler = retryHandler();
+        ScheduledFuture<?> retry = pendingRetry(handler);
 
-            handler.dispose();
+        handler.dispose();
 
-            verify(retry).cancel(false);
-        } finally {
-            handler.dispose();
-        }
+        verify(retry).cancel(false);
     }
 
-    /**
-     * A pending login retry is cancelled on (re)initialization, so that it cannot fire against the new configuration
-     * and event loop installed by initialize().
-     */
     @Test
     void reolinkLoginRetryIsCancelledOnInitialize() {
-        IpCameraHandler handler = newSpyHandler();
-        ScheduledFuture<?> retry = mock(ScheduledFuture.class);
-        doReturn(retry).when(handler).scheduleTask(any(Runnable.class), anyLong());
-        try {
-            handler.reolinkLoginFailed();
+        handler = retryHandler();
+        ScheduledFuture<?> retry = pendingRetry(handler);
 
-            handler.initialize();
+        handler.initialize();
 
-            verify(retry).cancel(false);
-        } finally {
-            handler.dispose();
-        }
+        verify(retry).cancel(false);
     }
 
-    /** A retry scheduled by the previous initialization must not send a login once the handler was disposed. */
     @Test
     void scheduledRetryDoesNotLoginAfterDispose() {
-        IpCameraHandler handler = newSpyHandler();
-        ArgumentCaptor<Runnable> retryCaptor = ArgumentCaptor.forClass(Runnable.class);
-        doReturn(mock(ScheduledFuture.class)).when(handler).scheduleTask(retryCaptor.capture(), anyLong());
-        doNothing().when(handler).sendHttpPOST(anyString(), anyString());
-        try {
-            handler.reolinkLoginFailed();
-            retryCaptor.getValue().run();
-
-            verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
-
-            handler.dispose();
-            retryCaptor.getValue().run();
-
-            verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
-        } finally {
-            handler.dispose();
-        }
+        assertStaleAfter(IpCameraHandler::dispose);
     }
 
-    /** A retry scheduled by the previous initialization must not send a login once the handler was re-initialized. */
     @Test
     void scheduledRetryDoesNotLoginAfterInitialize() {
-        IpCameraHandler handler = newSpyHandler();
-        ArgumentCaptor<Runnable> retryCaptor = ArgumentCaptor.forClass(Runnable.class);
-        doReturn(mock(ScheduledFuture.class)).when(handler).scheduleTask(retryCaptor.capture(), anyLong());
-        doNothing().when(handler).sendHttpPOST(anyString(), anyString());
-        try {
-            handler.reolinkLoginFailed();
-            retryCaptor.getValue().run();
-
-            verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
-
-            handler.initialize();
-            retryCaptor.getValue().run();
-
-            verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
-        } finally {
-            handler.dispose();
-        }
+        assertStaleAfter(IpCameraHandler::initialize);
     }
 
-    /**
-     * Disposing a Reolink handler has to release the token that is still in use as a shutdown request, so that the
-     * request is not dropped by the disposing guard even though it completes after dispose() set the flag.
-     */
     @Test
     void disposeReleasesTheReolinkToken() {
-        IpCameraHandler handler = spy(newHandler(IpCameraBindingConstants.THING_TYPE_REOLINK));
+        handler = spy(newHandler(IpCameraBindingConstants.THING_TYPE_REOLINK));
         doNothing().when(handler).sendHttpPOST(anyString(), anyString(), anyBoolean());
         handler.reolinkAuth = "&token=test-token";
-        try {
-            handler.dispose();
 
-            verify(handler).sendHttpPOST("/api.cgi?cmd=Logout&token=test-token", "[{\"cmd\":\"Logout\",\"param\":{}}]",
-                    true);
-        } finally {
-            handler.dispose();
-        }
+        handler.dispose();
+
+        verify(handler).sendHttpPOST("/api.cgi?cmd=Logout&token=test-token", "[{\"cmd\":\"Logout\",\"param\":{}}]",
+                true);
     }
 
-    /**
-     * The Logout request that releases the token is issued before dispose() marks the handler as disposed, but the
-     * connection completes later, so it must still be written to the camera instead of being dropped by the disposing
-     * guard.
-     */
     @Test
     void logoutRequestIsWrittenEvenWhenDisposeCompletedFirst() {
-        IpCameraHandler handler = spy(newHandler(IpCameraBindingConstants.THING_TYPE_REOLINK));
+        handler = spy(newHandler(IpCameraBindingConstants.THING_TYPE_REOLINK));
         ChannelFuture future = mock(ChannelFuture.class);
         Channel channel = mock(Channel.class);
         ChannelFuture written = mock(ChannelFuture.class);
@@ -324,44 +211,59 @@ public class IpCameraHandlerTest {
         when(channel.writeAndFlush(any(FullHttpRequest.class))).thenReturn(written);
         FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.POST,
                 "/api.cgi?cmd=Logout&token=test-token");
-        try {
-            handler.dispose(); // disposing = true, the state the connection callback sees when it completes late
 
-            handler.handleConnectionComplete(future, request, "POST", "/api.cgi?cmd=Logout&token=test-token",
-                    "/api.cgi?cmd=Logout&token=test-token", true);
+        handler.dispose();
 
-            verify(channel).writeAndFlush(request);
-            verify(written).addListener(ChannelFutureListener.CLOSE);
-            verify(channel, never()).close();
-            verify(handler, never()).cameraCommunicationError(anyString());
-        } finally {
-            handler.dispose();
-        }
+        handler.handleConnectionComplete(future, request, "POST", "/api.cgi?cmd=Logout&token=test-token",
+                "/api.cgi?cmd=Logout&token=test-token", true);
+
+        verify(channel).writeAndFlush(request);
+        verify(written).addListener(ChannelFutureListener.CLOSE);
+        verify(channel, never()).close();
+        verify(handler, never()).cameraCommunicationError(anyString());
     }
 
-    /** A request that completes after dispose() is still dropped, so that only shutdown requests pass the guard. */
     @Test
     void requestCompletingAfterDisposeIsStillDropped() {
-        IpCameraHandler handler = spy(newHandler());
+        handler = spy(newHandler());
         ChannelFuture future = mock(ChannelFuture.class);
         Channel channel = mock(Channel.class);
         when(future.channel()).thenReturn(channel);
         FullHttpRequest request = new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/snapshot.jpg");
-        try {
-            handler.dispose();
 
-            handler.handleConnectionComplete(future, request, "GET", "/snapshot.jpg", "/snapshot.jpg", false);
+        handler.dispose();
 
-            verify(channel).close();
-            verify(channel, never()).writeAndFlush(any(FullHttpRequest.class));
-            verify(handler, never()).cameraCommunicationError(anyString());
-        } finally {
-            handler.dispose();
-        }
+        handler.handleConnectionComplete(future, request, "GET", "/snapshot.jpg", "/snapshot.jpg", false);
+
+        verify(channel).close();
+        verify(channel, never()).writeAndFlush(any(FullHttpRequest.class));
+        verify(handler, never()).cameraCommunicationError(anyString());
     }
 
-    /** A spy whose scheduling and error reporting are stubbed so no camera request or status update is sent. */
-    private IpCameraHandler newSpyHandler() {
+    private void assertStaleAfter(Consumer<IpCameraHandler> lifecycle) {
+        ArgumentCaptor<Runnable> retryCaptor = ArgumentCaptor.forClass(Runnable.class);
+        handler = retryHandler();
+        doReturn(mock(ScheduledFuture.class)).when(handler).scheduleTask(retryCaptor.capture(), anyLong());
+        doNothing().when(handler).sendHttpPOST(anyString(), anyString());
+
+        handler.reolinkLoginFailed();
+        Runnable retry = retryCaptor.getValue();
+        retry.run();
+        verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
+
+        lifecycle.accept(handler);
+        retry.run();
+        verify(handler, times(1)).sendHttpPOST(anyString(), anyString());
+    }
+
+    private ScheduledFuture<?> pendingRetry(IpCameraHandler handler) {
+        ScheduledFuture<?> retry = mock(ScheduledFuture.class);
+        doReturn(retry).when(handler).scheduleTask(any(Runnable.class), anyLong());
+        handler.reolinkLoginFailed();
+        return retry;
+    }
+
+    private IpCameraHandler retryHandler() {
         IpCameraHandler handler = spy(newHandler());
         doReturn(null).when(handler).scheduleTask(any(Runnable.class), anyLong());
         doNothing().when(handler).cameraConfigError(anyString());
