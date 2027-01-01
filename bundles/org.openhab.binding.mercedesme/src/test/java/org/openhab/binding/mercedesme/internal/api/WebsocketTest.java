@@ -244,9 +244,9 @@ public class WebsocketTest {
         }
 
         @Override
-        public void websocketAddCommand(ClientMessage command, CommandWriteListener listener) {
+        void enqueueCommand(ClientMessage command, CommandWriteListener listener, @Nullable Session refreshSession) {
             addCommandCount.incrementAndGet();
-            super.websocketAddCommand(command, listener);
+            super.enqueueCommand(command, listener, refreshSession);
         }
 
         @Override
@@ -465,10 +465,10 @@ public class WebsocketTest {
             await(() -> ws.startAttempts.get() >= 1, "the closed connection must be started again");
             assertTrue(written.isEmpty(), "nothing is written on the closed session");
 
-            // the request stays queued like a command: written at most once, and no second one is queued
+            // the replacement receives full data when it connects
             ws.onConnect(nextSession);
             verify(nextSession, timeout(10_000).atLeastOnce()).sendPing(any(ByteBuffer.class), any(Callback.class));
-            assertTrue(writtenOnNextSession.size() <= 1, "the request is written at most once");
+            assertTrue(writtenOnNextSession.isEmpty(), "the refresh request belongs to the closed session");
             assertEquals(1, ws.addCommandCount.get(), "the binding queues no second request");
         } finally {
             gate.countDown();
@@ -493,9 +493,10 @@ public class WebsocketTest {
         loggerContext.getLogger(Websocket.class).setLevel(originalLevel);
     }
 
-    @Test
-    void whenAForceUpdateIsQueuedBehindTheIdleCloseThenTheNextConnectionStartsAfterTheClose()
-            throws InterruptedException {
+    @ParameterizedTest
+    @CsvSource({ "CONNECTED", "DISCONNECTED" })
+    void whenAForceUpdateArrivesDuringIdleCloseThenTheNextConnectionStartsAfterCleanup(
+            Websocket.WebsocketState closeState) throws InterruptedException {
         List<ClientMessage> written = new CopyOnWriteArrayList<>();
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch gate = new CountDownLatch(1);
@@ -508,14 +509,18 @@ public class WebsocketTest {
             // the run time is over, so the refresh cycle that onConnect submits closes the session
             ws.onConnect(session);
             awaitEntered(entered);
-            ws.websocketForceUpdate(VIN);
 
             gate.countDown();
             verify(session, timeout(10_000)).close(eq(StatusCode.NORMAL), anyString(), any(Callback.class));
+            // Model the state already published by the close callback before it submits cleanup.
+            ws.state = closeState;
+            ws.websocketForceUpdate(VIN);
             assertTrue(written.isEmpty(), "the request must not go to the session that closes");
             awaitLogMessage(appender, CLOSING_TRACE::equals);
             assertEquals(0, ws.startAttempts.get(), "no connection starts before the close is reported");
 
+            // Let the real callback publish DISCONNECTED and submit cleanup.
+            ws.state = Websocket.WebsocketState.CONNECTED;
             ws.onDisconnect(session, StatusCode.NORMAL, "Client shutdown");
 
             await(() -> ws.startAttempts.get() >= 1, "the cleanup of the closed session must start the next one");
@@ -526,6 +531,28 @@ public class WebsocketTest {
             gate.countDown();
             ws.websocketDispose(true);
             detach(appender, originalLevel);
+        }
+    }
+
+    @Test
+    void whenThePeerDoesNotAnswerAnIdleCloseThenTheSessionIsAbortedAndReplaced() {
+        Session session = mock(Session.class);
+        RecordingWebsocket ws = new RecordingWebsocket();
+        doAnswer(invocation -> {
+            ws.onDisconnect(session, StatusCode.NO_CLOSE, "Aborted in test");
+            return null;
+        }).when(session).disconnect();
+        try {
+            ws.websocketDispose(false);
+            ws.onConnect(session);
+            verify(session, timeout(10_000)).close(eq(StatusCode.NORMAL), anyString(), any(Callback.class));
+
+            ws.websocketForceUpdate(VIN);
+
+            verify(session, timeout(15_000)).disconnect();
+            await(() -> ws.startAttempts.get() == 1, "aborting the idle close must let the refresh reconnect");
+        } finally {
+            ws.websocketDispose(true);
         }
     }
 
