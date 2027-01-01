@@ -6,6 +6,16 @@
 		<label>Bridge Worx Landroid API</label>
 		<description>Represents the API and handler for Worx Landroid.</description>
 		<config-description>
+			<parameter name="cloud" type="text">
+				<label>Cloud</label>
+				<description>Positec cloud brand for your account.</description>
+				<default>worx</default>
+				<options>
+					<option value="worx">Worx Landroid</option>
+					<option value="kress">Kress</option>
+					<option value="landxcape">Landxcape</option>
+				</options>
+			</parameter>
 			<parameter name="username" type="text">
 				<label>Username</label>
 				<description>Username to access the Landroid WebAPI.</description>
@@ -16,6 +26,12 @@
 				<label>Password</label>
 				<description>Password to access the Landroid WebAPI.</description>
 				<required>true</required>
+			</parameter>
+			<parameter name="refreshInterval" type="integer" unit="s" min="300">
+				<label>API Refresh Interval</label>
+				<description>Interval in seconds for refreshing mower metadata from the cloud API.</description>
+				<default>600</default>
+				<advanced>true</advanced>
 			</parameter>
 		</config-description>
 	</bridge-type>

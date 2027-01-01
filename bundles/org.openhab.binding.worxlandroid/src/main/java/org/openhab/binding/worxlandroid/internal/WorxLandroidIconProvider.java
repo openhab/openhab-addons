@@ -64,7 +64,7 @@ public class WorxLandroidIconProvider implements IconProvider {
     @Override
     public Set<IconSet> getIconSets(@Nullable Locale locale) {
         String label = getText("label", DEFAULT_LABEL, locale);
-        String description = getText("decription", DEFAULT_DESCRIPTION, locale);
+        String description = getText("description", DEFAULT_DESCRIPTION, locale);
 
         return Set.of(new IconSet(BINDING_ID, label, description, Set.of(Format.SVG)));
     }
@@ -80,7 +80,10 @@ public class WorxLandroidIconProvider implements IconProvider {
 
     @Override
     public @Nullable Integer hasIcon(String category, String iconSetId, Format format) {
-        return iconSetId.equals(BINDING_ID) && format == Format.SVG ? 0 : null;
+        if (!iconSetId.equals(BINDING_ID) || format != Format.SVG) {
+            return null;
+        }
+        return context.getBundle().getEntry("icon/%s.svg".formatted(category)) != null ? 0 : null;
     }
 
     public @Nullable InputStream getIcon(String category, String state) {

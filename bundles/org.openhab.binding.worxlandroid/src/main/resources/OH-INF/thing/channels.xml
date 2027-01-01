@@ -75,6 +75,10 @@
 				<option value="SEARCHING_ZONE">Searching zone</option>
 				<option value="PAUSE">Pause</option>
 				<option value="MANUAL_STOP">Manual stop</option>
+				<option value="VISION_SEARCHING_ZONE">Searching zone (Vision)</option>
+				<option value="VISION_SEARCHING_HOME">Searching home (Vision)</option>
+				<option value="BORDER_CROSSING">Border crossing</option>
+				<option value="EXPLORING_LAWN">Exploring lawn</option>
 			</options>
 		</state>
 	</channel-type>
@@ -95,7 +99,7 @@
 				<option value="CLOSE_DOOR_TO_MOW">Close door to mow</option>
 				<option value="CLOSE_DOOR_TO_GO_HOME">Close door to go home</option>
 				<option value="BLADE_MOTOR_BLOCKED">Blade motor blocked</option>
-				<option value="WHEEL_MOTOR_BLOKED">Wheel motor blocked</option>
+				<option value="WHEEL_MOTOR_BLOCKED">Wheel motor blocked</option>
 				<option value="TRAPPED_TIMEOUT">Trapped timeout</option>
 				<option value="UPSIDE_DOWN">Upside down</option>
 				<option value="BATTERY_LOW">Battery low</option>
@@ -104,7 +108,26 @@
 				<option value="TIMEOUT_FINDING_HOME">Timeout finding home</option>
 				<option value="MOWER_LOCKED">Mower locked</option>
 				<option value="BATTERY_OVER_TEMPERATURE">Battery over temperature</option>
+				<option value="DUMMY_MODEL">Dummy model</option>
+				<option value="BATTERY_TRUNK_OPEN_TIMEOUT">Battery trunk open timeout</option>
 				<option value="MOWER_OUTSIDE_WIRE">Mower outside wire</option>
+				<option value="MSG_NUM">Message number error</option>
+				<option value="CHARGING_STATION_DOCKING_ERROR">Charging station docking error</option>
+				<option value="HBI_ERROR">HBI error</option>
+				<option value="OTA_ERROR">OTA error</option>
+				<option value="MAP_ERROR">Map error</option>
+				<option value="EXCESSIVE_SLOPE">Excessive slope</option>
+				<option value="UNREACHABLE_ZONE">Unreachable zone</option>
+				<option value="UNREACHABLE_CHARGING_STATION">Unreachable charging station</option>
+				<option value="INSUFFICIENT_SENSOR_DATA">Insufficient sensor data</option>
+				<option value="TRAINING_START_DISALLOWED">Training start disallowed</option>
+				<option value="CAMERA_ERROR">Camera error</option>
+				<option value="MAPPING_EXPLORATION_REQUIRED">Mapping exploration required</option>
+				<option value="MAPPING_EXPLORATION_FAILED">Mapping exploration failed</option>
+				<option value="RFID_READER_ERROR">RFID reader error</option>
+				<option value="HEADLIGHT_ERROR">Headlight error</option>
+				<option value="MISSING_CHARGING_STATION">Missing charging station</option>
+				<option value="BLADE_HEIGHT_ADJUSTMENT_BLOCKED">Blade height adjustment blocked</option>
 			</options>
 		</state>
 	</channel-type>
@@ -165,6 +188,10 @@
 				<option value="START">Start</option>
 				<option value="STOP">Stop</option>
 				<option value="HOME">Home</option>
+				<option value="SAFE_HOME">Safe Home</option>
+				<option value="ZONETRAINING">Zone Training</option>
+				<option value="EDGE_CUT">Edge Cut</option>
+				<option value="RESTART">Restart</option>
 			</options>
 		</state>
 	</channel-type>
@@ -213,14 +240,14 @@
 		<item-type>Number:Time</item-type>
 		<label>Delay</label>
 		<category>Time</category>
-		<state min="0" max="750" step="30" pattern="%d %unit%"/>
+		<state min="0" max="1440" step="30" pattern="%d %unit%"/>
 	</channel-type>
 
 	<channel-type id="rain-counter">
 		<item-type>Number:Time</item-type>
 		<label>Rain Counter</label>
 		<category>Time</category>
-		<state min="0" pattern="%d %unit%"/>
+		<state readOnly="true" min="0" pattern="%d %unit%"/>
 	</channel-type>
 
 	<channel-type id="rain-state-type">
@@ -236,6 +263,60 @@
 		<description>Received signal strength indicator</description>
 		<category>QualityOfService</category>
 		<state readOnly="true" pattern="%.0f %unit%"/>
+	</channel-type>
+
+	<channel-type id="torque-type" advanced="true">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Wheel Torque</label>
+		<description>Wheel motor torque adjustment (-50% to +50%)</description>
+		<state readOnly="false" min="-50" max="50" step="1" pattern="%d %%"/>
+	</channel-type>
+
+	<channel-type id="cutting-height-type">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Cutting Height</label>
+		<description>Electronic cutting height in millimeters</description>
+		<state readOnly="false" min="20" max="90" step="5" pattern="%d %unit%"/>
+	</channel-type>
+
+	<channel-type id="border-distance-type" advanced="true">
+		<item-type unitHint="mm">Number:Length</item-type>
+		<label>Border Distance</label>
+		<description>Distance from border for Protocol 1 mowers</description>
+		<state readOnly="false">
+			<options>
+				<option value="50">50 mm</option>
+				<option value="100">100 mm</option>
+				<option value="150">150 mm</option>
+				<option value="200">200 mm</option>
+			</options>
+		</state>
+	</channel-type>
+
+	<channel-type id="gps-type">
+		<item-type>Location</item-type>
+		<label>GPS Location</label>
+		<description>Current mower GPS coordinates</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="string-ro">
+		<item-type>String</item-type>
+		<label>Text</label>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="auto-boost-type" advanced="true">
+		<item-type>Number</item-type>
+		<label>Auto-Schedule Boost</label>
+		<description>Auto-schedule mowing intensity boost (0–2)</description>
+		<state readOnly="false" min="0" max="2" step="1">
+			<options>
+				<option value="0">Normal</option>
+				<option value="1">Medium</option>
+				<option value="2">High</option>
+			</options>
+		</state>
 	</channel-type>
 
 </thing:thing-descriptions>

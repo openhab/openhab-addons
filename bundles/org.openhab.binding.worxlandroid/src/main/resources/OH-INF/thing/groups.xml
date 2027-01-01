@@ -219,4 +219,75 @@
 		</channels>
 	</channel-group-type>
 
+	<channel-group-type id="modules-group-type">
+		<label>Modules &amp; Accessories</label>
+		<description>Optional mower modules and cutting controls</description>
+		<channels>
+			<channel id="torque" typeId="torque-type"/>
+			<channel id="acs" typeId="switch-rw">
+				<label>ACS Ultrasonic</label>
+				<description>Enable or disable Anti-Collision System</description>
+			</channel>
+			<channel id="off-limits" typeId="switch-rw">
+				<label>Off-Limits</label>
+				<description>Enable or disable digital fence off-limits</description>
+			</channel>
+			<channel id="off-limits-shortcut" typeId="switch-rw">
+				<label>Off-Limits Shortcut</label>
+				<description>Enable or disable off-limits shortcut home</description>
+			</channel>
+			<channel id="position-light" typeId="switch-rw">
+				<label>Position Light</label>
+				<description>Enable or disable mower position light</description>
+			</channel>
+			<channel id="cutting-height" typeId="cutting-height-type"/>
+			<channel id="cut-over-border" typeId="switch-rw">
+				<label>Cut Over Border</label>
+				<description>Enable or disable cutting over border (Protocol 1)</description>
+			</channel>
+			<channel id="border-distance" typeId="border-distance-type"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="location-group-type">
+		<label>Location</label>
+		<description>GPS location of your mower</description>
+		<channels>
+			<channel id="gps" typeId="gps-type"/>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="firmware-group-type">
+		<label>Firmware</label>
+		<description>Firmware OTA upgrade status</description>
+		<channels>
+			<channel id="latest-version" typeId="string-ro">
+				<label>Latest Firmware Version</label>
+			</channel>
+			<channel id="update-available" typeId="switch-ro">
+				<label>Firmware Update Available</label>
+			</channel>
+			<channel id="auto-upgrade" typeId="switch-rw">
+				<label>Firmware Auto-Upgrade</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
+	<channel-group-type id="auto-schedule-group-type">
+		<label>Auto-Schedule</label>
+		<description>Cloud auto-schedule settings</description>
+		<channels>
+			<channel id="enable" typeId="switch-rw">
+				<label>Auto-Schedule Enabled</label>
+			</channel>
+			<channel id="boost" typeId="auto-boost-type"/>
+			<channel id="exclude-nights" typeId="switch-rw">
+				<label>Exclude Nights</label>
+			</channel>
+			<channel id="irrigation" typeId="switch-rw">
+				<label>Irrigation</label>
+			</channel>
+		</channels>
+	</channel-group-type>
+
 </thing:thing-descriptions>

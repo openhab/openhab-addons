@@ -66,7 +66,15 @@
 			<channel-group id="metrics" typeId="metrics-group-type"/>
 			<channel-group id="rain" typeId="rain-group-type"/>
 			<channel-group id="wifi" typeId="wifi-group-type"/>
+			<channel-group id="modules" typeId="modules-group-type"/>
+			<channel-group id="location" typeId="location-group-type"/>
+			<channel-group id="firmware" typeId="firmware-group-type"/>
+			<channel-group id="auto-schedule" typeId="auto-schedule-group-type"/>
 		</channel-groups>
+
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
 
 		<representation-property>serialNumber</representation-property>
 
