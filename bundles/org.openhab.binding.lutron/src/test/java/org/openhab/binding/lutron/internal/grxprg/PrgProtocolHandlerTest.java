@@ -412,6 +412,20 @@ public class PrgProtocolHandlerTest {
     }
 
     @Test
+    public void disconnectRightBeforeGoingOnlineIsNeverOnline() throws Exception {
+        ManualSession manualSession = new ManualSession("login", "connection established") {
+            @Override
+            void checkConnection() {
+                dropCallback(); // as PrgBridgeHandler does when it disconnects
+            }
+        };
+
+        loginWith(manualSession);
+
+        verify(callback, never()).statusChanged(any(), any(), any());
+    }
+
+    @Test
     public void resetAlreadyReportedWhenTheLoginCompletesIsNeverOnline() throws Exception {
         ManualSession manualSession = new ManualSession("login", "connection established", "~:Reseting Device... 1 OK",
                 new IOException("server closed connection"));

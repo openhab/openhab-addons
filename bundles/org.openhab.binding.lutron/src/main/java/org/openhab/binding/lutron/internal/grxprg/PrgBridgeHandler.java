@@ -266,6 +266,9 @@ public class PrgBridgeHandler extends BaseBridgeHandler {
             return;
         }
 
+        // An attempt that was still connecting during dispose() may be logging in with the old configuration
+        disconnect(false);
+
         // Try initial connection in a scheduled task
         this.scheduler.schedule(new Runnable() {
             @Override

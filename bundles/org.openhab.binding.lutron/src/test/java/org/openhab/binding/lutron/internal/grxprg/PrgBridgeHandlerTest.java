@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.AfterEach;
@@ -140,6 +141,40 @@ public class PrgBridgeHandlerTest {
 
         configure("changed", 3_600);
         handler.thingUpdated(bridge);
+
+        login(server.accept(), "changed", "connection established");
+        verifyStatus(ThingStatus.ONLINE);
+    }
+
+    @Test
+    public void loginWithTheOldConfigurationEndsWhenTheBridgeIsInitializedAgain() throws Exception {
+        AtomicBoolean disposeTooEarly = new AtomicBoolean();
+        handler = new PrgBridgeHandler(bridge, server.port()) {
+            @Override
+            public void dispose() {
+                // Has no effect if it comes just before the connection is established
+                if (!disposeTooEarly.getAndSet(false)) {
+                    super.dispose();
+                }
+            }
+        };
+        handler.setCallback(callback);
+        handler.initialize();
+        FakeTelnetServer.Connection first = server.accept();
+        first.send("login: ");
+        assertEquals("lutron", first.expectLine());
+        assertEquals("", first.expectLine());
+
+        configure("changed", 1);
+        disposeTooEarly.set(true);
+        // A connection that is ONLINE is not replaced
+        when(bridge.getStatus()).thenReturn(ThingStatus.ONLINE);
+        handler.thingUpdated(bridge);
+        try {
+            first.send("connection established\r\n");
+        } catch (IOException e) {
+            // the binding has already closed the connection
+        }
 
         login(server.accept(), "changed", "connection established");
         verifyStatus(ThingStatus.ONLINE);

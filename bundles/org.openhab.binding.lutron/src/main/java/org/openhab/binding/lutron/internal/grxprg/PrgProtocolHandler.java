@@ -376,6 +376,9 @@ class PrgProtocolHandler {
         }
         // The session may not have handed over the end of the connection yet
         session.checkConnection();
+        if (!session.isCurrentCallback(loginCallback)) {
+            return; // disconnected by the bridge, which has set the status if needed
+        }
 
         logger.info("PRG interface now connected");
         phCallback.statusChanged(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
