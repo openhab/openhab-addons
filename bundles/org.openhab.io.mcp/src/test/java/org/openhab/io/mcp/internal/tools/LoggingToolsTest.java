@@ -28,7 +28,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -50,6 +49,7 @@ import org.osgi.service.log.LogLevel;
 import org.osgi.service.log.LogListener;
 import org.osgi.service.log.LogReaderService;
 
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
@@ -91,10 +91,9 @@ class LoggingToolsTest {
     McpSyncServerExchange exchange;
 
     private final McpJsonMapper jsonMapper = McpTestHelper.newJsonMapper();
-    private final Function<String, @Nullable String> tokenSupplier = sid -> TOKEN;
 
     private LoggingTools tools() {
-        return new LoggingTools(requireNonNull(logReaderService), requireNonNull(httpClient), BASE_URL, tokenSupplier,
+        return new LoggingTools(requireNonNull(logReaderService), requireNonNull(httpClient), BASE_URL,
                 requireNonNull(scheduler), jsonMapper);
     }
 
@@ -114,6 +113,7 @@ class LoggingToolsTest {
         lenient().when(r.send()).thenReturn(requireNonNull(response));
         lenient().when(httpClient.newRequest(any(URI.class))).thenReturn(r);
         lenient().when(exchange.sessionId()).thenReturn("session-1");
+        lenient().when(requireNonNull(exchange).transportContext()).thenReturn(tokenContext(TOKEN));
     }
 
     private LogEntry mockEntry(long sequence, long timeMs, LogLevel level, String loggerName, String message,
@@ -345,11 +345,9 @@ class LoggingToolsTest {
 
     @Test
     void getLogLevelsNoTokenReturnsError() {
-        Function<String, @Nullable String> noToken = sid -> null;
-        LoggingTools t = new LoggingTools(requireNonNull(logReaderService), requireNonNull(httpClient), BASE_URL,
-                noToken, requireNonNull(scheduler), jsonMapper);
+        when(requireNonNull(exchange).transportContext()).thenReturn(McpTransportContext.EMPTY);
 
-        CallToolResult result = t.handleManageLogLevel(requireNonNull(exchange),
+        CallToolResult result = tools().handleManageLogLevel(requireNonNull(exchange),
                 createRequest(Map.of("action", "get")));
         assertErrorContains(result, "bearer token");
     }

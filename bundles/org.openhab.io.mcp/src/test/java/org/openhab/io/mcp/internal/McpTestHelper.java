@@ -15,11 +15,14 @@ package org.openhab.io.mcp.internal;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.items.GroupItem;
 import org.openhab.core.items.Item;
@@ -31,14 +34,18 @@ import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.openhab.io.mcp.internal.auth.McpUser;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.json.jackson2.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletInputStream;
 
 /**
  * Shared test helpers for MCP binding unit tests.
@@ -56,6 +63,44 @@ public class McpTestHelper {
 
     public static McpSchema.CallToolRequest createRequest(Map<String, Object> args) {
         return new McpSchema.CallToolRequest("test", args);
+    }
+
+    /** The transport context of a request that carries this bearer token. */
+    public static McpTransportContext tokenContext(String token) {
+        return McpTransportContext.create(Map.of(McpUser.TOKEN_CONTEXT_KEY, token));
+    }
+
+    public static ServletInputStream servletInput(InputStream in) {
+        return new ServletInputStream() {
+            @Override
+            public int read() throws IOException {
+                return in.read();
+            }
+
+            @Override
+            public boolean isFinished() {
+                return false;
+            }
+
+            @Override
+            public boolean isReady() {
+                return true;
+            }
+
+            @Override
+            public void setReadListener(@Nullable ReadListener listener) {
+            }
+        };
+    }
+
+    /** A body that never ends, like a chunked upload that keeps going. */
+    public static InputStream endlessInput() {
+        return new InputStream() {
+            @Override
+            public int read() {
+                return 'a';
+            }
+        };
     }
 
     @SuppressWarnings("unchecked")

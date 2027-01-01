@@ -12,6 +12,7 @@
  */
 package org.openhab.io.mcp.internal.tools;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,6 +36,7 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema;
 import io.modelcontextprotocol.spec.McpSchema.CallToolRequest;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
+import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Shared utility methods for MCP tool implementations.
@@ -51,6 +53,20 @@ public class McpToolUtils {
      */
     public static ObjectMapper jackson() {
         return JACKSON;
+    }
+
+    /**
+     * Reads a request body of at most {@code maxBytes}.
+     *
+     * @return the body, or {@code null} if it is longer than {@code maxBytes}
+     */
+    public static byte @Nullable [] readBody(HttpServletRequest request, int maxBytes) throws IOException {
+        if (request.getContentLengthLong() > maxBytes) {
+            return null;
+        }
+        // Content-Length alone doesn't bound a chunked body, so the read is capped too.
+        byte[] body = request.getInputStream().readNBytes(maxBytes + 1);
+        return body.length > maxBytes ? null : body;
     }
 
     /**

@@ -13,10 +13,22 @@
 package org.openhab.io.mcp.internal.auth;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -37,7 +49,15 @@ import org.openhab.core.auth.AuthenticationException;
 import org.openhab.core.auth.Role;
 import org.openhab.core.auth.UserApiTokenCredentials;
 import org.openhab.core.auth.UserRegistry;
+import org.slf4j.LoggerFactory;
 
+import com.sun.net.httpserver.HttpServer;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -103,6 +123,39 @@ class McpAuthenticatorTest {
     }
 
     @Test
+    void refusesMoreThanTwentyJwtChecksAtOnce() throws Exception {
+        CountDownLatch waiting = new CountDownLatch(20);
+        CountDownLatch release = new CountDownLatch(1);
+        when(Objects.requireNonNull(httpClient).newRequest(ADMIN_PROBE_URL)).thenAnswer(inv -> {
+            waiting.countDown();
+            release.await();
+            throw new IllegalStateException("no server");
+        });
+        HttpServletRequest req = jwtRequest();
+        ExecutorService executor = Executors.newFixedThreadPool(20);
+        try {
+            List<Future<@Nullable McpUser>> running = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                running.add(executor.submit(() -> auth().authenticate(req)));
+            }
+            assertTrue(waiting.await(10, TimeUnit.SECONDS));
+
+            assertThrows(McpAuthenticator.TokenNotCheckedException.class, () -> auth().authenticate(req));
+
+            release.countDown();
+            for (Future<@Nullable McpUser> future : running) {
+                assertThrows(ExecutionException.class, () -> future.get(10, TimeUnit.SECONDS));
+            }
+            assertThrows(McpAuthenticator.TokenNotCheckedException.class, () -> auth().authenticate(req));
+            // The refused check never reached openHAB; the one after the release did.
+            verify(Objects.requireNonNull(httpClient), times(21)).newRequest(ADMIN_PROBE_URL);
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
     void testExtractTokenFromBearerHeader() {
         HttpServletRequest req = Objects.requireNonNull(request);
         when(req.getHeader("Authorization")).thenReturn("Bearer oh.mytoken123");
@@ -151,6 +204,31 @@ class McpAuthenticatorTest {
     }
 
     @Test
+    void testLogsCarryNoPartOfTheToken() throws Exception {
+        assumeTrue(LoggerFactory.getILoggerFactory() instanceof LoggerContext, "needs logback");
+        Logger logger = (Logger) LoggerFactory.getLogger(McpAuthenticator.class);
+        Level previousLevel = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.DEBUG);
+        try {
+            when(Objects.requireNonNull(userRegistry).authenticate(any(UserApiTokenCredentials.class)))
+                    .thenReturn(new Authentication("alice", Role.ADMIN));
+            assertNotNull(auth().authenticate(ohTokenRequest()));
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
+        }
+
+        assertFalse(appender.list.isEmpty());
+        for (ILoggingEvent event : appender.list) {
+            assertFalse(event.getFormattedMessage().contains("valid"), event.getFormattedMessage());
+        }
+    }
+
+    @Test
     void testAuthenticateOhTokenNonAdmin() throws Exception {
         HttpServletRequest req = ohTokenRequest();
         when(Objects.requireNonNull(userRegistry).authenticate(any(UserApiTokenCredentials.class)))
@@ -188,18 +266,71 @@ class McpAuthenticatorTest {
         assertEquals(new McpUser("", false), auth().authenticate(req));
     }
 
+    @Test
+    void testAuthenticateJwtTakesUsernameFromSubject() throws Exception {
+        String payload = Base64.getUrlEncoder().withoutPadding()
+                .encodeToString("{\"sub\":\"carol\",\"role\":[\"user\"]}".getBytes(StandardCharsets.UTF_8));
+        HttpServletRequest req = requestWithBearer("eyJhbGciOiJSUzI1NiJ9." + payload + ".sig");
+        stubProbe(403);
+
+        assertEquals(new McpUser("carol", false), auth().authenticate(req));
+    }
+
     @ParameterizedTest
-    @ValueSource(ints = { 401, 404, 500 })
-    void testAuthenticateJwtRejectedOnOtherStatus(int status) throws Exception {
+    @ValueSource(strings = { "notatoken", "a.b", "a.b.c.d", "a..c", "a.b+c.d", "a.b/c.d" })
+    void testTokenThatIsNeitherOhNorJwtIsRejectedWithoutProbing(String token) throws Exception {
+        assertNull(auth().authenticate(requestWithBearer(token)));
+        verifyNoInteractions(Objects.requireNonNull(httpClient), Objects.requireNonNull(userRegistry));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "a.b", "a.!!!.c", "a.e30.c", "a.eyJzdWIiOjF9.c" })
+    void testJwtSubjectIsEmptyWhenMissingOrMalformed(String token) {
+        assertEquals("", McpAuthenticator.jwtSubject(token));
+    }
+
+    @Test
+    void testAuthenticateJwtRejectedOn401() throws Exception {
         HttpServletRequest req = jwtRequest();
-        stubProbe(status);
+        stubProbe(401);
 
         assertNull(auth().authenticate(req));
     }
 
+    /** openHAB sends its 401 without WWW-Authenticate, which the real Jetty client reports as a failed request. */
+    @Test
+    void testAuthenticateJwtRejectedOn401WithoutChallenge() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/rest/logging/", exchange -> {
+            exchange.sendResponseHeaders(401, -1);
+            exchange.close();
+        });
+        server.start();
+        HttpClient client = new HttpClient();
+        client.start();
+        try {
+            McpAuthenticator realAuth = new McpAuthenticator(Objects.requireNonNull(userRegistry), client,
+                    "http://127.0.0.1:" + server.getAddress().getPort());
+
+            assertNull(realAuth.authenticate(jwtRequest()));
+        } finally {
+            client.stop();
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { 404, 500, 503 })
+    void testJwtIsNotRejectedOnOtherStatus(int status) throws Exception {
+        HttpServletRequest req = jwtRequest();
+        stubProbe(status);
+
+        assertThrows(McpAuthenticator.TokenNotCheckedException.class, () -> auth().authenticate(req));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "Bearer a b", "Bearer ", "Bearer a\tb" })
-    void testTokenWithWhitespaceIsRejectedWithoutProbing(String header) {
+    void testTokenWithWhitespaceIsRejectedWithoutProbing(String header) throws Exception {
         HttpServletRequest req = Objects.requireNonNull(request);
         when(req.getHeader("Authorization")).thenReturn(header);
         lenient().when(req.getMethod()).thenReturn("POST");
@@ -227,12 +358,12 @@ class McpAuthenticatorTest {
         when(Objects.requireNonNull(httpClient).newRequest(anyString()))
                 .thenThrow(new RuntimeException("connection refused"));
 
-        assertNull(auth().authenticate(req));
+        assertThrows(McpAuthenticator.TokenNotCheckedException.class, () -> auth().authenticate(req));
         verify(Objects.requireNonNull(httpClient), times(1)).newRequest(anyString());
     }
 
     @Test
-    void testAuthenticateNoTokenReturnsFalse() {
+    void testAuthenticateNoTokenReturnsFalse() throws Exception {
         HttpServletRequest req = Objects.requireNonNull(request);
         when(req.getHeader("Authorization")).thenReturn(null);
         when(req.getHeader("X-OPENHAB-TOKEN")).thenReturn(null);

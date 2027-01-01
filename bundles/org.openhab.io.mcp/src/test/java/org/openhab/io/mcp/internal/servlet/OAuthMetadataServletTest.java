@@ -13,14 +13,28 @@
 package org.openhab.io.mcp.internal.servlet;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.openhab.io.mcp.internal.McpCloudWebhookService;
+import org.slf4j.LoggerFactory;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Tests that {@link OAuthMetadataServlet} advertises URLs matching the route a request
@@ -149,12 +163,108 @@ class OAuthMetadataServletTest {
     }
 
     @Test
-    void forwardedHostNotMatchingServerNameIsIgnored() {
+    void forwardedHostFromAReverseProxyIsUsed() {
+        HttpServletRequest request = directRequest("openhab.lan");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("oh.example.net");
+
+        var ctx = OAuthMetadataServlet.resolveUrlContext(request, null);
+
+        assertEquals("https://oh.example.net/mcp", ctx.resource());
+    }
+
+    @Test
+    void firstOfSeveralForwardedHostsIsUsed() {
+        HttpServletRequest request = directRequest("openhab.lan");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("oh.example.net:8443, proxy.lan");
+
+        var ctx = OAuthMetadataServlet.resolveUrlContext(request, null);
+
+        assertEquals("https://oh.example.net:8443/mcp", ctx.resource());
+    }
+
+    @Test
+    void firstOfSeveralForwardedProtosIsUsed() {
+        HttpServletRequest request = directRequest("oh.example.net");
+        when(request.getScheme()).thenReturn("http");
+        when(request.getHeader("X-Forwarded-Proto")).thenReturn("https, http");
+
+        var ctx = OAuthMetadataServlet.resolveUrlContext(request, null);
+
+        assertEquals("https://oh.example.net/mcp", ctx.resource());
+    }
+
+    @Test
+    void malformedForwardedHostFallsBackToServerName() {
         HttpServletRequest request = directRequest("oh.example.com");
-        when(request.getHeader("X-Forwarded-Host")).thenReturn("attacker.example.net");
+        when(request.getHeader("X-Forwarded-Host")).thenReturn("evil.example.net\"/x");
 
         var ctx = OAuthMetadataServlet.resolveUrlContext(request, null);
 
         assertEquals("https://oh.example.com/mcp", ctx.resource());
+    }
+
+    @Test
+    void metadataIsNotStoredByCaches() throws Exception {
+        HttpServletRequest request = directRequest("oh.example.com");
+        when(request.getRequestURI()).thenReturn(OAuthMetadataServlet.PATH_PROTECTED_RESOURCE);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(response.getWriter()).thenReturn(new PrintWriter(new StringWriter()));
+
+        new OAuthMetadataServlet(null).doGet(request, response);
+
+        verify(response).setHeader("Cache-Control", "no-store");
+        verify(response, never()).setHeader(eq("Cache-Control"), contains("public"));
+    }
+
+    @Test
+    void loginMetadataIsUnavailableWhileTheBrowserUrlIsUnknown() throws Exception {
+        McpCloudWebhookService hook = hook();
+        when(hook.deriveBrowserBaseUrl()).thenReturn(null);
+        HttpServletRequest request = webhookRequest();
+        when(request.getRequestURI()).thenReturn(OAuthMetadataServlet.PATH_AUTH_SERVER);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+
+        new OAuthMetadataServlet(hook).doGet(request, response);
+
+        verify(response).setHeader(eq("Retry-After"), anyString());
+        verify(response).sendError(eq(HttpServletResponse.SC_SERVICE_UNAVAILABLE), anyString());
+    }
+
+    /** The webhook route must keep working with the loopback and source-header check. */
+    @Test
+    void webhookMetadataResponseUsesHookUrls() throws Exception {
+        HttpServletRequest request = webhookRequest();
+        when(request.getRequestURI()).thenReturn(OAuthMetadataServlet.PATH_AUTH_SERVER);
+        StringWriter body = new StringWriter();
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(response.getWriter()).thenReturn(new PrintWriter(body));
+
+        List<String> log = logOf(() -> new OAuthMetadataServlet(hook()).doGet(request, response));
+
+        assertTrue(log.stream().noneMatch(line -> line.contains(HOOK_URL)), log.toString());
+        assertTrue(log.contains("OAuth metadata GET " + OAuthMetadataServlet.PATH_AUTH_SERVER + " -> 200"),
+                log.toString());
+        assertTrue(body.toString().contains("\"issuer\":\"" + HOOK_URL + "\""), body.toString());
+        verify(response).setHeader("Cache-Control", "no-store");
+    }
+
+    private static List<String> logOf(Executable call) throws Exception {
+        assumeTrue(LoggerFactory.getILoggerFactory() instanceof LoggerContext, "needs logback");
+        Logger logger = (Logger) LoggerFactory.getLogger(OAuthMetadataServlet.class);
+        Level previousLevel = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.TRACE);
+        try {
+            call.execute();
+        } catch (Throwable e) {
+            throw new AssertionError(e);
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(previousLevel);
+            appender.stop();
+        }
+        return appender.list.stream().map(ILoggingEvent::getFormattedMessage).toList();
     }
 }

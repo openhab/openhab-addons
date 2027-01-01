@@ -13,16 +13,15 @@
 package org.openhab.io.mcp.internal.servlet;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.BytesRequestContent;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.eclipse.jetty.client.InputStreamRequestContent;
-import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpMethod;
 import org.openhab.io.mcp.internal.tools.McpToolUtils;
 import org.slf4j.Logger;
@@ -41,7 +40,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * <p>
  * Forwards the request body (typically form-encoded with {@code grant_type},
  * {@code code}, {@code code_verifier}, etc.) unchanged, preserves the Content-Type,
- * and streams the response body back to the caller.
+ * and sends the response body back to the caller. Bodies over
+ * {@link #MAX_BODY_BYTES} are refused, as the endpoint is unauthenticated.
  *
  * @author Dan Cunningham - Initial contribution
  */
@@ -52,12 +52,15 @@ public class OAuthTokenProxyServlet extends HttpServlet {
 
     public static final String PATH = "/mcp/oauth/token";
     private static final long REQUEST_TIMEOUT_SECONDS = 30;
-    private static final long MAX_BODY_SIZE = 8192;
+    private static final int MAX_BODY_BYTES = 8192;
+    /** Each forwarded request holds one of openHAB's 50 HTTP threads, and anyone can send one. */
+    private static final int MAX_CONCURRENT_REQUESTS = 4;
 
     private final Logger logger = LoggerFactory.getLogger(OAuthTokenProxyServlet.class);
 
     private final HttpClient httpClient;
     private final String localTokenEndpoint;
+    private final Semaphore requests = new Semaphore(MAX_CONCURRENT_REQUESTS);
 
     public OAuthTokenProxyServlet(HttpClient httpClient, String coreBaseUrl) {
         this.httpClient = httpClient;
@@ -77,30 +80,24 @@ public class OAuthTokenProxyServlet extends HttpServlet {
                     "Token endpoint requires application/x-www-form-urlencoded");
             return;
         }
-        if (request.getContentLengthLong() > MAX_BODY_SIZE) {
+        byte[] form = McpToolUtils.readBody(request, MAX_BODY_BYTES);
+        if (form == null) {
             response.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "Request body too large");
+            return;
+        }
+        if (!requests.tryAcquire()) {
+            response.setHeader("Retry-After", "1");
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Too many token requests");
             return;
         }
         logger.debug("OAuth token proxy: forwarding POST {} Content-Type={} → {}", request.getRequestURI(), contentType,
                 localTokenEndpoint);
-        try (InputStream in = request.getInputStream()) {
-            Request proxy = httpClient.newRequest(URI.create(localTokenEndpoint)).method(HttpMethod.POST)
-                    .timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            if (contentType != null) {
-                proxy.body(new InputStreamRequestContent(contentType, in));
-            } else {
-                proxy.body(new InputStreamRequestContent(in));
-            }
-            ContentResponse resp = proxy.send();
+        try {
+            ContentResponse resp = httpClient.newRequest(URI.create(localTokenEndpoint)).method(HttpMethod.POST)
+                    .timeout(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS).body(new BytesRequestContent(contentType, form))
+                    .send();
             int status = resp.getStatus();
-            String bodyStr = resp.getContentAsString();
-            if (status >= 200 && status < 300) {
-                logger.debug("OAuth token proxy: upstream {} (body length {})", status,
-                        bodyStr != null ? bodyStr.length() : 0);
-            } else {
-                logger.debug("OAuth token proxy: upstream {} {} body={}", status, resp.getReason(),
-                        truncate(bodyStr, 300));
-            }
+            logger.debug("OAuth token proxy: upstream {} {}", status, resp.getReason());
             response.setStatus(status);
             String respContentType = resp.getMediaType();
             if (respContentType != null) {
@@ -115,10 +112,8 @@ public class OAuthTokenProxyServlet extends HttpServlet {
         } catch (Exception e) {
             logger.debug("OAuth token proxy failed: {}", e.getMessage(), e);
             response.sendError(HttpServletResponse.SC_BAD_GATEWAY, "Token endpoint proxy failed");
+        } finally {
+            requests.release();
         }
-    }
-
-    private static String truncate(String s, int max) {
-        return McpToolUtils.truncate(s, max);
     }
 }

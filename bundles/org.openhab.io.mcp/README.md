@@ -260,7 +260,7 @@ ChatGPT requires a **public HTTPS URL**, so use the **openHAB Cloud** method.
 ChatGPT handles sign-in through a browser OAuth prompt — no token pasting needed.
 Requires a paid ChatGPT plan (Plus, Pro, Business, Enterprise, Education).
 
-1. Turn on **`registerCloudWebhook`** in the add-on settings and copy the hook URL from the openHAB log.
+1. Turn on **`registerCloudWebhook`** in the add-on settings and copy the hook URL from the read-only **Cloud Webhook URL** (`webhookUrl`) setting below it.
 1. In ChatGPT: **Settings → Apps & Connectors → Advanced settings** → toggle **Developer mode** on.
 1. **Settings → Connectors → Create**.
 1. Name: `openHAB`. Description: _"Smart-home control. Use this to query device state, turn things on/off, check temperatures, and create automations."_
@@ -367,6 +367,8 @@ Each `create_rule` call has a `triggers` array (or a single `trigger`), an optio
 | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `watch_items` | Start or stop tracking items for state changes in this session. `action='start'` (with `itemNames`), `action='stop'` (omit `itemNames` to stop everything). |
 | `get_events`  | Return any state changes buffered since the last call and drain the buffer.                                                                                 |
+
+A session that sees no requests for 24 hours, and has no open event stream, is closed along with its watches.
 
 ### Improving how the assistant resolves names
 
@@ -523,8 +525,10 @@ Enable debug logging from the openHAB console to see every request and response:
 log:set DEBUG org.openhab.io.mcp
 ```
 
-For raw wire-level dumps (headers and full body), turn on `TRACE`:
+For a line per HTTP request and response with its status, turn on `TRACE`:
 
 ```text
 log:set TRACE org.openhab.io.mcp
 ```
+
+The add-on's own `org.openhab.io.mcp` logs never contain tokens or full message bodies.

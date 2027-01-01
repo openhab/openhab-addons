@@ -20,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -60,6 +61,8 @@ public class OAuthMetadataServlet extends HttpServlet {
     public static final String PATH_ROOT_AUTH_SERVER = "/.well-known/oauth-authorization-server" + MCP_LOCAL_PATH;
     /** OIDC-flavoured alias of {@link #PATH_ROOT_AUTH_SERVER}. */
     public static final String PATH_ROOT_AUTH_SERVER_OIDC = "/.well-known/openid-configuration" + MCP_LOCAL_PATH;
+    /** A host name, IPv4 or bracketed IPv6 address with an optional port; anything else would break the URLs. */
+    private static final Pattern HOST_AND_PORT = Pattern.compile("([A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(:\\d{1,5})?");
 
     private final Logger logger = LoggerFactory.getLogger(OAuthMetadataServlet.class);
     private final ObjectMapper jackson = McpToolUtils.jackson();
@@ -80,21 +83,23 @@ public class OAuthMetadataServlet extends HttpServlet {
             body = protectedResourceMetadata(ctx);
         } else if (PATH_AUTH_SERVER.equals(path) || PATH_AUTH_SERVER_OIDC.equals(path)
                 || PATH_ROOT_AUTH_SERVER.equals(path) || PATH_ROOT_AUTH_SERVER_OIDC.equals(path)) {
-            body = authorizationServerMetadata(ctx);
             if (ctx.authorizationEndpoint == null) {
-                logger.debug("OAuth AS metadata served with null authorization_endpoint — "
-                        + "Cloud /api/v1/proxyurl never returned a browserUrl. "
-                        + "Clients requiring OAuth will reject this document.");
+                logger.debug("OAuth AS metadata not available: openHAB Cloud hasn't returned its browser URL yet");
+                response.setHeader("Retry-After", "5");
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Login address not known yet");
+                return;
             }
+            body = authorizationServerMetadata(ctx);
         } else {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;
         }
-        logger.debug("OAuth metadata GET {} -> {}", path, body);
+        logger.debug("OAuth metadata GET {} -> {}", path, HttpServletResponse.SC_OK);
 
         response.setContentType("application/json");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.setHeader("Cache-Control", "public, max-age=3600");
+        // The URLs come from the request's own headers, so a stored copy could send other clients elsewhere.
+        response.setHeader("Cache-Control", "no-store");
         try (PrintWriter writer = response.getWriter()) {
             jackson.writeValue(writer, body);
         }
@@ -207,29 +212,23 @@ public class OAuthMetadataServlet extends HttpServlet {
     }
 
     /**
-     * Reconstructs the externally-visible base URL for this request. Trusts
-     * {@code X-Forwarded-*} headers only when the forwarded host matches the host the
-     * servlet container actually bound ({@link HttpServletRequest#getServerName()}).
-     * This blocks Host-header injection attacks that would otherwise let an attacker
-     * poison the metadata response with URLs pointing at an attacker-controlled host.
+     * Rebuilds the base URL the client used, from {@code X-Forwarded-*} or {@code Host}.
+     * The client controls these headers, which is why the documents are sent with
+     * {@code Cache-Control: no-store}.
      */
     static String resolveExternalBase(HttpServletRequest request) {
-        String serverName = request.getServerName();
-        int serverPort = request.getServerPort();
-
-        String proto = headerOrNull(request, "X-Forwarded-Proto");
+        String proto = firstHeaderValue(request, "X-Forwarded-Proto");
         if (proto == null || (!"http".equalsIgnoreCase(proto) && !"https".equalsIgnoreCase(proto))) {
             proto = request.getScheme();
         }
 
-        String host = headerOrNull(request, "X-Forwarded-Host");
+        String host = firstHeaderValue(request, "X-Forwarded-Host");
         if (host == null) {
-            host = headerOrNull(request, "Host");
+            host = firstHeaderValue(request, "Host");
         }
-        if (host != null && !hostMatches(host, serverName)) {
-            host = null;
-        }
-        if (host == null) {
+        if (host == null || !HOST_AND_PORT.matcher(host).matches()) {
+            String serverName = request.getServerName();
+            int serverPort = request.getServerPort();
             host = (serverPort == 80 || serverPort == 443) ? serverName : serverName + ":" + serverPort;
         }
         return proto + "://" + host;
@@ -240,10 +239,14 @@ public class OAuthMetadataServlet extends HttpServlet {
         return v == null || v.isBlank() ? null : v;
     }
 
-    private static boolean hostMatches(String headerHost, String serverName) {
-        int colon = headerHost.indexOf(':');
-        String hostOnly = colon >= 0 ? headerHost.substring(0, colon) : headerHost;
-        return hostOnly.equalsIgnoreCase(serverName);
+    /** A chain of proxies sends a list; the first entry is what the client used. */
+    private static @Nullable String firstHeaderValue(HttpServletRequest request, String name) {
+        String v = headerOrNull(request, name);
+        if (v == null) {
+            return null;
+        }
+        v = v.split(",", 2)[0].trim();
+        return v.isEmpty() ? null : v;
     }
 
     record UrlContext(String resource, String issuer, @Nullable String authorizationEndpoint,

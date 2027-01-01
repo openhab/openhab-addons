@@ -15,13 +15,16 @@ package org.openhab.io.mcp.internal.servlet;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.openhab.core.auth.UserSession;
 import org.openhab.io.mcp.internal.tools.McpToolUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,6 +45,9 @@ import jakarta.servlet.http.HttpServletResponse;
  * require a DCR endpoint in the AS metadata before they'll attempt the
  * authorization-code flow.
  * <p>
+ * As OAuth 2.1 requires, redirect URIs must use https, or plain http to a loopback
+ * address for clients running on the user's machine, without user info or fragment.
+ * <p>
  * Lives under {@code /mcp/*} so it proxies cleanly via the openHAB Cloud webhook.
  *
  * @author Dan Cunningham - Initial contribution
@@ -52,6 +58,9 @@ public class OAuthRegisterServlet extends HttpServlet {
     private static final long serialVersionUID = 1L;
 
     public static final String PATH = "/mcp/oauth/register";
+
+    /** Real client metadata is well under 1 KB; the endpoint is unauthenticated. */
+    private static final int MAX_BODY_BYTES = 8 * 1024;
 
     private final Logger logger = LoggerFactory.getLogger(OAuthRegisterServlet.class);
 
@@ -67,9 +76,15 @@ public class OAuthRegisterServlet extends HttpServlet {
                     "Content-Type must be application/json");
             return;
         }
+        byte[] raw = McpToolUtils.readBody(request, MAX_BODY_BYTES);
+        if (raw == null) {
+            writeError(response, HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE, "invalid_client_metadata",
+                    "Request body exceeds " + MAX_BODY_BYTES + " bytes");
+            return;
+        }
         JsonNode body;
         try {
-            body = jackson.readTree(request.getInputStream());
+            body = jackson.readTree(raw);
         } catch (Exception e) {
             writeError(response, HttpServletResponse.SC_BAD_REQUEST, "invalid_client_metadata",
                     "Request body is not valid JSON: " + e.getMessage());
@@ -87,20 +102,13 @@ public class OAuthRegisterServlet extends HttpServlet {
         for (JsonNode node : redirectUrisNode) {
             if (node.isTextual()) {
                 String uriStr = node.asText();
-                try {
-                    URI uri = URI.create(uriStr);
-                    String scheme = uri.getScheme();
-                    if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
-                        writeError(response, HttpServletResponse.SC_BAD_REQUEST, "invalid_redirect_uri",
-                                "redirect_uri must use http or https scheme: " + uriStr);
-                        return;
-                    }
-                    redirectUris.add(uriStr);
-                } catch (IllegalArgumentException e) {
+                if (!isAllowedRedirectUri(uriStr)) {
                     writeError(response, HttpServletResponse.SC_BAD_REQUEST, "invalid_redirect_uri",
-                            "Malformed redirect_uri: " + uriStr);
+                            "redirect_uri must use https, or http to a loopback address, without user info or fragment: "
+                                    + uriStr);
                     return;
                 }
+                redirectUris.add(uriStr);
             }
         }
         if (redirectUris.isEmpty()) {
@@ -141,6 +149,33 @@ public class OAuthRegisterServlet extends HttpServlet {
         try (PrintWriter writer = response.getWriter()) {
             jackson.writeValue(writer, doc);
         }
+    }
+
+    /**
+     * The same rule as core's {@code AuthorizePageServlet.allowedExternalHost}, so a client isn't registered with a
+     * redirect URI the login page would then refuse.
+     */
+    private static boolean isAllowedRedirectUri(String redirectUri) {
+        if (redirectUri.length() > UserSession.MAX_REDIRECT_URI_LENGTH) {
+            return false;
+        }
+        try {
+            URI uri = new URI(redirectUri);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (scheme == null || host == null || uri.getUserInfo() != null || uri.getFragment() != null) {
+                return false;
+            }
+            host = host.toLowerCase(Locale.ROOT);
+            return "https".equalsIgnoreCase(scheme) || ("http".equalsIgnoreCase(scheme) && isLoopback(host));
+        } catch (URISyntaxException e) {
+            return false;
+        }
+    }
+
+    private static boolean isLoopback(String host) {
+        return "localhost".equals(host) || "[::1]".equals(host) || "[0:0:0:0:0:0:0:1]".equals(host)
+                || host.matches("127\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}");
     }
 
     private void writeError(HttpServletResponse response, int status, String errorCode, String description)

@@ -22,7 +22,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -31,6 +30,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.io.mcp.internal.auth.McpUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -59,7 +59,6 @@ public class ApiTools {
 
     private final HttpClient httpClient;
     private final String baseUrl;
-    private final Function<String, @Nullable String> tokenForSession;
     private final McpJsonMapper jsonMapper;
     private final ObjectMapper jackson = McpToolUtils.jackson();
 
@@ -71,14 +70,11 @@ public class ApiTools {
      *
      * @param httpClient the Jetty HTTP client used to call the openHAB REST API
      * @param baseUrl the base URL of the openHAB instance (e.g. {@code http://localhost:8080})
-     * @param tokenForSession function that resolves a bearer token for a given MCP session ID
      * @param jsonMapper the MCP JSON mapper used to serialize tool results
      */
-    public ApiTools(HttpClient httpClient, String baseUrl, Function<String, @Nullable String> tokenForSession,
-            McpJsonMapper jsonMapper) {
+    public ApiTools(HttpClient httpClient, String baseUrl, McpJsonMapper jsonMapper) {
         this.httpClient = httpClient;
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.tokenForSession = tokenForSession;
         this.jsonMapper = jsonMapper;
     }
 
@@ -275,10 +271,9 @@ public class ApiTools {
         if (httpMethod == null) {
             return errorResult("Unsupported HTTP method: " + method);
         }
-        String token = tokenForSession.apply(exchange.sessionId());
+        String token = McpUser.token(exchange);
         if (token == null) {
-            return errorResult(
-                    "No bearer token captured for this session. Reconnect with Authorization: Bearer <token>.");
+            return errorResult("No bearer token on this request. Send Authorization: Bearer <token>.");
         }
 
         Map<String, Object> pathParams = McpToolUtils.getObjectMapArg(args, "pathParams");
@@ -307,7 +302,7 @@ public class ApiTools {
             ContentResponse resp = req.send();
             return textResult(jsonMapper, buildResponse(resp));
         } catch (Exception e) {
-            logger.debug("call_api failed for {} {}: {}", method, url, e.getMessage());
+            logger.debug("call_api failed for {} {}: {}", method, path, e.getClass().getSimpleName());
             return errorResult("Request failed: " + e.getMessage());
         }
     }
@@ -321,12 +316,10 @@ public class ApiTools {
         if (cached != null && (now - specFetchedAt) < SPEC_TTL_MS) {
             return new SpecResult(cached, "");
         }
-        String sessionId = exchange.sessionId();
-        String token = tokenForSession.apply(sessionId);
+        String token = McpUser.token(exchange);
         if (token == null) {
-            logger.debug("loadSpec: no token captured for session {}", sessionId);
-            return new SpecResult(null,
-                    "no bearer token captured for this MCP session (client must send Authorization: Bearer oh.*)");
+            logger.debug("loadSpec: no bearer token on the request for session {}", exchange.sessionId());
+            return new SpecResult(null, "no bearer token on this request (client must send Authorization: Bearer)");
         }
         try {
             ContentResponse resp = httpClient.newRequest(URI.create(baseUrl + "/rest/spec")).method(HttpMethod.GET)
