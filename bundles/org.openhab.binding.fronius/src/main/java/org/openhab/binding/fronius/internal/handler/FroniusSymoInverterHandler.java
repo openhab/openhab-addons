@@ -43,7 +43,6 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.Units;
-import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.thing.firmware.types.SemverVersion;
@@ -102,11 +101,10 @@ public class FroniusSymoInverterHandler extends FroniusBaseThingHandler {
             return control;
         }
         FroniusBridgeHandler bridgeHandler = getFroniusBridgeHandler();
-        Bridge bridge = getBridge();
-        if (bridge == null || bridgeHandler == null) {
+        if (bridgeHandler == null) {
             return null;
         }
-        FroniusBridgeConfiguration bridgeConfig = bridge.getConfiguration().as(FroniusBridgeConfiguration.class);
+        FroniusBridgeConfiguration bridgeConfig = bridgeHandler.getBridgeConfiguration();
         String username = bridgeConfig.username;
         String password = bridgeConfig.password;
         if (username == null || password == null) {
@@ -160,12 +158,12 @@ public class FroniusSymoInverterHandler extends FroniusBaseThingHandler {
     @Override
     public void initialize() {
         FroniusBaseDeviceConfiguration config = this.config = getConfigAs(FroniusBaseDeviceConfiguration.class);
-        Bridge bridge = getBridge();
-        if (bridge == null) {
-            logger.warn("bridge is null in initialize(), this is a bug, please report it.");
+        FroniusBridgeHandler bridgeHandler = getFroniusBridgeHandler();
+        if (bridgeHandler == null) {
+            logger.warn("bridgeHandler is null in initialize(), this is a bug, please report it.");
             return;
         }
-        FroniusBridgeConfiguration bridgeConfig = bridge.getConfiguration().as(FroniusBridgeConfiguration.class);
+        FroniusBridgeConfiguration bridgeConfig = bridgeHandler.getBridgeConfiguration();
         inverterInfo = getInverterInfo(bridgeConfig.scheme, bridgeConfig.hostname, config.deviceId);
         updateProperties();
         super.initialize();
@@ -174,17 +172,17 @@ public class FroniusSymoInverterHandler extends FroniusBaseThingHandler {
     @Override
     public void handleBridgeConfigurationUpdate(Map<String, Object> configurationParameters) {
         super.handleBridgeConfigurationUpdate(configurationParameters);
-        Bridge bridge = getBridge();
+        FroniusBridgeHandler bridgeHandler = getFroniusBridgeHandler();
         FroniusBaseDeviceConfiguration config = this.config;
-        if (bridge == null) {
-            logger.warn("bridge is null in handleBridgeConfigurationUpdate(), this is a bug, please report it.");
+        if (bridgeHandler == null) {
+            logger.warn("bridgeHandler is null in handleBridgeConfigurationUpdate(), this is a bug, please report it.");
             return;
         }
         if (config == null) {
             logger.warn("config is null in handleBridgeConfigurationUpdate(), this is a bug, please report it.");
             return;
         }
-        FroniusBridgeConfiguration bridgeConfig = bridge.getConfiguration().as(FroniusBridgeConfiguration.class);
+        FroniusBridgeConfiguration bridgeConfig = bridgeHandler.getBridgeConfiguration();
         inverterInfo = getInverterInfo(bridgeConfig.scheme, bridgeConfig.hostname, config.deviceId);
         updateProperties();
         // Recreate the battery control for the deprecated actions on the next use, as the bridge configuration changed
