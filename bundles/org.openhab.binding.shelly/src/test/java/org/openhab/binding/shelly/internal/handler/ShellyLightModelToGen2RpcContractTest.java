@@ -63,6 +63,7 @@ class ShellyLightModelToGen2RpcContractTest {
     @MethodSource("contractProvider")
     void updateRemoteDeviceFromLightModelProducesExpectedRpc(ThingTypeUID thingTypeUID, String deviceProfile,
             int channelGroupSuffix, ModelSetup modelSetup, List<ExpectedRpc> expectedCalls) throws Exception {
+
         Gen2Harness harness = Gen2Harness.create(thingTypeUID, deviceProfile);
         ShellyLightModel model = ShellyLightModel.create(harness.handler, channelGroupSuffix,
                 harness.handler.getProfile(), 10.0);

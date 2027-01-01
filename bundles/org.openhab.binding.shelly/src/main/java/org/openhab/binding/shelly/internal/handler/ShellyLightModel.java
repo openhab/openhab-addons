@@ -266,6 +266,7 @@ public class ShellyLightModel extends LightModel {
             RgbDataType rgbDataType, LedOperatingMode ledOperatingMode, Mode operatingMode,
             boolean isOperatingModeReadOnly, ShellyDeviceProfile profile, Double stepSize)
             throws IllegalArgumentException {
+
         super(lightCapabilities, rgbDataType, 0.0, null, null, stepSize, null, null);
         super.setLedOperatingMode(ledOperatingMode);
 
@@ -431,7 +432,9 @@ public class ShellyLightModel extends LightModel {
      * Refresh the cache of RGBX values from the LightModel.
      */
     private void refreshCache(int[] rgbx) {
-        System.arraycopy(rgbx, 0, cacheRGBX, 0, rgbx.length);
+        for (int i = 0; i < rgbx.length; i++) {
+            cacheRGBX[i] = rgbx[i];
+        }
     }
 
     /**

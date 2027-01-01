@@ -100,7 +100,7 @@ public class ShellyLightHandler extends ShellyBaseHandler implements LightModelA
     @Override
     public boolean handleDeviceCommand(ChannelUID channelUID, Command command) throws ShellyApiException {
         logger.trace("{}: handleDeviceCommand() channel {}, command {}", thingName, channelUID, command);
-        try (LightModels ignored = acquire()) {
+        try (LightModels models = acquire()) {
             Integer channelGroupSuffix = extractChannelGroupSuffix(channelUID);
             if (channelGroupSuffix == null) {
                 return false;
@@ -402,6 +402,7 @@ public class ShellyLightHandler extends ShellyBaseHandler implements LightModelA
 
         // fix Gen 1 issue where status DTO contains fields for inactive mode; i.e. only apply active mode fields
         if (remoteMode != Mode.WHITE) {
+
             // COLOR: this may change model's mode
             if (light.red != null && light.green != null && light.blue != null) {
                 if (light.white != null) {
@@ -424,6 +425,7 @@ public class ShellyLightHandler extends ShellyBaseHandler implements LightModelA
 
         // fix Gen 1 issue where status DTO contains fields for inactive mode; i.e. only apply active mode fields
         if (remoteMode != Mode.COLOR) {
+
             // BRIGHTNESS: this may change model's mode and on-off state
             if (light.brightness != null) {
                 model.setBrightness(getInteger(light.brightness));

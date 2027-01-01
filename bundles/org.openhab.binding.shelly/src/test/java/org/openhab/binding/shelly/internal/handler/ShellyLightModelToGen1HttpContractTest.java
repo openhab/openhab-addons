@@ -58,6 +58,7 @@ class ShellyLightModelToGen1HttpContractTest {
     @MethodSource("contractProvider")
     void updateRemoteDeviceFromLightModelProducesExpectedHttpRequests(ThingTypeUID thingTypeUID, int channelGroupSuffix,
             ModelSetup setup, List<String> expectedUrls) throws Exception {
+
         Gen1Harness harness = Gen1Harness.create(thingTypeUID);
         ShellyLightModel model = ShellyLightModel.create(harness.handler, channelGroupSuffix,
                 harness.handler.getProfile(), 10.0);
