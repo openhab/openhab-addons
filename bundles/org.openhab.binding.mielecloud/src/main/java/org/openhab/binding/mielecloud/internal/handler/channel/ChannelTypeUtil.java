@@ -25,6 +25,7 @@ import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
+import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
@@ -81,6 +82,14 @@ public final class ChannelTypeUtil {
         // The Miele 3rd Party API always provides temperatures in °C (even if the device uses another unit).
         return Objects
                 .requireNonNull(value.map(v -> (State) new QuantityType<>(v, SIUnits.CELSIUS)).orElse(UnDefType.UNDEF));
+    }
+
+    /**
+     * Converts an {@link Optional} of {@link Integer} to {@link State} representing a duration in seconds.
+     */
+    public static State secondsToState(Optional<Integer> value) {
+        return Objects
+                .requireNonNull(value.map(v -> (State) new QuantityType<>(v, Units.SECOND)).orElse(UnDefType.UNDEF));
     }
 
     /**

@@ -46,7 +46,7 @@ public class DryerDeviceThingHandlerTest extends AbstractMieleThingHandlerTest {
     @Override
     protected AbstractMieleThingHandler setUpThingHandler() {
         return createThingHandler(MieleCloudBindingConstants.THING_TYPE_DRYER, DRYER_DEVICE_THING_UID,
-                DryerDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "1");
+                DryerDeviceThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "2");
     }
 
     @Test
@@ -134,8 +134,8 @@ public class DryerDeviceThingHandlerTest extends AbstractMieleThingHandlerTest {
             assertEquals(new DecimalType(StateType.RUNNING.getCode()), getChannelState(OPERATION_STATE_RAW));
             assertEquals(new StringType(ProgramStatus.PROGRAM_STARTED.getState()), getChannelState(PROGRAM_START_STOP));
             assertEquals(new StringType(PowerStatus.POWER_ON.getState()), getChannelState(POWER_ON_OFF));
-            assertEquals(new DecimalType(3600), getChannelState(DELAYED_START_TIME));
-            assertEquals(new DecimalType(61), getChannelState(PROGRAM_ELAPSED_TIME));
+            assertEquals(new QuantityType<>(3600, Units.SECOND), getChannelState(DELAYED_START_TIME));
+            assertEquals(new QuantityType<>(61, Units.SECOND), getChannelState(PROGRAM_ELAPSED_TIME));
             assertEquals(new StringType("Schranktrocken"), getChannelState(DRYING_TARGET));
             assertEquals(new DecimalType(3), getChannelState(DRYING_TARGET_RAW));
             assertEquals(OnOffType.ON, getChannelState(ERROR_STATE));
@@ -227,7 +227,7 @@ public class DryerDeviceThingHandlerTest extends AbstractMieleThingHandlerTest {
         getThingHandler().onDeviceStateUpdated(deviceStateAfter);
 
         waitForAssert(() -> {
-            assertEquals(new DecimalType(10), getChannelState(PROGRAM_REMAINING_TIME));
+            assertEquals(new QuantityType<>(10, Units.SECOND), getChannelState(PROGRAM_REMAINING_TIME));
             assertEquals(new DecimalType(80), getChannelState(PROGRAM_PROGRESS));
         });
     }

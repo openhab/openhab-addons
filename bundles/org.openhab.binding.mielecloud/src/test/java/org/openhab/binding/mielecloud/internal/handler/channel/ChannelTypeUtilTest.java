@@ -41,6 +41,22 @@ public class ChannelTypeUtilTest {
                 Arguments.of(Optional.of(new Quantity(0.5, "l")), new QuantityType<>(0.5, Units.LITRE)));
     }
 
+    private static Stream<Arguments> secondsToStateConversionArguments() {
+        return Stream.of(Arguments.of(Optional.empty(), UnDefType.UNDEF),
+                Arguments.of(Optional.of(0), new QuantityType<>(0, Units.SECOND)),
+                Arguments.of(Optional.of(3300), new QuantityType<>(55, Units.MINUTE)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("secondsToStateConversionArguments")
+    void secondsCanBeConvertedToState(Optional<Integer> input, State expected) {
+        // when:
+        var state = ChannelTypeUtil.secondsToState(input);
+
+        // then:
+        assertEquals(expected, state);
+    }
+
     @ParameterizedTest
     @MethodSource("quantityToStateConversionArguments")
     void quantityCanBeConvertedToState(Optional<Quantity> input, State expected) {

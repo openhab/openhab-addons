@@ -30,7 +30,9 @@ import org.openhab.binding.mielecloud.internal.webservice.api.PowerStatus;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.StateType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.Units;
 
 /**
  * @author Björn Lange - Initial contribution
@@ -42,7 +44,7 @@ public class CoffeeDeviceThingHandlerTest extends AbstractMieleThingHandlerTest 
     @Override
     protected AbstractMieleThingHandler setUpThingHandler() {
         return createThingHandler(MieleCloudBindingConstants.THING_TYPE_COFFEE_SYSTEM, COFFEE_SYSTEM_THING_UID,
-                CoffeeSystemThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "0");
+                CoffeeSystemThingHandler.class, MieleCloudBindingIntegrationTestConstants.SERIAL_NUMBER, "1");
     }
 
     @Test
@@ -111,7 +113,7 @@ public class CoffeeDeviceThingHandlerTest extends AbstractMieleThingHandlerTest 
             assertEquals(new DecimalType(1), getChannelState(PROGRAM_PHASE_RAW));
             assertEquals(new StringType("Running"), getChannelState(OPERATION_STATE));
             assertEquals(new DecimalType(StateType.RUNNING.getCode()), getChannelState(OPERATION_STATE_RAW));
-            assertEquals(new DecimalType(3), getChannelState(PROGRAM_ELAPSED_TIME));
+            assertEquals(new QuantityType<>(3, Units.SECOND), getChannelState(PROGRAM_ELAPSED_TIME));
             assertEquals(new StringType(PowerStatus.POWER_ON.getState()), getChannelState(POWER_ON_OFF));
             assertEquals(OnOffType.OFF, getChannelState(ERROR_STATE));
             assertEquals(OnOffType.ON, getChannelState(INFO_STATE));
@@ -195,7 +197,7 @@ public class CoffeeDeviceThingHandlerTest extends AbstractMieleThingHandlerTest 
         getThingHandler().onDeviceStateUpdated(deviceStateAfter);
 
         waitForAssert(() -> {
-            assertEquals(new DecimalType(10), getChannelState(PROGRAM_REMAINING_TIME));
+            assertEquals(new QuantityType<>(10, Units.SECOND), getChannelState(PROGRAM_REMAINING_TIME));
         });
     }
 

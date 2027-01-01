@@ -38,7 +38,7 @@ public final class TransitionChannelState {
     }
 
     public State getProgramRemainingTime() {
-        return ChannelTypeUtil.intToState(transition.getRemainingTime());
+        return ChannelTypeUtil.secondsToState(transition.getRemainingTime());
     }
 
     public State getProgramProgress() {

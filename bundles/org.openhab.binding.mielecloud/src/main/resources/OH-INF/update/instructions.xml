@@ -12,6 +12,17 @@
 				<type>mielecloud:energy_consumption_current</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<update-channel id="delayed_start_time">
+				<type>mielecloud:delayed_start_time</type>
+			</update-channel>
+			<update-channel id="program_remaining_time">
+				<type>mielecloud:program_remaining_time</type>
+			</update-channel>
+			<update-channel id="program_elapsed_time">
+				<type>mielecloud:program_elapsed_time</type>
+			</update-channel>
+		</instruction-set>
 	</thing-type>
 
 	<thing-type uid="mielecloud:dryer">
@@ -19,6 +30,17 @@
 			<add-channel id="energy_consumption_current">
 				<type>mielecloud:energy_consumption_current</type>
 			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<update-channel id="delayed_start_time">
+				<type>mielecloud:delayed_start_time</type>
+			</update-channel>
+			<update-channel id="program_remaining_time">
+				<type>mielecloud:program_remaining_time</type>
+			</update-channel>
+			<update-channel id="program_elapsed_time">
+				<type>mielecloud:program_elapsed_time</type>
+			</update-channel>
 		</instruction-set>
 	</thing-type>
 
@@ -31,6 +53,17 @@
 				<type>mielecloud:energy_consumption_current</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="2">
+			<update-channel id="delayed_start_time">
+				<type>mielecloud:delayed_start_time</type>
+			</update-channel>
+			<update-channel id="program_remaining_time">
+				<type>mielecloud:program_remaining_time</type>
+			</update-channel>
+			<update-channel id="program_elapsed_time">
+				<type>mielecloud:program_elapsed_time</type>
+			</update-channel>
+		</instruction-set>
 	</thing-type>
 
 	<thing-type uid="mielecloud:washing_machine">
@@ -41,6 +74,53 @@
 			<add-channel id="energy_consumption_current">
 				<type>mielecloud:energy_consumption_current</type>
 			</add-channel>
+		</instruction-set>
+		<instruction-set targetVersion="2">
+			<update-channel id="delayed_start_time">
+				<type>mielecloud:delayed_start_time</type>
+			</update-channel>
+			<update-channel id="program_remaining_time">
+				<type>mielecloud:program_remaining_time</type>
+			</update-channel>
+			<update-channel id="program_elapsed_time">
+				<type>mielecloud:program_elapsed_time</type>
+			</update-channel>
+		</instruction-set>
+	</thing-type>
+
+	<thing-type uid="mielecloud:coffee_system">
+		<instruction-set targetVersion="1">
+			<update-channel id="program_remaining_time">
+				<type>mielecloud:program_remaining_time</type>
+			</update-channel>
+			<update-channel id="program_elapsed_time">
+				<type>mielecloud:program_elapsed_time</type>
+			</update-channel>
+		</instruction-set>
+	</thing-type>
+
+	<thing-type uid="mielecloud:dish_warmer">
+		<instruction-set targetVersion="1">
+			<update-channel id="program_remaining_time">
+				<type>mielecloud:program_remaining_time</type>
+			</update-channel>
+			<update-channel id="program_elapsed_time">
+				<type>mielecloud:program_elapsed_time</type>
+			</update-channel>
+		</instruction-set>
+	</thing-type>
+
+	<thing-type uid="mielecloud:oven">
+		<instruction-set targetVersion="1">
+			<update-channel id="delayed_start_time">
+				<type>mielecloud:delayed_start_time</type>
+			</update-channel>
+			<update-channel id="program_remaining_time">
+				<type>mielecloud:program_remaining_time</type>
+			</update-channel>
+			<update-channel id="program_elapsed_time">
+				<type>mielecloud:program_elapsed_time</type>
+			</update-channel>
 		</instruction-set>
 	</thing-type>
 </update:update-descriptions>
