@@ -23,6 +23,8 @@ import java.util.Objects;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.http.HttpFields;
+import org.eclipse.jetty.http.HttpStatus;
+import org.eclipse.jetty.http.MetaData;
 import org.eclipse.jetty.http2.api.Session;
 import org.eclipse.jetty.http2.api.Stream;
 import org.eclipse.jetty.http2.frames.HeadersFrame;
@@ -66,21 +68,37 @@ public class PushStreamAdapter implements Stream.Listener {
 
     @Override
     public void onHeaders(@NonNullByDefault({}) Stream stream, @NonNullByDefault({}) HeadersFrame frame) {
+        if (logger.isTraceEnabled()) {
+            logger.trace("Received headers: {}", HttpUtil.logToString(frame.getMetaData().getHttpFields()));
+        }
+        if (frame.getMetaData() instanceof MetaData.Response response
+                && response.getStatus() >= HttpStatus.MULTIPLE_CHOICES_300) {
+            listener.onStreamEnded(session.hashCode(), "refused with status " + response.getStatus());
+            return;
+        }
         try {
             processHeaders(frame);
         } finally {
             // overriding onHeaders() skips the default initial demand, without it no DATA frame is delivered
-            if (!frame.isEndStream()) {
-                stream.demand();
-            }
+            demandUnlessEnded(stream, frame.isEndStream());
+        }
+    }
+
+    @Override
+    public void onClosed(@NonNullByDefault({}) Stream stream) {
+        listener.onStreamEnded(session.hashCode(), "stream closed");
+    }
+
+    private void demandUnlessEnded(Stream stream, boolean ended) {
+        if (ended) {
+            listener.onStreamEnded(session.hashCode(), "stream ended");
+        } else {
+            stream.demand();
         }
     }
 
     private void processHeaders(HeadersFrame frame) {
         HttpFields headers = frame.getMetaData().getHttpFields();
-        if (logger.isTraceEnabled()) {
-            logger.trace("Received headers: {}", HttpUtil.logToString(headers));
-        }
         String contentType = headers.get(CONTENT_TYPE);
         if (contentType == null || contentType.isBlank()) {
             logger.warn("Headers of HTTP/2 stream don't contain content-type");
@@ -135,9 +153,7 @@ public class PushStreamAdapter implements Stream.Listener {
             // releasing the data and demanding the next replenishes the HTTP/2 flow control window,
             // without that the server can't send further data on this long-lived stream
             data.release();
-            if (!data.frame().isEndStream()) {
-                stream.demand();
-            }
+            demandUnlessEnded(stream, data.frame().isEndStream());
         }
     }
 
@@ -258,5 +274,7 @@ public class PushStreamAdapter implements Stream.Listener {
 
     public interface Listener {
         void onPushMessageReceived(PushMessageTO.RenderingUpdateTO renderingUpdate);
+
+        void onStreamEnded(int sessionHashCode, String reason);
     }
 }
