@@ -13,8 +13,12 @@
 package org.openhab.binding.knx.internal.client;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
+import io.calimero.FrameEvent;
 import io.calimero.KNXException;
+import io.calimero.KNXFormatException;
+import io.calimero.cemi.CEMI;
 import io.calimero.knxnetip.KNXnetIPConnection;
 import io.calimero.link.KNXNetworkLinkIP;
 import io.calimero.link.medium.KNXMediumSettings;
@@ -22,6 +26,7 @@ import io.calimero.link.medium.KNXMediumSettings;
 /**
  * Subclass of {@link KNXNetworkLinkIP} which exposes the protected constructor in order to work-around
  * https://github.com/calimero-project/calimero-core/issues/57
+ * It also drops received frames without payload, see {@link EmptyFrameFilter}.
  *
  * @author Simon Kaufmann - initial contribution and API
  *
@@ -36,5 +41,10 @@ public class CustomKNXNetworkLinkIP extends KNXNetworkLinkIP {
     CustomKNXNetworkLinkIP(final int serviceMode, KNXnetIPConnection conn, KNXMediumSettings settings)
             throws KNXException, InterruptedException {
         super(serviceMode, conn, settings);
+    }
+
+    @Override
+    protected @Nullable CEMI onReceive(@Nullable FrameEvent e) throws KNXFormatException {
+        return EmptyFrameFilter.filter(super.onReceive(e));
     }
 }
