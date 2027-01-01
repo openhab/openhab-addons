@@ -17,6 +17,7 @@ import java.beans.PropertyChangeListener;
 import java.io.IOException;
 import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 
 import org.eclipse.jdt.annotation.NonNull;
@@ -51,6 +52,7 @@ import org.openhab.io.neeo.internal.models.NeeoDevice;
 import org.openhab.io.neeo.internal.models.NeeoDeviceChannel;
 import org.openhab.io.neeo.internal.models.NeeoDeviceChannelDirectory;
 import org.openhab.io.neeo.internal.models.NeeoDeviceChannelKind;
+import org.openhab.io.neeo.internal.models.NeeoDeviceType;
 import org.openhab.io.neeo.internal.models.NeeoDirectoryRequest;
 import org.openhab.io.neeo.internal.models.NeeoDirectoryRequestAction;
 import org.openhab.io.neeo.internal.models.NeeoDirectoryResult;
@@ -79,6 +81,10 @@ public class NeeoBrainService extends DefaultServletService {
 
     /** The logger */
     private final Logger logger = LoggerFactory.getLogger(NeeoBrainService.class);
+
+    /** The types of channels that send a command or trigger, the brain only reads the value of the others */
+    private static final Set<NeeoCapabilityType> COMMAND_TYPES = Set.of(NeeoCapabilityType.BUTTON,
+            NeeoCapabilityType.SWITCH, NeeoCapabilityType.SLIDER);
 
     /** The gson used for communications */
     private final Gson gson = NeeoUtil.createGson();
@@ -234,6 +240,19 @@ public class NeeoBrainService extends DefaultServletService {
     }
 
     /**
+     * Gets the channel for the path if its device is exposed. A thing that isn't configured for the brain also has a
+     * device definition, with its trigger channels as buttons, but the type of that device is excluded.
+     *
+     * @param device the non-null device
+     * @param pathInfo the non-null path information
+     * @return the channel or null if not found or if the device is excluded
+     */
+    private static @Nullable NeeoDeviceChannel getExposedChannel(NeeoDevice device, PathInfo pathInfo) {
+        return NeeoDeviceType.EXCLUDE.equals(device.getType()) ? null
+                : device.getChannel(pathInfo.getItemName(), pathInfo.getSubType(), pathInfo.getChannelNbr());
+    }
+
+    /**
      * Handle set value from the path
      *
      * @param resp the non-null response to write the response to
@@ -246,9 +265,10 @@ public class NeeoBrainService extends DefaultServletService {
         logger.debug("handleSetValue {}", pathInfo);
         final NeeoDevice device = context.getDefinitions().getDevice(pathInfo.getThingUid());
         if (device != null) {
-            final NeeoDeviceChannel channel = device.getChannel(pathInfo.getItemName(), pathInfo.getSubType(),
-                    pathInfo.getChannelNbr());
-            if (channel != null && channel.getKind() == NeeoDeviceChannelKind.TRIGGER) {
+            final NeeoDeviceChannel channel = getExposedChannel(device, pathInfo);
+            if (channel == null || !COMMAND_TYPES.contains(channel.getType())) {
+                logger.debug("Cannot set value - not a button, switch or slider of an exposed device: {}", pathInfo);
+            } else if (channel.getKind() == NeeoDeviceChannelKind.TRIGGER) {
                 String value = channel.getValue();
                 final ChannelTriggeredEvent event = ThingEventFactory.createTriggerEvent(value == null ? "" : value,
                         new ChannelUID(device.getUid(), channel.getItemName()));
@@ -256,7 +276,7 @@ public class NeeoBrainService extends DefaultServletService {
                 context.getEventPublisher().post(event);
             } else {
                 try {
-                    final Item item = context.getItemRegistry().getItem(pathInfo.getItemName());
+                    final Item item = context.getItemRegistry().getItem(channel.getItemName());
                     final Command cmd = NeeoItemValueConverter.convert(item, pathInfo);
                     if (cmd != null) {
                         final ItemCommandEvent event = ItemEventFactory.createCommandEvent(item.getName(), cmd);
@@ -380,14 +400,16 @@ public class NeeoBrainService extends DefaultServletService {
 
         final NeeoDevice device = context.getDefinitions().getDevice(pathInfo.getThingUid());
         if (device != null) {
-            final NeeoDeviceChannel channel = device.getChannel(pathInfo.getItemName(), pathInfo.getSubType(),
-                    pathInfo.getChannelNbr());
-            if ("action".equalsIgnoreCase(pathInfo.getActionValue())) {
+            final NeeoDeviceChannel channel = getExposedChannel(device, pathInfo);
+            if (!(channel instanceof NeeoDeviceChannelDirectory directoryChannel)) {
+                logger.debug("Channel definition for '{}' not found to directory set value ({})",
+                        pathInfo.getItemName(), pathInfo);
+            } else if ("action".equalsIgnoreCase(pathInfo.getActionValue())) {
                 final NeeoDirectoryRequestAction discoveryAction = gson.fromJson(req.getReader(),
                         NeeoDirectoryRequestAction.class);
 
                 try {
-                    final Item item = context.getItemRegistry().getItem(pathInfo.getItemName());
+                    final Item item = context.getItemRegistry().getItem(directoryChannel.getItemName());
                     final Command cmd = NeeoItemValueConverter.convert(item, pathInfo,
                             discoveryAction.getActionIdentifier());
                     if (cmd != null) {
@@ -400,16 +422,10 @@ public class NeeoBrainService extends DefaultServletService {
                 } catch (ItemNotFoundException e) {
                     logger.debug("Cannot set value(directory)  - no linked items: {}", pathInfo);
                 }
-
             } else {
-                if (channel instanceof NeeoDeviceChannelDirectory directoryChannel) {
-                    final NeeoDirectoryRequest discoveryRequest = gson.fromJson(req.getReader(),
-                            NeeoDirectoryRequest.class);
-                    NeeoUtil.write(resp, gson.toJson(new NeeoDirectoryResult(discoveryRequest, directoryChannel)));
-                } else {
-                    logger.debug("Channel definition for '{}' not found to directory set value ({})",
-                            pathInfo.getItemName(), pathInfo);
-                }
+                final NeeoDirectoryRequest discoveryRequest = gson.fromJson(req.getReader(),
+                        NeeoDirectoryRequest.class);
+                NeeoUtil.write(resp, gson.toJson(new NeeoDirectoryResult(discoveryRequest, directoryChannel)));
             }
         } else {
             logger.debug("Device definition for '{}' not found to directory set value ({})", pathInfo.getItemName(),
