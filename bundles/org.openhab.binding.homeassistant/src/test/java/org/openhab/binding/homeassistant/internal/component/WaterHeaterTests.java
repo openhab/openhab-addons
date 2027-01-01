@@ -167,7 +167,26 @@ public class WaterHeaterTests extends AbstractComponentTests {
                 {"platform": "water_heater", "temperature_command_topic": "boiler/set"}
                 """);
         return component.buildChannel("target", ComponentChannelType.TEMPERATURE, cache, "Target", listener)
-                .stateTopic("boiler/state").withInitialState(QuantityType.valueOf(43.3, SIUnits.CELSIUS)).build(false);
+                .stateTopic("boiler/state").commandTopic("boiler/set", false, 0)
+                .withInitialState(QuantityType.valueOf(43.3, SIUnits.CELSIUS)).build(false);
+    }
+
+    @Test
+    public void testCommandFromInitialUpdateBeforeSubscription() throws Exception {
+        var listener = mock(ChannelStateUpdateListener.class);
+        var channel = buildTargetChannel(new NumberValue(null, null, null, SIUnits.CELSIUS), listener);
+        doAnswer(invocation -> {
+            assertThat(channel.getState().publishValue(new DecimalType(55)).get(5, TimeUnit.SECONDS), is(true));
+            verify(bridgeConnection, never()).subscribe(eq("boiler/state"), any());
+            return null;
+        }).when(listener).updateChannelState(channel.getChannel().getUID(),
+                QuantityType.valueOf(43.3, SIUnits.CELSIUS));
+
+        channel.start(bridgeConnection, mock(ScheduledExecutorService.class), 0).get(5, TimeUnit.SECONDS);
+        assertPublished("boiler/set", "55");
+        publishMessage("boiler/state", "50");
+        assertThat(channel.getState().getCache().getChannelState(), is(QuantityType.valueOf(50, SIUnits.CELSIUS)));
+        channel.stop().get(5, TimeUnit.SECONDS);
     }
 
     @Test

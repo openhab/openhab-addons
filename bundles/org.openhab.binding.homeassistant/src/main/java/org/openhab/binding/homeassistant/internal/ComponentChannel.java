@@ -179,7 +179,7 @@ public class ComponentChannel {
         // ChannelState clears its connection and cache only after unsubscribe succeeds.
         previousStop.exceptionallyCompose(error -> stopChannelState()).thenCompose(v -> {
             synchronized (this) {
-                if (startup != result) {
+                if (!result.equals(startup)) {
                     return CompletableFuture.<@Nullable Void> completedFuture(null);
                 }
                 stopped = CompletableFuture.completedFuture(null);
@@ -187,12 +187,14 @@ public class ComponentChannel {
             channelState.setChannelStateUpdateListener(channelStateUpdateListener);
             if (!initialStateApplied) {
                 channelState.getCache().update(initial);
-                if (startup == result) {
+                if (result.equals(startup)) {
+                    // Listeners can send commands before we subscribe and receive retained state.
+                    channelState.setConnection(connection);
                     channelStateUpdateListener.updateChannelState(channel.getUID(), initial);
                     initialStateApplied = true;
                 }
             }
-            return startup == result ? channelState.start(connection, scheduler, timeout)
+            return result.equals(startup) ? channelState.start(connection, scheduler, timeout)
                     : CompletableFuture.<@Nullable Void> completedFuture(null);
         }).whenComplete((v, error) -> complete(result, error));
         return result;
