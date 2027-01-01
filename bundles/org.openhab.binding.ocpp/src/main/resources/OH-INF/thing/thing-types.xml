@@ -244,6 +244,20 @@
 				<default>false</default>
 				<advanced>true</advanced>
 			</parameter>
+			<parameter name="profilePurpose" type="text">
+				<label>Charging Profile Purpose</label>
+				<description>auto: the limit goes out as a TxProfile during a transaction and a TxDefaultProfile outside one.
+					ChargePointMaxProfile: the limit goes out as the charger's maximum on connector 0, for chargers that accept a
+					TxDefaultProfile but do not apply it. It caps the whole charger, so set it on one connector only, it stays in
+					the
+					charger until clear-limit, and 0 does not stop a charge, so pause and a limit of 0 are not sent.</description>
+				<options>
+					<option value="auto">auto</option>
+					<option value="ChargePointMaxProfile">ChargePointMaxProfile</option>
+				</options>
+				<default>auto</default>
+				<advanced>true</advanced>
+			</parameter>
 			<parameter name="profileMinIntervalMs" type="integer" min="0" unit="ms">
 				<label>Charging Profile Min Interval</label>
 				<description>Minimum spacing between SetChargingProfile sends. Rapid changes are coalesced. 0 disables.</description>

@@ -48,6 +48,8 @@ public class OcppBindingConstants {
     public static final String CHANNEL_CLEAR_LIMIT = "clear-limit";
     public static final String CHANNEL_HARDWARE_MAX_CURRENT = "hardware-max-current";
 
+    public static final String PURPOSE_CHARGE_POINT_MAX = "ChargePointMaxProfile";
+
     // Connector channels — metering
     public static final String CHANNEL_CURRENT_L1 = "current-import-l1";
     public static final String CHANNEL_CURRENT_L2 = "current-import-l2";
@@ -101,7 +103,7 @@ public class OcppBindingConstants {
 
     // A connector id repeats across chargers, so the representation property carries the charge point id too.
     public static final String PROPERTY_UNIQUE_ID = "uniqueId";
-    // Set while the charger's persistent default profile is a 0 A stop, so a later run can release it.
+    // The outlets whose persistent default profile is a 0 A stop of this Thing, comma separated, so it can be released.
     public static final String PROPERTY_PERSISTED_STOP = "persistedStop";
 
     public static String uniqueConnectorId(String chargePointId, int connectorId) {

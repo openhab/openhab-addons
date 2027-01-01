@@ -14,22 +14,36 @@ package org.openhab.binding.ocpp.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.openhab.core.config.core.Configuration;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
 import eu.chargetime.ocpp.model.core.StartTransactionRequest;
 import eu.chargetime.ocpp.model.core.StopTransactionRequest;
@@ -87,7 +101,8 @@ class OcppTransactionRecoveryTest {
 
         handler.onStartTransaction(start(1), 100);
 
-        verify(connector).onTransactionStarted(any(), org.mockito.ArgumentMatchers.eq(100));
+        verify(connector).onTransactionStarted(any(), org.mockito.ArgumentMatchers.eq(100),
+                org.mockito.ArgumentMatchers.anyInt());
         verify(server, org.mockito.Mockito.never()).rememberTransaction(org.mockito.ArgumentMatchers.anyInt(), any(),
                 org.mockito.ArgumentMatchers.anyInt(), any());
     }
@@ -100,8 +115,140 @@ class OcppTransactionRecoveryTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector).onTransactionStopped(any());
+        verify(connector).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
         verify(server).forgetTransaction(100);
+    }
+
+    @Test
+    void aStopDoesNotFollowAThingThatMovedToAnotherConnector() {
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+        handler.onStartTransaction(start(1), 100);
+        when(server.transactionConnector(100, "charger")).thenReturn(1);
+        handler.unregisterConnector(1, connector);
+        when(connector.outlet()).thenReturn(1);
+        handler.registerConnector(2, connector);
+
+        handler.onStopTransaction(stop(100));
+
+        verify(connector, never()).onTransactionStopped(any(), org.mockito.ArgumentMatchers.eq(1));
+        verify(server).forgetTransaction(100);
+    }
+
+    @Test
+    void aStopAlreadyOnItsWayWhenTheThingMovesLeavesTheTransactionOfTheNewConnector() {
+        when(server.transactionConnector(100, "charger")).thenReturn(1);
+        when(server.openTransactionFor("charger", 2)).thenReturn(200);
+        ThingHandlerCallback connectorCallback = mock(ThingHandlerCallback.class);
+        OcppConnectorHandler connector = realConnector(1, connectorCallback);
+        handler.onStartTransaction(start(1), 100);
+        doAnswer(invocation -> {
+            when(connector.getThing().getConfiguration()).thenReturn(new Configuration(Map.of("connectorId", 2)));
+            connector.thingUpdated(connector.getThing());
+            return null;
+        }).when(server).forgetTransaction(100);
+
+        handler.onStopTransaction(stop(100));
+
+        List<?> ids = transactionIds(connectorCallback);
+        assertEquals(new DecimalType(200), ids.get(ids.size() - 1));
+    }
+
+    @Test
+    void aStopAfterAvailableStillReachesAThingEditedDuringTheCharge() {
+        AtomicReference<@Nullable Integer> stored = new AtomicReference<>(100);
+        when(server.transactionConnector(100, "charger"))
+                .thenAnswer(invocation -> stored.get() != null ? Integer.valueOf(1) : null);
+        when(server.openTransactionFor("charger", 1)).thenAnswer(invocation -> stored.get());
+        doAnswer(invocation -> {
+            stored.set(null);
+            return null;
+        }).when(server).forgetTransaction(100);
+        ThingHandlerCallback connectorCallback = mock(ThingHandlerCallback.class);
+        OcppConnectorHandler connector = realConnector(1, connectorCallback);
+        handler.onStartTransaction(start(1), 100);
+        connector.thingUpdated(connector.getThing());
+        connector.onStatusNotification(new eu.chargetime.ocpp.model.core.StatusNotificationRequest(1,
+                eu.chargetime.ocpp.model.core.ChargePointErrorCode.NoError,
+                eu.chargetime.ocpp.model.core.ChargePointStatus.Available), connector.outlet());
+
+        handler.onStopTransaction(stop(100));
+
+        verify(connectorCallback).stateUpdated(argThat(channel -> CHANNEL_TIMESTAMP_STOP.equals(channel.getId())),
+                argThat(state -> !UnDefType.UNDEF.equals(state)));
+    }
+
+    @Test
+    void aStoppedTransactionIsReleasedBeforeItsConnectorIsTold() {
+        OcppConnectorHandler connector = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, connector);
+        handler.onStartTransaction(start(1), 100);
+
+        handler.onStopTransaction(stop(100));
+
+        InOrder order = inOrder(server, connector);
+        order.verify(server).forgetTransaction(100);
+        order.verify(connector).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    void aConnectorRegisteredWhileItsTransactionIsReleasedIsToldOfTheStop() {
+        AtomicReference<@Nullable Integer> stored = new AtomicReference<>(100);
+        when(server.transactionConnector(100, "charger")).thenReturn(1);
+        when(server.openTransactionFor("charger", 1)).thenAnswer(invocation -> stored.get());
+        ThingHandlerCallback connectorCallback = mock(ThingHandlerCallback.class);
+        doAnswer(invocation -> {
+            realConnector(1, connectorCallback);
+            stored.set(null);
+            return null;
+        }).when(server).forgetTransaction(100);
+
+        handler.onStopTransaction(stop(100));
+
+        assertEquals(List.of(new DecimalType(100), UnDefType.UNDEF), transactionIds(connectorCallback));
+    }
+
+    @Test
+    void aStopReachesTheHandlerThatReplacedTheOneItsTransactionStartedOn() {
+        OcppConnectorHandler first = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, first);
+        handler.onStartTransaction(start(1), 100);
+        handler.unregisterConnector(1, first);
+        OcppConnectorHandler second = mock(OcppConnectorHandler.class);
+        handler.registerConnector(1, second);
+        when(server.transactionConnector(100, "charger")).thenReturn(1);
+
+        handler.onStopTransaction(stop(100));
+
+        verify(second).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
+        verify(first, never()).onTransactionStopped(any(), org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
+    @Timeout(10)
+    void aStopArrivingWhileAConnectorRecoversItsTransactionStillEndsIt() throws InterruptedException {
+        when(server.transactionConnector(100, "charger")).thenReturn(1);
+        Thread stopping = new Thread(() -> handler.onStopTransaction(stop(100)));
+        when(server.openTransactionFor("charger", 1)).thenAnswer(invocation -> {
+            stopping.start();
+            while (stopping.isAlive() && stopping.getState() != Thread.State.BLOCKED) {
+                Thread.sleep(5);
+            }
+            return 100;
+        });
+        ThingHandlerCallback connectorCallback = mock(ThingHandlerCallback.class);
+
+        realConnector(1, connectorCallback);
+        stopping.join(5000);
+
+        assertEquals(List.of(new DecimalType(100), UnDefType.UNDEF), transactionIds(connectorCallback));
+    }
+
+    private static List<State> transactionIds(ThingHandlerCallback callback) {
+        ArgumentCaptor<State> states = ArgumentCaptor.forClass(State.class);
+        verify(callback, atLeastOnce()).stateUpdated(argThat(channel -> CHANNEL_TRANSACTION_ID.equals(channel.getId())),
+                states.capture());
+        return states.getAllValues();
     }
 
     @Test
@@ -135,12 +282,16 @@ class OcppTransactionRecoveryTest {
 
         connector.onStatusNotification(new eu.chargetime.ocpp.model.core.StatusNotificationRequest(1,
                 eu.chargetime.ocpp.model.core.ChargePointErrorCode.NoError,
-                eu.chargetime.ocpp.model.core.ChargePointStatus.Available));
+                eu.chargetime.ocpp.model.core.ChargePointStatus.Available), connector.outlet());
 
         verify(server).forgetTransaction(55);
     }
 
     private OcppConnectorHandler realConnector(int connectorId) {
+        return realConnector(connectorId, mock(ThingHandlerCallback.class));
+    }
+
+    private OcppConnectorHandler realConnector(int connectorId, ThingHandlerCallback connCallback) {
         Bridge cpBridge = mock(Bridge.class);
         when(cpBridge.getHandler()).thenReturn(handler);
 
@@ -155,7 +306,6 @@ class OcppTransactionRecoveryTest {
         when(connThing.getChannels()).thenReturn(java.util.List.of());
         when(connThing.getProperties()).thenReturn(Map.of());
 
-        ThingHandlerCallback connCallback = mock(ThingHandlerCallback.class);
         when(connCallback.getBridge(CP_UID)).thenReturn(cpBridge);
 
         OcppConnectorHandler connector = new OcppConnectorHandler(connThing);

@@ -15,6 +15,10 @@ package org.openhab.binding.ocpp.internal.transport;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -115,5 +119,36 @@ class ChargingProfileBuilderTest {
                 eu.chargetime.ocpp.model.core.ChargingRateUnitType.A, 6.333, null, false, null);
         assertEquals(6.3, request.getCsChargingProfiles().getChargingSchedule().getChargingSchedulePeriod()[0]
                 .getLimit().doubleValue());
+    }
+
+    @Test
+    void aChargePointMaxLimitIsAnAbsoluteCapOnConnectorZero() {
+        ZonedDateTime now = ZonedDateTime.of(2026, 11, 16, 7, 30, 15, 123_000_000, ZoneOffset.UTC);
+        SetChargingProfileRequest request = ChargingProfileBuilder.chargePointMaxLimit(ChargingRateUnitType.A, 6.0,
+                null, now);
+        assertEquals(0, request.getConnectorId().intValue());
+        ChargingProfile profile = request.getCsChargingProfiles();
+        assertEquals(ChargingProfilePurposeType.ChargePointMaxProfile, profile.getChargingProfilePurpose());
+        assertEquals(ChargingProfileKindType.Absolute, profile.getChargingProfileKind());
+        assertEquals(now.withNano(0).minusSeconds(60), profile.getChargingSchedule().getStartSchedule());
+        assertEquals(0, profile.getStackLevel().intValue());
+        assertNull(profile.getTransactionId());
+        assertEquals(6.0, profile.getChargingSchedule().getChargingSchedulePeriod()[0].getLimit().doubleValue());
+    }
+
+    @Test
+    void clearingTheChargePointMaxLimitClearsConnectorZeroByPurpose() {
+        ClearChargingProfileRequest request = ChargingProfileBuilder.clearChargePointMaxLimit();
+        assertEquals(0, request.getConnectorId().intValue());
+        assertEquals(ChargingProfilePurposeType.ChargePointMaxProfile, request.getChargingProfilePurpose());
+        assertEquals(0, request.getStackLevel().intValue());
+    }
+
+    @Test
+    void theWireLimitKeepsOneDecimal() {
+        assertEquals(0.0, ChargingProfileBuilder.wireLimit(0.04));
+        assertEquals(0.1, ChargingProfileBuilder.wireLimit(0.05));
+        assertEquals(16.0, ChargingProfileBuilder.wireLimit(16));
+        assertTrue(Double.isNaN(ChargingProfileBuilder.wireLimit(Double.NaN)));
     }
 }

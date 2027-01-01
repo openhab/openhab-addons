@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.ocpp.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -23,6 +24,7 @@ import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 
 import java.time.ZonedDateTime;
+import java.util.OptionalInt;
 import java.util.UUID;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -80,12 +82,27 @@ class OcppChargePointHandlerTest {
     }
 
     @Test
+    void theLowestChargePointMaxConnectorOwnsTheCap() {
+        when(connector1.sendsChargePointMax()).thenReturn(true);
+        when(connector2.sendsChargePointMax()).thenReturn(true);
+
+        assertEquals(OptionalInt.of(1), handler.chargePointMaxOwner());
+    }
+
+    @Test
+    void aSingleChargePointMaxConnectorOwnsTheCapWhateverItsNumber() {
+        when(connector2.sendsChargePointMax()).thenReturn(true);
+
+        assertEquals(OptionalInt.of(2), handler.chargePointMaxOwner());
+    }
+
+    @Test
     void messagesReachTheConnectorTheyNameAndNoOther() {
         handler.onStatusNotification(
                 new StatusNotificationRequest(2, ChargePointErrorCode.NoError, ChargePointStatus.Charging));
 
-        verify(connector2).onStatusNotification(any());
-        verify(connector1, never()).onStatusNotification(any());
+        verify(connector2).onStatusNotification(any(), anyInt());
+        verify(connector1, never()).onStatusNotification(any(), anyInt());
     }
 
     @Test
@@ -99,7 +116,22 @@ class OcppChargePointHandlerTest {
         handler.onStatusNotification(
                 new StatusNotificationRequest(2, ChargePointErrorCode.NoError, ChargePointStatus.Charging));
 
-        verify(second).onStatusNotification(any());
+        verify(second).onStatusNotification(any(), anyInt());
+    }
+
+    @Test
+    void aThingIsRoutedOnlyForTheConnectorItRegisteredLast() {
+        OcppConnectorHandler moved = mock(OcppConnectorHandler.class);
+        handler.registerConnector(3, moved);
+        handler.registerConnector(4, moved);
+
+        handler.onStatusNotification(
+                new StatusNotificationRequest(3, ChargePointErrorCode.NoError, ChargePointStatus.Charging));
+
+        handler.onMeterValues(new MeterValuesRequest(3));
+
+        verify(moved, never()).onStatusNotification(any(), anyInt());
+        verify(moved, never()).onMeterValues(any(), anyInt());
     }
 
     @Test
@@ -109,9 +141,9 @@ class OcppChargePointHandlerTest {
                 new StatusNotificationRequest(0, ChargePointErrorCode.NoError, ChargePointStatus.Available));
         handler.onMeterValues(new MeterValuesRequest(0));
 
-        verify(connector1, never()).onStatusNotification(any());
-        verify(connector1, never()).onMeterValues(any());
-        verify(connector2, never()).onStatusNotification(any());
+        verify(connector1, never()).onStatusNotification(any(), anyInt());
+        verify(connector1, never()).onMeterValues(any(), anyInt());
+        verify(connector2, never()).onStatusNotification(any(), anyInt());
     }
 
     @Test
@@ -121,8 +153,8 @@ class OcppChargePointHandlerTest {
 
         handler.onStopTransaction(stop(200));
 
-        verify(connector2).onTransactionStopped(any());
-        verify(connector1, never()).onTransactionStopped(any());
+        verify(connector2).onTransactionStopped(any(), anyInt());
+        verify(connector1, never()).onTransactionStopped(any(), anyInt());
     }
 
     @Test
@@ -134,10 +166,10 @@ class OcppChargePointHandlerTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector1, never()).onTransactionStopped(any());
+        verify(connector1, never()).onTransactionStopped(any(), anyInt());
 
         handler.onStopTransaction(stop(101));
-        verify(connector1).onTransactionStopped(any());
+        verify(connector1).onTransactionStopped(any(), anyInt());
     }
 
     @Test
@@ -147,23 +179,23 @@ class OcppChargePointHandlerTest {
 
         handler.onStopTransaction(stop(100));
 
-        verify(connector1).onTransactionStopped(any());
+        verify(connector1).onTransactionStopped(any(), anyInt());
     }
 
     @Test
     void anUnknownTransactionIdIsIgnored() {
         handler.onStopTransaction(stop(999));
 
-        verify(connector1, never()).onTransactionStopped(any());
-        verify(connector2, never()).onTransactionStopped(any());
+        verify(connector1, never()).onTransactionStopped(any(), anyInt());
+        verify(connector2, never()).onTransactionStopped(any(), anyInt());
     }
 
     @Test
     void aTransactionOnAConnectorThatHasNoThingIsIgnored() {
         handler.onStartTransaction(start(7), 300);
 
-        verify(connector1, never()).onTransactionStarted(any(), anyInt());
-        verify(connector2, never()).onTransactionStarted(any(), anyInt());
+        verify(connector1, never()).onTransactionStarted(any(), anyInt(), anyInt());
+        verify(connector2, never()).onTransactionStarted(any(), anyInt(), anyInt());
     }
 
     private void awaitReady() throws InterruptedException {
