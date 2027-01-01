@@ -433,6 +433,7 @@ Import-Package: \
             <mapping>
               <java.hbs>SLASHSTAR_STYLE</java.hbs>
               <xml>xml-header-style</xml>
+              <cjs>SLASHSTAR_STYLE</cjs>
               <c>JAVADOC_STYLE</c>
               <cpp>JAVADOC_STYLE</cpp>
               <h>JAVADOC_STYLE</h>
@@ -452,6 +453,7 @@ Import-Package: \
                 <includes>
                   <include>**/org/openhab/**/*.java</include>
                   <include>**/org/openhab/**/*.js</include>
+                  <include>**/org/openhab/**/*.cjs</include>
                   <include>**/features/**/header.xml</include>
                   <!-- org.openhab.binding.matter -->
                   <include>**/code-gen/**/*.java.hbs</include>
