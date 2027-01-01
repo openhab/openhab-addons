@@ -221,7 +221,7 @@ public class OutputCommand extends LutronCommandNew {
                 if (action.equals(OutputCommand.ACTION_STATE) && parameter != null) {
                     return new LeapCommand(Request.goToCCOLevel(zone, parameter.doubleValue() != 0));
                 } else {
-                    // LEAP has no pulse command; CcoHandler closes and opens the output instead
+                    // LEAP has no pulse command
                     logger.debug("Ignoring unsupported CCO action");
                     return null;
                 }
