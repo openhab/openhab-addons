@@ -47,10 +47,11 @@ import org.openhab.binding.jellyfin.internal.gen.current.model.SetPlaylistItemRe
 import org.openhab.binding.jellyfin.internal.gen.current.model.SetRepeatModeRequestDto;
 import org.openhab.binding.jellyfin.internal.gen.current.model.SetShuffleModeRequestDto;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class SyncPlayApi {
     /**
      * Utility class for extending HttpRequest.Builder functionality.
@@ -159,8 +160,13 @@ public class SyncPlayApi {
         }
         File file = null;
         if (filename != null) {
-            java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("swagger-gen-native");
-            java.nio.file.Path filePath = java.nio.file.Files.createFile(tempDir.resolve(filename));
+            java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("swagger-gen-native").normalize();
+            java.nio.file.Path filePath = tempDir.resolve(filename).normalize();
+            if (!tempDir.equals(filePath.getParent())) {
+                java.nio.file.Files.delete(tempDir);
+                throw new IOException("Invalid filename in Content-Disposition: " + filename);
+            }
+            java.nio.file.Files.createFile(filePath);
             file = filePath.toFile();
             tempDir.toFile().deleteOnExit(); // best effort cleanup
             file.deleteOnExit(); // best effort cleanup
@@ -268,7 +274,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(bufferRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -361,7 +367,7 @@ public class SyncPlayApi {
                     localVarResponseBody.close();
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new ApiException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -391,7 +397,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(newGroupRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -482,7 +488,7 @@ public class SyncPlayApi {
                     localVarResponseBody.close();
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new ApiException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -589,7 +595,7 @@ public class SyncPlayApi {
                     localVarResponseBody.close();
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new ApiException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -717,7 +723,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(joinGroupRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -921,7 +927,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(movePlaylistItemRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1032,7 +1038,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(nextItemRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1229,7 +1235,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(pingRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1341,7 +1347,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(previousItemRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1450,7 +1456,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(queueRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1559,7 +1565,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(readyRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1674,7 +1680,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(removeFromPlaylistRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1782,7 +1788,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(seekRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1893,7 +1899,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(ignoreWaitRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -2004,7 +2010,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(playRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -2119,7 +2125,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(setPlaylistItemRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -2232,7 +2238,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(setRepeatModeRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -2345,7 +2351,7 @@ public class SyncPlayApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(setShuffleModeRequestDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {

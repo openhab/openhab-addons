@@ -25,14 +25,12 @@ public class EmbyDeviceConfiguration {
     public String deviceID;
     public String imageMaxWidth;
     public String imageMaxHeight;
-    public boolean imagePercentPlayed;
     public String imageImageType;
 
     public EmbyDeviceConfiguration(String setDeviceID) {
         deviceID = setDeviceID;
         imageMaxWidth = "";
         imageMaxHeight = "";
-        imagePercentPlayed = false;
         imageImageType = "";
     }
 }

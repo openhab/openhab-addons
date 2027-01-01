@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.homekit.internal.HomekitBindingConstants.*;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.homekit.internal.camera.go2rtc.Go2RtcCameraServlet;
+import org.openhab.binding.homekit.internal.discovery.HomekitEndpoint;
 import org.openhab.binding.homekit.internal.discovery.HomekitMdnsDiscoveryParticipant;
 import org.openhab.binding.homekit.internal.dto.Accessory;
 import org.openhab.binding.homekit.internal.dto.Characteristic;
@@ -40,8 +42,10 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.io.net.mac.MacResolver;
 import org.openhab.core.library.CoreItemFactory;
+import org.openhab.core.library.types.HSBType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.ManagedThingProvider;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingUID;
@@ -53,6 +57,8 @@ import org.openhab.core.util.LightModel;
 import org.osgi.framework.Bundle;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonPrimitive;
 
 /**
  * Tests that accessories with several services of the same type get per-service light models and stop/move links.
@@ -149,15 +155,27 @@ class HomekitAccessoryHandlerMultiServiceTest {
             """.formatted(LIGHT_BULB, ON, HUE, SATURATION, BRIGHTNESS);
 
     private static class TestHandler extends HomekitAccessoryHandler {
+        final List<String> writes = new ArrayList<>();
+
         TestHandler(Thing thing, Go2RtcCameraServlet servlet) {
-            super(thing, mock(HomekitTypeProvider.class), mock(ChannelTypeRegistry.class),
-                    mock(ChannelGroupTypeRegistry.class), mock(HomekitKeyStore.class), mock(TranslationProvider.class),
-                    mock(Bundle.class), mock(ManagedThingProvider.class), mock(HomekitMdnsDiscoveryParticipant.class),
+            this(thing, servlet, mock(ChannelTypeRegistry.class));
+        }
+
+        TestHandler(Thing thing, Go2RtcCameraServlet servlet, ChannelTypeRegistry channelTypeRegistry) {
+            super(thing, mock(HomekitTypeProvider.class), channelTypeRegistry, mock(ChannelGroupTypeRegistry.class),
+                    mock(HomekitKeyStore.class), mock(TranslationProvider.class), mock(Bundle.class),
+                    mock(ManagedThingProvider.class), mock(HomekitMdnsDiscoveryParticipant.class),
                     mock(MacResolver.class), servlet);
         }
 
         @Override
         protected void scheduleConnectionAttempt() {
+        }
+
+        @Override
+        protected String writeCharacteristics(String json) {
+            writes.add(json);
+            return "";
         }
     }
 
@@ -326,6 +344,94 @@ class HomekitAccessoryHandlerMultiServiceTest {
     }
 
     @Test
+    void hsbChannelsOfSeveralLightsAreLabelledWithTheirServiceName() throws Exception {
+        ChannelTypeRegistry channelTypeRegistry = mock(ChannelTypeRegistry.class);
+        when(channelTypeRegistry.getChannelType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR))
+                .thenReturn(DefaultSystemChannelTypeProvider.SYSTEM_COLOR);
+        Thing thing = mock(Thing.class);
+        Configuration config = new Configuration();
+        config.put(CONFIG_UNIQUE_ID, "AA:BB:CC:DD:EE");
+        when(thing.getConfiguration()).thenReturn(config);
+        when(thing.getUID()).thenReturn(THING_UID);
+        TestHandler handler = new TestHandler(thing, mock(Go2RtcCameraServlet.class), channelTypeRegistry);
+        handler.setCallback(mock(ThingHandlerCallback.class));
+        try {
+            Accessory accessory = parseAccessory(TWO_LIGHTS_JSON);
+            accessory.services.get(0).name = "Ceiling";
+            accessory.services.get(1).name = "Desk";
+            Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23, 31, 32);
+            finalizeLights(handler, accessory, channels);
+
+            String color = DefaultSystemChannelTypeProvider.SYSTEM_COLOR.getLabel();
+            assertEquals("Ceiling " + color, channels.get("hsb-combined-channel").getLabel());
+            assertEquals("Desk " + color, channels.get("hsb-combined-channel-20").getLabel());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void hsbChannelsOfLightsWithoutServiceNameKeepTheDefaultLabel() throws Exception {
+        TestHandler handler = newHandler();
+        when(((ChannelTypeRegistry) field(handler, "channelTypeRegistry"))
+                .getChannelType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR))
+                .thenReturn(DefaultSystemChannelTypeProvider.SYSTEM_COLOR);
+        try {
+            Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23, 31, 32);
+            finalizeLights(handler, parseAccessory(TWO_LIGHTS_JSON), channels);
+
+            assertNull(channels.get("hsb-combined-channel").getLabel());
+            assertNull(channels.get("hsb-combined-channel-20").getLabel());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void hsbChannelOfAnUnnamedCustomLightServiceKeepsTheDefaultLabel() throws Exception {
+        TestHandler handler = newHandler();
+        when(((ChannelTypeRegistry) field(handler, "channelTypeRegistry"))
+                .getChannelType(DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_COLOR))
+                .thenReturn(DefaultSystemChannelTypeProvider.SYSTEM_COLOR);
+        try {
+            Accessory accessory = parseAccessory(TWO_LIGHTS_JSON);
+            accessory.services.get(1).type = "E863F007-079E-48FF-8F27-9C2605A29F52"; // a vendor specific service
+            Map<String, Channel> channels = channels(11, 12, 13, 14, 21, 22, 23, 31, 32);
+            finalizeLights(handler, accessory, channels);
+
+            assertNull(channels.get("hsb-combined-channel-20").getLabel());
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void cameraSessionUsesTheAddressOfTheCurrentConnection() throws Exception {
+        TestHandler handler = newHandler();
+        try {
+            Class<?> endpointType = Class.forName(HomekitAccessoryHandler.class.getName() + "$Go2RtcEndpoint");
+            Constructor<?> constructor = endpointType.getDeclaredConstructor(int.class, String.class, String.class);
+            constructor.setAccessible(true);
+            Object started = constructor.newInstance(1984, "stream", "192.168.1.2:51827");
+            Method sessionAddress = HomekitAccessoryHandler.class.getDeclaredMethod("cameraSessionAddress",
+                    endpointType);
+            sessionAddress.setAccessible(true);
+
+            assertEquals("192.168.1.2:51827", sessionAddress.invoke(handler, started),
+                    "without a connection, the address go2rtc was started with");
+
+            Field transportEndpoint = HomekitBaseAccessoryHandler.class.getDeclaredField("transportEndpoint");
+            transportEndpoint.setAccessible(true);
+            transportEndpoint.set(handler, new HomekitEndpoint("192.168.1.3:40000", "camera.local:40000"));
+
+            assertEquals("192.168.1.3:40000", sessionAddress.invoke(handler, started),
+                    "the camera moved after go2rtc was started");
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
     void singleLightKeepsOriginalHsbChannelId() throws Exception {
         TestHandler handler = newHandler();
         try {
@@ -461,6 +567,34 @@ class HomekitAccessoryHandlerMultiServiceTest {
             assertNotNull(forFirst);
             assertSame(holdOne, accessor(forFirst, "stopMoveChannel"));
             assertSame(currentOne, accessor(forFirst, "positionCurrentChannel"));
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
+    void hsbCommandIsWrittenInOneRequest() throws Exception {
+        TestHandler handler = newHandler();
+        try {
+            finalizeLights(handler, parseAccessory(TWO_LIGHTS_JSON), channels(11, 12, 13, 14, 21, 22, 23));
+            Object instance = lightModelInstances(handler).get(0);
+
+            invokeByName(handler, "lightModelHandleCommand", instance, new HSBType("240,50,80"));
+
+            assertEquals(1, handler.writes.size());
+            Service sent = new Gson().fromJson(handler.writes.get(0), Service.class);
+            assertNotNull(sent);
+            List<Characteristic> characteristics = Objects.requireNonNull(sent.characteristics);
+            assertEquals(List.of(11L, 12L, 13L, 14L), characteristics.stream().map(c -> c.iid).sorted().toList());
+            assertTrue(characteristics.stream().allMatch(c -> Long.valueOf(1L).equals(c.aid)));
+            Characteristic hue = characteristics.stream().filter(c -> Long.valueOf(12L).equals(c.iid)).findFirst()
+                    .orElseThrow();
+            JsonElement hueValue = hue.value;
+            assertNotNull(hueValue);
+            JsonPrimitive huePrimitive = hueValue.getAsJsonPrimitive();
+            assertNotNull(huePrimitive);
+            assertTrue(huePrimitive.isNumber());
+            assertEquals(240.0, hueValue.getAsDouble(), 0.0001);
         } finally {
             handler.dispose();
         }

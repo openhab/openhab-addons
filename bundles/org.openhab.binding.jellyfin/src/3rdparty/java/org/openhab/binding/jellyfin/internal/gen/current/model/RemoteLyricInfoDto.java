@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * The remote lyric info dto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class RemoteLyricInfoDto {
     public static final String JSON_PROPERTY_ID = "Id";
     private @org.eclipse.jdt.annotation.Nullable String id;
@@ -168,24 +168,14 @@ public class RemoteLyricInfoDto {
 
         // add `Id` to the URL query string
         if (getId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getId()))));
         }
 
         // add `ProviderName` to the URL query string
         if (getProviderName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProviderName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProviderName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProviderName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProviderName()))));
         }
 
         // add `Lyrics` to the URL query string

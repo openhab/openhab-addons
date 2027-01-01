@@ -12,19 +12,19 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class TrickplayOptions.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class TrickplayOptions {
     public static final String JSON_PROPERTY_ENABLE_HW_ACCELERATION = "EnableHwAcceleration";
     private @org.eclipse.jdt.annotation.Nullable Boolean enableHwAcceleration;
@@ -409,142 +409,78 @@ public class TrickplayOptions {
 
         // add `EnableHwAcceleration` to the URL query string
         if (getEnableHwAcceleration() != null) {
-            try {
-                joiner.add(
-                        String.format(java.util.Locale.ROOT, "%sEnableHwAcceleration%s=%s", prefix, suffix, URLEncoder
-                                .encode(String.valueOf(getEnableHwAcceleration()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableHwAcceleration%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableHwAcceleration()))));
         }
 
         // add `EnableHwEncoding` to the URL query string
         if (getEnableHwEncoding() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableHwEncoding%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableHwEncoding()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableHwEncoding%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableHwEncoding()))));
         }
 
         // add `EnableKeyFrameOnlyExtraction` to the URL query string
         if (getEnableKeyFrameOnlyExtraction() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sEnableKeyFrameOnlyExtraction%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getEnableKeyFrameOnlyExtraction()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sEnableKeyFrameOnlyExtraction%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getEnableKeyFrameOnlyExtraction()))));
         }
 
         // add `ScanBehavior` to the URL query string
         if (getScanBehavior() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sScanBehavior%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getScanBehavior()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sScanBehavior%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getScanBehavior()))));
         }
 
         // add `ProcessPriority` to the URL query string
         if (getProcessPriority() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProcessPriority%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProcessPriority()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProcessPriority%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProcessPriority()))));
         }
 
         // add `Interval` to the URL query string
         if (getInterval() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sInterval%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getInterval()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sInterval%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getInterval()))));
         }
 
         // add `WidthResolutions` to the URL query string
         if (getWidthResolutions() != null) {
             for (int i = 0; i < getWidthResolutions().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sWidthResolutions%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getWidthResolutions().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sWidthResolutions%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getWidthResolutions().get(i)))));
             }
         }
 
         // add `TileWidth` to the URL query string
         if (getTileWidth() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTileWidth%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTileWidth()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTileWidth%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTileWidth()))));
         }
 
         // add `TileHeight` to the URL query string
         if (getTileHeight() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTileHeight%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTileHeight()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTileHeight%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTileHeight()))));
         }
 
         // add `Qscale` to the URL query string
         if (getQscale() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sQscale%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getQscale()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sQscale%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getQscale()))));
         }
 
         // add `JpegQuality` to the URL query string
         if (getJpegQuality() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sJpegQuality%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getJpegQuality()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sJpegQuality%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getJpegQuality()))));
         }
 
         // add `ProcessThreads` to the URL query string
         if (getProcessThreads() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProcessThreads%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProcessThreads()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProcessThreads%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProcessThreads()))));
         }
 
         return joiner.toString();

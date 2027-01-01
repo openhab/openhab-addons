@@ -39,6 +39,7 @@ public class InfluxMetricsExporter extends MetricsExporter {
     public void start(CompositeMeterRegistry meterRegistry, MetricsConfiguration metricsConfiguration) {
         influxMeterRegistry = new InfluxMeterRegistry(getInfluxConfig(metricsConfiguration), Clock.SYSTEM);
         meterRegistry.add(influxMeterRegistry);
+        this.meterRegistry = meterRegistry;
     }
 
     @Override

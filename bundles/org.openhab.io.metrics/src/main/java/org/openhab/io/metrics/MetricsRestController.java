@@ -27,6 +27,7 @@ import org.openhab.io.metrics.exporters.InfluxMetricsExporter;
 import org.openhab.io.metrics.exporters.JmxMetricsExporter;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.jakartars.whiteboard.JakartarsWhiteboardConstants;
@@ -100,8 +101,28 @@ public class MetricsRestController {
         logger.info("Metrics service activated, serving the following URL(s): /rest/metrics/prometheus");
         metricsExporters.add(new InfluxMetricsExporter());
         metricsExporters.add(new JmxMetricsExporter());
-        updateConfig(configuration);
-        updateMeterRegistry();
+        try {
+            updateConfig(configuration);
+            updateMeterRegistry();
+        } catch (RuntimeException e) {
+            // Declarative Services does not call deactivate() if the activation fails
+            deactivate();
+            throw e;
+        }
+    }
+
+    @Deactivate
+    protected synchronized void deactivate() {
+        metricsExporters.forEach(e -> e.setMeterRegistry(null));
+        metricsExporters.clear();
+
+        // The composite is Micrometer's global registry and outlives this component
+        CompositeMeterRegistry meterRegistry = this.meterRegistry;
+        if (meterRegistry != null) {
+            meterRegistry.remove(prometheusMeterRegistry);
+            this.meterRegistry = null;
+        }
+        prometheusMeterRegistry.close();
     }
 
     @Modified

@@ -224,11 +224,13 @@ public class BlueZBridgeHandler extends AbstractBluetoothBridgeHandler<BlueZBlue
             List<BluetoothDevice> bluezDevices = deviceManager.getDevices(localAdapter);
             logger.debug("Found {} Bluetooth devices.", bluezDevices.size());
             for (BluetoothDevice bluezDevice : bluezDevices) {
-                if (bluezDevice.getAddress() == null) {
-                    // For some reasons, sometimes the address is null..
+                // getAddress() reads the property from BlueZ on every call and returns null if that fails, for example
+                // when BlueZ has removed the device in the meantime, so read it only once.
+                String address = bluezDevice.getAddress();
+                if (address == null) {
                     continue;
                 }
-                BlueZBluetoothDevice device = getDevice(new BluetoothAddress(bluezDevice.getAddress()));
+                BlueZBluetoothDevice device = getDevice(new BluetoothAddress(address));
                 device.updateBlueZDevice(bluezDevice);
                 deviceDiscovered(device);
             }

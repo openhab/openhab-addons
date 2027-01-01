@@ -12,12 +12,12 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -25,7 +25,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Class LibraryUpdateInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class LibraryUpdateInfo {
     public static final String JSON_PROPERTY_FOLDERS_ADDED_TO = "FoldersAddedTo";
     private @org.eclipse.jdt.annotation.Nullable List<String> foldersAddedTo = new ArrayList<>();
@@ -320,114 +320,67 @@ public class LibraryUpdateInfo {
         // add `FoldersAddedTo` to the URL query string
         if (getFoldersAddedTo() != null) {
             for (int i = 0; i < getFoldersAddedTo().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sFoldersAddedTo%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getFoldersAddedTo().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sFoldersAddedTo%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getFoldersAddedTo().get(i)))));
             }
         }
 
         // add `FoldersRemovedFrom` to the URL query string
         if (getFoldersRemovedFrom() != null) {
             for (int i = 0; i < getFoldersRemovedFrom().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sFoldersRemovedFrom%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getFoldersRemovedFrom().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sFoldersRemovedFrom%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getFoldersRemovedFrom().get(i)))));
             }
         }
 
         // add `ItemsAdded` to the URL query string
         if (getItemsAdded() != null) {
             for (int i = 0; i < getItemsAdded().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sItemsAdded%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getItemsAdded().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sItemsAdded%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getItemsAdded().get(i)))));
             }
         }
 
         // add `ItemsRemoved` to the URL query string
         if (getItemsRemoved() != null) {
             for (int i = 0; i < getItemsRemoved().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sItemsRemoved%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getItemsRemoved().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sItemsRemoved%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getItemsRemoved().get(i)))));
             }
         }
 
         // add `ItemsUpdated` to the URL query string
         if (getItemsUpdated() != null) {
             for (int i = 0; i < getItemsUpdated().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sItemsUpdated%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getItemsUpdated().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sItemsUpdated%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getItemsUpdated().get(i)))));
             }
         }
 
         // add `CollectionFolders` to the URL query string
         if (getCollectionFolders() != null) {
             for (int i = 0; i < getCollectionFolders().size(); i++) {
-                try {
-                    joiner.add(String.format(java.util.Locale.ROOT, "%sCollectionFolders%s%s=%s", prefix, suffix,
-                            "".equals(suffix) ? ""
-                                    : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i,
-                                            containerSuffix),
-                            URLEncoder.encode(String.valueOf(getCollectionFolders().get(i)), "UTF-8").replaceAll("\\+",
-                                    "%20")));
-                } catch (UnsupportedEncodingException e) {
-                    // Should never happen, UTF-8 is always supported
-                    throw new RuntimeException(e);
-                }
+                joiner.add(String.format(java.util.Locale.ROOT, "%sCollectionFolders%s%s=%s", prefix, suffix,
+                        "".equals(suffix) ? ""
+                                : String.format(java.util.Locale.ROOT, "%s%d%s", containerPrefix, i, containerSuffix),
+                        ApiClient.urlEncode(ApiClient.valueToString(getCollectionFolders().get(i)))));
             }
         }
 
         // add `IsEmpty` to the URL query string
         if (getIsEmpty() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sIsEmpty%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getIsEmpty()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sIsEmpty%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getIsEmpty()))));
         }
 
         return joiner.toString();

@@ -37,6 +37,7 @@ public class JmxMetricsExporter extends MetricsExporter {
     public void start(CompositeMeterRegistry meterRegistry, MetricsConfiguration metricsConfiguration) {
         jmxMeterRegistry = new JmxMeterRegistry(getJmxConfig(), Clock.SYSTEM);
         meterRegistry.add(jmxMeterRegistry);
+        this.meterRegistry = meterRegistry;
     }
 
     @Override

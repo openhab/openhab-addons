@@ -31,6 +31,8 @@ import org.openhab.core.items.Metadata;
 import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.items.dto.ItemDTO;
 import org.openhab.core.items.dto.ItemDTOMapper;
+import org.openhab.core.thing.link.ItemChannelLink;
+import org.openhab.core.thing.link.ItemChannelLinkRegistry;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -53,6 +55,7 @@ public class ItemRegistrySourceProvider implements DynamicSourceProvider<Item>, 
 
     private final ItemRegistry itemRegistry;
     private final MetadataRegistry metadataRegistry;
+    private final ItemChannelLinkRegistry itemChannelLinkRegistry;
     private final RegistryChangeListener<Metadata> metadataChangeListener = new RegistryChangeListener<>() {
         @Override
         public void added(Metadata element) {
@@ -69,16 +72,34 @@ public class ItemRegistrySourceProvider implements DynamicSourceProvider<Item>, 
             metadataChanged(oldElement, element);
         }
     };
+    private final RegistryChangeListener<ItemChannelLink> itemChannelLinkChangeListener = new RegistryChangeListener<>() {
+        @Override
+        public void added(ItemChannelLink element) {
+            itemChannelLinkChanged();
+        }
+
+        @Override
+        public void removed(ItemChannelLink element) {
+            itemChannelLinkChanged();
+        }
+
+        @Override
+        public void updated(ItemChannelLink oldElement, ItemChannelLink element) {
+            itemChannelLinkChanged();
+        }
+    };
     private volatile Consumer<EntityChange> onChangeListener = change -> {
     };
 
     @Activate
     public ItemRegistrySourceProvider(@Reference ItemRegistry itemRegistry,
-            @Reference MetadataRegistry metadataRegistry) {
+            @Reference MetadataRegistry metadataRegistry, @Reference ItemChannelLinkRegistry itemChannelLinkRegistry) {
         this.itemRegistry = itemRegistry;
         this.metadataRegistry = metadataRegistry;
+        this.itemChannelLinkRegistry = itemChannelLinkRegistry;
         itemRegistry.addRegistryChangeListener(this);
         metadataRegistry.addRegistryChangeListener(metadataChangeListener);
+        itemChannelLinkRegistry.addRegistryChangeListener(itemChannelLinkChangeListener);
     }
 
     @Override
@@ -137,6 +158,13 @@ public class ItemRegistrySourceProvider implements DynamicSourceProvider<Item>, 
         itemMetadata.forEach((namespace, metadata) -> metadataMap.put(namespace, toMetadataMap(metadata)));
         if (!metadataMap.isEmpty()) {
             dtoMap.put("metadata", metadataMap);
+        }
+
+        Map<String, @Nullable Object> channelsMap = new LinkedHashMap<>();
+        itemChannelLinkRegistry.getLinks(item.getName()).forEach(
+                link -> channelsMap.put(link.getLinkedUID().toString(), link.getConfiguration().getProperties()));
+        if (!channelsMap.isEmpty()) {
+            dtoMap.put("channels", channelsMap);
         }
 
         return RegistryEntityUtils.immutableMap(dtoMap);
@@ -203,9 +231,14 @@ public class ItemRegistrySourceProvider implements DynamicSourceProvider<Item>, 
         }
     }
 
+    private void itemChannelLinkChanged() {
+        onChangeListener.accept(new EntityChange(SOURCE_NAME, null, null));
+    }
+
     @Deactivate
     public void deactivate() {
         itemRegistry.removeRegistryChangeListener(this);
         metadataRegistry.removeRegistryChangeListener(metadataChangeListener);
+        itemChannelLinkRegistry.removeRegistryChangeListener(itemChannelLinkChangeListener);
     }
 }

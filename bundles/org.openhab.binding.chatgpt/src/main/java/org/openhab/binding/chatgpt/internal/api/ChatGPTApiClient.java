@@ -29,6 +29,7 @@ import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.CompletableResponseListener;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
@@ -71,6 +72,9 @@ import tools.jackson.databind.node.ObjectNode;
 public class ChatGPTApiClient {
     private static final String PATH_CHAT_COMPLETIONS = "/chat/completions";
     private static final String PATH_MODELS = "/models";
+
+    // Services with a large model catalog exceed the 2 MiB that Jetty buffers by default
+    private static final int MAX_MODELS_RESPONSE_SIZE = 16 * 1024 * 1024;
 
     private final Logger logger = LoggerFactory.getLogger(ChatGPTApiClient.class);
     private final HttpClient httpClient;
@@ -393,7 +397,9 @@ public class ChatGPTApiClient {
 
                 if (reasoningEffort != null && response.getStatus() == HttpStatus.BAD_REQUEST_400
                         && errorBody.contains("reasoning_effort")) {
-                    if (errorBody.toLowerCase().contains("unrecognized request argument")) {
+                    String lowerCaseErrorBody = errorBody.toLowerCase(Locale.ROOT);
+                    if (lowerCaseErrorBody.contains("unrecognized request argument")
+                            || lowerCaseErrorBody.contains("reasoning_effort is only supported by")) {
                         logger.debug("Model {} doesn't support reasoning_effort; caching and retrying without it",
                                 model);
                         modelsNotSupportingReasoningEffort.add(model);
@@ -406,15 +412,15 @@ public class ChatGPTApiClient {
                             logger.debug("Failed to remove reasoning_effort from payload for retry: {}",
                                     e.getMessage());
                         }
-                    } else if (errorBody.toLowerCase().contains("unsupported value")) {
+                    } else if (lowerCaseErrorBody.contains("unsupported value")) {
                         logger.warn(
                                 "ChatGPT API request failed due to invalid 'reasoningEffort' value, check your Thing/channel configuration: {}",
                                 errorBody);
                     }
                 }
 
-                throw new ChatGPTApiException(
-                        "ChatGPT API request failed with HTTP " + response.getStatus() + " " + response.getReason());
+                throw new ChatGPTApiException("ChatGPT API request failed with HTTP " + response.getStatus() + " "
+                        + response.getReason() + formatErrorMessage(errorBody));
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -440,7 +446,7 @@ public class ChatGPTApiClient {
 
         logger.debug("Request to {} (GET)", baseUrl + PATH_MODELS);
         try {
-            ContentResponse response = request.send();
+            ContentResponse response = new CompletableResponseListener(request, MAX_MODELS_RESPONSE_SIZE).send().get();
             if (response.getStatus() == HttpStatus.OK_200) {
                 String body = response.getContentAsString();
                 logger.debug("Response from {} (GET): payload size = {} bytes", baseUrl + PATH_MODELS,
@@ -461,14 +467,35 @@ public class ChatGPTApiClient {
                 }
                 return modelList;
             } else {
-                throw new ChatGPTApiException(
-                        "Fetching models failed with HTTP " + response.getStatus() + " " + response.getReason());
+                throw new ChatGPTApiException("Fetching models failed with HTTP " + response.getStatus() + " "
+                        + response.getReason() + formatErrorMessage(response.getContentAsString()));
             }
         } catch (InterruptedException e) {
+            // Request.send() does this itself, waiting on the listener's future does not
+            request.abort(e);
             Thread.currentThread().interrupt();
             throw new ChatGPTApiException("Fetching models interrupted: " + e.getMessage(), e);
-        } catch (TimeoutException | ExecutionException | JacksonException e) {
+        } catch (ExecutionException | JacksonException e) {
             throw new ChatGPTApiException("Fetching models failed: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Extracts the error message from an OpenAI API error response to append it to an exception message.
+     *
+     * @param errorBody the response body
+     * @return the error message with a leading separator, or an empty string if the body does not contain one
+     */
+    private String formatErrorMessage(@Nullable String errorBody) {
+        if (errorBody == null || errorBody.isBlank()) {
+            return "";
+        }
+        try {
+            JsonNode message = objectMapper.readTree(errorBody).path("error").path("message");
+            return message.isString() && !message.asString().isBlank() ? ": " + message.asString().trim() : "";
+        } catch (JacksonException e) {
+            // not every server or proxy in between returns a JSON body on errors
+            return "";
         }
     }
 

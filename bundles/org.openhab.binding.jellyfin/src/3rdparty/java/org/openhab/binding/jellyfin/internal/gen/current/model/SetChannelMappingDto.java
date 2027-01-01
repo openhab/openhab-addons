@@ -12,10 +12,10 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 /**
  * Set channel mapping dto.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class SetChannelMappingDto {
     public static final String JSON_PROPERTY_PROVIDER_ID = "ProviderId";
     private @org.eclipse.jdt.annotation.Nullable String providerId;
@@ -175,35 +175,20 @@ public class SetChannelMappingDto {
 
         // add `ProviderId` to the URL query string
         if (getProviderId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProviderId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProviderId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProviderId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProviderId()))));
         }
 
         // add `TunerChannelId` to the URL query string
         if (getTunerChannelId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTunerChannelId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTunerChannelId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTunerChannelId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTunerChannelId()))));
         }
 
         // add `ProviderChannelId` to the URL query string
         if (getProviderChannelId() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sProviderChannelId%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getProviderChannelId()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sProviderChannelId%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getProviderChannelId()))));
         }
 
         return joiner.toString();

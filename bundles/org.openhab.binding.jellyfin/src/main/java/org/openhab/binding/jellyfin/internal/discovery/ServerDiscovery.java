@@ -31,10 +31,12 @@ import org.openhab.core.net.NetUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @author Patrik Gfeller - Initial Contribution
+ * @author Patrik Gfeller - Migrate discovery JSON parsing to Jackson 3
  */
 @NonNullByDefault
 class ServerDiscovery {
@@ -85,7 +87,7 @@ class ServerDiscovery {
         return new ArrayList<>(serverList);
     }
 
-    private void sendDiscoveryPacket(InetAddress broadcastAddress) {
+    void sendDiscoveryPacket(InetAddress broadcastAddress) {
         try (DatagramSocket socket = new DatagramSocket()) {
             socket.setBroadcast(true);
             socket.setSoTimeout(this.timeout); // Set a timeout for receiving responses
@@ -110,7 +112,7 @@ class ServerDiscovery {
                 } catch (SocketTimeoutException e) {
                     // No more responses within the timeout
                     break;
-                } catch (IOException e) {
+                } catch (IOException | JacksonException e) {
                     logger.warn("Error receiving discovery response: {}", e.getMessage());
                     break;
                 }

@@ -19,20 +19,26 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.ocpp.internal.OcppBindingConstants.*;
 
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -66,6 +72,9 @@ import eu.chargetime.ocpp.model.core.ChargingRateUnitType;
 import eu.chargetime.ocpp.model.core.ChargingSchedule;
 import eu.chargetime.ocpp.model.core.GetConfigurationConfirmation;
 import eu.chargetime.ocpp.model.core.KeyValueType;
+import eu.chargetime.ocpp.model.core.RemoteStartStopStatus;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionConfirmation;
+import eu.chargetime.ocpp.model.core.RemoteStopTransactionRequest;
 import eu.chargetime.ocpp.model.core.StartTransactionRequest;
 import eu.chargetime.ocpp.model.core.StatusNotificationRequest;
 import eu.chargetime.ocpp.model.core.UnlockConnectorRequest;
@@ -101,6 +110,13 @@ class OcppConnectorReadinessTest {
         when(parent.recoverTransactionId(anyInt())).thenReturn(null);
         when(parent.send(any())).thenReturn(
                 CompletableFuture.completedFuture(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted)));
+
+        when(parent.send(any(), any())).thenAnswer(invocation -> {
+            BooleanSupplier wanted = invocation.getArgument(1);
+            return wanted.getAsBoolean() ? parent.send((Request) invocation.getArgument(0))
+                    : CompletableFuture.failedFuture(new IllegalStateException("withdrawn"));
+        });
+        when(parent.getServerUID()).thenReturn(new ThingUID(THING_TYPE_SERVER, "server"));
 
         Bridge parentThing = mock(Bridge.class);
         when(parentThing.getHandler()).thenReturn(parent);
@@ -315,6 +331,25 @@ class OcppConnectorReadinessTest {
     }
 
     @Test
+    void aPhaseCountWithoutALimitDoesNotClearTheLimitTheChargerHolds() {
+        ready.set(true);
+
+        handler.handleCommand(channel(CHANNEL_NUMBER_PHASES), new DecimalType(1));
+
+        verify(parent, never()).send(any());
+    }
+
+    @Test
+    void aPhaseCountIsSentAtOnceWhenAPowerLimitIsSet() {
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_POWER_LIMIT), new QuantityType<>(3600, Units.WATT));
+
+        handler.handleCommand(channel(CHANNEL_NUMBER_PHASES), new DecimalType(1));
+
+        verify(parent).send(argThat(OcppConnectorReadinessTest::asksForOnePhase));
+    }
+
+    @Test
     void withNoPhaseCountTheProfileKeepsTheDefault() {
         // Unset ⇒ numberPhases stays at the library schedule-period default of 3.
         ready.set(true);
@@ -407,6 +442,141 @@ class OcppConnectorReadinessTest {
     }
 
     @Test
+    void aLimitCaughtMidCoalesceWindowIsSentAfterAThingEdit() {
+        OcppConnectorHandler coalescing = newConnector(Map.of("connectorId", 1, "profileMinIntervalMs", 2000));
+        ready.set(true);
+        List<Request> sent = captureAcceptedSends();
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        coalescing.dispose();
+        coalescing.initialize();
+
+        verify(callback, timeout(5000)).stateUpdated(channel(CHANNEL_CHARGE_LIMIT),
+                new QuantityType<>(16, Units.AMPERE));
+        assertEquals(2, sent.stream().filter(OcppConnectorReadinessTest::isSetChargingProfile).count());
+    }
+
+    @Test
+    void anOlderProfileAcceptedDuringAThingEditLeavesTheWaitingLimitDue() {
+        OcppConnectorHandler coalescing = newConnector(Map.of("connectorId", 1, "profileMinIntervalMs", 60_000));
+        ready.set(true);
+        CompletableFuture<Confirmation> older = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(older);
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        coalescing.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        coalescing.dispose();
+        older.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+        ready.set(false);
+        coalescing.thingUpdated(connectorThing(Map.of("connectorId", 1)));
+        List<Request> sent = captureAcceptedSends();
+        ready.set(true);
+        coalescing.onChargePointReady();
+
+        assertEquals(16.0, firstSchedule(sent).getChargingSchedulePeriod()[0].getLimit());
+    }
+
+    @Test
+    void anOlderProfileAcceptedWhileTheChargerIsAwayLeavesTheWaitingLimitDue() {
+        ready.set(true);
+        CompletableFuture<Confirmation> older = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(older);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
+        ready.set(false);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        older.complete(new SetChargingProfileConfirmation(ChargingProfileStatus.Accepted));
+
+        List<Request> sent = captureAcceptedSends();
+        ready.set(true);
+        handler.onChargePointReady();
+
+        assertEquals(16.0, firstSchedule(sent).getChargingSchedulePeriod()[0].getLimit());
+    }
+
+    @Test
+    void aWaitingLimitIsNotSentToAnotherConnector() {
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verify(parent, never()).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aLimitThatFailsAfterTheThingMovedIsNotSentToTheNewConnector() {
+        ready.set(true);
+        CompletableFuture<Confirmation> unanswered = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(unanswered);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+
+        handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+        unanswered.completeExceptionally(new IllegalStateException("Charger charger disconnected"));
+        handler.onChargePointReady();
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aLimitWhoseFailureIsBeingHandledWhileTheThingMovesIsNotSentToTheNewConnector() {
+        ready.set(true);
+        CompletableFuture<Confirmation> unanswered = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isSetChargingProfile))).thenReturn(unanswered);
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        AtomicInteger looks = new AtomicInteger();
+
+        // The second look at the cause comes after the answer was found current and before the limit is deferred.
+        unanswered.completeExceptionally(new CompletionException("Charger charger disconnected", null) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public synchronized @Nullable Throwable getCause() {
+                if (looks.incrementAndGet() == 2) {
+                    handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+                }
+                return null;
+            }
+        });
+        handler.onChargePointReady();
+
+        verify(parent).registerConnector(2, handler);
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
+    void aClearThatFailsAfterTheThingMovedIsNotSentToTheNewConnector() {
+        ready.set(true);
+        CompletableFuture<Confirmation> unanswered = new CompletableFuture<>();
+        when(parent.send(argThat(OcppConnectorReadinessTest::isClearChargingProfile))).thenReturn(unanswered);
+        handler.handleCommand(channel(CHANNEL_CLEAR_LIMIT), OnOffType.ON);
+
+        handler.thingUpdated(connectorThing(Map.of("connectorId", 2)));
+        unanswered.completeExceptionally(new IllegalStateException("Charger charger disconnected"));
+        handler.onChargePointReady();
+
+        verify(parent, times(1)).send(argThat(OcppConnectorReadinessTest::isClearChargingProfile));
+    }
+
+    @Test
+    void aWaitingLimitIsNotSentToAnotherChargePoint() {
+        handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
+        ThingUID otherUid = new ThingUID(THING_TYPE_CHARGEPOINT, "server", "other");
+        Bridge other = mock(Bridge.class);
+        when(other.getHandler()).thenReturn(parent);
+        when(callback.getBridge(otherUid)).thenReturn(other);
+        Thing moved = connectorThing(Map.of("connectorId", 1));
+        when(moved.getBridgeUID()).thenReturn(otherUid);
+
+        handler.thingUpdated(moved);
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verify(parent, never()).send(argThat(OcppConnectorReadinessTest::isSetChargingProfile));
+    }
+
+    @Test
     void pausingSendsZeroAmpsAndUnpausingRestoresTheLimit() {
         ready.set(true);
         List<Request> sent = new java.util.ArrayList<>();
@@ -432,7 +602,8 @@ class OcppConnectorReadinessTest {
     void aTransientStateDoesNotAutoUnlockWhenStuckRecoveryIsOff() {
         ready.set(true);
         handler.onStatusNotification(
-                new StatusNotificationRequest(1, ChargePointErrorCode.NoError, ChargePointStatus.Preparing));
+                new StatusNotificationRequest(1, ChargePointErrorCode.NoError, ChargePointStatus.Preparing),
+                handler.outlet());
 
         verify(parent, org.mockito.Mockito.after(300).never()).send(argThat(r -> r instanceof UnlockConnectorRequest));
     }
@@ -457,7 +628,7 @@ class OcppConnectorReadinessTest {
                 .getRequestedMessage() == eu.chargetime.ocpp.model.remotetrigger.TriggerMessageRequestType.MeterValues;
     }
 
-    private OcppConnectorHandler newConnector(Map<String, Object> config) {
+    private static Thing connectorThing(Map<String, Object> config) {
         Thing connThing = mock(Thing.class);
         when(connThing.getUID()).thenReturn(CONN_UID);
         when(connThing.getThingTypeUID()).thenReturn(THING_TYPE_CONNECTOR);
@@ -465,7 +636,11 @@ class OcppConnectorReadinessTest {
         when(connThing.getConfiguration()).thenReturn(new Configuration(config));
         when(connThing.getChannels()).thenReturn(List.of());
         when(connThing.getProperties()).thenReturn(Map.of());
-        OcppConnectorHandler connector = new OcppConnectorHandler(connThing);
+        return connThing;
+    }
+
+    private OcppConnectorHandler newConnector(Map<String, Object> config) {
+        OcppConnectorHandler connector = new OcppConnectorHandler(connectorThing(config));
         connector.setCallback(callback);
         connector.initialize();
         return connector;
@@ -599,7 +774,7 @@ class OcppConnectorReadinessTest {
     void aRefusedTxProfileLeavesSmartChargingOn() {
         ready.set(true);
         answerProfilesWith(ChargingProfileStatus.NotSupported);
-        handler.onTransactionStarted(mock(StartTransactionRequest.class), 7);
+        handler.onTransactionStarted(mock(StartTransactionRequest.class), 7, handler.outlet());
 
         handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(16, Units.AMPERE));
         handler.handleCommand(channel(CHANNEL_CHARGE_LIMIT), new QuantityType<>(10, Units.AMPERE));
@@ -876,5 +1051,160 @@ class OcppConnectorReadinessTest {
         handler.onCapabilitiesRead();
 
         org.junit.jupiter.api.Assertions.assertTrue(sent.isEmpty());
+    }
+
+    private void startTransaction(int id) {
+        handler.onTransactionStarted(
+                new StartTransactionRequest(1, "tag", 0, ZonedDateTime.parse("2026-12-24T10:00:00Z")), id,
+                handler.outlet());
+    }
+
+    private void verifyStops(int times, int transactionId) {
+        verify(parent, times(times)).send(argThat(request -> request instanceof RemoteStopTransactionRequest stop
+                && stop.getTransactionId() == transactionId));
+    }
+
+    @Test
+    void aStopGivenWhileTheChargerIsOfflineGoesOutOnceItIsBack() {
+        answerStopsWith(RemoteStartStopStatus.Accepted);
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(0, 7);
+
+        ready.set(true);
+        handler.onChargePointReady();
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWasNeverSentDoesNotExpire() {
+        handler.unansweredStopMillis = -1;
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWaitsDoesNotStopALaterTransaction() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        startTransaction(8);
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verify(parent, never()).send(argThat(RemoteStopTransactionRequest.class::isInstance));
+    }
+
+    @Test
+    void aStartGivenAfterwardsWithdrawsAStopThatWaits() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.ON);
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(0, 7);
+    }
+
+    @Test
+    void aStopLostWithTheConnectionIsSentAgain() {
+        failStops();
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(1, 7);
+
+        handler.onChargePointReady();
+
+        verifyStops(2, 7);
+    }
+
+    @Test
+    void aStopLostLongAgoIsNotSentAgain() {
+        failStops();
+        handler.unansweredStopMillis = -1;
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopTheChargerRefusedIsSentAgainAndAnAcceptedOneIsNot() {
+        answerStopsWith(RemoteStartStopStatus.Rejected);
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+
+        answerStopsWith(RemoteStartStopStatus.Accepted);
+        handler.onChargePointReady();
+        handler.onChargePointReady();
+
+        verifyStops(2, 7);
+    }
+
+    private void answerStopsWith(RemoteStartStopStatus status) {
+        when(parent.send(argThat(RemoteStopTransactionRequest.class::isInstance)))
+                .thenReturn(CompletableFuture.completedFuture(new RemoteStopTransactionConfirmation(status)));
+    }
+
+    @Test
+    void aStopThatWaitsOutlivesAThingEdit() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        when(parent.recoverTransactionId(1)).thenReturn(7);
+        handler.thingUpdated(handler.getThing());
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatNeverLeftTheQueueDoesNotExpire() {
+        handler.unansweredStopMillis = -1;
+        doReturn(CompletableFuture.failedFuture(new IllegalStateException("Charger charger disconnected")))
+                .doAnswer(invocation -> parent.send((Request) invocation.getArgument(0))).when(parent)
+                .send(argThat(RemoteStopTransactionRequest.class::isInstance), any());
+        startTransaction(7);
+        ready.set(true);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        verifyStops(0, 7);
+
+        handler.onChargePointReady();
+
+        verifyStops(1, 7);
+    }
+
+    @Test
+    void aStopThatWaitsDoesNotFollowTheThingToAnotherServer() {
+        startTransaction(7);
+        handler.handleCommand(channel(CHANNEL_CHARGING), OnOffType.OFF);
+        // Every server counts its own transactions, so the same number is another charge there.
+        when(parent.getServerUID()).thenReturn(new ThingUID(THING_TYPE_SERVER, "other"));
+        when(parent.recoverTransactionId(1)).thenReturn(7);
+        handler.thingUpdated(handler.getThing());
+
+        ready.set(true);
+        handler.onChargePointReady();
+
+        verifyStops(0, 7);
+    }
+
+    private void failStops() {
+        when(parent.send(argThat(RemoteStopTransactionRequest.class::isInstance)))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("Charger charger disconnected")));
     }
 }

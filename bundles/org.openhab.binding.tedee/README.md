@@ -32,7 +32,15 @@ Cloud and local bridge can operate on the same locks simultaneously.
 | Parameter           | Type     | Required | Default | Description                                                 |
 |---------------------|----------|---------:|--------:|-------------------------------------------------------------|
 | `personalAccessKey` | password | Yes      | —       | Tedee Personal Access Key used for Cloud API authentication |
-| `pollInterval`      | integer  | No       | `300`   | Cloud status and discovery polling interval in seconds      |
+| `pollInterval`      | integer  | No       | `300`   | Cloud status polling interval in seconds, at least `60`     |
+
+Tedee allows 10 requests of the lock list in 10 minutes for a personal access key.
+Every poll of the bridge uses at least one of them, and so does the discovery, which runs every 10 minutes.
+A `pollInterval` of `120` or more is therefore recommended; with a shorter interval, the limit can be exceeded and the bridge goes offline until a later poll succeeds.
+
+After a failed poll, the bridge is polled again after 120 seconds, or after `pollInterval` if that is shorter.
+If Tedee reports that the limit was exceeded, the binding waits at least as long as Tedee requests.
+If Tedee rejects the Personal Access Key, the next poll follows after the normal `pollInterval`.
 
 The Personal Access Key should be treated as a secret and must not be published in repositories, screenshots or logs.
 
@@ -40,10 +48,42 @@ The Personal Access Key should be treated as a secret and must not be published 
 
 #### Configuration
 
-| Parameter      | Type    | Required | Default | Description                             |
-|----------------|---------|---------:|--------:|-----------------------------------------|
-| `deviceId`     | integer | Yes      | —       | Numeric Tedee device ID                 |
-| `pollInterval` | integer | No       | `300`   | Lock status polling interval in seconds |
+| Parameter      | Type    | Required | Default  | Description                                              |
+|----------------|---------|---------:|---------:|----------------------------------------------------------|
+| `deviceId`     | integer | Yes      | —        | Numeric Tedee device ID                                  |
+| `pollInterval` | integer | No       | `300`    | Lock status polling interval in seconds                  |
+| `unlockMode`   | text    | No       | `UNLOCK` | How the lock unlocks when the `lock` channel gets `OFF`  |
+
+The `unlockMode` applies to the `lock` channel only.
+The `action` channel, the Tedee app, the keypad and the button of the lock are not affected.
+
+| `unlockMode`     | Lock is locked                                            | Lock is already unlocked |
+|------------------|-----------------------------------------------------------|--------------------------|
+| `UNLOCK`         | Unlocks, and pulls the spring if auto pull spring is on   | Nothing                  |
+| `UNLOCK_NO_PULL` | Unlocks without pulling the spring                        | Nothing                  |
+| `UNLOCK_OR_PULL` | Unlocks, and pulls the spring if auto pull spring is on   | Pulls the spring         |
+
+In the UI, select the mode as "Unlock Mode" in the configuration of the Lock Thing.
+In a `.things` file, add the parameter to the Lock Thing:
+
+```java
+Thing lock frontdoor "Front Door" [
+    deviceId=123456,
+    unlockMode="UNLOCK_NO_PULL"
+]
+```
+
+With `UNLOCK_OR_PULL`, an `OFF` command to a lock that is already unlocked can open the door, for example when a rule sends `OFF` twice.
+
+### Tedee Keypad
+
+Keypad state is available through the Tedee Cloud API. The keypad is paired
+with a lock; PINs are managed on the lock rather than by sending commands to
+the keypad itself.
+
+| Parameter  | Type    | Required | Default | Description                 |
+|------------|---------|---------:|--------:|-----------------------------|
+| `keypadId` | integer | Yes      | —       | Numeric Tedee keypad ID     |
 
 ## Channels
 
@@ -51,15 +91,15 @@ The Lock Thing exposes the following channels.
 
 ### Lock Control
 
-| Channel ID | Item Type | Read | Command                                    | Description                     |
-|------------|-----------|-----:|--------------------------------------------|---------------------------------|
-| `lock`     | Switch    | Yes  | `ON` / `OFF`                               | Lock or unlock the Tedee lock   |
+| Channel ID | Item Type | Read | Command                                                      | Description                     |
+|------------|-----------|-----:|--------------------------------------------------------------|---------------------------------|
+| `lock`     | Switch    | Yes  | `ON` / `OFF`                                                 | Lock or unlock the Tedee lock   |
 | `action`   | String    | No   | `LOCK`, `UNLOCK`, `UNLOCK_NO_PULL`, `UNLOCK_OR_PULL`, `PULL` | Execute a specific Tedee action |
 
 The `lock` channel is the simple Switch interface:
 
 - `ON` → `LOCK`
-- `OFF` → normal `UNLOCK`
+- `OFF` → the configured `unlockMode`, by default the normal `UNLOCK`
 
 The `action` channel provides explicit actions:
 
@@ -71,6 +111,110 @@ The `action` channel provides explicit actions:
 
 When the Tedee lock has automatic pull spring enabled, normal `UNLOCK` can also perform the pull spring operation.
 `UNLOCK_NO_PULL` unlocks without pulling the spring.
+
+### Keypad State
+
+The Cloud API exposes these read-only keypad channels. The Local Bridge API
+does not expose a separate keypad device endpoint.
+
+| Channel ID         | Item Type | Description                     |
+|--------------------|-----------|---------------------------------|
+| `battery`          | Number    | Keypad battery level in percent |
+| `keypad-connected` | Switch    | Whether the keypad is connected |
+| `connected-lock`   | String    | Name of the paired Tedee lock   |
+
+A keypad is configured below the Cloud Bridge using its numeric Tedee ID:
+
+```java
+Thing keypad frontdoor-keypad "Front Door Keypad" [
+    keypadId=987654
+]
+```
+
+The keypad is paired with a lock in Tedee app or webportal; it can not be configured further in Openhab.
+
+### PIN Management
+
+The Lock Thing provides Thing actions to create, list and delete PINs.
+In the UI, open the Lock Thing and select an entry in its "Actions" section.
+A PIN can be created with or without an access window; in the form with the access window, enter dates such as `2026-01-01T08:00` and daily times such as `08:00`.
+
+| Action                                  | Result                                                                      |
+|-----------------------------------------|-----------------------------------------------------------------------------|
+| `listPins()`                            | ID and name of each PIN, for example `1: Cleaner, 2: Guest`, or `NONE`      |
+| `deletePin(pinId)`                      | `DELETED`; `pinId` is the ID shown by `listPins()`, not the PIN code        |
+| `createPin(...)`                        | `CREATED`; see [PIN Creation](#pin-creation)                                |
+
+PINs are entered on a Tedee Keypad, so pair one with the Lock before managing PINs.
+Without a keypad, PIN requests can fail, for example with `NOT_CONFIGURED` or HTTP status 428.
+
+If an action fails, its result starts with `ERROR:` and gives the reason.
+The binding never reads the codes of existing PINs, so a forgotten PIN has to be deleted and created again.
+A new PIN is visible while it is typed into the form.
+
+The local Tedee Bridge reads about 5 PINs per second from the Lock and handles one request at a time, so listing many PINs takes a while.
+openHAB allows every signed-in user to run Thing actions, not only administrators.
+
+### PIN Creation
+
+PINs are created on a Lock Thing with the `createPin` Thing action, through either the Cloud API or the Local Bridge API.
+The PIN is passed directly to the binding, so it is not sent as an Item command and does not appear on the event bus or in the event log (`events.log`).
+
+The action is available in two forms for rules:
+
+| Action                                                                                      | Description                                            |
+|---------------------------------------------------------------------------------------------|--------------------------------------------------------|
+| `createPin(pin, alias)`                                                                     | Creates a PIN that is valid at any time                |
+| `createPin(pin, alias, startDate, endDate, dayStartTime, dayEndTime, weekdays)`             | Creates a PIN that is only valid in an access window   |
+
+All parameters are strings.
+The access window parameters are optional; pass `null` or an empty string for no limit:
+
+| Parameter                      | Format                                                                                                    |
+|--------------------------------|-----------------------------------------------------------------------------------------------------------|
+| `startDate`, `endDate`         | ISO-8601 date-time, for example `2026-01-01T08:00` or `2026-01-01T08:00:00+01:00`                         |
+| `dayStartTime`, `dayEndTime`   | time of day, for example `08:00` or `18:30:00`                                                            |
+| `weekdays`                     | comma-separated day numbers from `1` (Monday) to `7` (Sunday), for example `1,2,5`                        |
+
+A date without offset, such as `2026-01-01T08:00`, is interpreted in the time zone configured in openHAB's regional settings.
+The daily times are applied by the Lock in its own time zone and are sent unchanged.
+`endDate` must be after `startDate`.
+The same format is used for both APIs; the binding converts the values for the API of the Lock's bridge.
+
+The request is checked against the rules of the API used by the Lock's bridge before it is sent:
+
+| Parameter                      | Local Bridge API                                            | Cloud API                                                                   |
+|--------------------------------|-------------------------------------------------------------|-----------------------------------------------------------------------------|
+| `pin`                          | 5 to 8 digits                                               | 5 to 8 digits, at least 3 different digits, no ascending or descending run  |
+| `alias`                        | optional, at most 32 bytes                                  | required                                                                    |
+| `startDate`, `endDate`         | between 1970 and 2038                                       | any date                                                                    |
+| `dayStartTime`, `dayEndTime`   | not `00:00`; `dayEndTime` must not be before `dayStartTime` | no further restriction                                                      |
+
+The local Bridge API treats a daily time of `00:00` as no limit, so the binding rejects it for local bridges.
+Omit the time if you do not need that limit, or use `00:00:01` as the start or `23:59:59` as the end.
+
+The action waits for the Tedee API and returns `CREATED`, or an error with the reason, for example `ERROR: invalid PIN request: an alias is required by the Tedee Cloud API`.
+The same result is published on the read-only `pin-result` channel; neither contains the PIN.
+
+Example in a Rules DSL rule:
+
+```java
+val tedee = getActions("tedee", "tedee:lock:home:frontdoor")
+val result = tedee.createPin("827364", "Cleaner", "2026-01-01T00:00", "2026-06-30T23:59", "08:00", "18:00", "1,2,3,4,5")
+logInfo("tedee", "PIN creation: " + result)
+```
+
+Example in a JavaScript rule:
+
+```javascript
+const tedee = actions.thingActions("tedee", "tedee:lock:home:frontdoor");
+const result = tedee.createPin("827364", "Cleaner");
+```
+
+In the rule editor of the UI, the actions are available as Thing actions of the Lock.
+
+A PIN written into a rule, a script or the action input of a UI rule is stored in plaintext in that rule.
+Restrict access to the rule files and the openHAB configuration accordingly, or pass the PIN in from another source instead of writing it into the rule.
 
 ### Lock State
 
@@ -144,8 +288,6 @@ The Lock Thing exposes these properties:
 
 ## Text `.things` Configuration
 
-The Things can be defined in a `.things` file.
-
 ### Local Tedee Bridge
 
 ```java
@@ -155,9 +297,10 @@ Bridge tedee:local-bridge:home "Tedee Bridge" [
     apiToken="YOUR_API_TOKEN",
     pollInterval=300
 ] {
-    Thing lock:lockname "lock label" [
+    Thing lock lockname "lock label" [
         deviceId=XXX,
-        pollInterval=300
+        pollInterval=300,
+        unlockMode="UNLOCK"
     ]
 }
 ```
@@ -169,12 +312,15 @@ Bridge tedee:cloud-bridge:cloud "Tedee Cloud" [
     personalAccessKey="YOUR_PERSONAL_ACCESS_KEY",
     pollInterval=300
 ] {
-    Thing lock:lockname "Lock label" [
+    Thing lock lockname "Lock label" [
         deviceId=XXXX,
-        pollInterval=300
+        pollInterval=300,
+        unlockMode="UNLOCK"
     ]
 }
 ```
+
+The `unlockMode` can be omitted; see [Tedee Lock](#tedee-lock) for its values.
 
 ## Items
 
@@ -309,6 +455,9 @@ openhab:send Tedee_Action REFRESH
 A refresh triggers a complete lock refresh rather than updating only the requested channel.
 The API response contains multiple values, so all lock channels and properties are updated together.
 
+Refreshing a keypad channel updates all keypads of the Tedee Cloud Bridge with a single request.
+The name of the connected lock comes from the last successful poll of the bridge, because Tedee limits how often the lock list may be requested.
+
 The default lock polling interval is currently 300 seconds.
 
 ## Local Webhooks
@@ -331,8 +480,7 @@ The Tedee Bridge can POST status events to this endpoint.
   "method": "POST",
   "headers": [
     {
-      "header_name": "X-Tedee-Webhook-Secret",
-      "header_value": "generated by the binding"
+      "X-Tedee-Webhook-Secret": "generated by the binding"
     }
   ]
 }
@@ -441,7 +589,7 @@ Bridge tedee:local-bridge:home "Tedee Bridge" [
     apiToken="YOUR_API_TOKEN",
     pollInterval=300
 ] {
-    Thing lock:lockname "Lock label" [
+    Thing lock lockname "Lock label" [
         deviceId=XXXXXX,
         pollInterval=300
     ]
@@ -451,7 +599,7 @@ Bridge tedee:cloud-bridge:cloud "Tedee Cloud" [
     personalAccessKey="YOUR_PERSONAL_ACCESS_KEY",
     pollInterval=300
 ] {
-    Thing lock:lockname "Lock label" [
+    Thing lock lockname "Lock label" [
         deviceId=XXXXXX,
         pollInterval=300
     ]
@@ -491,9 +639,10 @@ Bridge tedee:local-bridge:home "Tedee Bridge" [
     apiToken="YOUR_API_TOKEN",
     pollInterval=300
 ] {
-    Thing lock:frontdoor "Front Door" [
+    Thing lock frontdoor "Front Door" [
         deviceId=123456,
-        pollInterval=300
+        pollInterval=300,
+        unlockMode="UNLOCK_NO_PULL"
     ]
 }
 
@@ -501,9 +650,13 @@ Bridge tedee:cloud-bridge:account "Tedee Cloud" [
     personalAccessKey="YOUR_PERSONAL_ACCESS_KEY",
     pollInterval=300
 ] {
-    Thing lock:frontdoor-cloud "Front Door (Cloud)" [
+    Thing lock frontdoor-cloud "Front Door (Cloud)" [
         deviceId=123456,
         pollInterval=300
+    ]
+
+    Thing keypad frontdoor-keypad "Front Door Keypad" [
+        keypadId=987654
     ]
 }
 ```
@@ -525,8 +678,12 @@ Switch TedeeFrontDoorConnected "Front Door Connected" (gTedee) {channel="tedee:l
 String TedeeFrontDoorAction "Front Door Action [%s]" (gTedee) {channel="tedee:lock:home:frontdoor:action"}
 Switch TedeeFrontDoorAutoLockEnabled "Front Door Auto-Lock" (gTedee) {channel="tedee:lock:home:frontdoor:auto-lock-enabled"}
 Number TedeeFrontDoorAutoLockDelay "Front Door Auto-Lock Delay [%d s]" (gTedee) {channel="tedee:lock:home:frontdoor:auto-lock-delay"}
+String TedeeFrontDoorPinResult "Front Door PIN Result [%s]" (gTedee) {channel="tedee:lock:home:frontdoor:pin-result"}
 Switch TedeeCloudFrontDoorLock "Front Door Lock (Cloud)" {channel="tedee:lock:account:frontdoor-cloud:lock"}
 String TedeeCloudFrontDoorState "Front Door State (Cloud) [%s]" {channel="tedee:lock:account:frontdoor-cloud:state"}
+Number TedeeFrontDoorKeypadBattery "Front Door Keypad Battery [%d %%]" {channel="tedee:keypad:account:frontdoor-keypad:battery"}
+Switch TedeeFrontDoorKeypadConnected "Front Door Keypad Connected" {channel="tedee:keypad:account:frontdoor-keypad:keypad-connected"}
+String TedeeFrontDoorKeypadLock "Front Door Keypad Lock [%s]" {channel="tedee:keypad:account:frontdoor-keypad:connected-lock"}
 ```
 
 The `lock` channel accepts `ON` and `OFF` commands. Use the `action` channel to send the string commands `LOCK`, `UNLOCK`, `UNLOCK_NO_PULL`, `UNLOCK_OR_PULL`, or `PULL`.
@@ -552,10 +709,14 @@ sitemap tedee label="Tedee Locks" {
         Text item=TedeeFrontDoorConnected label="Connected"
         Text item=TedeeFrontDoorAutoLockEnabled label="Auto-lock enabled"
         Text item=TedeeFrontDoorAutoLockDelay label="Auto-lock delay"
+        Text item=TedeeFrontDoorPinResult label="PIN result"
     }
     Frame label="Front Door (Cloud)" {
         Switch item=TedeeCloudFrontDoorLock label="Lock"
         Text item=TedeeCloudFrontDoorState label="Lock state"
+        Default item=TedeeFrontDoorKeypadBattery label="Keypad battery"
+        Text item=TedeeFrontDoorKeypadConnected label="Keypad connected"
+        Text item=TedeeFrontDoorKeypadLock label="Keypad lock"
     }
 }
 ```

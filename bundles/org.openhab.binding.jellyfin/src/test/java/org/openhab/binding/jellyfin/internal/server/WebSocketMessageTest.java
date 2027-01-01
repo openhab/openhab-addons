@@ -25,7 +25,7 @@ import org.openhab.binding.jellyfin.internal.gen.current.model.SessionInfoDto;
 import org.openhab.binding.jellyfin.internal.gen.current.model.SessionMessageType;
 import org.openhab.binding.jellyfin.internal.gen.current.model.SessionsMessage;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Unit tests for WebSocket message parsing and deserialization.
@@ -37,6 +37,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * - Message type discrimination works for polymorphic messages
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Migrate WebSocket tests to Jackson 3
  */
 public class WebSocketMessageTest {
 

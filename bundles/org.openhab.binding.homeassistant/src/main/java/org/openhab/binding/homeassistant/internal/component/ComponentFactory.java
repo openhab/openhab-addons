@@ -144,6 +144,8 @@ public class ComponentFactory {
                 return new Humidifier(componentContext);
             case "image":
                 return new Image(componentContext);
+            case "infrared":
+                return new Infrared(componentContext);
             case "light":
                 return Light.create(componentContext);
             case "lock":

@@ -20,6 +20,7 @@ import java.security.SecureRandom;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -29,7 +30,9 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.http.HttpStatus;
 import org.openhab.binding.tedee.internal.api.TedeeApi;
 import org.openhab.binding.tedee.internal.api.TedeeApiException;
+import org.openhab.binding.tedee.internal.api.TedeeClient;
 import org.openhab.binding.tedee.internal.api.TedeeLock;
+import org.openhab.binding.tedee.internal.api.TedeePin;
 import org.openhab.binding.tedee.internal.configuration.TedeeBridgeConfiguration;
 import org.openhab.binding.tedee.internal.discovery.TedeeDiscoveryService;
 import org.openhab.core.net.HttpServiceUtil;
@@ -58,6 +61,7 @@ import com.google.gson.JsonParser;
  * monitoring, webhook registration, and access to lock operations for child Things.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - PIN creation support
  */
 @NonNullByDefault
 public class TedeeBridgeHandler extends BaseBridgeHandler implements TedeeTransportProvider {
@@ -123,11 +127,6 @@ public class TedeeBridgeHandler extends BaseBridgeHandler implements TedeeTransp
                 TimeUnit.SECONDS);
     }
 
-    private synchronized void runInitialChecks() {
-        runHealthCheck();
-        runCallbackCheck();
-    }
-
     private synchronized void runHealthCheck() {
         try {
             check();
@@ -154,6 +153,17 @@ public class TedeeBridgeHandler extends BaseBridgeHandler implements TedeeTransp
     public boolean ready() {
         TedeeApi currentApi = api;
         return !disposed && currentApi != null && getThing().getStatus() == ThingStatus.ONLINE;
+    }
+
+    @Override
+    public @Nullable TedeeClient session() {
+        TedeeApi currentApi = api;
+        return !disposed && currentApi != null && getThing().getStatus() == ThingStatus.ONLINE ? currentApi : null;
+    }
+
+    @Override
+    public boolean isCurrentSession(TedeeClient session) {
+        return !disposed && Objects.equals(api, session);
     }
 
     private TedeeApi apiOrThrow() {
@@ -242,6 +252,21 @@ public class TedeeBridgeHandler extends BaseBridgeHandler implements TedeeTransp
     @Override
     public void unlockOrPull(int id) throws TedeeApiException {
         apiOrThrow().unlockOrPull(id);
+    }
+
+    @Override
+    public void createPin(int id, JsonObject pin) throws TedeeApiException {
+        apiOrThrow().createPin(id, pin);
+    }
+
+    @Override
+    public List<TedeePin> getPins(int id) throws TedeeApiException {
+        return apiOrThrow().getPins(id);
+    }
+
+    @Override
+    public void deletePin(int id, int pinId) throws TedeeApiException {
+        apiOrThrow().deletePin(id, pinId);
     }
 
     private void check() {

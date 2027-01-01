@@ -12,10 +12,13 @@
  */
 package org.openhab.binding.mielecloud.internal.webservice;
 
+import java.util.function.Predicate;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.mielecloud.internal.webservice.api.json.ProcessAction;
 import org.openhab.binding.mielecloud.internal.webservice.exception.AuthorizationFailedException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserviceException;
+import org.openhab.binding.mielecloud.internal.webservice.exception.RequestBudgetExhaustedException;
 import org.openhab.binding.mielecloud.internal.webservice.exception.TooManyRequestsException;
 
 /**
@@ -56,6 +59,18 @@ public interface MieleWebservice extends AutoCloseable {
     void fetchActions(String deviceId);
 
     /**
+     * Sets the policy that decides per device where its actions come from. If the policy returns {@code true} for a
+     * device, the actions announced via SSE are not published for it and its actions are fetched from the REST endpoint
+     * (see
+     * {@link #fetchActions(String)}) a moment after each state change of the device and when it is seen for the first
+     * time, which costs a request from the budget. A fetch that is refused by the budget or fails for a passing
+     * reason is tried again, a few times. Otherwise the payload of the announcement is used directly.
+     *
+     * @param policy Takes a device ID and returns whether to fetch the actions of that device.
+     */
+    void setFetchActionsPolicy(Predicate<String> policy);
+
+    /**
      * Performs a PUT operation with the given {@code processAction}.
      *
      * @param deviceId ID of the device to trigger the action for.
@@ -63,6 +78,7 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
+     * @throws RequestBudgetExhaustedException if the request budget does not allow the request yet.
      */
     void putProcessAction(String deviceId, ProcessAction processAction);
 
@@ -74,6 +90,7 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
+     * @throws RequestBudgetExhaustedException if the request budget does not allow the request yet.
      */
     void putLight(String deviceId, boolean enabled);
 
@@ -85,6 +102,7 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
+     * @throws RequestBudgetExhaustedException if the request budget does not allow the request yet.
      */
     void putPowerState(String deviceId, boolean enabled);
 
@@ -96,6 +114,7 @@ public interface MieleWebservice extends AutoCloseable {
      * @throws MieleWebserviceException if an error occurs during webservice requests or content parsing.
      * @throws AuthorizationFailedException if the authorization against the webservice failed.
      * @throws TooManyRequestsException if too many requests have been made against the webservice recently.
+     * @throws RequestBudgetExhaustedException if the request budget does not allow the request yet.
      */
     void putProgram(String deviceId, long programId);
 

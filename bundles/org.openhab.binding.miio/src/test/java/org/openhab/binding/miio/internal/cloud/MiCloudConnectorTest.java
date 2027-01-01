@@ -16,10 +16,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.net.ConnectException;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.Request;
@@ -29,6 +32,8 @@ import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -51,6 +56,7 @@ public class MiCloudConnectorTest {
     private @Mock @NonNullByDefault({}) HttpClient httpClient;
     private @Mock @NonNullByDefault({}) CloudLoginListener listener;
     private @Mock @NonNullByDefault({}) Response response;
+    private @Mock @NonNullByDefault({}) ContentResponse contentResponse;
 
     private @NonNullByDefault({}) Request request;
     private @NonNullByDefault({}) MiCloudConnector connector;
@@ -107,6 +113,59 @@ public class MiCloudConnectorTest {
         when(request.send()).thenThrow(new ExecutionException(new HttpResponseException("Server error", response)));
 
         assertThrows(MiCloudException.class, () -> connector.request(URL, PARAMS));
+
+        assertEquals("servicetoken", connector.getServiceToken());
+        verify(listener, never()).onStatusUpdated(any(), anyString());
+    }
+
+    @Test
+    public void repeatedNetworkFailuresKeepTokenAndRequestsRecover() throws Exception {
+        when(request.send()).thenThrow(new ExecutionException(new ConnectException("Connection refused")));
+        for (int i = 0; i < 15; i++) {
+            assertThrows(MiCloudException.class, () -> connector.request(URL, PARAMS));
+            connector.getHomeList("de");
+            connector.getDevices("de");
+        }
+        request = mock(Request.class, RETURNS_SELF);
+        when(httpClient.newRequest(anyString())).thenReturn(request);
+        when(request.send()).thenThrow(new TimeoutException("Total timeout elapsed"));
+        for (int i = 0; i < 15; i++) {
+            assertThrows(MiCloudException.class, () -> connector.request(URL, PARAMS));
+        }
+
+        request = mock(Request.class, RETURNS_SELF);
+        when(httpClient.newRequest(anyString())).thenReturn(request);
+        when(contentResponse.getStatus()).thenReturn(HttpStatus.OK_200);
+        when(contentResponse.getContentAsString()).thenReturn("{}");
+        when(request.send()).thenReturn(contentResponse);
+
+        assertEquals("{}", connector.request(URL, PARAMS));
+        assertEquals("servicetoken", connector.getServiceToken());
+        verify(listener, never()).onStatusUpdated(any(), anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { HttpStatus.UNAUTHORIZED_401, HttpStatus.FORBIDDEN_403 })
+    public void returnedAuthenticationErrorClearsToken(int status) throws Exception {
+        when(contentResponse.getStatus()).thenReturn(status);
+        when(contentResponse.getContentAsString()).thenReturn("");
+        when(request.send()).thenReturn(contentResponse);
+
+        assertThrows(MiCloudException.class, () -> connector.request(URL, PARAMS));
+
+        assertEquals("", connector.getServiceToken());
+        verify(listener, times(1)).onStatusUpdated(eq(CloudLoginState.ACCESS_DENIED), anyString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { HttpStatus.BAD_REQUEST_400, HttpStatus.NOT_FOUND_404, HttpStatus.REQUEST_TIMEOUT_408,
+            HttpStatus.TOO_MANY_REQUESTS_429 })
+    public void otherClientErrorKeepsToken(int status) throws Exception {
+        when(contentResponse.getStatus()).thenReturn(status);
+        when(contentResponse.getContentAsString()).thenReturn("");
+        when(request.send()).thenReturn(contentResponse);
+
+        connector.request(URL, PARAMS);
 
         assertEquals("servicetoken", connector.getServiceToken());
         verify(listener, never()).onStatusUpdated(any(), anyString());

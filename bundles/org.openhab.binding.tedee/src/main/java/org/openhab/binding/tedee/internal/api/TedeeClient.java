@@ -17,11 +17,14 @@ import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
+import com.google.gson.JsonObject;
+
 /**
  * Provides operations for retrieving information about Tedee locks and
  * controlling their state.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - PIN creation support
  */
 @NonNullByDefault
 public interface TedeeClient {
@@ -84,4 +87,31 @@ public interface TedeeClient {
      * @throws TedeeApiException if the command fails
      */
     void unlockOrPull(int id) throws TedeeApiException;
+
+    /**
+     * Creates a PIN on the specified lock.
+     *
+     * @param id the lock identifier
+     * @param pin the API request body
+     * @throws TedeeApiException if the request fails
+     */
+    void createPin(int id, JsonObject pin) throws TedeeApiException;
+
+    /**
+     * Retrieves the IDs and names of the PINs on the specified lock.
+     *
+     * @param id the lock identifier
+     * @return the PINs, without their codes
+     * @throws TedeeApiException if the request fails or the response is invalid
+     */
+    List<TedeePin> getPins(int id) throws TedeeApiException;
+
+    /**
+     * Deletes a PIN from the specified lock.
+     *
+     * @param id the lock identifier
+     * @param pinId the PIN identifier
+     * @throws TedeeApiException if the request fails
+     */
+    void deletePin(int id, int pinId) throws TedeeApiException;
 }

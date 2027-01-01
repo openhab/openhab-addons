@@ -224,18 +224,22 @@ public class Shelly2RpcSocket implements Callback {
             this.deviceSocketAddr = socketAddr = (InetSocketAddress) session.getRemoteSocketAddress();
         }
 
-        // It's a bit wasteful to retrieve the ThingInterface even if we already have a handler, but we can't call
-        // thingTable.getThing() while holding a lock safely, which is why it's done "in case it's needed" before
-        // the lock is acquired.
-        ShellyThingInterface thing;
-        try {
-            thing = thingTable.getThing(socketAddr);
-            thingName = thing.getThingName();
-        } catch (IllegalArgumentException e) { // unknown thing
-            logger.debug("{}: Inbound connection request from {}, but unknown/disabled thing - {}, closing socket",
-                    thingName, socketAddr, e.getMessage());
-            session.close(StatusCode.SHUTDOWN, "Thing not active", Callback.NOOP);
-            return;
+        boolean hasHandler;
+        synchronized (this) {
+            hasHandler = websocketHandler != null;
+        }
+        // Only an inbound socket has no handler yet. thingTable.getThing() can't safely be called while holding a lock.
+        ShellyThingInterface thing = null;
+        if (!hasHandler) {
+            try {
+                thing = thingTable.getThing(socketAddr);
+                thingName = thing.getThingName();
+            } catch (IllegalArgumentException e) { // unknown thing
+                logger.debug("{}: Inbound connection request from {}, but unknown/disabled thing - {}, closing socket",
+                        thingName, socketAddr, e.getMessage());
+                session.close(StatusCode.SHUTDOWN, "Thing not active", Callback.NOOP);
+                return;
+            }
         }
 
         @Nullable
@@ -245,7 +249,8 @@ public class Shelly2RpcSocket implements Callback {
         synchronized (this) {
             replaced = isReplacedAttempt(attemptId);
             handler = disposed || replaced ? null : websocketHandler;
-            if (handler == null && !disposed && !replaced && thing.getApi() instanceof Shelly2ApiRpc api) {
+            if (handler == null && !disposed && !replaced && thing != null
+                    && thing.getApi() instanceof Shelly2ApiRpc api) {
                 handler = api.getRpcHandler();
                 websocketHandler = handler;
             }

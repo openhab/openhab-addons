@@ -79,6 +79,13 @@ public class DeviceStateDispatcher {
     }
 
     /**
+     * Gets whether a state of the device identified by the given device identifier is cached.
+     */
+    public boolean isKnown(String deviceIdentifier) {
+        return cache.getDevice(deviceIdentifier).isPresent();
+    }
+
+    /**
      * Dispatches the cached state of the device identified by the given device identifier.
      */
     public void dispatchDeviceState(String deviceIdentifier) {

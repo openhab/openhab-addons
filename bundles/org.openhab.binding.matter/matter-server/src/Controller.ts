@@ -1,4 +1,5 @@
 import { Logger } from "@matter/general";
+import { StatusResponseError } from "@matter/types";
 import { WebSocketSession } from "./app";
 import { MessageType, Request } from "./MessageTypes";
 import { printError } from "./util/error";
@@ -71,7 +72,15 @@ export abstract class Controller {
         } catch (error) {
             if (error instanceof Error) {
                 printError(logger, error, functionName);
-                this.ws.sendResponse(MessageType.ResultError, id, undefined, error.message, errorIdOf(error));
+                const clusterCode = error instanceof StatusResponseError ? error.clusterCode : undefined;
+                this.ws.sendResponse(
+                    MessageType.ResultError,
+                    id,
+                    undefined,
+                    error.message,
+                    errorIdOf(error),
+                    clusterCode,
+                );
             } else {
                 logger.error(`Unexpected error executing function ${functionName}: ${error}`);
                 this.ws.sendResponse(MessageType.ResultError, id, undefined, String(error));

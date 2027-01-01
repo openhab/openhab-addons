@@ -26,8 +26,8 @@ import org.openhab.binding.jellyfin.internal.util.session.SessionManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * WebSocket message handler that processes Jellyfin Sessions messages.
@@ -39,6 +39,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * - Throw on parse failure to surface upstream (task handles lifecycle)
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Migrate WebSocket JSON access to Jackson 3
  */
 @NonNullByDefault
 public class SessionsMessageHandler implements WebSocketMessageHandler {
@@ -74,7 +75,7 @@ public class SessionsMessageHandler implements WebSocketMessageHandler {
         try {
             JsonNode node = objectMapper.readTree(message);
             JsonNode typeNode = node.get("MessageType");
-            String type = typeNode != null ? typeNode.asText() : null;
+            String type = typeNode != null ? typeNode.asString() : null;
 
             if (!SessionMessageType.SESSIONS.toString().equals(type)) {
                 logger.trace("Ignoring non-session WebSocket message: {}", type);

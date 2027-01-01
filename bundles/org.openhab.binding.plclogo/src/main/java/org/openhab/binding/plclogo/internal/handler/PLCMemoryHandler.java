@@ -303,6 +303,7 @@ public class PLCMemoryHandler extends PLCCommonHandler {
             final var text = isDigital ? "Digital" : "Analog";
 
             final var tBuilder = editThing();
+            tBuilder.withoutChannels(thing.getChannels());
 
             var label = thing.getLabel();
             if (label == null) {

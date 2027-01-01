@@ -57,6 +57,20 @@ Once a Miele account is paired, all supported appliances are automatically disco
 They can then be paired with your favorite management UI.
 As an alternative, the binding configuration UI provides a things-file template per paired account that can be used to pair the appliances.
 
+## Binding Configuration
+
+The Miele cloud limits how many requests it accepts.
+It answers requests above its limit with HTTP 503 and publishes neither the limit nor a `Retry-After` hint.
+Its documentation says the limit applies per IP address.
+The binding therefore keeps to a budget of REST requests that all accounts share, and does not retry at once after an HTTP 503: it pauses all REST requests for one minute, and each further 503 doubles the pause up to ten minutes.
+A command (for example switching on a light) waits up to 30 seconds for a free slot before it fails with a rate limit status.
+Fetching actions (see [Fetching Actions](#fetching-actions)) never takes the last free slot, so that a command finds one. With `requestsPerMinute=1` there is no slot to keep free, and a command can fail because a fetch took it.
+The budget covers REST requests only, not the connection that delivers the events (SSE).
+
+| Name              | Type     | Description                                                                                                                                                                                                                |
+| ----------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| requestsPerMinute | optional | Maximum number of REST requests per minute that the binding sends to the Miele cloud, shared by all accounts. Default is `5`, the number the cloud was observed to accept. Raise it only if you know your limit is higher. |
+
 ## Thing Configuration
 
 A Miele cloud account needs to be configured to get access to your appliances.
@@ -86,9 +100,29 @@ This can be used as a starting point for a custom things-file.
 
 All Miele cloud appliance things have the following parameters:
 
-| Name             | Type      | Description                                                                                                                              |
-| ---------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| deviceIdentifier | required  | Technical device identifier uniquely identifying the Miele appliance. Use the discovery result or the things-file template to obtain it. |
+| Name             | Type     | Description                                                                                                                                                                                                        |
+| ---------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| deviceIdentifier | required | Technical device identifier uniquely identifying the Miele appliance. Use the discovery result or the things-file template to obtain it.                                                                           |
+| fetchActions     | optional | Fetch the actions of this appliance from the Miele cloud after each state change of the appliance, instead of using the announcements of the cloud. Default is `true`. See [Fetching Actions](#fetching-actions).  |
+
+### Fetching Actions
+
+The remote control channels (for example `remote_control_can_be_started`) show what the Miele cloud announces an appliance can do right now.
+After a state change the cloud sometimes keeps announcing the old actions for a minute or more, until the next announcement arrives (see [issue #12500](https://github.com/openhab/openhab-addons/issues/12500)).
+With `fetchActions=true`, the default, the binding does not publish the announcements for that appliance.
+Instead it asks the cloud for the actions two seconds after each state change of the appliance and when it first sees the appliance or its thing is enabled again. It asks once more 60 s after a state change, and whenever the announced actions change and disagree with the answer.
+Changes that only tick while an appliance works or waits to start, such as the temperature, the remaining time or the countdown to a delayed start, do not count as a state change.
+Each fetch is one request from the budget described under [Binding Configuration](#binding-configuration), which keeps the last slot free for commands if it has more than one.
+If the budget is used up, or the request fails for a passing reason (a timeout, a connection error, an unreadable answer, HTTP 500 or 503), the fetch is tried again as soon as the budget allows it, with at most three requests in all. A refusal by the budget does not count. If all of them fail, the actions are fetched once more 60 s later.
+After an HTTP 429 the fetch is tried only once more, a minute later or when the answer's `Retry-After` hint allows it, whichever is later.
+Set `fetchActions=false` for an appliance whose remote control channels you do not rely on.
+The binding then uses the announcements as they are and sends no request for it, which leaves more of the budget to the others.
+
+```java
+Bridge mielecloud:account:home [ email="me@openhab.org" ] {
+    Thing oven Oven "Oven" [ deviceIdentifier="000123456789", fetchActions=false ]
+}
+```
 
 ## Channels
 

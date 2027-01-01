@@ -177,7 +177,7 @@ public class Connection {
     private final Map<Integer, TextWrapper> textToSpeeches = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<Integer, TextWrapper> textCommands = Collections.synchronizedMap(new LinkedHashMap<>());
 
-    private final Map<Integer, Volume> volumes = Collections.synchronizedMap(new LinkedHashMap<>());
+    private final Map<String, Volume> volumes = Collections.synchronizedMap(new LinkedHashMap<>());
     private final Map<String, LinkedBlockingQueue<QueueObject>> devices = Collections
             .synchronizedMap(new LinkedHashMap<>());
     private final AtomicLong loginGeneration = new AtomicLong();
@@ -726,6 +726,28 @@ public class Connection {
         smartHomeEndpointIdByEntityId = Map.copyOf(endpointIdByEntityId);
     }
 
+    /** Makes Amazon query the devices, because it answers state requests from a cache that can be days old. */
+    public void requestDeviceQuery(Set<SmartHomeBaseDevice> devices) {
+        List<String> endpointIds = List.copyOf(graphQlEndpointsOf(devices).keySet());
+        for (int from = 0; from < endpointIds.size(); from += GraphQlSmartHome.DEVICE_QUERIES_PER_REQUEST) {
+            List<String> batch = endpointIds.subList(from,
+                    Math.min(endpointIds.size(), from + GraphQlSmartHome.DEVICE_QUERIES_PER_REQUEST));
+            requestBuilder.post(getAlexaServer() + GraphQlSmartHome.PATH)
+                    .withContent(GraphQlSmartHome.deviceQueryRequest(batch)).retry(false).send(JsonObject.class)
+                    .whenComplete((response, e) -> logDeviceQuery(batch.size(), response, e));
+        }
+    }
+
+    private void logDeviceQuery(int devices, @Nullable JsonObject response, @Nullable Throwable e) {
+        if (response == null) {
+            logger.debug("Querying {} devices failed", devices, e);
+        } else if (GraphQlSmartHome.isDeviceQueryAccepted(response)) {
+            logger.debug("Amazon queries {} devices", devices);
+        } else {
+            logger.debug("Amazon refused to query {} devices", devices);
+        }
+    }
+
     public Map<String, JsonArray> getSmartHomeDeviceStatesJson(Set<SmartHomeBaseDevice> devices)
             throws ConnectionException {
         Map<String, String> applianceIdByEndpointId = graphQlEndpointsOf(devices);
@@ -1259,9 +1281,7 @@ public class Connection {
         Lock lock = Objects.requireNonNull(locks.computeIfAbsent(TimerType.VOLUME, k -> new ReentrantLock()));
         lock.lock();
         try {
-            Volume volume = Objects.requireNonNull(volumes.computeIfAbsent(vol, k -> new Volume()));
-            volume.devices.add(device);
-            volume.volumes.add(vol);
+            volumes.put(device.serialNumber, new Volume(device, vol));
             // schedule a TTS only if it has not been scheduled before
             timers.computeIfAbsent(TimerType.VOLUME,
                     k -> scheduler.schedule(this::sendVolume, 500, TimeUnit.MILLISECONDS));
@@ -1275,23 +1295,35 @@ public class Connection {
         Lock lock = Objects.requireNonNull(locks.computeIfAbsent(TimerType.VOLUME, k -> new ReentrantLock()));
         lock.lock();
         try {
-            Iterator<Volume> iterator = volumes.values().iterator();
-            while (iterator.hasNext()) {
-                Volume volume = iterator.next();
-                try {
-                    List<DeviceTO> devices = volume.devices;
-                    if (!devices.isEmpty()) {
-                        executeSequenceCommandWithVolume(devices, null, Map.of(), volume.volumes, List.of());
-                    }
-                } catch (Exception e) {
-                    logger.warn("send volume fails with unexpected error", e);
-                }
-                iterator.remove();
+            // a shared request starts once one of its devices is free, so only devices with the same queue share one
+            synchronized (devices) {
+                volumes.values().stream().collect(Collectors.groupingBy(volume -> queuedSequenceNodes(volume.device())))
+                        .values().forEach(this::executeVolumes);
             }
         } finally {
+            volumes.clear();
             // the timer is done anyway immediately after we unlock
             timers.remove(TimerType.VOLUME);
             lock.unlock();
+        }
+    }
+
+    private List<QueueObject> queuedSequenceNodes(DeviceTO device) {
+        LinkedBlockingQueue<QueueObject> queueObjects = devices.get(device.serialNumber);
+        return queueObjects == null ? List.of() : List.copyOf(queueObjects);
+    }
+
+    private void executeVolumes(List<Volume> volumes) {
+        List<DeviceTO> devices = new ArrayList<>();
+        List<@Nullable Integer> levels = new ArrayList<>();
+        for (Volume volume : volumes) {
+            devices.add(volume.device());
+            levels.add(volume.level());
+        }
+        try {
+            executeSequenceCommandWithVolume(devices, null, Map.of(), levels, List.of());
+        } catch (Exception e) {
+            logger.warn("send volume fails with unexpected error", e);
         }
     }
 
@@ -1376,9 +1408,11 @@ public class Connection {
         queueObject.generation = generation;
         queueObject.deviceSerialNumbers = serialNumbers;
         queueObject.nodeToExecute = nodeToExecute;
-        for (String serialNumber : serialNumbers) {
-            Objects.requireNonNull(this.devices.computeIfAbsent(serialNumber, k -> new LinkedBlockingQueue<>()))
-                    .offer(queueObject);
+        synchronized (devices) {
+            for (String serialNumber : serialNumbers) {
+                Objects.requireNonNull(devices.computeIfAbsent(serialNumber, k -> new LinkedBlockingQueue<>()))
+                        .offer(queueObject);
+            }
         }
         logger.debug("Added {} device(s) {} to queue", queueObject.hashCode(), serialNumbers);
     }
@@ -1806,9 +1840,7 @@ public class Connection {
         }
     }
 
-    private static class Volume {
-        public List<DeviceTO> devices = new ArrayList<>();
-        public List<@Nullable Integer> volumes = new ArrayList<>();
+    private record Volume(DeviceTO device, int level) {
     }
 
     private static class QueueObject {

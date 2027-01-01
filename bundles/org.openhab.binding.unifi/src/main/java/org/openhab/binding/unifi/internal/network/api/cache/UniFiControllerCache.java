@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.unifi.internal.network.api.cache.UniFiCache.Prefix;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiClient;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiDevice;
 import org.openhab.binding.unifi.internal.network.api.dto.UniFiNetwork;
@@ -180,6 +181,20 @@ public class UniFiControllerCache {
 
     public void putClients(final UniFiClient @Nullable [] clients) {
         clientsCache.putAll(clients);
+    }
+
+    /**
+     * Keeps the last known IP address of clients that are now returned without one. The controller does not always
+     * return the IP address of a disconnected client, so a client configured by its IP address is only found in the
+     * insights by the id that was known for the address while the client was connected. An address is not kept when
+     * its client has another one now, or when another client has taken it over.
+     * <p>
+     * Must be called after the clients of the refresh are put.
+     *
+     * @param previous cache of the previous refresh
+     */
+    public void keepClientIpAddressesOf(final UniFiControllerCache previous) {
+        clientsCache.keepIdsOf(previous.clientsCache, Prefix.IP);
     }
 
     public Collection<UniFiClient> getClients() {

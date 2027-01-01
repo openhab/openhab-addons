@@ -97,6 +97,30 @@ public class JSONSchemaLightTests extends AbstractComponentTests {
     }
 
     @Test
+    public void testHs() throws InterruptedException {
+        var component = (Light<?>) discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
+                {
+                  "name": "light",
+                  "schema": "json",
+                  "state_topic": "zigbee2mqtt/light/state",
+                  "command_topic": "zigbee2mqtt/light/set/state",
+                  "brightness": true,
+                  "supported_color_modes": ["hs"]
+                }
+                """);
+
+        linkAllChannels(component);
+
+        publishMessage("zigbee2mqtt/light/state",
+                "{ \"state\": \"ON\", \"brightness\": 255, \"color_mode\": \"hs\", \"color\": {\"h\": 24, \"s\": 50 } }");
+        assertState(component, Light.COLOR_CHANNEL_ID, new HSBType("24,50,100"));
+
+        sendCommand(component, Light.COLOR_CHANNEL_ID, new HSBType("24,50,100"));
+        assertPublished("zigbee2mqtt/light/set/state",
+                "{\"state\":\"ON\",\"brightness\":255,\"color\":{\"h\":24.0,\"s\":50.0}}");
+    }
+
+    @Test
     public void testBrightnessAndOnOff() throws InterruptedException {
         var component = (Light<?>) discoverComponent(configTopicToMqtt(CONFIG_TOPIC), """
                 {

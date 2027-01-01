@@ -18,7 +18,9 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.HttpClient;
 import org.openhab.binding.tedee.internal.handler.TedeeBridgeHandler;
 import org.openhab.binding.tedee.internal.handler.TedeeCloudBridgeHandler;
+import org.openhab.binding.tedee.internal.handler.TedeeKeypadHandler;
 import org.openhab.binding.tedee.internal.handler.TedeeLockHandler;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.io.net.http.HttpClientFactory;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
@@ -36,15 +38,19 @@ import org.osgi.service.component.annotations.Reference;
  * handlers.
  *
  * @author Alex Goll - Initial contribution
+ * @author Alexander Goll - Keypad handler support
  */
 @NonNullByDefault
 @Component(configurationPid = "binding.tedee", service = ThingHandlerFactory.class)
 public class TedeeHandlerFactory extends BaseThingHandlerFactory {
     private final HttpClient client;
+    private final TimeZoneProvider timeZoneProvider;
 
     @Activate
-    public TedeeHandlerFactory(final @Reference HttpClientFactory httpClientFactory) {
+    public TedeeHandlerFactory(final @Reference HttpClientFactory httpClientFactory,
+            final @Reference TimeZoneProvider timeZoneProvider) {
         client = httpClientFactory.getCommonHttpClient();
+        this.timeZoneProvider = timeZoneProvider;
     }
 
     @Override
@@ -65,7 +71,11 @@ public class TedeeHandlerFactory extends BaseThingHandlerFactory {
         }
 
         if (TedeeBindingConstants.LOCK.equals(thingTypeUID)) {
-            return new TedeeLockHandler(thing);
+            return new TedeeLockHandler(thing, timeZoneProvider);
+        }
+
+        if (TedeeBindingConstants.KEYPAD.equals(thingTypeUID)) {
+            return new TedeeKeypadHandler(thing);
         }
 
         return null;

@@ -14,6 +14,7 @@ package org.openhab.binding.chatgpt.internal.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -26,11 +27,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
@@ -41,6 +48,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.openhab.binding.chatgpt.internal.api.dto.ChatResponse;
+
+import com.sun.net.httpserver.HttpServer;
 
 /**
  * Unit tests for {@link ChatGPTApiClient}.
@@ -59,6 +68,10 @@ public class ChatGPTApiClientTest {
                 "code" : null
               }
             }
+            """;
+
+    private static final String REASONING_EFFORT_ONLY_SUPPORTED_BY_RESPONSE = """
+            {"error":{"type":"invalid_request_error","code":"400","message":"reasoning_effort is only supported by the 'pcc' model or a --model-provider model."}}
             """;
 
     private static final String SUCCESS_RESPONSE = """
@@ -165,6 +178,42 @@ public class ChatGPTApiClientTest {
     }
 
     @Test
+    public void testRetryWithoutReasoningEffortIfOnlySupportedByOtherModels() throws Exception {
+        when(response400.getContentAsString()).thenReturn(REASONING_EFFORT_ONLY_SUPPORTED_BY_RESPONSE);
+        when(request.send()).thenReturn(response400, response200);
+
+        ChatResponse response = client.sendPrompt("system", "Hello", null, null, null, null, "none", 10);
+
+        assertEquals("Hello! How can I help you today?",
+                response.getChoices().getFirst().getChatMessage().getContent());
+
+        // The model is cached, so the next request must succeed without another retry
+        client.sendPrompt("system", "Hello again", null, null, null, null, "none", 10);
+
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request, times(3)).body(contentCaptor.capture());
+
+        List<Request.Content> capturedProviders = contentCaptor.getAllValues();
+        assertTrue(extractPayload(capturedProviders.get(0)).contains("\"reasoning_effort\":\"none\""));
+        assertFalse(extractPayload(capturedProviders.get(1)).contains("reasoning_effort"));
+        assertFalse(extractPayload(capturedProviders.get(2)).contains("reasoning_effort"));
+    }
+
+    @Test
+    public void testStreamingIsExplicitlyDisabledOnRequestAndRetry() throws Exception {
+        when(request.send()).thenReturn(response400, response200);
+
+        client.sendPrompt("gpt-4o-mini", "Hello", null, null, null, null, "medium", 10);
+
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request, times(2)).body(contentCaptor.capture());
+
+        for (Request.Content content : contentCaptor.getAllValues()) {
+            assertTrue(extractPayload(content).contains("\"stream\":false"));
+        }
+    }
+
+    @Test
     public void testNoRetryForOther400BadRequest() throws Exception {
         ContentResponse other400Response = mock(ContentResponse.class);
         when(other400Response.getStatus()).thenReturn(HttpStatus.BAD_REQUEST_400);
@@ -179,11 +228,93 @@ public class ChatGPTApiClientTest {
 
         when(request.send()).thenReturn(other400Response);
 
-        assertThrows(ChatGPTApiException.class, () -> {
+        ChatGPTApiException e = assertThrows(ChatGPTApiException.class, () -> {
             client.sendPrompt("invalid-model", "Hello", null, null, null, null, "medium", 10);
         });
 
+        assertTrue(String.valueOf(e.getMessage()).endsWith(": Invalid model specified"));
         verify(request, times(1)).send();
+    }
+
+    @Test
+    public void testFetchModelsSupportsResponsesLargerThanDefaultBuffer() throws Exception {
+        String description = "x".repeat(3 * 1024 * 1024);
+        byte[] body = """
+                {"data": [{"id": "model-a", "description": "%s"}, {"id": "model-b"}]}
+                """.formatted(description).getBytes(StandardCharsets.UTF_8);
+
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/v1/models", exchange -> {
+            exchange.sendResponseHeaders(HttpStatus.OK_200, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        HttpClient realHttpClient = new HttpClient();
+        try {
+            realHttpClient.start();
+            String baseUrl = "http://%s:%d/v1".formatted(server.getAddress().getAddress().getHostAddress(),
+                    server.getAddress().getPort());
+
+            assertEquals(List.of("model-a", "model-b"),
+                    new ChatGPTApiClient(realHttpClient, "test-api-key", baseUrl).fetchModels(10));
+        } finally {
+            realHttpClient.stop();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void testFetchModelsAbortsRequestWhenInterrupted() throws Exception {
+        CountDownLatch received = new CountDownLatch(1);
+        AtomicReference<@Nullable Request> sent = new AtomicReference<>();
+
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        // never responds, so the client is still waiting when it gets interrupted
+        server.createContext("/v1/models", exchange -> received.countDown());
+        server.start();
+        HttpClient realHttpClient = new HttpClient();
+        try {
+            realHttpClient.start();
+            realHttpClient.getRequestListeners().addQueuedListener(sent::set);
+            String baseUrl = "http://%s:%d/v1".formatted(server.getAddress().getAddress().getHostAddress(),
+                    server.getAddress().getPort());
+            ChatGPTApiClient realClient = new ChatGPTApiClient(realHttpClient, "test-api-key", baseUrl);
+
+            AtomicBoolean interruptFlag = new AtomicBoolean();
+            Thread caller = new Thread(() -> {
+                assertThrows(ChatGPTApiException.class, () -> realClient.fetchModels(30));
+                interruptFlag.set(Thread.currentThread().isInterrupted());
+            });
+            caller.start();
+            assertTrue(received.await(10, TimeUnit.SECONDS));
+            caller.interrupt();
+            caller.join(10_000);
+
+            assertTrue(interruptFlag.get());
+            Request request = sent.get();
+            assertNotNull(request);
+            assertInstanceOf(InterruptedException.class, request.getAbortCause());
+        } finally {
+            realHttpClient.stop();
+            server.stop(0);
+        }
+    }
+
+    @Test
+    public void testErrorWithoutJsonMessageStillReportsHttpStatus() throws Exception {
+        ContentResponse errorResponse = mock(ContentResponse.class);
+        when(errorResponse.getStatus()).thenReturn(HttpStatus.BAD_GATEWAY_502);
+        when(errorResponse.getReason()).thenReturn("Bad Gateway");
+        when(errorResponse.getContentAsString()).thenReturn("<html>Bad Gateway</html>", "", "{\"error\":\"failed\"}");
+        when(request.send()).thenReturn(errorResponse);
+
+        for (int i = 0; i < 3; i++) {
+            ChatGPTApiException e = assertThrows(ChatGPTApiException.class, () -> {
+                client.sendPrompt("gpt-4o-mini", "Hello", null, null, null, null, "medium", 10);
+            });
+            assertEquals("ChatGPT API request failed with HTTP 502 Bad Gateway", e.getMessage());
+        }
     }
 
     private String extractPayload(Request.Content content) throws IOException {

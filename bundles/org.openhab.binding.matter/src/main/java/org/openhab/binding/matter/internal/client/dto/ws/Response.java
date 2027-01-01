@@ -25,4 +25,6 @@ public class Response {
     public JsonElement result;
     public String error;
     public String errorId;
+    /** Cluster specific status code of a failed command, null if the device did not send one */
+    public Integer clusterCode;
 }

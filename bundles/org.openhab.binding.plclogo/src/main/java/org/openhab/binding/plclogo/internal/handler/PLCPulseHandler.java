@@ -254,6 +254,7 @@ public class PLCPulseHandler extends PLCCommonHandler {
         super.doInitialization();
         if (ThingStatus.OFFLINE != thing.getStatus()) {
             ThingBuilder tBuilder = editThing();
+            tBuilder.withoutChannels(thing.getChannels());
 
             var label = thing.getLabel();
             if (label == null) {

@@ -14,9 +14,10 @@ package org.openhab.binding.freeathome.internal;
 
 import java.time.Instant;
 import java.util.HashMap;
-import java.util.List;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -28,7 +29,6 @@ import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationE
 import org.openhab.core.config.discovery.AbstractThingHandlerDiscoveryService;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
-import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -44,21 +44,23 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
     private final Logger logger = LoggerFactory.getLogger(FreeAtHomeDiscoveryService.class);
     private @Nullable ScheduledFuture<?> backgroundDiscoveryJob = null;
 
+    private static final int SCAN_TIMEOUT = 90;
     private static final long BACKGROUND_DISCOVERY_DELAY = 1L;
+    // The inbox receives results asynchronously, an immediate cleanup could overtake the last one
+    private static final long INBOX_CLEANUP_DELAY = 5L;
     private boolean isScanTerminated;
 
     Runnable runnable = new Runnable() {
         @Override
         public void run() {
+            Instant scanStart = getTimestampOfLastScan();
             ThingUID bridgeUID = thingHandler.getThing().getUID();
 
-            List<String> deviceList;
-
             try {
-                deviceList = thingHandler.getDeviceDeviceList();
+                Iterator<String> deviceIds = thingHandler.getDeviceDeviceList().iterator();
 
-                for (int i = 0; (i < deviceList.size()) && !isScanTerminated; i++) {
-                    FreeAtHomeDeviceDescription device = thingHandler.getFreeatHomeDeviceDescription(deviceList.get(i));
+                while (deviceIds.hasNext() && !isScanTerminated) {
+                    FreeAtHomeDeviceDescription device = thingHandler.getFreeatHomeDeviceDescription(deviceIds.next());
 
                     ThingUID uid = new ThingUID(FreeAtHomeBindingConstants.DEVICE_TYPE_UID, bridgeUID, device.deviceId);
                     Map<String, Object> properties = new HashMap<>(1);
@@ -77,6 +79,11 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
                             device.getDeviceLabel());
                 }
 
+                if (!deviceIds.hasNext()) {
+                    scheduler.schedule(() -> removeOlderResults(scanStart, bridgeUID), INBOX_CLEANUP_DELAY,
+                            TimeUnit.SECONDS);
+                }
+
                 stopScan();
             } catch (FreeAtHomeHttpCommunicationException e) {
                 logger.debug("Communication error in device discovery with the bridge: {}",
@@ -88,23 +95,21 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
     };
 
     public FreeAtHomeDiscoveryService(int timeout) {
-        super(FreeAtHomeBridgeHandler.class, FreeAtHomeBindingConstants.SUPPORTED_THING_TYPES_UIDS, timeout, false);
+        super(FreeAtHomeBridgeHandler.class, Set.of(FreeAtHomeBindingConstants.DEVICE_TYPE_UID), timeout, false);
     }
 
     public FreeAtHomeDiscoveryService() {
-        this(90);
+        this(SCAN_TIMEOUT);
     }
 
-    @Override
-    public Set<ThingTypeUID> getSupportedThingTypes() {
-        return Set.of(FreeAtHomeBindingConstants.BRIDGE_TYPE_UID);
+    FreeAtHomeDiscoveryService(ScheduledExecutorService scheduler) {
+        super(scheduler, FreeAtHomeBridgeHandler.class, Set.of(FreeAtHomeBindingConstants.DEVICE_TYPE_UID),
+                SCAN_TIMEOUT, false, null, null);
     }
 
     @Override
     protected void startScan() {
         if (backgroundDiscoveryJob == null) {
-            this.removeOlderResults(Instant.now());
-
             isScanTerminated = false;
             backgroundDiscoveryJob = scheduler.schedule(runnable, BACKGROUND_DISCOVERY_DELAY, TimeUnit.SECONDS);
         }
@@ -123,12 +128,5 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
         }
 
         backgroundDiscoveryJob = null;
-
-        removeOlderResults(Instant.now());
-    }
-
-    @Override
-    public void deactivate() {
-        removeOlderResults(Instant.now());
     }
 }

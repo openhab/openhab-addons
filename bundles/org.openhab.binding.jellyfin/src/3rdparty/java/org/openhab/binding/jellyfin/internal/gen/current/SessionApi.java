@@ -43,10 +43,11 @@ import org.openhab.binding.jellyfin.internal.gen.current.model.PlayCommand;
 import org.openhab.binding.jellyfin.internal.gen.current.model.PlaystateCommand;
 import org.openhab.binding.jellyfin.internal.gen.current.model.SessionInfoDto;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class SessionApi {
     /**
      * Utility class for extending HttpRequest.Builder functionality.
@@ -155,8 +156,13 @@ public class SessionApi {
         }
         File file = null;
         if (filename != null) {
-            java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("swagger-gen-native");
-            java.nio.file.Path filePath = java.nio.file.Files.createFile(tempDir.resolve(filename));
+            java.nio.file.Path tempDir = java.nio.file.Files.createTempDirectory("swagger-gen-native").normalize();
+            java.nio.file.Path filePath = tempDir.resolve(filename).normalize();
+            if (!tempDir.equals(filePath.getParent())) {
+                java.nio.file.Files.delete(tempDir);
+                throw new IOException("Invalid filename in Content-Disposition: " + filename);
+            }
+            java.nio.file.Files.createFile(filePath);
             file = filePath.toFile();
             tempDir.toFile().deleteOnExit(); // best effort cleanup
             file.deleteOnExit(); // best effort cleanup
@@ -506,7 +512,7 @@ public class SessionApi {
                     localVarResponseBody.close();
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new ApiException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -608,7 +614,7 @@ public class SessionApi {
                     localVarResponseBody.close();
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new ApiException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -736,7 +742,7 @@ public class SessionApi {
                     localVarResponseBody.close();
                 }
             }
-        } catch (IOException e) {
+        } catch (IOException | JacksonException e) {
             throw new ApiException(e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -1276,7 +1282,7 @@ public class SessionApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(clientCapabilitiesDto);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1726,7 +1732,7 @@ public class SessionApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(generalCommand);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {
@@ -1967,7 +1973,7 @@ public class SessionApi {
         try {
             byte[] localVarPostBody = memberVarObjectMapper.writeValueAsBytes(messageCommand);
             localVarRequestBuilder.method("POST", HttpRequest.BodyPublishers.ofByteArray(localVarPostBody));
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new ApiException(e);
         }
         if (memberVarReadTimeout != null) {

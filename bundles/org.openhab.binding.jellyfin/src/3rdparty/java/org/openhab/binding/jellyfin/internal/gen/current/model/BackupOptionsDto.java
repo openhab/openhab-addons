@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Defines the optional contents of the backup archive.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class BackupOptionsDto {
     public static final String JSON_PROPERTY_METADATA = "Metadata";
     private @org.eclipse.jdt.annotation.Nullable Boolean metadata;
@@ -193,46 +193,26 @@ public class BackupOptionsDto {
 
         // add `Metadata` to the URL query string
         if (getMetadata() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sMetadata%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getMetadata()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sMetadata%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getMetadata()))));
         }
 
         // add `Trickplay` to the URL query string
         if (getTrickplay() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTrickplay%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTrickplay()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTrickplay%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTrickplay()))));
         }
 
         // add `Subtitles` to the URL query string
         if (getSubtitles() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitles%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getSubtitles()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sSubtitles%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getSubtitles()))));
         }
 
         // add `Database` to the URL query string
         if (getDatabase() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDatabase%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDatabase()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDatabase%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDatabase()))));
         }
 
         return joiner.toString();

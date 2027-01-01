@@ -15,6 +15,7 @@ package org.openhab.binding.mielecloud.internal.webservice.api.json;
 import static org.junit.jupiter.api.Assertions.*;
 
 import java.io.IOException;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -86,5 +87,41 @@ public class StateTest {
         // then:
         assertNotNull(state.getTemperature());
         assertTrue(state.getTemperature().isEmpty());
+    }
+
+    private static State state(String json) {
+        return Objects.requireNonNull(new Gson().fromJson(json, State.class));
+    }
+
+    @Test
+    public void statesThatDifferOnlyInTickingValuesHaveTheSameDiscreteState() {
+        // given:
+        State first = state("{ \"status\": {\"value_raw\": 5}, \"remainingTime\": [0, 20], \"elapsedTime\": [0, 3], "
+                + "\"temperature\": [{\"value_raw\": 100}], \"batteryLevel\": 50 }");
+        State second = state("{ \"status\": {\"value_raw\": 5}, \"remainingTime\": [0, 19], \"elapsedTime\": [0, 4], "
+                + "\"temperature\": [{\"value_raw\": 101}], \"batteryLevel\": 49 }");
+
+        // when/then:
+        assertNotEquals(first, second);
+        assertTrue(first.hasSameDiscreteStateAs(second));
+    }
+
+    @Test
+    public void statesThatDifferInSomethingDiscreteDoNotHaveTheSameDiscreteState() {
+        // given: the same base state, once with each of these values changed
+        String base = "\"status\": {\"value_raw\": 5}, \"programPhase\": {\"value_raw\": 1}, \"light\": 1, "
+                + "\"signalDoor\": false, \"targetTemperature\": [{\"value_raw\": 180}]";
+        String[][] changes = { { "\"status\": {\"value_raw\": 5}", "\"status\": {\"value_raw\": 7}" },
+                { "\"programPhase\": {\"value_raw\": 1}", "\"programPhase\": {\"value_raw\": 2}" },
+                { "\"light\": 1", "\"light\": 2" }, { "\"signalDoor\": false", "\"signalDoor\": true" },
+                { "\"targetTemperature\": [{\"value_raw\": 180}]", "\"targetTemperature\": [{\"value_raw\": 190}]" } };
+
+        for (String[] change : changes) {
+            State original = state("{ " + base + " }");
+            State changed = state("{ " + base.replace(change[0], change[1]) + " }");
+
+            // when/then:
+            assertFalse(original.hasSameDiscreteStateAs(changed), "Not noticed: " + change[1]);
+        }
     }
 }

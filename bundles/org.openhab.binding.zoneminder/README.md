@@ -76,6 +76,11 @@ The following configuration parameters are available on the Monitor Thing:
 | videoUrl       | String | Video URL for the monitor ID specified by videoMonitorId. Channel is UNDEF if the monitor ID is not set, or if an OFF command is sent to the videoMonitorId channel. |
 | runState       | String | Set the run state for the ZoneMinder server.                                                                                                                         |
 
+A failed refresh of the ZoneMinder monitor list does not clear `imageUrl` or `videoUrl`.
+A successful empty list (for example after every monitor is deleted) sets those URL channels to UNDEF.
+Unknown monitor IDs still set those channels to UNDEF once the server's monitor list has been loaded.
+Until that first successful list, a monitor ID must be a positive integer.
+
 ### Monitor Thing
 
 | Channel          | Type        | Description                                                  |

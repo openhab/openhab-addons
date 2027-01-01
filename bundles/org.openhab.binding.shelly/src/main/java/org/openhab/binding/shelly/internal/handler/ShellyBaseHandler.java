@@ -133,6 +133,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     protected volatile ShellyDeviceProfile profile;
     private volatile ShellyDeviceStats stats = new ShellyDeviceStats();
     private volatile boolean channelsCreated = false;
+    private int initCount = 0; // guarded by this, identifies the initialization a status cycle belongs to
     private volatile boolean stopping = false;
     private final AtomicInteger vibrationFilter = new AtomicInteger();
     private final AtomicReference<String> lastWakeupReason = new AtomicReference<>("");
@@ -145,7 +146,8 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     private final AtomicBoolean statusRefreshRunning = new AtomicBoolean();
     private volatile boolean throttleRetryPending = false;
     private int skipCount = UPDATE_SKIP_COUNT;
-    private int skipUpdate = 0;
+    private volatile int skipUpdate = 0; // only incremented by refreshStatus()
+    private volatile int cacheWarmupStart = 0; // value of skipUpdate when the last initialization started
     private volatile boolean refreshSettings;
     // guards read-modify-write of the Thing's channel list
     protected final Object channelLock = new Object();
@@ -368,7 +370,12 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         refreshSettings = false;
         lastWakeupReason.set("");
         cache.setThingName(thingName);
-        cache.clear();
+        // An updated Thing (e.g. from a .things file) comes without the dynamic channels, create the missing ones again
+        resetChannelsCreated();
+        // Restart the warm-up instead of only clearing the cache, states are lost until those channels exist.
+        // Set the start first, otherwise a concurrent refreshStatus() could enable the cache right away.
+        cacheWarmupStart = skipUpdate;
+        cache.disable();
         // A device restart or reconnect also gets here and must not wipe the counters and alarm it just recorded
         stats.lastUptime.set(0);
 
@@ -785,8 +792,8 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         } finally {
             if (consumeScheduledUpdate()) {
                 logger.trace("{}: {} more updates requested", thingName, scheduledUpdates);
-            } else if ((skipUpdate >= cacheCount) && !cache.isEnabled()) {
-                logger.debug("{}: Enabling channel cache ({} updates / {}s)", thingName, skipUpdate,
+            } else if ((skipUpdate - cacheWarmupStart >= cacheCount) && !cache.isEnabled()) {
+                logger.debug("{}: Enabling channel cache ({} updates / {}s)", thingName, skipUpdate - cacheWarmupStart,
                         cacheCount * UPDATE_STATUS_INTERVAL_SECONDS);
                 cache.enable();
             }
@@ -849,6 +856,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
      * @return true if any channel was updated
      */
     private boolean updateAllChannels(ShellySettingsStatus status) throws ShellyApiException {
+        int initCycle = getInitCount();
         updateChannel(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_NAME, getStringType(profile.settings.name));
         boolean updated = this.updateDeviceStatus(status);
         updated |= ShellyComponents.updateDeviceStatus(this, status);
@@ -858,8 +866,27 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
         updated |= updateSensors(this, status);
 
         // All channels must be created after the first cycle
-        channelsCreated = true;
+        setChannelsCreated(initCycle);
         return updated;
+    }
+
+    private synchronized int getInitCount() {
+        return initCount;
+    }
+
+    private synchronized void resetChannelsCreated() {
+        initCount++;
+        channelsCreated = false;
+    }
+
+    /**
+     * Mark the channels as created, unless the Thing was re-initialized while the status cycle was running. That cycle
+     * may have skipped channels which are missing now.
+     */
+    private synchronized void setChannelsCreated(int initCycle) {
+        if (initCycle == initCount) {
+            channelsCreated = true;
+        }
     }
 
     private void checkRangeExtender(ShellyDeviceProfile prf) {
@@ -1614,18 +1641,22 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
 
     @Override
     public boolean updateWakeupReason(@Nullable List<Object> valueArray) {
-        boolean changed = false;
+        boolean updated = false;
         if (valueArray != null && !valueArray.isEmpty()) {
             String reason = getString((String) valueArray.get(0));
             String newVal = valueArray.toString();
-            changed = updateChannel(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_WAKEUP, getStringType(reason));
+            State newState = getStringType(reason);
+            // updateChannel() also returns true for an unchanged value while the channel cache is disabled
+            boolean changed = !newState.equals(getChannelValue(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_WAKEUP));
+            updated = updateChannel(CHANNEL_GROUP_DEV_STATUS, CHANNEL_DEVST_WAKEUP, newState);
             String previous = getString(lastWakeupReason.getAndSet(newVal));
             changed |= !previous.isEmpty() && !previous.equals(newVal);
             if (changed) {
                 postEvent(reason.toUpperCase(Locale.ROOT), true);
             }
+            updated |= changed;
         }
-        return changed;
+        return updated;
     }
 
     @Override
@@ -1694,6 +1725,11 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             logger.warn("{}: Channel {} is deprecated and will be removed in a future release; use {} instead.",
                     thingName, channelId, replacementChannelId);
         }
+    }
+
+    @Override
+    public void publishNextUpdate(String group, String channel) {
+        cache.publishNextUpdate(mkChannelId(group, channel));
     }
 
     @Override

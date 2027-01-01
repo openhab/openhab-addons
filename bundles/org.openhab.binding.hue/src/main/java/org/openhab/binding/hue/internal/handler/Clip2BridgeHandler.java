@@ -1017,10 +1017,12 @@ public class Clip2BridgeHandler extends BaseBridgeHandler {
                     .filter(c -> !CHANNEL_TYPE_AUTOMATION.equals(c.getChannelTypeUID()));
 
             updateThing(editThing().withChannels(Stream.concat(oldchannels, newChannels).toList()).build());
-            onResources(automations);
 
             logger.debug("Bridge created {} automation channels", automations.size());
         }
+
+        // publish the states even if the channel set is unchanged, e.g. for a newly linked item or a REFRESH
+        onResources(automations);
     }
 
     /**

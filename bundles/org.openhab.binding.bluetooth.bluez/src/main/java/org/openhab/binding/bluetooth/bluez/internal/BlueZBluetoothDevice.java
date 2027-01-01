@@ -502,6 +502,11 @@ public class BlueZBluetoothDevice extends BaseBluetoothDevice implements BlueZEv
 
     @Override
     public void onConnectedStatusUpdate(ConnectedEvent event) {
+        if (event.isConnected() && deviceState.connectionStartRunning().get()) {
+            // Reads fail until BlueZ's Connect() has returned
+            logger.debug("Link to {} is up, waiting for the running connect to complete", address);
+            return;
+        }
         setConnectionState(event.isConnected() ? ConnectionState.CONNECTED : ConnectionState.DISCONNECTED);
     }
 

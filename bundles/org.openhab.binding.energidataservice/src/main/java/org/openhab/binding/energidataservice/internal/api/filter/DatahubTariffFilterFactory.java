@@ -110,6 +110,6 @@ public class DatahubTariffFilterFactory {
 
     public static DatahubTariffFilter getReducedElectricityTax() {
         return new DatahubTariffFilter(Set.of(), Set.of(NOTE_REDUCED_ELECTRICITY_TAX),
-                DateQueryParameter.of(LocalDate.of(2021, 2, 1)));
+                DateQueryParameter.of(LocalDate.of(2021, 1, 1)));
     }
 }

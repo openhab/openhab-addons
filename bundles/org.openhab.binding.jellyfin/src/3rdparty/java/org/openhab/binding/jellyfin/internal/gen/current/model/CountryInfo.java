@@ -12,17 +12,17 @@
 
 package org.openhab.binding.jellyfin.internal.gen.current.model;
 
-import java.io.UnsupportedEncodingException;
-import java.net.URLEncoder;
 import java.util.Objects;
 import java.util.StringJoiner;
+
+import org.openhab.binding.jellyfin.internal.gen.ApiClient;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
 /**
  * Class CountryInfo.
  */
-@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "OpenAPI Generator")
+@jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.29.0")
 public class CountryInfo {
     public static final String JSON_PROPERTY_NAME = "Name";
     private @org.eclipse.jdt.annotation.Nullable String name;
@@ -192,48 +192,26 @@ public class CountryInfo {
 
         // add `Name` to the URL query string
         if (getName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getName()))));
         }
 
         // add `DisplayName` to the URL query string
         if (getDisplayName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getDisplayName()), "UTF-8").replaceAll("\\+", "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sDisplayName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getDisplayName()))));
         }
 
         // add `TwoLetterISORegionName` to the URL query string
         if (getTwoLetterISORegionName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sTwoLetterISORegionName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getTwoLetterISORegionName()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sTwoLetterISORegionName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getTwoLetterISORegionName()))));
         }
 
         // add `ThreeLetterISORegionName` to the URL query string
         if (getThreeLetterISORegionName() != null) {
-            try {
-                joiner.add(String.format(java.util.Locale.ROOT, "%sThreeLetterISORegionName%s=%s", prefix, suffix,
-                        URLEncoder.encode(String.valueOf(getThreeLetterISORegionName()), "UTF-8").replaceAll("\\+",
-                                "%20")));
-            } catch (UnsupportedEncodingException e) {
-                // Should never happen, UTF-8 is always supported
-                throw new RuntimeException(e);
-            }
+            joiner.add(String.format(java.util.Locale.ROOT, "%sThreeLetterISORegionName%s=%s", prefix, suffix,
+                    ApiClient.urlEncode(ApiClient.valueToString(getThreeLetterISORegionName()))));
         }
 
         return joiner.toString();

@@ -12,9 +12,12 @@
  */
 package org.openhab.io.eebus.internal;
 
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Dictionary;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -45,6 +48,7 @@ import org.openmuc.jeebus.spine.api.Entity;
 import org.openmuc.jeebus.spine.xsd.v1.DeviceTypeEnumType;
 import org.openmuc.jeebus.spine.xsd.v1.EntityTypeEnumType;
 import org.osgi.framework.Constants;
+import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -71,6 +75,8 @@ public class EEBusImpl implements EEBus, ReadyService.ReadyTracker {
 
     private static final int CERTIFICATE_VALIDITY_DAYS = 3650;
     private static final String IDENTITY_STORAGE_KEY = "org.openhab.io.eebus.identity";
+    private static final String BRAND = "openHAB";
+    private static final String MODEL = "EEBus-Add-on";
 
     private final Logger logger = LoggerFactory.getLogger(EEBusImpl.class);
 
@@ -79,6 +85,7 @@ public class EEBusImpl implements EEBus, ReadyService.ReadyTracker {
     private final MetadataRegistry metadataRegistry;
     private final EventPublisher eventPublisher;
     private final ReadyService readyService;
+    private final ConfigurationAdmin configurationAdmin;
 
     private EEBusSettings settings;
     private boolean started;
@@ -90,12 +97,14 @@ public class EEBusImpl implements EEBus, ReadyService.ReadyTracker {
     @Activate
     public EEBusImpl(@Reference StorageService storageService, @Reference ItemRegistry itemRegistry,
             @Reference MetadataRegistry metadataRegistry, @Reference EventPublisher eventPublisher,
-            @Reference ReadyService readyService, Map<String, Object> properties) {
+            @Reference ReadyService readyService, @Reference ConfigurationAdmin configurationAdmin,
+            Map<String, Object> properties) {
         this.storageService = storageService;
         this.itemRegistry = itemRegistry;
         this.metadataRegistry = metadataRegistry;
         this.eventPublisher = eventPublisher;
         this.readyService = readyService;
+        this.configurationAdmin = configurationAdmin;
         this.settings = new Configuration(properties).as(EEBusSettings.class);
         readyService.registerTracker(this, new ReadyMarkerFilter().withType(StartLevelService.STARTLEVEL_MARKER_TYPE)
                 .withIdentifier(Integer.toString(StartLevelService.STARTLEVEL_STATES)));
@@ -149,8 +158,9 @@ public class EEBusImpl implements EEBus, ReadyService.ReadyTracker {
                     .withServerBindAddresses(Set.of(new InetSocketAddress(settings.bindAddress, settings.port)))
                     .withWssPath(settings.wssPath).withId(ServiceNameSanitizer.sanitize(settings.deviceId))
                     .withMDnsDomain(settings.serviceDomain)
-                    .withMDnsServiceInstance(ServiceNameSanitizer.sanitize(settings.friendlyName))
-                    .withCertificateStorage(certificateStorage).withCertificateDistinguishedName("CN=openhab-eebus")
+                    .withMDnsServiceInstance(ServiceNameSanitizer.sanitize(settings.friendlyName)).withBrand(BRAND)
+                    .withType(settings.deviceType).withModel(MODEL).withCertificateStorage(certificateStorage)
+                    .withCertificateDistinguishedName("CN=openhab-eebus")
                     .withCertificateValidity(CERTIFICATE_VALIDITY_DAYS)
                     .withTrustedSkis(parseTrustedSkis(settings.trustedSkis))
                     .withAutoConnectPolicy(AutoConnectPolicy.NONE).build();
@@ -179,10 +189,33 @@ public class EEBusImpl implements EEBus, ReadyService.ReadyTracker {
             this.changeListener = new EEBusChangeListener(itemRegistry, metadataRegistry, eventPublisher,
                     entities.get(0), entities.get(1));
 
-            logger.info("EEBus: SHIP node started, own SKI: {}", communication.getOwnSki());
+            String ownSki = communication.getOwnSki();
+            logger.info("EEBus: SHIP node started, own SKI: {}", ownSki);
+            publishQrCode(ShipQrCode.text(ownSki, shipConfig.getId(), shipConfig.getBrand(), shipConfig.getType(),
+                    shipConfig.getModel()));
         } catch (RuntimeException e) {
             logger.warn("EEBus: failed to start SHIP node", e);
             stopNode();
+        }
+    }
+
+    /**
+     * Stores the QR code in the add-on's own configuration, which is where Main UI reads it from.
+     */
+    void publishQrCode(String qrCode) {
+        try {
+            // A null location keeps a new configuration from being bound to this version of the bundle.
+            org.osgi.service.cm.Configuration configuration = configurationAdmin
+                    .getConfiguration(EEBusSettings.CONFIG_PID, null);
+            Dictionary<String, Object> properties = configuration.getProperties();
+            if (properties == null) {
+                properties = new Hashtable<>();
+            }
+            properties.put("qrCode", qrCode);
+            configuration.updateIfDifferent(properties);
+        } catch (IOException | IllegalStateException e) {
+            // The node works without the QR code, so this must not reach startNode(), which would stop it.
+            logger.warn("EEBus: cannot store the pairing QR code: {}", e.getMessage());
         }
     }
 
