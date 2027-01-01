@@ -307,6 +307,8 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         List<ShellySettingsRoller> rollers = profile.settings.rollers;
         profile.numRollers = rollers != null ? rollers.size() : 0;
         profile.hasRelays = profile.numRelays > 0 || profile.numRollers > 0 || profile.isDimmer;
+        profile.numInputs = ShellyDeviceProfile.resolveNumInputs(profile.numInputs, profile.hasRelays, profile.isRoller,
+                profile.isDimmer, profile.numRelays);
 
         ShellySettingsDevice device = profile.device;
         String realm = config.getRealm();
@@ -1894,23 +1896,25 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
 
     protected @Nullable ArrayList<@Nullable ShellySettingsInput> fillInputSettings(ShellyDeviceProfile profile,
             Shelly2GetConfigResult dc) {
-        if (dc.input0 == null) {
-            return null; // device has no input
-        }
-
         ArrayList<@Nullable ShellySettingsInput> inputs = new ArrayList<>();
-        addInputSettings(inputs, dc.input0);
-        addInputSettings(inputs, dc.input1);
-        addInputSettings(inputs, dc.input2);
-        addInputSettings(inputs, dc.input3);
-        addInputSettings(inputs, dc.input4);
+        addInputSettings(inputs, 0, dc.input0);
+        addInputSettings(inputs, 1, dc.input1);
+        addInputSettings(inputs, 2, dc.input2);
+        addInputSettings(inputs, 3, dc.input3);
+        addInputSettings(inputs, 4, dc.input4);
 
-        return inputs;
+        return !inputs.isEmpty() ? inputs : null;
     }
 
-    private void addInputSettings(List<@Nullable ShellySettingsInput> inputs, @Nullable Shelly2DevConfigInput ic) {
+    private void addInputSettings(List<@Nullable ShellySettingsInput> inputs, int idx,
+            @Nullable Shelly2DevConfigInput ic) {
         if (ic == null) {
             return;
+        }
+
+        // the list is accessed by input id, so an input which isn't reported must not shift the following ones
+        while (inputs.size() < idx) {
+            inputs.add(new ShellySettingsInput());
         }
 
         ShellySettingsInput settings = new ShellySettingsInput();

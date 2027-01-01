@@ -983,4 +983,29 @@ public class Shelly2GetDeviceProfileTest {
         assertThat("isDimmer for " + thingTypeId, profile.isDimmer, is(true));
         assertThat("hasRelays for " + thingTypeId, profile.hasRelays, is(true));
     }
+
+    @Test
+    void twoRelaysReportingOnlySecondInputKeepInputPositions() throws ShellyApiException {
+        Shelly2GetConfigResult config = parseConfig(new Gson(), "{\"sys\":{\"device\":{},\"location\":{}},\"wifi\":{},"
+                + "\"switch:0\":{\"id\":0,\"in_mode\":\"follow\"},\"switch:1\":{\"id\":1,\"in_mode\":\"follow\"},"
+                + "\"input:1\":{\"id\":1,\"type\":\"button\"}}");
+        StubApiClient client = new StubApiClient(discoveryConfig(), config);
+
+        ShellyDeviceProfile profile = client.getDeviceProfile(THING_TYPE_SHELLYUNKNOWN, deviceInfo());
+
+        assertThat(profile.numRelays, is(2));
+        assertThat(profile.numInputs, is(2));
+        assertThat(profile.status.inputs.size(), is(2));
+        assertThat(profile.settings.inputs.get(0).btnType, is(nullValue()));
+        assertThat(profile.settings.inputs.get(1).btnType, is(SHELLY_BTNT_MOMENTARY));
+    }
+
+    @Test
+    void relaysWithoutInputComponentsHaveNoInputs() throws ShellyApiException {
+        StubApiClient client = new StubApiClient(discoveryConfig(), withSwitch01(new Gson()));
+
+        ShellyDeviceProfile profile = client.getDeviceProfile(THING_TYPE_SHELLYUNKNOWN, deviceInfo());
+
+        assertThat(profile.numInputs, is(0));
+    }
 }
