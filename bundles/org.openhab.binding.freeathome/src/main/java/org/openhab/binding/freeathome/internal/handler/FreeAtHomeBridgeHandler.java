@@ -28,10 +28,12 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -121,11 +123,15 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     private static final int SYSAP_UNREACHABLE = -1;
     private static final int BRIDGE_HTTP_TIMEOUT = 15; // Seconds
     private static final int BRIDGE_HTTP_TOTAL_TIMEOUT = 60; // Seconds
+    // A check has to outlast every request that was sent before it
+    private static final int BRIDGE_HTTP_CHECK_TOTAL_TIMEOUT = 2 * BRIDGE_HTTP_TOTAL_TIMEOUT; // Seconds
+    private static final int BRIDGE_HTTP_CHECK_INTERVAL = 30; // Seconds
     private static final int BRIDGE_WEBSOCKET_RECONNECT_DELAY = 5; // Seconds
     private static final int BRIDGE_REJECTED_RECONNECT_DELAY = 90; // Seconds
     private static final int BRIDGE_WEBSOCKET_TIMEOUT = 90; // Seconds
     private static final int BRIDGE_WEBSOCKET_KEEPALIVE = 10; // Seconds
     private static final String BRIDGE_URL_GETDEVICELIST = "/rest/devicelist";
+    private static final String BRIDGE_URL_CONFIGURATION = "/rest/configuration";
 
     public FreeAtHomeBridgeHandler(Bridge thing, HttpClient client) {
         super(thing);
@@ -150,13 +156,52 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
         Object initialization = currentInitialization();
         try {
             // The total timeout includes the time that a request waits for the only connection
-            return request.idleTimeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS)
+            ContentResponse response = request.idleTimeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS)
                     .timeout(BRIDGE_HTTP_TOTAL_TIMEOUT, TimeUnit.SECONDS).send();
+            if (HttpStatus.isServerError(response.getStatus())) {
+                checkConnection();
+            }
+            return response;
         } catch (ExecutionException e) {
             if (isRejection(e)) {
                 reportRejectedCredentials(initialization);
+            } else {
+                checkConnection();
             }
             throw e;
+        } catch (TimeoutException e) {
+            checkConnection();
+            throw e;
+        }
+    }
+
+    /**
+     * Tells a SysAP that answers nothing, although its WebSocket is open, from one that failed a single request.
+     */
+    private void checkConnection() {
+        FreeAtHomeWebsocketListener listener = websocketListener;
+        if (listener != null && getThing().getStatus() == ThingStatus.ONLINE && listener.startsConnectionCheck()) {
+            newConnectionCheck(BRIDGE_URL_CONFIGURATION).send(result -> {
+                Throwable failure = result.getFailure();
+                if (failure instanceof RejectedExecutionException) {
+                    logger.debug("SysAP check not sent: {}", failure.getMessage());
+                    listener.allowConnectionCheck();
+                } else {
+                    int httpStatus = failure == null ? result.getResponse().getStatus() : statusOf(failure);
+                    finishConnectionCheck(listener, httpStatus);
+                }
+            });
+        }
+    }
+
+    private synchronized void finishConnectionCheck(FreeAtHomeWebsocketListener listener, int httpStatus) {
+        logger.debug("SysAP check after a failed request ended with status {}", httpStatus);
+        if (listener.equals(websocketListener) && getThing().getStatus() == ThingStatus.ONLINE) {
+            if (httpStatus == HttpStatus.UNAUTHORIZED_401) {
+                reportHttpFailure(httpStatus);
+            } else if (httpStatus != HttpStatus.OK_200) {
+                reportMissingVersion();
+            }
         }
     }
 
@@ -180,7 +225,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      */
     public boolean fetchSysapVersion() throws FreeAtHomeHttpCommunicationException {
         Object initialization = currentInitialization();
-        String url = baseUrl + "/rest/configuration";
+        String url = baseUrl + BRIDGE_URL_CONFIGURATION;
         try {
             HttpClient client = httpClient;
             Request req = client.newRequest(url);
@@ -584,22 +629,33 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             httpClient.getAuthenticationStore().addAuthenticationResult(
                     new BasicAuthentication.BasicResult(URI.create(baseUrl), username, password));
 
-            status = httpClient.newRequest(baseUrl + BRIDGE_URL_GETDEVICELIST)
-                    .timeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS).send().getStatus();
+            status = newConnectionCheck(BRIDGE_URL_GETDEVICELIST).send().getStatus();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException e) {
             logger.debug("SysAP check failed: {}", e.getMessage());
-            // The SysAP rejects credentials without a WWW-Authenticate header, which Jetty reports as a failure
-            if (e.getCause() instanceof HttpResponseException rejected) {
-                status = rejected.getResponse().getStatus();
-            }
+            status = statusOf(e.getCause());
         } catch (TimeoutException | IllegalArgumentException e) {
             logger.debug("SysAP check failed: {}", e.getMessage());
         }
 
         logger.debug("SysAP check ended with status {}", status);
         return status;
+    }
+
+    private Request newConnectionCheck(String path) {
+        return httpClient.newRequest(baseUrl + path).idleTimeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS)
+                .timeout(BRIDGE_HTTP_CHECK_TOTAL_TIMEOUT, TimeUnit.SECONDS);
+    }
+
+    private static int statusOf(@Nullable Throwable failure) {
+        // The SysAP rejects credentials without a WWW-Authenticate header, which Jetty reports as a failure
+        return failure instanceof HttpResponseException rejected ? rejected.getResponse().getStatus()
+                : SYSAP_UNREACHABLE;
+    }
+
+    private void reportMissingVersion() {
+        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.fetch-version-error");
     }
 
     private void reportHttpFailure(int httpStatus) {
@@ -1151,7 +1207,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                 updateStatus(ThingStatus.ONLINE); // Set the status to ONLINE
             } else {
                 logger.debug("Failed to fetch SysAP version after successful reconnect");
-                updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/comm-error.fetch-version-error");
+                reportMissingVersion();
             }
         }
     }
@@ -1222,7 +1278,19 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     @WebSocket
     public class FreeAtHomeWebsocketListener {
 
+        private final AtomicLong connectionCheckDue = new AtomicLong(System.nanoTime());
         private volatile @Nullable Session session = null;
+
+        private boolean startsConnectionCheck() {
+            long now = System.nanoTime();
+            long due = connectionCheckDue.get();
+            long nextDue = now + TimeUnit.SECONDS.toNanos(BRIDGE_HTTP_CHECK_INTERVAL);
+            return now - due >= 0 && connectionCheckDue.compareAndSet(due, nextDue);
+        }
+
+        private void allowConnectionCheck() {
+            connectionCheckDue.set(System.nanoTime());
+        }
 
         @OnWebSocketOpen
         public void onOpen(@Nullable Session session) {

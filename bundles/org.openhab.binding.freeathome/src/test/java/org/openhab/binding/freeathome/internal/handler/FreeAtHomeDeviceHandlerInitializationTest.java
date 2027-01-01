@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -57,6 +58,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -424,6 +426,28 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         verify(scheduledRetry).cancel(false);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = { true, false })
+    @SuppressWarnings("null")
+    public void valueReportedDuringARetryIsKept(boolean answered) throws FreeAtHomeHttpCommunicationException {
+        describeLinkedSwitches("TP", FIRST_SWITCH);
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED).thenAnswer(invocation -> {
+            handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/odp0000", "1");
+            if (answered) {
+                return "0";
+            }
+            throw UNANSWERED;
+        });
+        handler.initialize();
+        runSubmittedJob();
+
+        runRetry(1);
+
+        verify(callback).stateUpdated(FIRST_SWITCH, OnOffType.ON);
+        verify(callback, never()).stateUpdated(FIRST_SWITCH, OnOffType.OFF);
+        assertEquals(1, retries.size(), "The reported value is newer");
+    }
+
     @Test
     @SuppressWarnings("null")
     public void retryOfARemovedDeviceDoesNotSetItOnline() throws FreeAtHomeHttpCommunicationException {
@@ -491,7 +515,7 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         handler.handleCommand(FIRST_SWITCH, RefreshType.REFRESH);
         handler.handleCommand(FIRST_SWITCH, OnOffType.ON);
 
-        verify(scheduledRetry).cancel(false);
+        verifyRetryEndsBeforeTheSysApIsTold();
         assertEquals(1, retries.size(), "The SysAP would report the previous value");
     }
 
@@ -507,7 +531,7 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
                 """).getAsJsonObject());
 
         verify(callback).stateUpdated(FIRST_SWITCH, OnOffType.ON);
-        verify(scheduledRetry).cancel(false);
+        verifyRetryEndsBeforeTheSysApIsTold();
     }
 
     @Test
@@ -747,6 +771,13 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
     private void runSubmittedJob() {
         assertEquals(1, submittedJobs.size(), "Number of submitted jobs");
         submittedJobs.removeFirst().run();
+    }
+
+    @SuppressWarnings("null")
+    private void verifyRetryEndsBeforeTheSysApIsTold() throws FreeAtHomeHttpCommunicationException {
+        InOrder order = inOrder(scheduledRetry, bridgeHandler);
+        order.verify(scheduledRetry).cancel(false);
+        order.verify(bridgeHandler).setDatapoint(eq(DEVICE_ID), any(), any(), any());
     }
 
     private void runRetry(int number) {
