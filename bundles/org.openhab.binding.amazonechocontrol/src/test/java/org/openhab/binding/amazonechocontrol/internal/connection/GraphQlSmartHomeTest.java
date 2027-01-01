@@ -18,6 +18,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +27,9 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.amazonechocontrol.internal.dto.response.SmartHomeTO;
+import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeCapability;
+import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeDevice;
+import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeGroups;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
@@ -43,6 +47,17 @@ public class GraphQlSmartHomeTest {
     private static final String LAMP = "amzn1.alexa.endpoint.lamp";
     private static final String DOOR = "amzn1.alexa.endpoint.door";
     private static final Gson GSON = new Gson();
+
+    @Test
+    public void testADeviceIsReadableWithOneInterfaceGraphQlKnows() {
+        assertThat(GraphQlSmartHome.canReadStateOf(device("Alexa.LockController", "Alexa.EndpointHealth")), is(true));
+        assertThat(GraphQlSmartHome.canReadStateOf(device("Alexa.LockController", null)), is(false));
+    }
+
+    @Test
+    public void testAGroupIsNotReadableThroughGraphQl() {
+        assertThat(GraphQlSmartHome.canReadStateOf(new JsonSmartHomeGroups.SmartHomeGroup()), is(false));
+    }
 
     @Test
     public void testLampPropertiesBecomeThePhoenixStatesTheHandlersRead() {
@@ -207,5 +222,15 @@ public class GraphQlSmartHomeTest {
     private static JsonObject mutationAnswer(String featureControlResponses, String errors) {
         return json("{\"data\":{\"setEndpointFeatures\":{\"featureControlResponses\":" + featureControlResponses
                 + ",\"errors\":" + errors + "}}}");
+    }
+
+    private static JsonSmartHomeDevice device(@Nullable String... interfaceNames) {
+        JsonSmartHomeDevice device = new JsonSmartHomeDevice();
+        device.capabilities = Arrays.stream(interfaceNames).map(interfaceName -> {
+            JsonSmartHomeCapability capability = new JsonSmartHomeCapability();
+            capability.interfaceName = interfaceName;
+            return capability;
+        }).toList();
+        return device;
     }
 }

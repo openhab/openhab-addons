@@ -72,8 +72,8 @@ When `communication=direct` is selected and a capability is cloud-only (for exam
 | String               | network#bssid                     | Network BSSID                              |
 | Number               | network#rssi                      | Network RSSI                               |
 | String               | actions#control                   | Control vacuum (dock, vacuum, spot, pause) |
-| String               | actions#command                   | Send command via cloud                     |
-| String               | actions#rpc                       | Send command via cloud                     |
+| String               | actions#commands                  | Send raw command and receive its response  |
+| String               | actions#rpc                       | Send raw command and receive its response  |
 | Switch               | actions#power                     | Power On/Off                               |
 | String               | actions#routine                   | Start a routine, selected by name          |
 | String               | actions#segment                   | Clean a room, selected by name             |
@@ -125,6 +125,14 @@ Additionally depending on the capabilities of your robot vacuum other channels m
 
 There are several advanced channels, which may be useful in rules (e.g. for individual room cleaning etc)
 In case your vacuum does not support one of these commands, it will show "unsupported_method" for string channels or no value for numeric channels.
+
+### Raw Commands
+
+Send a method name, optionally followed by a comma and its parameters as a JSON array, to `actions#rpc` or `actions#commands`, for example `get_sound_volume` or `change_sound_volume,[70]`.
+The channel is then updated with the JSON response of the vacuum, for example `{"id":12345,"result":[70]}`.
+If the vacuum rejects the command, the response contains an `error` object or a result such as `"unknown_method"`.
+Responses that arrive more than two minutes after the command are ignored.
+Map data is not returned this way.
 
 ## Full Example
 

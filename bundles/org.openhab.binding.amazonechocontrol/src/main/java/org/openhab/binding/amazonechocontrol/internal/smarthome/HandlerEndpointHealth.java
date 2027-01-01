@@ -30,9 +30,11 @@ import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link HandlerEndpointHealth} is responsible for the Alexa.EndpointHealth interface
@@ -49,6 +51,9 @@ public class HandlerEndpointHealth extends AbstractInterfaceHandler {
             DefaultSystemChannelTypeProvider.SYSTEM_CHANNEL_TYPE_UID_BATTERY_LEVEL);
     private static final ChannelInfo CONNECTIVITY_STATE = new ChannelInfo("connectivity", "connectivity",
             Constants.CHANNEL_TYPE_CONNECTIVITY);
+
+    private final Logger logger = LoggerFactory.getLogger(HandlerEndpointHealth.class);
+    private String lastUnknownState = "";
 
     public HandlerEndpointHealth(SmartHomeDeviceHandler smartHomeDeviceHandler) {
         super(smartHomeDeviceHandler, List.of(INTERFACE));
@@ -69,19 +74,29 @@ public class HandlerEndpointHealth extends AbstractInterfaceHandler {
         for (JsonObject state : stateList) {
             String stateName = state.get("name").getAsString();
             if (LOW_BATTERY_STATE.propertyName.equals(stateName)) {
-                JsonObject batteryHealthObject = state.getAsJsonObject("value");
-                if (batteryHealthObject != null) {
+                if (state.get("value") instanceof JsonObject batteryHealthObject) {
                     State lowBattery = UnDefType.UNDEF;
                     State batteryLevel = UnDefType.UNDEF;
                     // first try if we have health
-                    JsonObject healthObject = batteryHealthObject.getAsJsonObject("health");
-                    if (healthObject != null) {
-                        String status = healthObject.get("state").getAsString();
-                        lowBattery = OnOffType.from("OK".equals(status));
+                    if (batteryHealthObject.get("health") instanceof JsonObject healthObject
+                            && healthObject.get("state") instanceof JsonPrimitive reportedState) {
+                        String status = reportedState.getAsString();
+                        lowBattery = switch (status) {
+                            case "OK" -> OnOffType.OFF;
+                            case "WARNING", "CRITICAL" -> OnOffType.ON;
+                            case "UNKNOWN" -> UnDefType.UNDEF;
+                            default -> {
+                                if (!status.equals(lastUnknownState)) {
+                                    lastUnknownState = status;
+                                    logger.warn("Ignoring unknown battery state {} of device {}", status,
+                                            smartHomeDeviceHandler.getId());
+                                }
+                                yield UnDefType.UNDEF;
+                            }
+                        };
                     }
                     // try if we know the percentage
-                    JsonElement levelPercentage = batteryHealthObject.get("levelPercentage");
-                    if (levelPercentage != null) {
+                    if (batteryHealthObject.get("levelPercentage") instanceof JsonPrimitive levelPercentage) {
                         batteryLevel = new QuantityType<>(levelPercentage.getAsDouble(), Units.PERCENT);
                         if (UnDefType.UNDEF.equals(lowBattery)) {
                             lowBattery = OnOffType.from(levelPercentage.getAsInt() < 10);

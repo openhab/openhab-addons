@@ -13,6 +13,7 @@
 package org.openhab.binding.amazonechocontrol.internal.push;
 
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.mockito.ArgumentMatchers.any;
@@ -32,6 +33,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpHeader;
+import org.eclipse.jetty.http.HttpStatus;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.MetaData;
 import org.eclipse.jetty.http2.api.Session;
@@ -69,19 +71,32 @@ public class PushStreamAdapterTest {
     private final Stream stream = mock(Stream.class);
     private final List<PushMessageTO.RenderingUpdateTO> receivedUpdates = new ArrayList<>();
     private final AtomicInteger releasedFrames = new AtomicInteger();
+    private final List<String> endReasons = new ArrayList<>();
+    private final PushStreamAdapter.Listener listener = new PushStreamAdapter.Listener() {
+        @Override
+        public void onPushMessageReceived(PushMessageTO.RenderingUpdateTO renderingUpdate) {
+            receivedUpdates.add(renderingUpdate);
+        }
 
-    private PushStreamAdapter adapter = new PushStreamAdapter(gson, session, receivedUpdates::add);
+        @Override
+        public void onStreamEnded(int sessionHashCode, String reason) {
+            assertThat(sessionHashCode, is(session.hashCode()));
+            endReasons.add(reason);
+        }
+    };
+
+    private PushStreamAdapter adapter = new PushStreamAdapter(gson, session, listener);
 
     @BeforeEach
     public void setUp() {
-        adapter = new PushStreamAdapter(gson, session, receivedUpdates::add);
+        adapter = new PushStreamAdapter(gson, session, listener);
         adapter.onHeaders(stream, headersFrame(CONTENT_TYPE));
     }
 
     @Test
     public void headersDemandTheFirstDataFrame() {
         Stream newStream = mock(Stream.class);
-        new PushStreamAdapter(gson, session, receivedUpdates::add).onHeaders(newStream,
+        new PushStreamAdapter(gson, session, listener).onHeaders(newStream,
                 headersFrame("multipart/related; boundary=------abcde"));
 
         verify(newStream).demand();
@@ -90,8 +105,7 @@ public class PushStreamAdapterTest {
     @Test
     public void headersWithoutBoundaryStillDemandData() {
         Stream newStream = mock(Stream.class);
-        new PushStreamAdapter(gson, session, receivedUpdates::add).onHeaders(newStream,
-                headersFrame("application/json"));
+        new PushStreamAdapter(gson, session, listener).onHeaders(newStream, headersFrame("application/json"));
 
         verify(newStream).demand();
     }
@@ -108,8 +122,51 @@ public class PushStreamAdapterTest {
         when(endingStream.readData()).thenReturn(dataOf(MESSAGE_PART.getBytes(StandardCharsets.UTF_8), true));
         adapter.onDataAvailable(endingStream);
         verify(endingStream).demand();
+        assertThat(endReasons, contains("stream ended"));
         assertThat(receivedUpdates, hasSize(2));
         assertThat(releasedFrames.get(), is(2));
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void aRefusedStreamIsReportedAsEnded() {
+        Stream refusedStream = mock(Stream.class);
+
+        adapter.onHeaders(refusedStream,
+                new HeadersFrame(
+                        new MetaData.Response(HttpStatus.FORBIDDEN_403, null, HttpVersion.HTTP_2, HttpFields.EMPTY),
+                        null, false));
+
+        assertThat(endReasons, contains("refused with status 403"));
+        verify(refusedStream, never()).demand();
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void anInterimResponseDoesNotEndTheStream() {
+        Stream newStream = mock(Stream.class);
+
+        adapter.onHeaders(newStream,
+                new HeadersFrame(
+                        new MetaData.Response(HttpStatus.EARLY_HINTS_103, null, HttpVersion.HTTP_2, HttpFields.EMPTY),
+                        null, false));
+
+        assertThat(endReasons, hasSize(0));
+        verify(newStream).demand();
+    }
+
+    @Test
+    public void headersThatEndTheStreamAreReportedAsEnded() {
+        adapter.onHeaders(stream, new HeadersFrame(headersFrame(CONTENT_TYPE).getMetaData(), null, true));
+
+        assertThat(endReasons, contains("stream ended"));
+    }
+
+    @Test
+    public void aClosedStreamIsReportedAsEnded() {
+        adapter.onClosed(stream);
+
+        assertThat(endReasons, contains("stream closed"));
     }
 
     @Test
@@ -223,7 +280,7 @@ public class PushStreamAdapterTest {
         byte[] bytes = MESSAGE_PART.getBytes(StandardCharsets.UTF_8);
         for (int cut = 1; cut < bytes.length; cut++) {
             receivedUpdates.clear();
-            adapter = new PushStreamAdapter(gson, session, receivedUpdates::add);
+            adapter = new PushStreamAdapter(gson, session, listener);
             adapter.onHeaders(stream, headersFrame(CONTENT_TYPE));
             sendData(slice(bytes, 0, cut));
             sendData(slice(bytes, cut, bytes.length));
@@ -241,7 +298,7 @@ public class PushStreamAdapterTest {
 
     @Test
     public void dataWithoutBoundaryHeaderIsDiscarded() {
-        adapter = new PushStreamAdapter(gson, session, receivedUpdates::add);
+        adapter = new PushStreamAdapter(gson, session, listener);
         sendData(MESSAGE_PART);
 
         assertThat(receivedUpdates, hasSize(0));
@@ -250,7 +307,7 @@ public class PushStreamAdapterTest {
 
     @Test
     public void boundaryAsLastContentTypeParameterIsAccepted() {
-        adapter = new PushStreamAdapter(gson, session, receivedUpdates::add);
+        adapter = new PushStreamAdapter(gson, session, listener);
         adapter.onHeaders(stream, headersFrame("multipart/related; type=application/json; boundary=" + BOUNDARY));
         sendData(MESSAGE_PART);
 
