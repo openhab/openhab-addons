@@ -124,6 +124,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     private static final long BATTERY_READ_HOURS = 24;
     private static final String UNKNOWN_BATTERY_LEVEL = "Unknown";
 
+    private static final String OPEN_CLOSE_STOP = "OpenCloseStop";
     private static final String STATUS_INITIALIZING = "Initializing";
     // Processor-based systems describe their loads by area and zone, unlike the Caseta Smart Bridge
     private static final Set<String> PROCESSOR_PROJECTS = Set.of("Lutron RadioRA 3 Project", "Lutron HWQS Project",
@@ -713,6 +714,10 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                                 level.toString());
                     }
                     Integer tilt = zoneStatus.tilt;
+                    if (level == null && tilt == null && handler instanceof ShadeHandler shade
+                            && !Boolean.FALSE.equals(isPositionless(integrationId))) {
+                        shade.handleStatusWithoutPosition();
+                    }
                     if (tilt != null) {
                         handler.handleUpdate(LutronCommandType.OUTPUT, OutputCommand.ACTION_TILTLEVEL.toString(),
                                 tilt.toString());
@@ -1432,6 +1437,21 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
                 return device;
             }
             return zone;
+        }
+    }
+
+    /**
+     * Whether the zone of a Thing is an OpenCloseStop zone, which accepts no level and may never report one. Returns
+     * null while the zone is not known.
+     */
+    public @Nullable Boolean isPositionless(int integrationId) {
+        synchronized (zoneMapsLock) {
+            Integer zoneId = deviceToZone(integrationId);
+            Zone zone = zoneId == null ? null : processorZones.get(zoneId);
+            if (zone == null) {
+                return isProcessor ? null : Boolean.FALSE;
+            }
+            return OPEN_CLOSE_STOP.equals(zone.controlType);
         }
     }
 

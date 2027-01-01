@@ -642,6 +642,26 @@ class LeapBridgeHandlerTest {
         return commands;
     }
 
+    @Test
+    void openCloseStopZoneReportsItsStatusWithoutAPosition() {
+        ShadeHandler cover = mock(ShadeHandler.class);
+        when(cover.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(cover, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        String statusWithoutLevel = zoneLevel(1361, 0).replace("\"Level\":0,", "");
+        parser.handleMessage(PROCESSOR_ZONES);
+        parser.handleMessage(statusWithoutLevel);
+        verify(cover, never()).handleStatusWithoutPosition();
+
+        parser.handleMessage(PROCESSOR_ZONES.replaceFirst("Dimmed", "OpenCloseStop"));
+        assertEquals(Boolean.TRUE, handler.isPositionless(1361));
+        parser.handleMessage(statusWithoutLevel);
+        verify(cover).handleStatusWithoutPosition();
+
+        parser.handleMessage(zoneLevel(1361, 100));
+        verify(cover).handleUpdate(LutronCommandType.OUTPUT, "1", "100");
+    }
+
     // Buttons 2 and 1 are listed out of order to show that the button number sets the order
     private static final String KEYPAD_EXPANDED = """
             {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupExpandedDefinition",\

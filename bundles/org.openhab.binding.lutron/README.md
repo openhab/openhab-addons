@@ -630,6 +630,9 @@ A single channel _shadelevel_ with item type Rollershutter and category Rollersh
 It accepts Percent, Up, Down, Stop and Refresh commands.
 Sending a Percent command will cause the shade to immediately move so as to be open the specified percentage.
 You can also read the current shade level from the channel.
+
+On a leapbridge, a cover with the control type `OpenCloseStop` accepts only Up, Down and Stop, and may not report a position.
+The binding ignores Percent commands for such a cover, and _shadelevel_ is UNDEF until the processor reports a level.
 It is specified as a percentage, where 0% = closed and 100% = fully open. Movement delays are not currently supported.
 The shade handler should be compatible with all Lutron devices which appear to the system as shades, including roller shades, honeycomb shades, pleated shades, roman shades, tension roller shades, drapes, and Kirbe vertical drapes.
 
