@@ -85,15 +85,15 @@
 		</tags>
 	</channel-type>
 	<channel-type id="light-level">
-		<item-type unitHint="%">Number:Dimensionless</item-type>
+		<item-type>Number</item-type>
 		<label>Light Level</label>
-		<description>Ambient light as a percentage of the range of the light sensor.</description>
+		<description>Ambient light on the scale of the sensor, from 0 to 100. Indoor values can stay below 10.</description>
 		<category>Light</category>
 		<tags>
 			<point>Measurement</point>
 			<property>Illuminance</property>
 		</tags>
-		<state readOnly="true" pattern="%d %unit%"></state>
+		<state readOnly="true" pattern="%d"></state>
 	</channel-type>
 
 	<!-- Misc Channel types -->

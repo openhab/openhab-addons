@@ -25,9 +25,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.openhab.binding.tplinksmarthome.internal.model.ModelTestUtil;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
-import org.openhab.core.library.types.QuantityType;
-import org.openhab.core.library.unit.Units;
 import org.openhab.core.types.UnDefType;
 
 import com.google.gson.JsonObject;
@@ -137,7 +136,7 @@ public class MotionSwitchDeviceTest extends DeviceTestBase<MotionSwitchDevice> {
     public void testUpdateChannels() {
         assertEquals(OnOffType.ON, device.updateChannel(CHANNEL_UID_SWITCH, deviceState));
         assertEquals(OnOffType.ON, device.updateChannel(CHANNEL_UID_MOTION_ENABLED, deviceState));
-        assertEquals(new QuantityType<>(13, Units.PERCENT), device.updateChannel(CHANNEL_UID_LIGHT_LEVEL, deviceState));
+        assertEquals(new DecimalType(13), device.updateChannel(CHANNEL_UID_LIGHT_LEVEL, deviceState));
     }
 
     @Test

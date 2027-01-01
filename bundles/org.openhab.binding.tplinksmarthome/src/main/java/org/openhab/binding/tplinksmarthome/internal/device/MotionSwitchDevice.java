@@ -22,9 +22,8 @@ import java.time.InstantSource;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.tplinksmarthome.internal.Commands;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
-import org.openhab.core.library.types.QuantityType;
-import org.openhab.core.library.unit.Units;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.State;
@@ -91,7 +90,7 @@ public class MotionSwitchDevice extends SwitchDevice {
             }
             case CHANNEL_LIGHT_LEVEL -> {
                 final Integer lightLevel = deviceState.getSensors().getLightLevel();
-                yield lightLevel == null ? UnDefType.UNDEF : new QuantityType<>(lightLevel, Units.PERCENT);
+                yield lightLevel == null ? UnDefType.UNDEF : new DecimalType(lightLevel);
             }
             default -> super.updateChannel(channelUid, deviceState);
         };

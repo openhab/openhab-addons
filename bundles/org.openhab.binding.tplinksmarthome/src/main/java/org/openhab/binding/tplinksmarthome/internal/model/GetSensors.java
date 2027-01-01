@@ -83,7 +83,8 @@ public class GetSensors {
     }
 
     /**
-     * @return the light level as a percentage of the range of the sensor, or null if the device doesn't report it
+     * @return the light level from 0 to 100, relative to the range of the sensor and not in lux, or null if the device
+     *         doesn't report it
      */
     public @Nullable Integer getLightLevel() {
         return lightSensor.getCurrentBrt.value;
