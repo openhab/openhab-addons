@@ -489,6 +489,18 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
     }
 
     /**
+     * Whether a CHECK reply carries a learnt RF code, identified by its
+     * first byte. RM4 Pro devices return 0xb1; older RM Pro devices return
+     * 0xb2 (433 MHz) or 0xd7 (315 MHz).
+     */
+    private static boolean isLearnedRFCode(byte[] payload) {
+        return payload.length > 0 && switch (payload[0]) {
+            case (byte) 0xb1, (byte) 0xb2, (byte) 0xd7 -> true;
+            default -> false;
+        };
+    }
+
+    /**
      * Poll the device for a learnt RF code instead of trusting a single
      * CHECK response, mirroring {@link #pollForLearnedIRCode()}. While no
      * code has been captured yet the device either reports an error or
@@ -503,10 +515,9 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
                 byte[] response = sendCommand(COMMAND_BYTE_CHECK_RF_DATA, "check the rf packet data");
                 if (response != null) {
                     byte[] payload = extractResponsePayload(response);
-                    // Learnt RF codes always start with 0xb1 (0x26 is IR).
-                    // Rejecting anything else keeps empty or non-code
-                    // payloads out of the code store.
-                    if (payload.length > 0 && payload[0] == (byte) 0xb1) {
+                    // Rejecting non-code payloads keeps empty or
+                    // non-code replies out of the code store.
+                    if (isLearnedRFCode(payload)) {
                         return payload;
                     }
                     logger.debug("No learnt RF code yet, retrying...");

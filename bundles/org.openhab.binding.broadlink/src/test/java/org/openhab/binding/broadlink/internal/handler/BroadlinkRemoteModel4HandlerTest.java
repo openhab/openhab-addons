@@ -61,6 +61,7 @@ public class BroadlinkRemoteModel4HandlerTest extends AbstractBroadlinkThingHand
     @Override
     @BeforeEach
     public void setUp() throws Exception {
+        super.setUp();
         configureUnderlyingThing(BroadlinkBindingConstants.THING_TYPE_RM4_MINI, "rm4-test");
         MockitoAnnotations.openMocks(this).close();
         Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
@@ -366,6 +367,37 @@ public class BroadlinkRemoteModel4HandlerTest extends AbstractBroadlinkThingHand
 
         verify(mockSocket, times(5)).sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString());
         assertEquals("b1c0008c0092", rfStorage.get("DEVICE_ON"));
+    }
+
+    private void assertLegacyRFMarkerStored(byte[] sweepFrequency, byte marker, String expectedHex) {
+        config.put("pollingInterval", 0);
+        BroadlinkRemoteModel4MiniHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing,
+                commandDescriptionProvider, storageService);
+        setMocksForTesting(model4);
+        // Sweep acknowledgement, then a found reply carrying the given
+        // frequency, followed by a CHECK reply with the legacy marker.
+        Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
+                .thenReturn(generateResponsePayload((byte) 0x19, new byte[0]),
+                        generateResponsePayload((byte) 0x1a, sweepFrequency),
+                        generateResponsePayload((byte) 0x1b, new byte[0]), generateResponsePayload((byte) 0x04,
+                                new byte[] { marker, (byte) 0xc0, 0x00, (byte) 0x8c, 0x00, (byte) 0x92 }));
+
+        model4.handleFindRFFrequencies();
+        model4.handleFindRFCommand(false);
+
+        assertEquals(expectedHex, rfStorage.get("DEVICE_ON"));
+    }
+
+    @Test
+    public void checkingRFCodeAcceptsLegacyB2Marker() {
+        // Older RM Pro devices return 0xb2 for a 433 MHz capture.
+        assertLegacyRFMarkerStored(new byte[] { 1, 0x00, (byte) 0x9f, 0x06, 0x00 }, (byte) 0xb2, "b2c0008c0092");
+    }
+
+    @Test
+    public void checkingRFCodeAcceptsLegacyD7Marker() {
+        // Older RM Pro devices return 0xd7 for a 315 MHz capture.
+        assertLegacyRFMarkerStored(new byte[] { 1, 0x78, (byte) 0xce, 0x04, 0x00 }, (byte) 0xd7, "d7c0008c0092");
     }
 
     @Test
