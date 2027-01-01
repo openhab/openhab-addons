@@ -15,10 +15,15 @@ package org.openhab.binding.amazonechocontrol.internal.connection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.JsonSmartHomeDevice;
+import org.openhab.binding.amazonechocontrol.internal.dto.smarthome.SmartHomeBaseDevice;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -83,7 +88,17 @@ final class GraphQlSmartHome {
             "contactSensor", new PhoenixProperty("Alexa.ContactSensor", "detectionState", "detectionStateValue"), //
             "motionSensor", new PhoenixProperty("Alexa.MotionSensor", "detectionState", "detectionStateValue"));
 
+    private static final Set<String> READABLE_INTERFACES = Stream
+            .concat(PROPERTY_BY_TYPE.values().stream(), DETECTION_BY_FEATURE.values().stream())
+            .map(PhoenixProperty::namespace).collect(Collectors.toUnmodifiableSet());
+
     private GraphQlSmartHome() {
+    }
+
+    static boolean canReadStateOf(SmartHomeBaseDevice device) {
+        return device instanceof JsonSmartHomeDevice smartHomeDevice && smartHomeDevice.getCapabilities().stream()
+                .anyMatch(capability -> capability.interfaceName instanceof String interfaceName
+                        && READABLE_INTERFACES.contains(interfaceName));
     }
 
     static JsonObject featuresRequest(List<String> endpointIds) {
