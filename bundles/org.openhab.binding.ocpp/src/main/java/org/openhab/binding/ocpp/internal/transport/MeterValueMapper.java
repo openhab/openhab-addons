@@ -76,7 +76,7 @@ public final class MeterValueMapper {
                 continue;
             }
             Map<String, State> direct = new LinkedHashMap<>();
-            Map<String, State> summed = new LinkedHashMap<>();
+            Map<String, State> aggregated = new LinkedHashMap<>();
             for (SampledValue sample : samples) {
                 try {
                     String measurand = measurandOf(sample);
@@ -94,7 +94,10 @@ public final class MeterValueMapper {
                     if (phase == null || PER_PHASE_CHANNELS.contains(channelId)) {
                         direct.put(channelId, state);
                     } else if (basePhase(phase) != null && SUMMABLE_MEASURANDS.contains(measurand)) {
-                        summed.merge(channelId, state, this::sum);
+                        aggregated.merge(channelId, state, this::sum);
+                    } else if (basePhase(phase) != null && CHANNEL_CURRENT_OFFERED.equals(channelId)) {
+                        // An unused phase may be offered 0 A, so the highest is what the vehicle can take.
+                        aggregated.merge(channelId, state, MeterValueMapper::highest);
                     } else {
                         logger.debug("Ignoring phase {} sample of {} — no meaningful aggregate for channel {}", phase,
                                 measurand, channelId);
@@ -104,7 +107,7 @@ public final class MeterValueMapper {
                             sample.getMeasurand(), sample.getValue(), sample.getUnit(), e.getMessage());
                 }
             }
-            summed.forEach((channelId, state) -> {
+            aggregated.forEach((channelId, state) -> {
                 if (!direct.containsKey(channelId)) {
                     states.put(channelId, state);
                 }
@@ -124,6 +127,16 @@ public final class MeterValueMapper {
             return new DecimalType(first.doubleValue() + second.doubleValue());
         }
         logger.debug("Cannot aggregate {} and {}; keeping the first sample", a, b);
+        return a;
+    }
+
+    private static State highest(State a, State b) {
+        if (a instanceof QuantityType<?> first && b instanceof QuantityType<?> second) {
+            QuantityType<?> converted = second.toUnit(first.getUnit());
+            return converted != null && converted.doubleValue() > first.doubleValue() ? b : a;
+        } else if (a instanceof DecimalType first && b instanceof DecimalType second) {
+            return second.compareTo(first) > 0 ? b : a;
+        }
         return a;
     }
 

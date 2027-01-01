@@ -186,13 +186,43 @@ class MeterValueMapperTest {
     }
 
     @Test
-    void phasedCurrentSamplesAreNotSummedIntoATotal() {
-        Map<String, State> states = new MeterValueMapper()
-                .toStates(requestOf(sample("Current.Offered", "L1", "A", "16"),
-                        sample("Current.Offered", "L2", "A", "16"), sample("Current.Offered", "L3", "A", "16")));
+    void theOfferedCurrentPerPhaseIsNotSummed() {
+        assertEquals(14.22, offeredCurrent(sample("Current.Offered", "L1", "A", "14.22"),
+                sample("Current.Offered", "L2", "A", "14.22"), sample("Current.Offered", "L3", "A", "14.22")));
+    }
 
-        org.junit.jupiter.api.Assertions.assertFalse(states.containsKey("current-offered"),
-                "phased currents must not be summed into the aggregate channel");
+    @Test
+    void anUnusedPhaseDoesNotHideTheOfferedCurrent() {
+        assertEquals(16.0, offeredCurrent(sample("Current.Offered", "L1-N", "A", "0"),
+                sample("Current.Offered", "L2-N", "A", "16"), sample("Current.Offered", "L3-N", "A", "0")));
+    }
+
+    @Test
+    void theHighestPhaseIsAlsoFoundWithoutAUnit() {
+        SampledValue l1 = new SampledValue("0");
+        l1.setMeasurand("Current.Offered");
+        l1.setPhase("L1");
+        SampledValue l2 = new SampledValue("16");
+        l2.setMeasurand("Current.Offered");
+        l2.setPhase("L2");
+
+        assertEquals(new DecimalType(16), new MeterValueMapper().toStates(requestOf(l1, l2)).get("current-offered"));
+    }
+
+    @Test
+    void anOfferedCurrentWithoutAPhaseWinsOverThePhases() {
+        assertEquals(10.0, offeredCurrent(sample("Current.Offered", null, "A", "10"),
+                sample("Current.Offered", "L1", "A", "16"), sample("Current.Offered", "N", "A", "20")));
+    }
+
+    @Test
+    void anOfferedCurrentOnTheNeutralAloneIsIgnored() {
+        assertEquals(Map.of(), new MeterValueMapper().toStates(requestOf(sample("Current.Offered", "N", "A", "16"))));
+    }
+
+    private static double offeredCurrent(SampledValue... samples) {
+        return assertInstanceOf(QuantityType.class,
+                new MeterValueMapper().toStates(requestOf(samples)).get("current-offered")).doubleValue();
     }
 
     @Test
