@@ -440,7 +440,7 @@ Import-Package: \
             </mapping>
             <useDefaultExcludes>true</useDefaultExcludes>
             <properties>
-              <year>2026</year>
+              <year>2027</year>
             </properties>
             <encoding>UTF-8</encoding>
             <licenseSets>
