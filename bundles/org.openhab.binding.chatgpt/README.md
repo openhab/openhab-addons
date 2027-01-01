@@ -26,6 +26,7 @@ Here is an overview of some OpenAI API-compatible services:
 |-----------------------------------------------------------------|-------------|-------|--------------------------------------------------|
 | [Anthropic](https://www.anthropic.com/)                         | US          | Cloud | <https://platform.claude.com/settings/keys>      |
 | [DeepSeek](https://www.deepseek.com/en/)                        | China       | Cloud | <https://platform.deepseek.com/api_keys>         |
+| [EUrouter](https://www.eurouter.ai/)                            | Netherlands | Cloud | <https://www.eurouter.ai/dashboard/keys>         |
 | [Infomaniak](https://www.infomaniak.com/en/hosting/ai-services) | Switzerland | Cloud | <https://shop.infomaniak.com/order2/ai-tools>    |
 | [LLMBase](https://llmbase.ai/de/)                               | Germany     | Cloud | <https://llmbase.ai/dashboard/>                  |
 | [Mistral](https://mistral.ai/)                                  | France      | Cloud | <https://admin.mistral.ai/organization/api-keys> |

@@ -74,6 +74,14 @@ public class ChatGPTApiClientTest {
             {"error":{"type":"invalid_request_error","code":"400","message":"reasoning_effort is only supported by the 'pcc' model or a --model-provider model."}}
             """;
 
+    private static final String REASONING_EFFORT_REJECTED_RESPONSE = """
+            {"error":{"code":400,"message":"The provider rejected the request. Its error mentions `reasoning_effort`, so check that setting first.","type":"invalid_request_error","param":"reasoning_effort"}}
+            """;
+
+    private static final String REASONING_EFFORT_UNSUPPORTED_VALUE_RESPONSE = """
+            {"error":{"message":"Unsupported value: 'reasoning_effort' does not support 'none' with this model.","type":"invalid_request_error","param":"reasoning_effort","code":"unsupported_value"}}
+            """;
+
     private static final String SUCCESS_RESPONSE = """
             {
               "id": "chatcmpl-123",
@@ -197,6 +205,49 @@ public class ChatGPTApiClientTest {
         assertTrue(extractPayload(capturedProviders.get(0)).contains("\"reasoning_effort\":\"none\""));
         assertFalse(extractPayload(capturedProviders.get(1)).contains("reasoning_effort"));
         assertFalse(extractPayload(capturedProviders.get(2)).contains("reasoning_effort"));
+    }
+
+    @Test
+    public void testRetryWithoutReasoningEffortIfNoneIsRejected() throws Exception {
+        when(response400.getContentAsString()).thenReturn(REASONING_EFFORT_REJECTED_RESPONSE);
+        when(request.send()).thenReturn(response400, response200);
+
+        client.sendPrompt("gpt-4o-mini", "Hello", null, null, null, null, "none", 10);
+
+        // Only "none" is cached as rejected, other values must still be sent
+        client.sendPrompt("gpt-4o-mini", "Hello", null, null, null, null, "none", 10);
+        client.sendPrompt("gpt-4o-mini", "Hello", null, null, null, null, "high", 10);
+
+        ArgumentCaptor<Request.Content> contentCaptor = ArgumentCaptor.forClass(Request.Content.class);
+        verify(request, times(4)).body(contentCaptor.capture());
+
+        List<Request.Content> capturedProviders = contentCaptor.getAllValues();
+        assertTrue(extractPayload(capturedProviders.get(0)).contains("\"reasoning_effort\":\"none\""));
+        assertFalse(extractPayload(capturedProviders.get(1)).contains("reasoning_effort"));
+        assertFalse(extractPayload(capturedProviders.get(2)).contains("reasoning_effort"));
+        assertTrue(extractPayload(capturedProviders.get(3)).contains("\"reasoning_effort\":\"high\""));
+    }
+
+    @Test
+    public void testNoRetryIfOtherReasoningEffortIsRejected() throws Exception {
+        when(response400.getContentAsString()).thenReturn(REASONING_EFFORT_REJECTED_RESPONSE);
+        when(request.send()).thenReturn(response400);
+
+        assertThrows(ChatGPTApiException.class,
+                () -> client.sendPrompt("gpt-4o-mini", "Hello", null, null, null, null, "medium", 10));
+
+        verify(request, times(1)).send();
+    }
+
+    @Test
+    public void testNoRetryIfNoneIsUnsupportedValue() throws Exception {
+        when(response400.getContentAsString()).thenReturn(REASONING_EFFORT_UNSUPPORTED_VALUE_RESPONSE);
+        when(request.send()).thenReturn(response400);
+
+        assertThrows(ChatGPTApiException.class,
+                () -> client.sendPrompt("o3", "Hello", null, null, null, null, "none", 10));
+
+        verify(request, times(1)).send();
     }
 
     @Test

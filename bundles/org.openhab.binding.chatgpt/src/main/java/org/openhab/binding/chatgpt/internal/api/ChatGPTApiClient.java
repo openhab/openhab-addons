@@ -72,6 +72,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class ChatGPTApiClient {
     private static final String PATH_CHAT_COMPLETIONS = "/chat/completions";
     private static final String PATH_MODELS = "/models";
+    private static final String REASONING_EFFORT_NONE = "none";
 
     // Services with a large model catalog exceed the 2 MiB that Jetty buffers by default
     private static final int MAX_MODELS_RESPONSE_SIZE = 16 * 1024 * 1024;
@@ -82,6 +83,7 @@ public class ChatGPTApiClient {
     private final String baseUrl;
     private final ObjectMapper objectMapper;
     private final Set<String> modelsNotSupportingReasoningEffort = ConcurrentHashMap.newKeySet();
+    private final Set<String> modelsRejectingReasoningEffortNone = ConcurrentHashMap.newKeySet();
 
     public ChatGPTApiClient(HttpClient httpClient, String apiKey, String baseUrl) {
         this.httpClient = httpClient;
@@ -313,7 +315,8 @@ public class ChatGPTApiClient {
         chatRequestBody.setMaxTokens(maxTokens);
         chatRequestBody.setMessages(messages);
         // if we know the model doesn't support reasoning_effort, don't set it on the request
-        if (!modelsNotSupportingReasoningEffort.contains(model)) {
+        if (!modelsNotSupportingReasoningEffort.contains(model) && !(REASONING_EFFORT_NONE.equals(reasoningEffort)
+                && modelsRejectingReasoningEffortNone.contains(model))) {
             chatRequestBody.setReasoningEffort(reasoningEffort);
         }
         if (tools != null && !tools.isEmpty()) {
@@ -398,11 +401,16 @@ public class ChatGPTApiClient {
                 if (reasoningEffort != null && response.getStatus() == HttpStatus.BAD_REQUEST_400
                         && errorBody.contains("reasoning_effort")) {
                     String lowerCaseErrorBody = errorBody.toLowerCase(Locale.ROOT);
+                    boolean unsupportedValue = lowerCaseErrorBody.contains("unsupported value");
+                    // Such a model may still accept other values, so only "none" is left out for it
+                    boolean noneRejected = REASONING_EFFORT_NONE.equals(reasoningEffort) && !unsupportedValue
+                            && isReasoningEffortRejected(errorBody);
                     if (lowerCaseErrorBody.contains("unrecognized request argument")
-                            || lowerCaseErrorBody.contains("reasoning_effort is only supported by")) {
-                        logger.debug("Model {} doesn't support reasoning_effort; caching and retrying without it",
-                                model);
-                        modelsNotSupportingReasoningEffort.add(model);
+                            || lowerCaseErrorBody.contains("reasoning_effort is only supported by") || noneRejected) {
+                        logger.debug("Model {} rejected reasoning_effort '{}'; caching and retrying without it", model,
+                                reasoningEffort);
+                        (noneRejected ? modelsRejectingReasoningEffortNone : modelsNotSupportingReasoningEffort)
+                                .add(model);
                         try {
                             JsonNode jsonNode = objectMapper.readTree(queryJson);
                             ((ObjectNode) jsonNode).remove("reasoning_effort");
@@ -412,7 +420,7 @@ public class ChatGPTApiClient {
                             logger.debug("Failed to remove reasoning_effort from payload for retry: {}",
                                     e.getMessage());
                         }
-                    } else if (lowerCaseErrorBody.contains("unsupported value")) {
+                    } else if (unsupportedValue) {
                         logger.warn(
                                 "ChatGPT API request failed due to invalid 'reasoningEffort' value, check your Thing/channel configuration: {}",
                                 errorBody);
@@ -477,6 +485,14 @@ public class ChatGPTApiClient {
             throw new ChatGPTApiException("Fetching models interrupted: " + e.getMessage(), e);
         } catch (ExecutionException | JacksonException e) {
             throw new ChatGPTApiException("Fetching models failed: " + e.getMessage(), e);
+        }
+    }
+
+    private boolean isReasoningEffortRejected(String errorBody) {
+        try {
+            return "reasoning_effort".equals(objectMapper.readTree(errorBody).path("error").path("param").asString(""));
+        } catch (JacksonException e) {
+            return false;
         }
     }
 
