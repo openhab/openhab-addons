@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -25,10 +26,17 @@ import static org.mockito.Mockito.when;
 import java.io.ByteArrayOutputStream;
 import java.time.ZoneId;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.core.auth.AuthenticationException;
@@ -48,9 +56,11 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.ws.rs.core.SecurityContext;
 
 /**
- * Tests that {@link RRD4jChartServlet} only serves charts to requests with the user role.
+ * Tests that {@link RRD4jChartServlet} only serves charts to requests with the user role and limits the size and number
+ * of the charts it renders.
  *
  * @author Dan Cunningham - Initial contribution
+ * @author Holger Friedrich - Add tests for chart size and concurrent requests
  */
 @ExtendWith(MockitoExtension.class)
 class RRD4jChartServletTest {
@@ -149,6 +159,67 @@ class RRD4jChartServletTest {
 
         verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
         verify(response, never()).sendError(anyInt(), anyString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "7680, 2160", "8192, 2160", "4096, 4320" })
+    void servesChartForTwo4kScreens(String width, String height) throws Exception {
+        when(authFilter.getSecurityContext(request, true)).thenReturn(new AnonymousUserSecurityContext());
+        lenient().when(request.getParameter("w")).thenReturn(width);
+        lenient().when(request.getParameter("h")).thenReturn(height);
+
+        assertChartServed();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "30000, 30000", "8192, 2161", "8193, 1", "1, 8193", "65536, 65536", "0, 240", "-30000, -30000" })
+    void refusesInvalidChartSize(String width, String height) throws Exception {
+        when(authFilter.getSecurityContext(request, true)).thenReturn(new AnonymousUserSecurityContext());
+        when(request.getParameter("w")).thenReturn(width);
+        when(request.getParameter("h")).thenReturn(height);
+
+        servlet.service(request, response);
+
+        verify(response).sendError(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(itemUIRegistry);
+    }
+
+    @Test
+    void refusesRequestAboveThePixelBudget() throws Exception {
+        when(authFilter.getSecurityContext(request, true)).thenReturn(new AnonymousUserSecurityContext());
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("UTC"));
+        lenient().when(request.getParameter("w")).thenReturn("8192");
+        lenient().when(request.getParameter("h")).thenReturn("2160");
+        lenient().when(request.getParameter("items")).thenReturn("Unknown");
+        CountDownLatch rendering = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        when(itemUIRegistry.getItem("Unknown")).thenAnswer(invocation -> {
+            rendering.countDown();
+            finish.await(60, TimeUnit.SECONDS);
+            throw new ItemNotFoundException("Unknown");
+        });
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<?> blockedRequest = executor.submit(() -> {
+                servlet.service(request, mock(HttpServletResponse.class));
+                return null;
+            });
+            assertTrue(rendering.await(30, TimeUnit.SECONDS), "request did not start to render");
+
+            servlet.service(request, response);
+            verify(response).sendError(RRD4jChartServlet.SC_TOO_MANY_REQUESTS);
+
+            finish.countDown();
+            blockedRequest.get(30, TimeUnit.SECONDS);
+
+            // The budget is available again, although the blocked request has failed
+            servlet.service(request, response);
+            verify(response).sendError(HttpServletResponse.SC_NOT_FOUND);
+        } finally {
+            finish.countDown();
+            executor.shutdownNow();
+        }
     }
 
     private void assertRefused() throws Exception {

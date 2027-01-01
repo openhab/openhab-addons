@@ -17,11 +17,13 @@ import static java.util.Map.entry;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.ZonedDateTime;
 import java.util.Map;
+import java.util.concurrent.Semaphore;
 
 import javax.imageio.ImageIO;
 
@@ -73,11 +75,15 @@ import jakarta.ws.rs.core.SecurityContext;
  * <li>groups: A comma separated list of group names, whose members should be displayed
  * </ul>
  * Like the persisted states in the REST API, charts are only served to requests with the user role.
+ * <p>
+ * Requests for charts that are too large are answered with status 400. If too many or too large charts are rendered at
+ * the same time, further requests are answered with status 429.
  *
  * @author Kai Kreuzer - Initial contribution
  * @author Chris Jackson - a few improvements
  * @author Jan N. Klug - a few improvements
  * @author Dan Cunningham - Require the user role
+ * @author Holger Friedrich - Limit chart size and concurrent requests
  *
  */
 @NonNullByDefault
@@ -89,6 +95,14 @@ public class RRD4jChartServlet implements Servlet, ChartProvider {
 
     private static final int DEFAULT_HEIGHT = 240;
     private static final int DEFAULT_WIDTH = 480;
+
+    // Limit for a single chart and for all charts that are rendered at the same time: two 4K screens. This is less than
+    // the limit of the chart servlet in core, as RRD4J needs about twice the memory.
+    static final int MAX_PIXELS = 2 * 4096 * 2160;
+    // RRD4J adds margins around the chart, so a very long and thin chart needs far more pixels than requested
+    static final int MAX_SIDE_LENGTH = 8192;
+    // Not defined by HttpServletResponse
+    static final int SC_TOO_MANY_REQUESTS = 429;
 
     /** the URI of this servlet */
     public static final String SERVLET_NAME = "/rrdchart.png";
@@ -116,6 +130,7 @@ public class RRD4jChartServlet implements Servlet, ChartProvider {
     private final TimeZoneProvider timeZoneProvider;
     private final PersistenceServiceConfigurationRegistry persistenceServiceConfigurationRegistry;
     private final AuthFilter authFilter;
+    private final Semaphore pixelBudget = new Semaphore(MAX_PIXELS);
 
     @Activate
     public RRD4jChartServlet(final @Reference ItemUIRegistry itemUIRegistry,
@@ -145,6 +160,12 @@ public class RRD4jChartServlet implements Servlet, ChartProvider {
 
         int width = parseInt(request.getParameter("w"), DEFAULT_WIDTH);
         int height = parseInt(request.getParameter("h"), DEFAULT_HEIGHT);
+        if (width <= 0 || height <= 0 || width > MAX_SIDE_LENGTH || height > MAX_SIDE_LENGTH
+                || (long) width * height > MAX_PIXELS) {
+            logger.debug("Refusing chart with width {} and height {}", width, height);
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
         String periodParam = request.getParameter("period");
         Duration period = periodParam == null ? DEFAULT_PERIOD : PERIODS.getOrDefault(periodParam, DEFAULT_PERIOD);
 
@@ -152,12 +173,26 @@ public class RRD4jChartServlet implements Servlet, ChartProvider {
         ZonedDateTime timeEnd = ZonedDateTime.now(timeZoneProvider.getTimeZone());
         ZonedDateTime timeBegin = timeEnd.minus(period);
 
+        int pixels = width * height;
+        if (!pixelBudget.tryAcquire(pixels)) {
+            logger.debug("Refusing chart request, as too many charts are rendered at the same time");
+            response.sendError(SC_TOO_MANY_REQUESTS);
+            return;
+        }
         try {
-            BufferedImage chart = createChart(null, null, timeBegin, timeEnd, height, width,
-                    request.getParameter("items"), request.getParameter("groups"), null, null, null);
+            // The image is encoded to memory, so that a client that reads slowly does not hold back other charts
+            ByteArrayOutputStream encodedChart = new ByteArrayOutputStream();
+            try {
+                BufferedImage chart = createChart(null, null, timeBegin, timeEnd, height, width,
+                        request.getParameter("items"), request.getParameter("groups"), null, null, null);
+                ImageIO.write(chart, getChartType().toString(), encodedChart);
+            } finally {
+                pixelBudget.release(pixels);
+            }
             // Set the content type to that provided by the chart provider
             response.setContentType("image/" + getChartType());
-            ImageIO.write(chart, getChartType().toString(), response.getOutputStream());
+            response.setContentLength(encodedChart.size());
+            encodedChart.writeTo(response.getOutputStream());
         } catch (ItemNotFoundException e) {
             logger.debug("Item not found error while generating chart", e);
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
