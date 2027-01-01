@@ -29,6 +29,15 @@ It requires a System Access Point with version 2.6.1 or higher.
 - Attic window actuator
 - Awning actuator
 
+The command `STOP` on the channels `move-up-down` and `adjust-up-down` stops a moving blind if its actuator has a stop input.
+It is ignored while the actuator reports that the blind stands still.
+An actuator reports the start and the end of a movement up to about two seconds late.
+Before the start is reported, `STOP` is usually ignored.
+It usually works if openHAB started the blind with `UP` or `DOWN` on `move-up-down`.
+Within three seconds after another `STOP` it can be ignored as well.
+Before the end is reported, `STOP` can start the blind again.
+The command `MOVE` is ignored.
+
 ### Room Temperature Control
 
 - Room temperature controller master without fan
