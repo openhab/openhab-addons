@@ -533,6 +533,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         synchronized (zoneMapsLock) {
             zoneToDevice.clear();
             deviceToZone.clear();
+            processorZones.clear();
         }
     }
 
@@ -857,7 +858,7 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             }
         }
         deviceDataLoaded = true;
-        sendQueue.releaseOutputs();
+        releaseOutputs();
         checkInitialized();
 
         LeapDeviceDiscoveryService discoveryService = this.discoveryService;
@@ -1087,7 +1088,20 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
             sendCommand(new LeapCommand(Request.getZoneStatus(zoneId)));
         }
         if (deviceDataLoaded) {
+            releaseOutputs();
             discoverUnclaimedZones();
+        }
+    }
+
+    /**
+     * Lets the sender send the output commands that were held for the device list. A processor lists the zones of each
+     * area separately, so a command for a zone that no device claims waits until that zone is known.
+     */
+    private void releaseOutputs() {
+        if (isProcessor) {
+            sendQueue.releaseOutputs(command -> deviceToZone(command.getIntegrationId()) != null);
+        } else {
+            sendQueue.releaseOutputs();
         }
     }
 
@@ -1325,7 +1339,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
     }
 
     /**
-     * Queue a LutronCommand for transmission by the sender thread, which looks up the zone of an output command. Other
+     * Queue a LutronCommand for transmission by the sender thread, which looks up the zone of an output or tunable
+     * light command. Other
      * commands are converted into a LeapCommand here.
      */
     @Override
@@ -1333,8 +1348,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         logger.trace("Received request to send Lutron command: {}", command);
         if (command instanceof OutputCommand outputCommand) {
             sendQueue.add(outputCommand);
-        } else if (command instanceof TunableLightCommand) {
-            sendCommand(command.leapCommand(this, deviceToZone(command.getIntegrationId())));
+        } else if (command instanceof TunableLightCommand tunableLightCommand) {
+            sendQueue.add(tunableLightCommand);
         } else {
             // Queued under the lock of forgetProcessor(), so a button cannot come from an earlier processor
             synchronized (deviceButtonMapLock) {

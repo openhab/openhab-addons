@@ -63,6 +63,7 @@ import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
 import org.openhab.binding.lutron.internal.protocol.GroupCommand;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
 import org.openhab.binding.lutron.internal.protocol.TunableLightCommand;
+import org.openhab.binding.lutron.internal.protocol.TunableLightCommand.Setting;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
@@ -405,6 +406,11 @@ class LeapBridgeHandlerTest {
             {"href":"/zone/1361","Name":"Vanities","ControlType":"Dimmed","AssociatedArea":{"href":"/area/547"}},\
             {"href":"/zone/1377","Name":"Shower","ControlType":"Dimmed","AssociatedArea":{"href":"/area/547"}}]}}
             """;
+    private static final String RA3_PROJECT = PROJECT_RESPONSE.replace("Lutron Caseta Project",
+            "Lutron RadioRA 3 Project");
+    private static final String NO_BUTTON_GROUPS = """
+            {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
+            """;
     private static final String PROCESSOR_DEVICES = """
             {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
             "StatusCode":"200 OK","Url":"/device"},"Body":{"Devices":[\
@@ -581,10 +587,59 @@ class LeapBridgeHandlerTest {
         hub.write((PROCESSOR_DEVICES + PROCESSOR_ZONES).getBytes(StandardCharsets.UTF_8));
         awaitRequest(requests, Request.getZoneStatus(1361));
 
-        handler.sendCommand(new TunableLightCommand(1361, zone -> "tune zone " + zone));
+        handler.sendCommand(new TunableLightCommand(1361, Setting.LEVEL, zone -> "tune zone " + zone));
         awaitRequest(requests, "tune zone 1361");
-        handler.sendCommand(new TunableLightCommand(1354, zone -> "tune zone " + zone));
+        handler.sendCommand(new TunableLightCommand(1354, Setting.LEVEL, zone -> "tune zone " + zone));
         awaitRequest(requests, "tune zone 1377");
+    }
+
+    @Test
+    void commandsForProcessorZonesWaitUntilTheConnectionHasReadTheZone() throws Exception {
+        PipedOutputStream first = addConnection(false, new AtomicBoolean());
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream second = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        first.write((RA3_PROJECT + NO_BUTTON_GROUPS + PROCESSOR_ZONES + PROCESSOR_DEVICES)
+                .getBytes(StandardCharsets.UTF_8));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+
+        first.close();
+        assertLostConnection();
+        handler.sendCommand(new TunableLightCommand(1361, Setting.COLOR, zone -> "old color of zone " + zone));
+        handler.sendCommand(new TunableLightCommand(1361, Setting.COLOR, zone -> "color of zone " + zone));
+        handler.sendCommand(new TunableLightCommand(1361, Setting.WARM_DIM, zone -> "warm dim of zone " + zone));
+        handler.sendCommand(new OutputCommand(TargetType.DIMMER, LutronOperation.EXECUTE, 1361,
+                OutputCommand.ACTION_ZONELEVEL, 50, null, null));
+        // Device 1354 claims this zone, so no Thing can address the zone by its own ID
+        handler.sendCommand(new TunableLightCommand(1377, Setting.LEVEL, zone -> "level of zone " + zone));
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        second.write((RA3_PROJECT + NO_BUTTON_GROUPS + PROCESSOR_DEVICES).getBytes(StandardCharsets.UTF_8));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        assertEquals(List.of(), zoneCommandsUntilPing(requests));
+
+        second.write(PROCESSOR_ZONES.getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, "color of zone 1361");
+        awaitRequest(requests, "warm dim of zone 1361");
+        awaitRequest(requests, Request.goToLevel(1361, 50));
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        assertEquals(List.of(), zoneCommandsUntilPing(requests));
+    }
+
+    private static List<String> zoneCommandsUntilPing(BlockingQueue<String> requests) throws InterruptedException {
+        List<String> commands = new ArrayList<>();
+        String request;
+        while (!Request.ping().equals(request = requests.poll(5, TimeUnit.SECONDS))) {
+            assertNotNull(request, "Missing ping");
+            if (request.contains("of zone") || request.contains("commandprocessor")) {
+                commands.add(request);
+            }
+        }
+        return commands;
     }
 
     // Buttons 2 and 1 are listed out of order to show that the button number sets the order

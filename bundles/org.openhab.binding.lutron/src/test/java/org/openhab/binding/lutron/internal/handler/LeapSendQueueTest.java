@@ -71,6 +71,23 @@ class LeapSendQueueTest {
     }
 
     @Test
+    void commandThatTheConditionRefusesWaitsWithoutBlockingOthers() throws InterruptedException {
+        OutputCommand early = output(LutronOperation.EXECUTE, 4, 10);
+        OutputCommand late = output(LutronOperation.EXECUTE, 4, 20);
+        OutputCommand other = output(LutronOperation.EXECUTE, 5, 30);
+        queue.releaseOutputs(command -> Integer.valueOf(5).equals(command.getIntegrationId()));
+        queue.add(early);
+        queue.add(late);
+        queue.add(other);
+
+        assertEquals(new OutputEntry(other), queue.take());
+        queue.releaseOutputs();
+        queue.add(end);
+        assertEquals(new OutputEntry(late), queue.take());
+        assertEquals(new RequestEntry(end), queue.take());
+    }
+
+    @Test
     void commandsOnAReadyConnectionAreAllKept() throws InterruptedException {
         queue.releaseOutputs();
         OutputCommand on = output(LutronOperation.EXECUTE, 4, 100);

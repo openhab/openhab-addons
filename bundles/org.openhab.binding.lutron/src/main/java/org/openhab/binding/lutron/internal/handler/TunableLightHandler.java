@@ -21,6 +21,7 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.lutron.internal.config.TunableLightConfig;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
 import org.openhab.binding.lutron.internal.protocol.TunableLightCommand;
+import org.openhab.binding.lutron.internal.protocol.TunableLightCommand.Setting;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ColorTuningStatus;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
@@ -135,7 +136,7 @@ public class TunableLightHandler extends LutronHandler {
             case CHANNEL_WARMDIM -> {
                 if (command instanceof OnOffType onOff) {
                     boolean enabled = onOff == OnOffType.ON;
-                    send(zone -> isWhiteTune() ? Request.goToWarmDim(zone, enabled)
+                    send(Setting.WARM_DIM, zone -> isWhiteTune() ? Request.goToWarmDim(zone, enabled)
                             : Request.goToSpectrumTuningLevel(zone, null, Request.warmDimTuning(enabled)));
                 }
             }
@@ -152,14 +153,14 @@ public class TunableLightHandler extends LutronHandler {
     }
 
     private void sendLevel(int level) {
-        send(zone -> isWhiteTune() ? Request.goToWhiteTuningLevel(zone, level, null)
+        send(Setting.LEVEL, zone -> isWhiteTune() ? Request.goToWhiteTuningLevel(zone, level, null)
                 : Request.goToSpectrumTuningLevel(zone, level, null));
     }
 
     private void handleColorCommand(Command command) {
         if (command instanceof HSBType hsb) {
             int brightness = hsb.getBrightness().intValue();
-            send(zone -> Request.goToSpectrumTuningLevel(zone, brightness,
+            send(Setting.COLOR, zone -> Request.goToSpectrumTuningLevel(zone, brightness,
                     Request.hsvTuning(hsb.getHue().intValue(), hsb.getSaturation().intValue())));
         } else if (command instanceof PercentType percent) {
             sendLevel(percent.intValue());
@@ -181,12 +182,12 @@ public class TunableLightHandler extends LutronHandler {
             return;
         }
         int k = kelvin;
-        send(zone -> isWhiteTune() ? Request.goToWhiteTuningLevel(zone, null, k)
+        send(Setting.COLOR_TEMPERATURE, zone -> isWhiteTune() ? Request.goToWhiteTuningLevel(zone, null, k)
                 : Request.goToSpectrumTuningLevel(zone, null, Request.kelvinTuning(k)));
     }
 
-    private void send(IntFunction<String> request) {
-        sendCommand(new TunableLightCommand(getIntegrationId(), request));
+    private void send(Setting setting, IntFunction<String> request) {
+        sendCommand(new TunableLightCommand(getIntegrationId(), setting, request));
     }
 
     @Override

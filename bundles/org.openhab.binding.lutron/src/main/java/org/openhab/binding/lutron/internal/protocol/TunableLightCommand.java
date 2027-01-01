@@ -29,14 +29,28 @@ import org.openhab.binding.lutron.internal.protocol.lip.TargetType;
  */
 @NonNullByDefault
 public class TunableLightCommand extends LutronCommandNew {
+    /** The setting that a command changes. A color includes the level. */
+    public enum Setting {
+        LEVEL,
+        COLOR,
+        COLOR_TEMPERATURE,
+        WARM_DIM
+    }
+
+    private final Setting setting;
     private final IntFunction<String> request;
 
     /**
      * @param request builds the LEAP request for a zone ID
      */
-    public TunableLightCommand(int integrationId, IntFunction<String> request) {
+    public TunableLightCommand(int integrationId, Setting setting, IntFunction<String> request) {
         super(TargetType.DIMMER, LutronOperation.EXECUTE, LutronCommandType.OUTPUT, integrationId);
+        this.setting = setting;
         this.request = request;
+    }
+
+    public Setting getSetting() {
+        return setting;
     }
 
     @Override

@@ -17,11 +17,13 @@ import java.util.Iterator;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
+import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.lutron.internal.protocol.LutronCommandNew;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
+import org.openhab.binding.lutron.internal.protocol.TunableLightCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronOperation;
 
@@ -41,10 +43,20 @@ class LeapSendQueue {
     record RequestEntry(LeapCommand request) implements Entry {
     }
 
-    record OutputEntry(OutputCommand command) implements Entry {
-        boolean isReplacedBy(OutputCommand newer) {
-            return Objects.equals(command.getIntegrationId(), newer.getIntegrationId())
-                    && command.getOperation() == newer.getOperation() && command.getAction().equals(newer.getAction());
+    /**
+     * @param action what the command changes, so a newer command with the same action makes this one obsolete
+     */
+    record OutputEntry(LutronCommandNew command, Object action) implements Entry {
+        OutputEntry(OutputCommand command) {
+            this(command, command.getAction());
+        }
+
+        OutputEntry(TunableLightCommand command) {
+            this(command, command.getSetting());
+        }
+
+        boolean isReplacedBy(OutputEntry newer) {
+            return target().equals(newer.target()) && action.equals(newer.action);
         }
 
         Target target() {
@@ -57,22 +69,30 @@ class LeapSendQueue {
 
     private final List<Entry> entries = new LinkedList<>();
     private final Map<Target, OutputEntry> lastTaken = new HashMap<>();
-    private boolean outputsHeld = true;
+    private Predicate<LutronCommandNew> sendable = command -> false;
 
     synchronized void add(LeapCommand request) {
         entries.add(new RequestEntry(request));
         notifyAll();
     }
 
+    void add(OutputCommand command) {
+        add(new OutputEntry(command));
+    }
+
+    void add(TunableLightCommand command) {
+        add(new OutputEntry(command));
+    }
+
     /**
      * Queues an output command. A held command replaces an earlier one for the same device, operation and action, so
      * an unreachable bridge cannot make the queue grow without limit.
      */
-    synchronized void add(OutputCommand command) {
-        if (outputsHeld) {
-            entries.removeIf(entry -> entry instanceof OutputEntry output && output.isReplacedBy(command));
+    private synchronized void add(OutputEntry newer) {
+        if (!sendable.test(newer.command())) {
+            entries.removeIf(entry -> entry instanceof OutputEntry output && output.isReplacedBy(newer));
         }
-        entries.add(new OutputEntry(command));
+        entries.add(newer);
         notifyAll();
     }
 
@@ -93,7 +113,7 @@ class LeapSendQueue {
         // After a newer command was taken, even one with another action, a retry would reverse their order: a level
         // sent after a stop starts the shade again
         return !output.equals(lastTaken.get(output.target())) || entries.stream()
-                .anyMatch(entry -> entry instanceof OutputEntry queued && output.isReplacedBy(queued.command()));
+                .anyMatch(entry -> entry instanceof OutputEntry queued && output.isReplacedBy(queued));
     }
 
     /**
@@ -104,24 +124,33 @@ class LeapSendQueue {
             Iterator<Entry> iterator = entries.iterator();
             while (iterator.hasNext()) {
                 Entry entry = iterator.next();
-                if (!outputsHeld || entry instanceof RequestEntry) {
-                    iterator.remove();
-                    if (entry instanceof OutputEntry output) {
-                        lastTaken.put(output.target(), output);
+                if (entry instanceof OutputEntry output) {
+                    if (!sendable.test(output.command())) {
+                        continue;
                     }
-                    return entry;
+                    lastTaken.put(output.target(), output);
                 }
+                iterator.remove();
+                return entry;
             }
             wait();
         }
     }
 
     synchronized void holdOutputs() {
-        outputsHeld = true;
+        sendable = command -> false;
     }
 
-    synchronized void releaseOutputs() {
-        outputsHeld = false;
+    void releaseOutputs() {
+        releaseOutputs(command -> true);
+    }
+
+    /**
+     * Releases the output commands that the condition accepts, and holds the others. Call this again when the result of
+     * the condition can change. The condition runs under the lock of this queue.
+     */
+    synchronized void releaseOutputs(Predicate<LutronCommandNew> sendable) {
+        this.sendable = sendable;
         notifyAll();
     }
 
