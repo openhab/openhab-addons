@@ -85,6 +85,7 @@ import com.google.gson.JsonPrimitive;
 public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtHomeDeviceStateListener {
 
     private static final int INITIALIZATION_RETRY_DELAY_SECONDS = 30;
+    private static final int MAX_INITIALIZATION_RETRIES = 120;
 
     private final Logger logger = LoggerFactory.getLogger(FreeAtHomeDeviceHandler.class);
     private volatile FreeAtHomeDeviceDescription device = new FreeAtHomeDeviceDescription();
@@ -100,6 +101,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     private volatile boolean disposed = false;
     private boolean deviceRead = false;
     private long initializationGeneration = 0;
+    private int initializationRetries = 0;
     private @Nullable Future<?> initializeJob;
     private final Object initializeLock = new Object();
     // A SysAP that does not answer must not block the threads that all bindings share
@@ -120,6 +122,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         synchronized (initializeLock) {
             disposed = false;
             deviceRead = false;
+            initializationRetries = 0;
             long generation = ++initializationGeneration;
             updateStatus(ThingStatus.UNKNOWN);
 
@@ -153,9 +156,15 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     private void scheduleInitializationRetry(long generation) {
         synchronized (initializeLock) {
-            if (isCurrentRun(generation)) {
+            if (!isCurrentRun(generation)) {
+                return;
+            }
+            if (initializationRetries < MAX_INITIALIZATION_RETRIES) {
+                initializationRetries++;
                 initializeJob = initializeScheduler.schedule(() -> initializeDevice(generation),
                         INITIALIZATION_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+            } else {
+                logger.debug("Gave up reading device {} after {} retries", getThing().getUID(), initializationRetries);
             }
         }
     }

@@ -61,6 +61,7 @@ import org.openhab.binding.freeathome.internal.datamodel.FreeAtHomeDeviceDescrip
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
@@ -522,11 +523,19 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                 && message.get(sysApUID) instanceof JsonObject sysAp
                 && sysAp.get("devicesAdded") instanceof JsonArray addedDevices) {
             for (JsonElement deviceId : addedDevices) {
-                FreeAtHomeDeviceHandler deviceHandler = mapEventListeners.get(deviceId.getAsString());
+                announceAddedDevice(deviceId.getAsString());
+            }
+        }
+    }
 
-                if (deviceHandler != null) {
-                    deviceHandler.onDeviceAdded();
-                }
+    /**
+     * A device handler registers as a listener only after it has read its device, so the Things are searched instead.
+     */
+    private void announceAddedDevice(String deviceId) {
+        for (Thing thing : getThing().getThings()) {
+            if (thing.getHandler() instanceof FreeAtHomeDeviceHandler deviceHandler
+                    && deviceId.equals(thing.getConfiguration().get("deviceId"))) {
+                deviceHandler.onDeviceAdded();
             }
         }
     }

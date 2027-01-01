@@ -23,6 +23,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -41,9 +43,13 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants;
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.thing.binding.builder.ThingBuilder;
 
 /**
  * Tests what the bridge handler makes of the answers and messages about a single device. Every answer without a
@@ -120,9 +126,9 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     }
 
     @Test
-    public void addedDeviceIsAnnouncedToItsHandlerOnly() {
-        bridgeHandler.registerDeviceStateListener(DEVICE_ID, deviceHandler);
-        bridgeHandler.registerDeviceStateListener("ABB700000002", otherHandler);
+    public void addedDeviceThatWasNeverReadIsAnnouncedToItsHandlerOnly() {
+        List<Thing> things = List.of(createThing(DEVICE_ID, deviceHandler), createThing("ABB700000002", otherHandler));
+        when(bridge.getThings()).thenReturn(things);
 
         bridgeHandler.onWebSocketText("""
                 { "00000000-0000-0000-0000-000000000000": { "datapoints": {}, "devicesRemoved": [],
@@ -131,6 +137,13 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
 
         verify(deviceHandler).onDeviceAdded();
         verifyNoMoreInteractions(deviceHandler, otherHandler);
+    }
+
+    private static Thing createThing(String deviceId, FreeAtHomeDeviceHandler handler) {
+        Thing thing = ThingBuilder.create(FreeAtHomeBindingConstants.DEVICE_TYPE_UID, deviceId)
+                .withConfiguration(new Configuration(Map.of("deviceId", deviceId))).build();
+        thing.setHandler(handler);
+        return thing;
     }
 
     private void assertInterruptLeavesTheGatewayOnline(Executable deviceRequest) throws Exception {

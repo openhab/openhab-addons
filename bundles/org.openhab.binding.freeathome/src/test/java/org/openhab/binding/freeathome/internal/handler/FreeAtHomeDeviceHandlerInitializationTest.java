@@ -207,6 +207,32 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
     }
 
     @ParameterizedTest
+    @MethodSource("eventsThatStartReadingAgain")
+    public void deviceThatIsNeverDescribedIsGivenUpUntilTheNextEvent(Consumer<FreeAtHomeDeviceHandler> event)
+            throws FreeAtHomeHttpCommunicationException {
+        failToDescribeTheDevice(122);
+        when(thing.getStatus()).thenReturn(ThingStatus.OFFLINE);
+        handler.initialize();
+        runSubmittedJob();
+
+        for (int retry = 1; retry <= 120; retry++) {
+            runRetry(retry);
+        }
+        assertEquals(120, retries.size(), "The device must be given up after 120 retries");
+
+        event.accept(handler);
+        runSubmittedJob();
+        runRetry(121);
+
+        verifyStatus(1, ThingStatus.ONLINE, ThingStatusDetail.NONE);
+    }
+
+    static List<Consumer<FreeAtHomeDeviceHandler>> eventsThatStartReadingAgain() {
+        return List.of(FreeAtHomeDeviceHandler::onDeviceAdded, handler -> handler
+                .bridgeStatusChanged(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null)));
+    }
+
+    @ParameterizedTest
     @MethodSource("eventsThatOutdateARetry")
     @SuppressWarnings("null")
     public void outdatedRetryLeavesTheDeviceAlone(Consumer<FreeAtHomeDeviceHandler> event)
