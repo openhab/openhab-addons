@@ -82,6 +82,12 @@ public class SendMailActions implements ThingActions {
             return false;
         }
 
+        final SMTPHandler handler = this.handler;
+        if (handler == null) {
+            logger.warn("Handler is null, cannot send mail.");
+            return false;
+        }
+
         try {
             MailBuilder builder = new MailBuilder(recipient);
 
@@ -93,19 +99,13 @@ public class SendMailActions implements ThingActions {
             }
             if (urlList != null) {
                 for (String urlString : urlList) {
-                    builder.withURLAttachment(urlString);
+                    builder.withURLAttachment(urlString, handler.getAttachmentFolder());
                 }
             }
 
             headers.forEach((name, value) -> builder.withHeader(name, value));
 
-            final SMTPHandler handler = this.handler;
-            if (handler == null) {
-                logger.info("Handler is null, cannot send mail.");
-                return false;
-            } else {
-                return handler.sendMail(builder.build());
-            }
+            return handler.sendMail(builder.build());
         } catch (AddressException | IllegalArgumentException | EmailException e) {
             logger.warn("Could not send mail: {}", e.getMessage());
             return false;
@@ -173,6 +173,12 @@ public class SendMailActions implements ThingActions {
             return false;
         }
 
+        final SMTPHandler handler = this.handler;
+        if (handler == null) {
+            logger.warn("Handler is null, cannot send mail.");
+            return false;
+        }
+
         try {
             MailBuilder builder = new MailBuilder(recipient);
 
@@ -184,19 +190,13 @@ public class SendMailActions implements ThingActions {
             }
             if (urlList != null) {
                 for (String urlString : urlList) {
-                    builder.withURLAttachment(urlString);
+                    builder.withURLAttachment(urlString, handler.getAttachmentFolder());
                 }
             }
 
             headers.forEach((name, value) -> builder.withHeader(name, value));
 
-            final SMTPHandler handler = this.handler;
-            if (handler == null) {
-                logger.warn("Handler is null, cannot send mail.");
-                return false;
-            } else {
-                return handler.sendMail(builder.build());
-            }
+            return handler.sendMail(builder.build());
         } catch (AddressException | IllegalArgumentException | EmailException e) {
             logger.warn("Could not send mail: {}", e.getMessage());
             return false;

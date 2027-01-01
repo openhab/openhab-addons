@@ -23,4 +23,5 @@ import org.eclipse.jdt.annotation.Nullable;
 @NonNullByDefault
 public class SMTPConfig extends BaseConfig {
     public @Nullable String sender;
+    public String attachmentFolder = "";
 }

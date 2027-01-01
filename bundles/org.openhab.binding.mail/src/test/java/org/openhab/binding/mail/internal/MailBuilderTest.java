@@ -15,14 +15,21 @@ package org.openhab.binding.mail.internal;
 import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
-import java.net.MalformedURLException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 
+import javax.mail.BodyPart;
 import javax.mail.MessagingException;
 import javax.mail.internet.AddressException;
+import javax.mail.internet.MimeMultipart;
 
 import org.apache.commons.mail.Email;
 import org.apache.commons.mail.EmailException;
@@ -31,6 +38,11 @@ import org.apache.commons.mail.MultiPartEmail;
 import org.apache.commons.mail.SimpleEmail;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import com.sun.net.httpserver.HttpServer;
 
 /**
  * The {@link MailBuilderTest} class defines tests for the {@link MailBuilder} class
@@ -72,12 +84,153 @@ public class MailBuilderTest {
     }
 
     @Test
-    public void withURLAttachmentReturnsMultiPartEmail()
-            throws AddressException, EmailException, MalformedURLException {
-        MailBuilder builder = new MailBuilder(TEST_EMAIL);
-        String url = Path.of("src/test/resources/attachment.txt").toUri().toURL().toString();
-        Email mail = builder.withText("boo").withURLAttachment(url).build();
-        assertThat(mail, instanceOf(MultiPartEmail.class));
+    public void withURLAttachmentReturnsMultiPartEmail() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        server.createContext("/attachment.txt", exchange -> {
+            byte[] content = TEST_STRING.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, content.length);
+            exchange.getResponseBody().write(content);
+            exchange.close();
+        });
+        server.start();
+        try {
+            InetSocketAddress address = server.getAddress();
+            String url = new URI("http", null, address.getAddress().getHostAddress(), address.getPort(),
+                    "/attachment.txt", null, null).toString();
+
+            Email textMail = new MailBuilder(TEST_EMAIL).withText("boo").withURLAttachment(url).build();
+            assertThat(textMail, instanceOf(MultiPartEmail.class));
+
+            Email htmlMail = new MailBuilder(TEST_EMAIL).withHtml("<html>test</html>").withURLAttachment(url).build();
+            assertThat(htmlMail, instanceOf(HtmlEmail.class));
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "http://example.com/a.jpg", "https://example.com/a.jpg", "HTTPS://example.com/a.jpg" })
+    public void httpAttachmentURLIsAccepted(String url) {
+        assertDoesNotThrow(() -> new MailBuilder(TEST_EMAIL).withURLAttachment(url));
+    }
+
+    @Test
+    public void localFileAttachmentURLThrowsException() {
+        String url = Path.of("src/test/resources/attachment.txt").toUri().toString();
+        assertThrows(IllegalArgumentException.class, () -> new MailBuilder(TEST_EMAIL).withURLAttachment(url));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "file:///etc/hosts", "FILE:///etc/hosts", "file:/etc/hosts", "file://localhost/etc/hosts",
+            "jar:file:///tmp/a.jar!/a.txt", "ftp://example.com/a.txt", "/etc/hosts", "" })
+    public void unsupportedAttachmentURLThrowsException(String url) {
+        assertThrows(IllegalArgumentException.class, () -> new MailBuilder(TEST_EMAIL).withURLAttachment(url));
+    }
+
+    @Test
+    public void fileInAttachmentFolderIsAttached(@TempDir Path folder) throws Exception {
+        Path file = Files.createDirectories(folder.resolve("sub folder")).resolve("snap 1.txt");
+        Files.writeString(file, TEST_STRING);
+        String url = file.toUri().toString();
+
+        assertAttachment(new MailBuilder(TEST_EMAIL).withText("boo").withURLAttachment(url, folder));
+        assertAttachment(new MailBuilder(TEST_EMAIL).withHtml("<html>test</html>").withURLAttachment(url, folder));
+    }
+
+    private static void assertAttachment(MailBuilder builder) throws Exception {
+        BodyPart attachment = getAttachment(builder);
+        assertEquals("snap 1.txt", attachment.getFileName());
+        assertEquals(TEST_STRING,
+                new String(attachment.getDataHandler().getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+    }
+
+    private static BodyPart getAttachment(MailBuilder builder) throws Exception {
+        Email mail = builder.withSender(TEST_EMAIL).build();
+        mail.setHostName("localhost");
+        mail.buildMimeMessage();
+        MimeMultipart content = (MimeMultipart) mail.getMimeMessage().getContent();
+        return content.getBodyPart(content.getCount() - 1);
+    }
+
+    @Test
+    public void fileOutsideAttachmentFolderThrowsException(@TempDir Path tempDir) throws IOException {
+        Path folder = Files.createDirectory(tempDir.resolve("attachments"));
+        Path secret = Files.writeString(tempDir.resolve("secret.txt"), TEST_STRING);
+        Path sibling = Files.writeString(Files.createDirectory(tempDir.resolve("attachments2")).resolve("secret.txt"),
+                TEST_STRING);
+
+        assertRejected(secret.toUri().toString(), folder);
+        assertRejected(sibling.toUri().toString(), folder);
+        assertRejected(folder.toUri() + "../secret.txt", folder);
+        assertRejected(folder.toUri() + "%2E%2E/secret.txt", folder);
+        assertRejected(folder.toUri() + "missing.txt", folder);
+        assertRejected(folder.toUri().toString(), folder);
+    }
+
+    @Test
+    public void symbolicLinkOutOfAttachmentFolderThrowsException(@TempDir Path tempDir) throws IOException {
+        Path folder = Files.createDirectory(tempDir.resolve("attachments"));
+        Path secret = Files.writeString(tempDir.resolve("secret.txt"), TEST_STRING);
+        Path link = folder.resolve("link.txt");
+        createSymbolicLink(link, secret);
+
+        assertRejected(link.toUri().toString(), folder);
+    }
+
+    @Test
+    public void symbolicLinkWithinAttachmentFolderIsAttached(@TempDir Path folder) throws Exception {
+        Path file = Files.createDirectory(folder.resolve("sub folder")).resolve("snap 1.txt");
+        Files.writeString(file, TEST_STRING);
+        createSymbolicLink(folder.resolve("latest.txt"), file);
+        createSymbolicLink(folder.resolve("link"), file.getParent());
+
+        assertAttachment(new MailBuilder(TEST_EMAIL).withText("boo")
+                .withURLAttachment(folder.resolve("latest.txt").toUri().toString(), folder));
+        assertAttachment(new MailBuilder(TEST_EMAIL).withText("boo")
+                .withURLAttachment(folder.resolve("link/snap 1.txt").toUri().toString(), folder));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "a", "a/b", "a/b/snap.txt" })
+    public void fileOutsideAttachmentFolderIsNotReadAfterReplacement(String replaced, @TempDir Path tempDir)
+            throws Exception {
+        Path folder = Files.createDirectory(tempDir.resolve("attachments"));
+        Path file = Files.createDirectories(folder.resolve("a/b")).resolve("snap.txt");
+        Files.writeString(file, TEST_STRING);
+        Path outside = tempDir.resolve("outside");
+        Files.writeString(Files.createDirectories(outside.resolve("a/b")).resolve("snap.txt"), "secret");
+        String url = file.toUri().toString();
+
+        MailBuilder textMail = new MailBuilder(TEST_EMAIL).withText("boo").withURLAttachment(url, folder);
+        MailBuilder htmlMail = new MailBuilder(TEST_EMAIL).withHtml("<html>test</html>").withURLAttachment(url, folder);
+        BodyPart attachment = getAttachment(textMail);
+
+        Files.move(folder.resolve(replaced), tempDir.resolve("moved"));
+        createSymbolicLink(folder.resolve(replaced), outside.resolve(replaced));
+
+        assertThrows(EmailException.class, textMail::build);
+        assertThrows(EmailException.class, htmlMail::build);
+        assertThrows(IOException.class, () -> attachment.getDataHandler().getInputStream());
+    }
+
+    private static void createSymbolicLink(Path link, Path target) {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "Symbolic links are not supported");
+        }
+    }
+
+    @Test
+    public void rejectedAttachmentIsNotDecodedInMessage(@TempDir Path folder) {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> new MailBuilder(TEST_EMAIL).withURLAttachment("file:///tmp/a%0Ab", folder));
+        assertFalse(String.valueOf(e.getMessage()).contains("\n"));
+    }
+
+    private static void assertRejected(String url, Path folder) {
+        assertThrows(IllegalArgumentException.class, () -> new MailBuilder(TEST_EMAIL).withURLAttachment(url, folder),
+                url);
     }
 
     @Test

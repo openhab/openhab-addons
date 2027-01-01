@@ -37,6 +37,12 @@
 				<label>@text/config.password.label</label>
 				<context>password</context>
 			</parameter>
+			<parameter name="attachmentFolder" type="text">
+				<label>Attachment Folder</label>
+				<description>Absolute path of a folder. Rule actions can attach local files from this folder and its subfolders. If
+					empty, local files cannot be attached.</description>
+				<advanced>true</advanced>
+			</parameter>
 		</config-description>
 	</thing-type>
 	<thing-type id="imap" extensible="mailcount,content">

@@ -12,16 +12,19 @@
  */
 package org.openhab.binding.mail.internal;
 
-import java.io.File;
+import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import javax.activation.DataSource;
 import javax.activation.FileDataSource;
 import javax.mail.internet.AddressException;
 import javax.mail.internet.InternetAddress;
@@ -34,11 +37,13 @@ import org.apache.commons.mail.HtmlEmail;
 import org.apache.commons.mail.MultiPartEmail;
 import org.apache.commons.mail.SimpleEmail;
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
  * The {@link MailBuilder} class provides a builder for an mail.
  *
  * @author Jan N. Klug - Initial contribution
+ * @author Kai Kreuzer - Restrict attachment URLs
  */
 
 @NonNullByDefault
@@ -46,7 +51,7 @@ public class MailBuilder {
     private String sender = "";
     private List<InternetAddress> recipients = new ArrayList<>();
     private List<URL> attachmentURLs = new ArrayList<>();
-    private List<File> attachmentFiles = new ArrayList<>();
+    private List<DataSource> attachmentFiles = new ArrayList<>();
     private String subject = "(no subject)";
     private String text = "";
     private String html = "";
@@ -119,19 +124,68 @@ public class MailBuilder {
     }
 
     /**
-     * Attach an URL
+     * Attach an http or https URL
      *
      * @param urlString the URL as String
      * @return a MailBuilder
-     * @throws IllegalArgumentException if url has invalid format
+     * @throws IllegalArgumentException if url has invalid format or an unsupported scheme
      */
     public MailBuilder withURLAttachment(String urlString) throws IllegalArgumentException {
-        try {
-            attachmentURLs.add(URI.create(urlString).toURL());
-        } catch (MalformedURLException e) {
-            throw new IllegalArgumentException("Invalid URL format", e);
+        return withURLAttachment(urlString, null);
+    }
+
+    /**
+     * Attach an http or https URL, or a file URL of a file in the given folder
+     *
+     * The URL can come from any client that may run Thing actions, so other URLs would allow it to have local files
+     * sent to a recipient of its choice.
+     *
+     * @param urlString the URL as String
+     * @param attachmentFolder absolute path of the folder that local files may be attached from, including its
+     *            subfolders, or null if file URLs are not allowed
+     * @return a MailBuilder
+     * @throws IllegalArgumentException if url has invalid format, an unsupported scheme or refers to a file that must
+     *             not be attached
+     */
+    public MailBuilder withURLAttachment(String urlString, @Nullable Path attachmentFolder)
+            throws IllegalArgumentException {
+        URI uri = URI.create(urlString);
+        String scheme = uri.getScheme();
+        if ("file".equalsIgnoreCase(scheme)) {
+            attachmentFiles.add(getLocalFile(uri, attachmentFolder));
+        } else if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
+            try {
+                attachmentURLs.add(uri.toURL());
+            } catch (MalformedURLException e) {
+                throw new IllegalArgumentException("Invalid URL format", e);
+            }
+        } else {
+            throw new IllegalArgumentException("Unsupported scheme '" + scheme + "' in attachment URL");
         }
         return this;
+    }
+
+    private static DataSource getLocalFile(URI uri, @Nullable Path attachmentFolder) throws IllegalArgumentException {
+        if (attachmentFolder == null) {
+            throw new IllegalArgumentException(
+                    "Attaching local files requires the parameter 'attachmentFolder' of the SMTP server Thing");
+        }
+        Path path = Path.of(uri).normalize();
+        // Compare the paths before accessing the file, so that the result does not tell whether a file outside of the
+        // folder exists
+        if (path.startsWith(attachmentFolder.normalize())) {
+            try {
+                Path folder = attachmentFolder.toRealPath();
+                Path file = path.toRealPath();
+                // Symbolic links must not lead out of the folder
+                if (file.startsWith(folder) && Files.isRegularFile(file)) {
+                    return new FolderFileDataSource(folder, file);
+                }
+            } catch (IOException e) {
+                throw new IllegalArgumentException("Cannot access attachment " + uri, e);
+            }
+        }
+        throw new IllegalArgumentException("Attachment " + uri + " is not a file in the configured attachment folder");
     }
 
     /**
@@ -141,7 +195,7 @@ public class MailBuilder {
      * @return a MailBuilder
      */
     public MailBuilder withFileAttachment(String path) {
-        attachmentFiles.add(new File(path));
+        attachmentFiles.add(new FileDataSource(path));
         return this;
     }
 
@@ -173,8 +227,8 @@ public class MailBuilder {
             if (!text.isEmpty()) {
                 multipartMail.setMsg(text);
             }
-            for (File file : attachmentFiles) {
-                multipartMail.attach(file);
+            for (DataSource file : attachmentFiles) {
+                multipartMail.attach(file, file.getName(), null);
             }
             for (URL url : attachmentURLs) {
                 String fileName = url.toString().replaceFirst(".*/([^/?]+).*", "$1");
@@ -192,8 +246,8 @@ public class MailBuilder {
             } else {
                 htmlMail.setHtmlMsg(html);
             }
-            for (File file : attachmentFiles) {
-                htmlMail.attach(new FileDataSource(file), "", "");
+            for (DataSource file : attachmentFiles) {
+                htmlMail.attach(file, "", "");
             }
             for (URL url : attachmentURLs) {
                 EmailAttachment attachment = new EmailAttachment();
