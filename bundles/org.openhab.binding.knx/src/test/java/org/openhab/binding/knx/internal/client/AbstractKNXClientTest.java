@@ -29,6 +29,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.openhab.binding.knx.internal.handler.KNXBridgeBaseThingHandler.CommandExtensionData;
+import org.openhab.binding.knx.internal.monitor.ConnectionKind;
+import org.openhab.binding.knx.internal.monitor.TelegramMonitor;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.util.HexUtils;
@@ -52,7 +54,16 @@ class AbstractKNXClientTest {
 
         FailTwiceClient(ScheduledExecutorService scheduler, StatusUpdateCallback callback) {
             super(60, new ThingUID("knx:ip:test"), 2, 50, 3, scheduler, new CommandExtensionData(new TreeMap<>()),
-                    Security.newSecurity(), callback);
+                    new TelegramMonitor(), Security.newSecurity(), () -> null, callback);
+        }
+
+        @Override
+        protected void pauseBeforeConnecting() {
+        }
+
+        @Override
+        protected ConnectionKind connectionKind() {
+            return ConnectionKind.TUNNEL;
         }
 
         @Override

@@ -38,6 +38,8 @@ import org.junit.jupiter.api.Timeout;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.openhab.binding.knx.internal.handler.KNXBridgeBaseThingHandler.CommandExtensionData;
+import org.openhab.binding.knx.internal.monitor.ConnectionKind;
+import org.openhab.binding.knx.internal.monitor.TelegramMonitor;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.ThingUID;
@@ -117,7 +119,16 @@ class SendDuringReconnectTest {
 
         ReconnectingClient(ScheduledExecutorService scheduler) {
             super(60, new ThingUID("knx:ip:test"), 2, 50, 3, scheduler, new CommandExtensionData(new TreeMap<>()),
-                    Security.newSecurity(), mock(StatusUpdateCallback.class));
+                    new TelegramMonitor(), Security.newSecurity(), () -> null, mock(StatusUpdateCallback.class));
+        }
+
+        @Override
+        protected void pauseBeforeConnecting() {
+        }
+
+        @Override
+        protected ConnectionKind connectionKind() {
+            return ConnectionKind.TUNNEL;
         }
 
         @Override
