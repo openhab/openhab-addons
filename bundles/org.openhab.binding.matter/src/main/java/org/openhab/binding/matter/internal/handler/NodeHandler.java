@@ -15,6 +15,7 @@ package org.openhab.binding.matter.internal.handler;
 import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_TYPE_ENDPOINT;
 
 import java.math.BigInteger;
+import java.time.ZoneId;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Set;
@@ -31,12 +32,14 @@ import org.openhab.binding.matter.internal.MatterChannelTypeProvider;
 import org.openhab.binding.matter.internal.MatterConfigDescriptionProvider;
 import org.openhab.binding.matter.internal.MatterStateDescriptionOptionProvider;
 import org.openhab.binding.matter.internal.actions.MatterNodeActions;
+import org.openhab.binding.matter.internal.actions.MatterTimeSyncActions;
 import org.openhab.binding.matter.internal.client.dto.Endpoint;
 import org.openhab.binding.matter.internal.client.dto.Node;
 import org.openhab.binding.matter.internal.client.dto.cluster.gen.BridgedDeviceBasicInformationCluster;
 import org.openhab.binding.matter.internal.client.dto.cluster.gen.IcdManagementCluster;
 import org.openhab.binding.matter.internal.client.dto.cluster.gen.OtaSoftwareUpdateRequestorCluster;
 import org.openhab.binding.matter.internal.client.dto.cluster.gen.OtaSoftwareUpdateRequestorCluster.UpdateStateEnum;
+import org.openhab.binding.matter.internal.client.dto.cluster.gen.TimeSynchronizationCluster;
 import org.openhab.binding.matter.internal.client.dto.ws.AttributeChangedMessage;
 import org.openhab.binding.matter.internal.client.dto.ws.EventTriggeredMessage;
 import org.openhab.binding.matter.internal.client.dto.ws.IcdState;
@@ -52,6 +55,7 @@ import org.openhab.binding.matter.internal.controller.devices.types.DeviceType;
 import org.openhab.binding.matter.internal.discovery.MatterDiscoveryService;
 import org.openhab.binding.matter.internal.util.MatterUIDUtils;
 import org.openhab.binding.matter.internal.util.TranslationService;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -77,6 +81,7 @@ import org.openhab.core.thing.binding.firmware.ProgressStep;
  * This class is used to handle a Matter Node, an IPV6 based device which is made up of a collection of endpoints.
  * 
  * @author Dan Cunningham - Initial contribution
+ * @author Maciej Pham - Time synchronization actions
  */
 @NonNullByDefault
 public class NodeHandler extends MatterBaseThingHandler implements BridgeHandler, FirmwareUpdateHandler {
@@ -102,13 +107,18 @@ public class NodeHandler extends MatterBaseThingHandler implements BridgeHandler
     private volatile UpdateStateEnum lastHandledOtaState = UpdateStateEnum.UNKNOWN;
     private volatile boolean sleepy = false;
     private volatile boolean receivesCheckIns = false;
+    private volatile @Nullable TimeSynchronizationCluster timeSynchronizationCluster;
+    private boolean timeSyncServiceRegistered = false;
+    private final TimeZoneProvider timeZoneProvider;
 
     public NodeHandler(Bridge bridge, BaseThingHandlerFactory thingHandlerFactory,
             MatterStateDescriptionOptionProvider stateDescriptionProvider,
             MatterChannelTypeProvider channelGroupTypeProvider,
-            MatterConfigDescriptionProvider configDescriptionProvider, TranslationService translationService) {
+            MatterConfigDescriptionProvider configDescriptionProvider, TranslationService translationService,
+            TimeZoneProvider timeZoneProvider) {
         super(bridge, thingHandlerFactory, stateDescriptionProvider, channelGroupTypeProvider,
                 configDescriptionProvider, translationService);
+        this.timeZoneProvider = timeZoneProvider;
     }
 
     @Override
@@ -261,6 +271,56 @@ public class NodeHandler extends MatterBaseThingHandler implements BridgeHandler
     @Override
     public Collection<Class<? extends ThingHandlerService>> getServices() {
         return Set.of(MatterNodeActions.class);
+    }
+
+    /**
+     * Returns the cached Time Synchronization cluster of the root endpoint, or {@code null} when the node does not
+     * expose the cluster or its data has not arrived yet.
+     */
+    public @Nullable TimeSynchronizationCluster getTimeSynchronizationCluster() {
+        return timeSynchronizationCluster;
+    }
+
+    /**
+     * Returns the configured openHAB time zone for actions that translate local time for a Matter node.
+     */
+    public ZoneId getTimeZone() {
+        return timeZoneProvider.getTimeZone();
+    }
+
+    /**
+     * Returns the translation service used by handler actions. Core thing handler registration can create an action
+     * directly when no DS service instance is available, so the action cannot rely on constructor injection.
+     */
+    public TranslationService getTranslationService() {
+        return translationService;
+    }
+
+    @Override
+    protected synchronized void updateRootProperties(Endpoint root) {
+        super.updateRootProperties(root);
+        // A refresh of a bridged endpoint also arrives as the root of a NodeData message.
+        if (!Integer.valueOf(0).equals(root.number)) {
+            return;
+        }
+        timeSynchronizationCluster = root.clusters
+                .get(TimeSynchronizationCluster.CLUSTER_NAME) instanceof TimeSynchronizationCluster cluster ? cluster
+                        : null;
+        if (!timeSyncServiceRegistered && timeSynchronizationCluster != null) {
+            registerTimeSyncActions();
+        }
+    }
+
+    private void registerTimeSyncActions() {
+        // The action has a no-argument constructor, so BaseThingHandlerFactory can instantiate it directly and
+        // registration does not depend on a transient prototype DS component. A second call is only attempted if
+        // registration throws, before the service has been marked as registered.
+        try {
+            registerService(MatterTimeSyncActions.class);
+            timeSyncServiceRegistered = true;
+        } catch (RuntimeException e) {
+            logger.debug("Could not register time synchronization actions for node {}", nodeId, e);
+        }
     }
 
     @Override

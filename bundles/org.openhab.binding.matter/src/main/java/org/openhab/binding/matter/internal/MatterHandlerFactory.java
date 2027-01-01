@@ -94,7 +94,7 @@ public class MatterHandlerFactory extends BaseThingHandlerFactory {
 
         if (THING_TYPE_NODE.equals(derivedTypeUID)) {
             return new NodeHandler((Bridge) thing, this, stateDescriptionProvider, channelGroupTypeProvider,
-                    configDescriptionProvider, translationService);
+                    configDescriptionProvider, translationService, timeZoneProvider);
         }
 
         if (THING_TYPE_ENDPOINT.equals(derivedTypeUID)) {

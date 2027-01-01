@@ -13,14 +13,20 @@
 package org.openhab.binding.matter.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigInteger;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -32,9 +38,13 @@ import org.mockito.MockitoAnnotations;
 import org.openhab.binding.matter.internal.MatterChannelTypeProvider;
 import org.openhab.binding.matter.internal.MatterConfigDescriptionProvider;
 import org.openhab.binding.matter.internal.MatterStateDescriptionOptionProvider;
+import org.openhab.binding.matter.internal.actions.MatterTimeSyncActions;
+import org.openhab.binding.matter.internal.client.dto.Endpoint;
+import org.openhab.binding.matter.internal.client.dto.cluster.gen.TimeSynchronizationCluster;
 import org.openhab.binding.matter.internal.client.dto.ws.OtaUpdateInfo;
 import org.openhab.binding.matter.internal.controller.MatterControllerClient;
 import org.openhab.binding.matter.internal.util.TranslationService;
+import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandlerFactory;
@@ -70,6 +80,9 @@ public class NodeHandlerTest {
     private TranslationService translationService;
     @Mock
     @NonNullByDefault({})
+    private TimeZoneProvider timeZoneProvider;
+    @Mock
+    @NonNullByDefault({})
     private MatterControllerClient client;
     @Mock
     @NonNullByDefault({})
@@ -93,10 +106,11 @@ public class NodeHandlerTest {
         when(callback.getBridge(controllerUID)).thenReturn(controllerBridge);
         when(controllerBridge.getHandler()).thenReturn(controllerHandler);
         handler = new NodeHandler(bridge, thingHandlerFactory, stateDescriptionProvider, channelTypeProvider,
-                configDescriptionProvider, translationService);
+                configDescriptionProvider, translationService, timeZoneProvider);
         handler.cachedClient = client;
         handler.nodeId = BigInteger.valueOf(42);
         handler.setCallback(callback);
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("Europe/Amsterdam"));
     }
 
     @Test
@@ -140,5 +154,79 @@ public class NodeHandlerTest {
         handler.checkForOTAUpdate();
 
         verify(controllerHandler).updateFirmwareInfo(NODE_UID, null);
+    }
+
+    @Test
+    public void registersTimeSyncActionsOnlyWhenClusterIsPresent() {
+        handler.updateRootProperties(endpoint(false));
+
+        verify(thingHandlerFactory, never()).registerService(handler, MatterTimeSyncActions.class);
+
+        Endpoint root = endpoint(true);
+        handler.updateRootProperties(root);
+
+        assertSame(root.clusters.get(TimeSynchronizationCluster.CLUSTER_NAME), handler.getTimeSynchronizationCluster());
+        verify(thingHandlerFactory).registerService(handler, MatterTimeSyncActions.class);
+    }
+
+    @Test
+    public void childEndpointCannotRegisterTimeSyncActions() {
+        Endpoint child = endpoint(true);
+        child.number = 7;
+        handler.updateRootProperties(child);
+
+        assertNull(handler.getTimeSynchronizationCluster());
+        verify(thingHandlerFactory, never()).registerService(handler, MatterTimeSyncActions.class);
+    }
+
+    @Test
+    public void childRefreshPreservesRootTimeSyncCluster() {
+        Endpoint root = endpoint(true);
+        handler.updateRootProperties(root);
+        Endpoint child = endpoint(false);
+        child.number = 7;
+        handler.updateRootProperties(child);
+
+        assertSame(root.clusters.get(TimeSynchronizationCluster.CLUSTER_NAME), handler.getTimeSynchronizationCluster());
+        verify(thingHandlerFactory).registerService(handler, MatterTimeSyncActions.class);
+    }
+
+    @Test
+    public void repeatedRootUpdatesRegisterTimeSyncActionsOnce() {
+        handler.updateRootProperties(endpoint(true));
+        handler.updateRootProperties(endpoint(true));
+
+        verify(thingHandlerFactory, times(1)).registerService(handler, MatterTimeSyncActions.class);
+    }
+
+    @Test
+    public void timeSyncActionRegistrationExceptionIsRetried() {
+        doThrow(new IllegalStateException("service not ready")).doNothing().when(thingHandlerFactory)
+                .registerService(handler, MatterTimeSyncActions.class);
+
+        handler.updateRootProperties(endpoint(true));
+        handler.updateRootProperties(endpoint(true));
+
+        verify(thingHandlerFactory, times(2)).registerService(handler, MatterTimeSyncActions.class);
+    }
+
+    @Test
+    public void rootUpdateWithoutTimeSyncClusterClearsCachedCluster() {
+        handler.updateRootProperties(endpoint(true));
+        handler.updateRootProperties(endpoint(false));
+
+        assertNull(handler.getTimeSynchronizationCluster());
+    }
+
+    private static Endpoint endpoint(boolean withTimeSyncCluster) {
+        Endpoint endpoint = new Endpoint();
+        endpoint.number = 0;
+        endpoint.clusters = new HashMap<>();
+        endpoint.children = new ArrayList<>();
+        if (withTimeSyncCluster) {
+            endpoint.clusters.put(TimeSynchronizationCluster.CLUSTER_NAME,
+                    new TimeSynchronizationCluster(BigInteger.valueOf(42), 0));
+        }
+        return endpoint;
     }
 }
