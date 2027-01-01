@@ -212,6 +212,20 @@ public class SocketSession {
         return getConnection() != null;
     }
 
+    /**
+     * Checks that the host has not ended the current connection. The {@link #callback} learns of that only once it has
+     * received the responses that arrived before it.
+     *
+     * @throws java.io.IOException the exception that ended the connection
+     */
+    void checkConnection() throws IOException {
+        final Connection current = getConnection();
+        final IOException failure = current == null ? null : current.failure.get();
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
     private Connection getConnection() {
         synchronized (stateLock) {
             return connection;
@@ -248,6 +262,7 @@ public class SocketSession {
         private final PrintStream writer;
         private final BlockingQueue<Object> responses = new ArrayBlockingQueue<>(50);
         private final AtomicBoolean active = new AtomicBoolean(true);
+        private final AtomicReference<IOException> failure = new AtomicReference<>();
         private final Thread readerThread;
         private final Thread dispatcherThread;
 
@@ -255,7 +270,7 @@ public class SocketSession {
             this.client = client;
             writer = new PrintStream(client.getOutputStream());
             final BufferedReader reader = new BufferedReader(new InputStreamReader(client.getInputStream()));
-            readerThread = new Thread(new ResponseReader(active, reader, responses),
+            readerThread = new Thread(new ResponseReader(active, reader, responses, failure),
                     "OH-binding-" + uid + "-responseReader");
             dispatcherThread = new Thread(new Dispatcher(active, responses), "OH-binding-" + uid + "-dispatcher");
         }
@@ -317,11 +332,14 @@ public class SocketSession {
         private final AtomicBoolean active;
         private final BufferedReader in;
         private final BlockingQueue<Object> responsesQueue;
+        private final AtomicReference<IOException> failure;
 
-        ResponseReader(AtomicBoolean active, BufferedReader in, BlockingQueue<Object> responsesQueue) {
+        ResponseReader(AtomicBoolean active, BufferedReader in, BlockingQueue<Object> responsesQueue,
+                AtomicReference<IOException> failure) {
             this.active = active;
             this.in = in;
             this.responsesQueue = responsesQueue;
+            this.failure = failure;
         }
 
         /**
@@ -338,7 +356,7 @@ public class SocketSession {
                     c = in.read();
                     if (c == -1) {
                         if (active.get()) {
-                            responsesQueue.put(new IOException("server closed connection"));
+                            fail(new IOException("server closed connection"));
                         }
                         break;
                     }
@@ -360,7 +378,7 @@ public class SocketSession {
                 } catch (IOException e) {
                     if (active.get()) {
                         try {
-                            responsesQueue.put(e);
+                            fail(e);
                         } catch (InterruptedException e1) {
                             // stopping
                         }
@@ -368,6 +386,11 @@ public class SocketSession {
                     break;
                 }
             }
+        }
+
+        private void fail(IOException e) throws InterruptedException {
+            failure.set(e); // before queuing it, which can take until earlier responses have been dispatched
+            responsesQueue.put(e);
         }
     }
 

@@ -25,6 +25,7 @@ import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -342,6 +343,72 @@ public class PrgProtocolHandlerTest {
         assertThrows(IOException.class, () -> loginWith(manualSession));
 
         verify(callback, never()).statusChanged(any(), any(), any());
+    }
+
+    /**
+     * A session that holds up its dispatcher when it is about to deliver the end of the connection.
+     */
+    private class UndeliveredEndSession extends SocketSession {
+        private final CountDownLatch paused = new CountDownLatch(1);
+        private final CountDownLatch resume = new CountDownLatch(1);
+        private volatile FakeTelnetServer.@Nullable Connection peer;
+        private volatile boolean ending;
+
+        UndeliveredEndSession() {
+            super("test-undelivered", "127.0.0.1", server.port());
+        }
+
+        // First called once the login was accepted
+        @Override
+        boolean isCurrentCallback(@Nullable SocketSessionCallback callback) {
+            FakeTelnetServer.Connection current = peer;
+            if (!ending && current != null) {
+                ending = true;
+                try {
+                    current.close();
+                    assertTrue(paused.await(WAIT_MS, TimeUnit.MILLISECONDS), "the closed connection was not noticed");
+                } catch (IOException | InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+            return super.isCurrentCallback(callback);
+        }
+
+        @Override
+        @NonNullByDefault({})
+        SocketSessionCallback callbackForResponse() {
+            SocketSessionCallback current = super.callbackForResponse();
+            if (ending) {
+                paused.countDown();
+                try {
+                    resume.await(WAIT_MS, TimeUnit.MILLISECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return current;
+        }
+    }
+
+    @Test
+    public void connectionLostButNotYetDeliveredWhenTheLoginCompletesIsNeverOnline() throws Exception {
+        UndeliveredEndSession ending = new UndeliveredEndSession();
+        try {
+            ending.connect();
+            prg = server.accept();
+            ending.peer = prg;
+            handler = new PrgProtocolHandler(ending, callback);
+            BlockingQueue<Object> outcome = loginInBackground();
+            prg.send("login: ");
+            assertEquals("lutron", nextCommand());
+            prg.send("connection established\r\n");
+
+            assertInstanceOf(IOException.class, outcome(outcome));
+            verify(callback, never()).statusChanged(any(), any(), any());
+        } finally {
+            ending.resume.countDown();
+            ending.disconnect();
+        }
     }
 
     @Test

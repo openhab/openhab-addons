@@ -374,6 +374,8 @@ class PrgProtocolHandler {
         if (!loginCallback.processCached(normalCallback)) {
             return;
         }
+        // The session may not have handed over the end of the connection yet
+        session.checkConnection();
 
         logger.info("PRG interface now connected");
         phCallback.statusChanged(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
