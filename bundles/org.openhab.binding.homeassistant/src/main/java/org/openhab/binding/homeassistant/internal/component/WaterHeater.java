@@ -28,11 +28,13 @@ import org.openhab.binding.homeassistant.internal.exception.ConfigurationExcepti
 import org.openhab.binding.mqtt.generic.values.NumberValue;
 import org.openhab.binding.mqtt.generic.values.OnOffValue;
 import org.openhab.binding.mqtt.generic.values.TextValue;
+import org.openhab.core.library.types.QuantityType;
 
 /**
- * A MQTT Humidifier, following the https://www.home-assistant.io/integrations/water_heater.mqtt/ specification.
+ * An MQTT water heater, following the https://www.home-assistant.io/integrations/water_heater.mqtt/ specification.
  *
  * @author Cody Cutrer - Initial contribution
+ * @author Cody Cutrer - Support initial target temperature
  */
 @NonNullByDefault
 public class WaterHeater extends AbstractComponent<WaterHeater.Configuration> {
@@ -137,9 +139,12 @@ public class WaterHeater extends AbstractComponent<WaterHeater.Configuration> {
             return getBoolean("retain");
         }
 
-        @Nullable
-        Integer getInitial() {
-            return getOptionalInt("initial");
+        double getInitial(TemperatureUnit unit) {
+            Double initial = getOptionalDouble("initial");
+            if (initial != null) {
+                return initial;
+            }
+            return unit == TemperatureUnit.FAHRENHEIT ? 110 : 43.3;
         }
 
         @Nullable
@@ -243,13 +248,18 @@ public class WaterHeater extends AbstractComponent<WaterHeater.Configuration> {
             Double configMinTemp = config.getMinTemp(), configMaxTemp = config.getMaxTemp();
             BigDecimal minTemp = configMinTemp != null ? BigDecimal.valueOf(configMinTemp) : null;
             BigDecimal maxTemp = configMaxTemp != null ? BigDecimal.valueOf(configMaxTemp) : null;
+            Double initial = optimistic || temperatureStateTopic == null ? config.getInitial(temperatureUnit) : null;
             buildChannel(TARGET_TEMPERATURE_CHANNEL_ID, ComponentChannelType.TEMPERATURE,
                     new NumberValue(minTemp, maxTemp, precision, temperatureUnit.getUnit()), "Target Temperature",
                     componentContext.getUpdateListener())
                     .stateTopic(temperatureStateTopic, config.getTemperatureStateTemplate(), valueTemplate)
                     .commandTopic(temperatureCommandTopic, config.isRetain(), config.getQos(),
                             config.getTemperatureCommandTemplate())
-                    .inferOptimistic(optimistic).build();
+                    .inferOptimistic(optimistic)
+                    .withInitialState(initial != null && Double.isFinite(initial)
+                            ? QuantityType.valueOf(initial, temperatureUnit.getUnit())
+                            : null)
+                    .build();
         }
 
         finalizeChannels();
