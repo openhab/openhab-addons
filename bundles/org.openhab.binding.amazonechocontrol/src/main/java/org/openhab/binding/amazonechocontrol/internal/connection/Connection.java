@@ -295,7 +295,7 @@ public class Connection {
     }
 
     private void getCustomerProfile() throws ConnectionException {
-        if (this.customerName != null && this.loginData.getAccountCustomerId() != null) {
+        if (this.customerName != null) {
             logger.debug("Customer profile exists {} {}", this.customerName, this.loginData.getAccountCustomerId());
             return;
         }
@@ -1037,9 +1037,6 @@ public class Connection {
         try {
             JsonObject result = requestBuilder.put(url).withContent(json).retryClientErrors(graphQlRequest == null)
                     .syncSend(JsonObject.class);
-            if (result == null) {
-                return;
-            }
             JsonElement errors = result.get("errors");
             if (errors != null && errors.isJsonArray()) {
                 JsonArray errorList = errors.getAsJsonArray();

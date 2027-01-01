@@ -129,7 +129,7 @@ public class SmartHomeDeviceHandler extends BaseThingHandler {
                 Function<SmartHomeDeviceHandler, InterfaceHandler> creator = Constants.HANDLER_FACTORY
                         .get(interfaceName);
                 if (creator != null) {
-                    handler = creator.apply(this);
+                    handler = Objects.requireNonNull(creator.apply(this));
                     interfaceHandlers.put(interfaceName, handler);
                 }
             }

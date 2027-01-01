@@ -23,7 +23,6 @@ import com.google.gson.reflect.TypeToken;
  *
  * @author Jan N. Klug - Initial contribution
  */
-@SuppressWarnings("unused")
 public class AccountTO {
     @SuppressWarnings("unchecked")
     public static final TypeToken<List<AccountTO>> LIST_TYPE_TOKEN = (TypeToken<List<AccountTO>>) TypeToken

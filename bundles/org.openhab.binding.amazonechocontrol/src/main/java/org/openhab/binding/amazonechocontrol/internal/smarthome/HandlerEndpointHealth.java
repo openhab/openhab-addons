@@ -107,20 +107,16 @@ public class HandlerEndpointHealth extends AbstractInterfaceHandler {
                 }
             } else if (CONNECTIVITY_STATE.propertyName.equals(stateName)) {
                 JsonObject connectivityValueObject = state.get("value").getAsJsonObject();
-                if (connectivityValueObject != null) {
-                    String connectivityValue = connectivityValueObject.get("value").getAsString();
-                    if ("OK".equals(connectivityValue)) {
-                        updateState(CONNECTIVITY_STATE.channelId, new StringType(connectivityValue));
-                    } else if (connectivityValue != null) {
-                        String connectivityReason = "UNKNOWN";
-                        if (connectivityValueObject.has("reason")) {
-                            connectivityReason = connectivityValueObject.get("reason").getAsString();
-                        }
-                        updateState(CONNECTIVITY_STATE.channelId,
-                                new StringType(connectivityValue + " / " + connectivityReason));
-                    } else {
-                        updateState(CONNECTIVITY_STATE.channelId, UnDefType.UNDEF);
+                String connectivityValue = connectivityValueObject.get("value").getAsString();
+                if ("OK".equals(connectivityValue)) {
+                    updateState(CONNECTIVITY_STATE.channelId, new StringType(connectivityValue));
+                } else {
+                    String connectivityReason = "UNKNOWN";
+                    if (connectivityValueObject.has("reason")) {
+                        connectivityReason = connectivityValueObject.get("reason").getAsString();
                     }
+                    updateState(CONNECTIVITY_STATE.channelId,
+                            new StringType(connectivityValue + " / " + connectivityReason));
                 }
             }
         }

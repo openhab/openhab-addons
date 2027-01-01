@@ -59,10 +59,10 @@ public class FlashBriefingProfileHandler extends BaseThingHandler {
     private final Gson gson;
 
     private @Nullable AccountHandler accountHandler;
-    private final Storage<? super Object> stateStorage;
+    private final Storage<Object> stateStorage;
     private List<EnabledFeedTO> ourFeeds = List.of();
 
-    public FlashBriefingProfileHandler(Thing thing, Storage<? super Object> storage, Gson gson) {
+    public FlashBriefingProfileHandler(Thing thing, Storage<Object> storage, Gson gson) {
         super(thing);
         this.stateStorage = storage;
         this.gson = gson;

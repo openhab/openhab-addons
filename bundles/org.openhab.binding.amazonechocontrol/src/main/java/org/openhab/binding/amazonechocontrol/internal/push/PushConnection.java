@@ -130,6 +130,7 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
 
         InetSocketAddress address = new InetSocketAddress(host, 443);
         PushSessionHandler sessionHandler = new PushSessionHandler(this);
+        @NonNullByDefault({})
         Promise.Completable<Session> sessionPromise = new Promise.Completable<>();
         pendingSession = sessionPromise;
         scheduler.schedule(() -> onConnectTimeout(sessionPromise), CONNECTION_TIMEOUT, TimeUnit.SECONDS);
@@ -214,6 +215,7 @@ public class PushConnection implements PushSessionHandler.Listener, PushStreamAd
                 false);
 
         PushStreamAdapter eventListener = new PushStreamAdapter(gson, session, this);
+        @NonNullByDefault({})
         Promise.Completable<Stream> streamPromise = new Promise.Completable<>();
         scheduler.schedule(() -> onStreamTimeout(session), CONNECTION_TIMEOUT, TimeUnit.SECONDS);
         streamPromise.handle((stream, throwable) -> {
