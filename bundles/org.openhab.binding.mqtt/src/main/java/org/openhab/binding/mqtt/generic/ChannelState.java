@@ -48,6 +48,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author David Graeff - Initial contribution
  * @author Cody Cutrer - MQTT payload codecs
+ * @author Cody Cutrer - Isolate MQTT subscription callbacks across restarts
  */
 @NonNullByDefault
 public class ChannelState implements MqttMessageSubscriber {
@@ -73,13 +74,13 @@ public class ChannelState implements MqttMessageSubscriber {
 
     // Runtime variables
     protected ChannelUID channelUID;
-    private @Nullable MqttBrokerConnection connection;
+    private volatile @Nullable MqttBrokerConnection connection;
+    private @Nullable MqttBrokerConnection subscriptionConnection;
     protected final ChannelTransformation incomingTransformation;
     protected final ChannelTransformation outgoingTransformation;
     private @Nullable ChannelStateUpdateListener channelStateUpdateListener;
-    protected boolean hasSubscribed = false;
-    private @Nullable ScheduledFuture<?> scheduledFuture;
-    private CompletableFuture<@Nullable Void> future = CompletableFuture.completedFuture(null);
+    protected volatile boolean hasSubscribed = false;
+    private volatile CompletableFuture<@Nullable Void> future = CompletableFuture.completedFuture(null);
     private final Object futureLock = new Object();
 
     /**
@@ -169,6 +170,7 @@ public class ChannelState implements MqttMessageSubscriber {
      */
     @Override
     public void processMessage(String topic, byte[] payload) {
+        var started = future;
         final ChannelStateUpdateListener channelStateUpdateListener = this.channelStateUpdateListener;
         if (channelStateUpdateListener == null) {
             logger.warn("MQTT message received for topic {}, but MessageSubscriber object hasn't been started!", topic);
@@ -178,7 +180,7 @@ public class ChannelState implements MqttMessageSubscriber {
         if (cachedValue.isBinary()) {
             cachedValue.update(payload);
             channelStateUpdateListener.updateChannelState(channelUID, cachedValue.getChannelState());
-            receivedOrTimeout();
+            started.complete(null);
             return;
         }
 
@@ -187,7 +189,7 @@ public class ChannelState implements MqttMessageSubscriber {
         String strValue = codec == null ? new String(payload, StandardCharsets.UTF_8) : codec.decode(payload);
         if (strValue == null) {
             logger.debug("Cannot decode MQTT payload on topic {}", topic);
-            receivedOrTimeout();
+            started.complete(null);
             return;
         }
         if (incomingTransformation.isPresent()) {
@@ -195,7 +197,7 @@ public class ChannelState implements MqttMessageSubscriber {
             if (transformedValue.isEmpty()) {
                 logger.debug("Transformation '{}' returned null on '{}', discarding message", strValue,
                         incomingTransformation);
-                receivedOrTimeout();
+                started.complete(null);
                 return;
             }
             strValue = transformedValue.get();
@@ -208,14 +210,14 @@ public class ChannelState implements MqttMessageSubscriber {
                 parsedType = cachedValue.parseMessage(new StringType(strValue));
             } catch (IllegalArgumentException e) {
                 // invalid value for this trigger; ignore
-                receivedOrTimeout();
+                started.complete(null);
                 return;
             }
             if (Objects.nonNull(parsedType) && !(parsedType instanceof UnDefType)
                     && !(parsedType instanceof IgnoreType)) {
                 channelStateUpdateListener.triggerChannel(channelUID, strValue);
             }
-            receivedOrTimeout();
+            started.complete(null);
             return;
         }
 
@@ -223,7 +225,7 @@ public class ChannelState implements MqttMessageSubscriber {
         if (command == null) {
             logger.warn("Incoming payload '{}' on '{}' not supported by type '{}'", strValue, topic,
                     cachedValue.getClass().getSimpleName());
-            receivedOrTimeout();
+            started.complete(null);
             return;
         }
 
@@ -234,20 +236,20 @@ public class ChannelState implements MqttMessageSubscriber {
         } catch (IllegalArgumentException | IllegalStateException e) {
             logger.warn("Command '{}' from channel '{}' not supported by type '{}': {}", strValue, channelUID,
                     cachedValue.getClass().getSimpleName(), e.getMessage());
-            receivedOrTimeout();
+            started.complete(null);
             return;
         }
 
         if (parsedType instanceof IgnoreType) {
             // sentinel to ignore this message
-            receivedOrTimeout();
+            started.complete(null);
             return;
         } else if (parsedType instanceof State parsedState) {
             cachedValue.update(parsedState);
         } else {
             // things that are only Commands _must_ be posted as a command (like STOP)
             channelStateUpdateListener.postChannelCommand(channelUID, (Command) parsedType);
-            receivedOrTimeout();
+            started.complete(null);
             return;
         }
 
@@ -261,7 +263,7 @@ public class ChannelState implements MqttMessageSubscriber {
         } else {
             channelStateUpdateListener.updateChannelState(channelUID, newState);
         }
-        receivedOrTimeout();
+        started.complete(null);
     }
 
     /**
@@ -295,44 +297,34 @@ public class ChannelState implements MqttMessageSubscriber {
     /**
      * Removes the subscription to the state topic and resets the channelStateUpdateListener.
      *
-     * @return A future that completes with true if unsubscribing from the state topic succeeded.
-     *         It completes with false if no connection is established and completes exceptionally otherwise.
+     * @return A future that completes after cleanup, or exceptionally if unsubscribing fails.
      */
     public CompletableFuture<@Nullable Void> stop() {
-        final MqttBrokerConnection connection = this.connection;
-        if (connection != null && !config.stateTopic.isBlank()) {
-            return connection.unsubscribe(config.stateTopic, this).thenRun(this::internalStop);
-        } else {
-            internalStop();
-            return CompletableFuture.completedFuture(null);
+        MqttBrokerConnection subscribed;
+        CompletableFuture<@Nullable Void> pending;
+        synchronized (futureLock) {
+            subscribed = subscriptionConnection != null ? subscriptionConnection : connection;
+            pending = future;
         }
+        if (subscribed != null && !config.stateTopic.isBlank()) {
+            return subscribed.unsubscribe(config.stateTopic, this).thenRun(() -> internalStop(pending));
+        }
+        internalStop(pending);
+        return CompletableFuture.completedFuture(null);
     }
 
-    private void internalStop() {
-        logger.debug("Unsubscribed channel {} from topic: {}", this.channelUID, config.stateTopic);
-        this.connection = null;
-        this.channelStateUpdateListener = null;
-        hasSubscribed = false;
-        cachedValue.resetState();
-    }
-
-    private void receivedOrTimeout() {
-        final ScheduledFuture<?> scheduledFuture = this.scheduledFuture;
-        if (scheduledFuture != null) { // Cancel timeout
-            scheduledFuture.cancel(false);
-            this.scheduledFuture = null;
+    private void internalStop(CompletableFuture<@Nullable Void> pending) {
+        synchronized (futureLock) {
+            if (!pending.equals(future)) {
+                return;
+            }
+            connection = null;
+            subscriptionConnection = null;
+            channelStateUpdateListener = null;
+            hasSubscribed = false;
+            cachedValue.resetState();
         }
-        future.complete(null);
-    }
-
-    private @Nullable Void subscribeFail(Throwable e) {
-        final ScheduledFuture<?> scheduledFuture = this.scheduledFuture;
-        if (scheduledFuture != null) { // Cancel timeout
-            scheduledFuture.cancel(false);
-            this.scheduledFuture = null;
-        }
-        future.completeExceptionally(e);
-        return null;
+        pending.complete(null);
     }
 
     /**
@@ -341,14 +333,14 @@ public class ChannelState implements MqttMessageSubscriber {
      * @param connection A broker connection
      * @param scheduler A scheduler to realize the timeout
      * @param timeout A timeout in milliseconds. Can be 0 to disable the timeout and let the future return earlier.
-     * @return A future that completes with true if the subscribing worked, with false if the stateTopic is not set
-     *         and exceptionally otherwise.
+     * @return A future that completes on the first message, subscription acknowledgement with no wait requested,
+     *         timeout or successful stop. A channel without a state topic completes immediately.
      */
     public CompletableFuture<@Nullable Void> start(MqttBrokerConnection connection, ScheduledExecutorService scheduler,
             int timeout) {
+        CompletableFuture<@Nullable Void> started;
         synchronized (futureLock) {
-            // if the connection is still the same, the subscription is still present, otherwise we need to renew
-            if ((hasSubscribed || !future.isDone()) && connection.equals(this.connection)) {
+            if ((hasSubscribed || !future.isDone()) && connection.equals(subscriptionConnection)) {
                 return future;
             }
             hasSubscribed = false;
@@ -359,18 +351,31 @@ public class ChannelState implements MqttMessageSubscriber {
                 return CompletableFuture.completedFuture(null);
             }
 
-            this.future = new CompletableFuture<>();
+            subscriptionConnection = connection;
+            started = new CompletableFuture<>();
+            this.future = started;
         }
         connection.subscribe(config.stateTopic, this).thenRun(() -> {
-            hasSubscribed = true;
-            logger.debug("Subscribed channel {} to topic: {}", this.channelUID, config.stateTopic);
-            if (timeout > 0 && !future.isDone()) {
-                this.scheduledFuture = scheduler.schedule(this::receivedOrTimeout, timeout, TimeUnit.MILLISECONDS);
-            } else {
-                receivedOrTimeout();
+            synchronized (futureLock) {
+                // A retained message can finish startup before the acknowledgement arrives.
+                if (subscriptionConnection == null || !started.equals(future)) {
+                    return;
+                }
+                hasSubscribed = true;
             }
-        }).exceptionally(this::subscribeFail);
-        return future;
+            logger.debug("Subscribed channel {} to topic: {}", this.channelUID, config.stateTopic);
+            if (timeout > 0 && !started.isDone()) {
+                ScheduledFuture<?> timer = scheduler.schedule(() -> started.complete(null), timeout,
+                        TimeUnit.MILLISECONDS);
+                started.whenComplete((v, error) -> timer.cancel(false));
+            } else {
+                started.complete(null);
+            }
+        }).exceptionally(error -> {
+            started.completeExceptionally(error);
+            return null;
+        });
+        return started;
     }
 
     /**
@@ -485,8 +490,8 @@ public class ChannelState implements MqttMessageSubscriber {
     }
 
     /**
-     * This is for tests only to inject a broker connection. Use
-     * {@link #start(MqttBrokerConnection, ScheduledExecutorService, int)} instead.
+     * Sets the connection for commands before publishing an initial state. Only
+     * {@link #start(MqttBrokerConnection, ScheduledExecutorService, int)} establishes a subscription.
      *
      * @param connection MQTT Broker connection
      */

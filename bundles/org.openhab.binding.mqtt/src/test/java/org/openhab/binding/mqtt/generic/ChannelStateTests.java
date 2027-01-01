@@ -75,6 +75,7 @@ import org.osgi.framework.ServiceReference;
  * Tests the {@link ChannelState} class.
  *
  * @author David Graeff - Initial contribution
+ * @author Cody Cutrer - Subscription restart tests
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -106,6 +107,72 @@ public class ChannelStateTests {
     @AfterEach
     public void tearDown() {
         scheduler.shutdownNow();
+    }
+
+    @Test
+    public void retainedMessageBeforeLateAcknowledgementDoesNotPreventRestart() throws Exception {
+        var channel = new ChannelState(config, channelUIDMock, textValue, channelStateUpdateListenerMock);
+        var acknowledgement = new CompletableFuture<Boolean>();
+        doReturn(acknowledgement, CompletableFuture.completedFuture(true)).when(connectionMock).subscribe("state",
+                channel);
+
+        var started = channel.start(connectionMock, scheduler, 0);
+        channel.processMessage("state", "retained".getBytes(StandardCharsets.UTF_8));
+        started.get(5, TimeUnit.SECONDS);
+        channel.stop().get(5, TimeUnit.SECONDS);
+        acknowledgement.complete(true);
+        assertThat(channel.hasSubscribed(), is(false));
+
+        channel.setChannelStateUpdateListener(channelStateUpdateListenerMock);
+        channel.setConnection(connectionMock);
+        assertThat(channel.publishValue(new StringType("set")).get(5, TimeUnit.SECONDS), is(true));
+        channel.start(connectionMock, scheduler, 0).get(5, TimeUnit.SECONDS);
+        verify(connectionMock, times(2)).subscribe("state", channel);
+        channel.processMessage("state", "updated".getBytes(StandardCharsets.UTF_8));
+        assertThat(textValue.getChannelState(), is(new StringType("updated")));
+        channel.stop().get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void lateAcknowledgementDoesNotFinishPendingRestart() throws Exception {
+        var channel = new ChannelState(config, channelUIDMock, textValue, channelStateUpdateListenerMock);
+        var first = new CompletableFuture<Boolean>();
+        var second = new CompletableFuture<Boolean>();
+        doReturn(first, second).when(connectionMock).subscribe("state", channel);
+
+        var started = channel.start(connectionMock, scheduler, 0);
+        channel.stop().get(5, TimeUnit.SECONDS);
+        started.get(5, TimeUnit.SECONDS);
+        channel.setChannelStateUpdateListener(channelStateUpdateListenerMock);
+        var restarted = channel.start(connectionMock, scheduler, 0);
+        first.complete(true);
+        assertThat(channel.hasSubscribed(), is(false));
+        assertThat(restarted.isDone(), is(false));
+        second.complete(true);
+        restarted.get(5, TimeUnit.SECONDS);
+        assertThat(channel.hasSubscribed(), is(true));
+        channel.stop().get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void lateSubscriptionFailureDoesNotFailRestart() throws Exception {
+        var channel = new ChannelState(config, channelUIDMock, textValue, channelStateUpdateListenerMock);
+        var first = new CompletableFuture<Boolean>();
+        var second = new CompletableFuture<Boolean>();
+        doReturn(first, second).when(connectionMock).subscribe("state", channel);
+
+        var started = channel.start(connectionMock, scheduler, 0);
+        channel.processMessage("state", "retained".getBytes(StandardCharsets.UTF_8));
+        started.get(5, TimeUnit.SECONDS);
+        channel.stop().get(5, TimeUnit.SECONDS);
+        channel.setChannelStateUpdateListener(channelStateUpdateListenerMock);
+        var restarted = channel.start(connectionMock, scheduler, 0);
+        first.completeExceptionally(new IllegalStateException());
+        assertThat(restarted.isDone(), is(false));
+        second.complete(true);
+        restarted.get(5, TimeUnit.SECONDS);
+        assertThat(channel.hasSubscribed(), is(true));
+        channel.stop().get(5, TimeUnit.SECONDS);
     }
 
     @Test
