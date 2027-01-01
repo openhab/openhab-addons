@@ -22,8 +22,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
-import java.util.SortedMap;
-import java.util.TreeMap;
+import java.util.concurrent.ConcurrentNavigableMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -91,7 +91,19 @@ public abstract class KNXBridgeBaseThingHandler extends BaseBridgeHandler implem
      * Helper class to carry information which can be used by the
      * command line extension (openHAB console).
      */
-    public record CommandExtensionData(SortedMap<String, Long> unknownGA) {
+    public record CommandExtensionData(ConcurrentNavigableMap<String, Long> unknownGA) {
+        public static final int MAX_UNKNOWN_GA_LINES = 10_000;
+        public static final String UNKNOWN_GA_OVERFLOW_LINE = "other (list is full)";
+
+        /**
+         * Count one telegram. Known lines are always counted; a new line is added while there is room, otherwise it
+         * is counted on {@link #UNKNOWN_GA_OVERFLOW_LINE}. Parallel callers may exceed the limit by about the number
+         * of callers.
+         */
+        public void countUnknownGA(String line) {
+            final boolean room = unknownGA.containsKey(line) || unknownGA.size() < MAX_UNKNOWN_GA_LINES;
+            unknownGA.merge(room ? line : UNKNOWN_GA_OVERFLOW_LINE, 1L, Long::sum);
+        }
     }
 
     private final Logger logger = LoggerFactory.getLogger(KNXBridgeBaseThingHandler.class);
@@ -114,7 +126,8 @@ public abstract class KNXBridgeBaseThingHandler extends BaseBridgeHandler implem
         openhabSecurity = Security.newSecurity();
         secureRouting = new SecureRoutingConfig();
         secureTunnel = new SecureTunnelConfig();
-        commandExtensionData = new CommandExtensionData(new TreeMap<>());
+        // counted from Calimero's event threads, which run in parallel
+        commandExtensionData = new CommandExtensionData(new ConcurrentSkipListMap<>());
     }
 
     protected abstract KNXClient getClient();

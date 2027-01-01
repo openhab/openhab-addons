@@ -18,8 +18,8 @@ import static org.mockito.Mockito.*;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.TreeMap;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -116,8 +116,9 @@ class SendDuringReconnectTest {
         volatile boolean holdAfterRelease;
 
         ReconnectingClient(ScheduledExecutorService scheduler) {
-            super(60, new ThingUID("knx:ip:test"), 2, 50, 3, scheduler, new CommandExtensionData(new TreeMap<>()),
-                    Security.newSecurity(), mock(StatusUpdateCallback.class));
+            super(60, new ThingUID("knx:ip:test"), 2, 50, 3, scheduler,
+                    new CommandExtensionData(new ConcurrentSkipListMap<>()), Security.newSecurity(),
+                    mock(StatusUpdateCallback.class));
         }
 
         @Override
