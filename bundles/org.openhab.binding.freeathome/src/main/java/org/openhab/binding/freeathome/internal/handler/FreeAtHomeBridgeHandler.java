@@ -147,23 +147,39 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     }
 
     private ContentResponse send(Request request) throws InterruptedException, ExecutionException, TimeoutException {
+        Object initialization = currentInitialization();
         try {
             // The total timeout includes the time that a request waits for the only connection
             return request.idleTimeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS)
                     .timeout(BRIDGE_HTTP_TOTAL_TIMEOUT, TimeUnit.SECONDS).send();
         } catch (ExecutionException e) {
-            if (e.getCause() instanceof HttpResponseException rejected
-                    && rejected.getResponse().getStatus() == HttpStatus.UNAUTHORIZED_401) {
-                reportHttpFailure(HttpStatus.UNAUTHORIZED_401);
+            if (isRejection(e)) {
+                reportRejectedCredentials(initialization);
             }
             throw e;
+        }
+    }
+
+    private synchronized Object currentInitialization() {
+        return currentInitialization;
+    }
+
+    private static boolean isRejection(ExecutionException e) {
+        return e.getCause() instanceof HttpResponseException rejected
+                && rejected.getResponse().getStatus() == HttpStatus.UNAUTHORIZED_401;
+    }
+
+    private synchronized void reportRejectedCredentials(Object initialization) {
+        if (initialization.equals(currentInitialization)) {
+            reportHttpFailure(HttpStatus.UNAUTHORIZED_401);
         }
     }
 
     /**
      * Method to fetch SysApp Version
      */
-    public boolean fetchSysapVersion() {
+    public boolean fetchSysapVersion() throws FreeAtHomeHttpCommunicationException {
+        Object initialization = currentInitialization();
         String url = baseUrl + "/rest/configuration";
         try {
             HttpClient client = httpClient;
@@ -220,7 +236,14 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             Thread.currentThread().interrupt();
             logger.debug("Http communication interrupted in fetchSysapVersion: {}", e.getMessage());
             return false;
-        } catch (ExecutionException | TimeoutException e) {
+        } catch (ExecutionException e) {
+            logger.debug("Http communication exception in fetchSysapVersion: {}", e.getMessage());
+            if (isRejection(e)) {
+                reportRejectedCredentials(initialization);
+                throw new FreeAtHomeHttpCommunicationException(HttpStatus.UNAUTHORIZED_401, "Credentials rejected");
+            }
+            return false;
+        } catch (TimeoutException e) {
             logger.debug("Http communication exception in fetchSysapVersion: {}", e.getMessage());
             return false;
         } catch (JsonParseException e) {
@@ -1114,7 +1137,13 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      * Fetches the SysAP version over an established connection and sets the gateway status accordingly.
      */
     private void updateConnectionStatus(FreeAtHomeWebsocketListener listener) {
-        boolean versionFetched = fetchSysapVersion();
+        boolean versionFetched;
+        try {
+            versionFetched = fetchSysapVersion();
+        } catch (FreeAtHomeHttpCommunicationException e) {
+            // The request has already reported the rejected credentials
+            return;
+        }
 
         synchronized (this) {
             if (!listener.equals(websocketListener) || websocketSession == null) {

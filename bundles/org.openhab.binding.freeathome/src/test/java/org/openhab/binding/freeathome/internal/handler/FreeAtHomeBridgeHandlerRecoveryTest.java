@@ -155,6 +155,7 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
     }
 
     @Test
+    @SuppressWarnings("null")
     public void credentialsRejectedLaterAreReportedUntilTheyAreAccepted() throws Exception {
         FreeAtHomeBridgeHandler gateway = initializeGateway();
         awaitVersionOverOpenWebSocket();
@@ -164,6 +165,10 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
         assertThrows(FreeAtHomeHttpCommunicationException.class,
                 () -> gateway.getDatapoint("ABB0003", "ch0000", "odp0000"));
         awaitStatus(ThingStatus.OFFLINE, CREDENTIALS_WRONG);
+
+        clearInvocations(callback);
+        awaitStatus(ThingStatus.OFFLINE, CREDENTIALS_WRONG);
+        verify(callback, never()).statusUpdated(any(), argThat(info -> VERSION_MISSING.equals(info.getDescription())));
 
         clearInvocations(callback);
         sysAp.restStatus = HttpStatus.OK_200;
