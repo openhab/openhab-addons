@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -94,9 +95,18 @@ public class NodeHandlerTest {
         when(controllerBridge.getHandler()).thenReturn(controllerHandler);
         handler = new NodeHandler(bridge, thingHandlerFactory, stateDescriptionProvider, channelTypeProvider,
                 configDescriptionProvider, translationService);
-        handler.cachedClient = client;
+        when(controllerHandler.getClient()).thenReturn(client);
         handler.nodeId = BigInteger.valueOf(42);
         handler.setCallback(callback);
+    }
+
+    @Test
+    public void clientIsTheCurrentOneOfTheController() {
+        assertSame(client, handler.getClient());
+
+        MatterControllerClient newClient = mock(MatterControllerClient.class);
+        when(controllerHandler.getClient()).thenReturn(newClient);
+        assertSame(newClient, handler.getClient());
     }
 
     @Test

@@ -14,11 +14,13 @@ package org.openhab.binding.matter.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -27,7 +29,9 @@ import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_S
 import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_STATUS_DETAIL_NODE_CONNECTING;
 import static org.openhab.binding.matter.internal.MatterBindingConstants.THING_STATUS_DETAIL_NODE_NOT_FOUND;
 
+import java.io.File;
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.math.BigInteger;
 import java.time.Clock;
 import java.time.ZoneId;
@@ -44,9 +48,13 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 import org.mockito.MockitoAnnotations;
 import org.openhab.binding.matter.internal.MatterFirmwareProvider;
+import org.openhab.binding.matter.internal.client.MatterClientListener;
 import org.openhab.binding.matter.internal.client.MatterRequestException;
 import org.openhab.binding.matter.internal.client.MatterWebsocketService;
 import org.openhab.binding.matter.internal.client.dto.Endpoint;
@@ -64,12 +72,16 @@ import org.openhab.binding.matter.internal.client.dto.ws.TriggerEvent;
 import org.openhab.binding.matter.internal.controller.MatterControllerClient;
 import org.openhab.binding.matter.internal.controller.TimeSynchronizer;
 import org.openhab.binding.matter.internal.util.TranslationService;
+import org.openhab.core.OpenHAB;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.TimeZoneProvider;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
 
 import com.google.gson.JsonNull;
 
@@ -339,6 +351,155 @@ public class ControllerHandlerTest {
     }
 
     /**
+     * A settings change disposes and initializes the same handler, while the node handlers stay as they are.
+     */
+    @Test
+    public void nodesAreUpdatedAfterSettingsChange(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        Thing nodeThing = nodeHandler.getThing();
+        when(nodeThing.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+
+        List<MatterControllerClient> clients = restart(userData);
+        MatterControllerClient oldClient = clients.get(0);
+        MatterControllerClient newClient = clients.get(1);
+
+        // The old connection reports its end only after initialize(), so it must no longer reach the handler
+        MatterClientListener oldListener = addedListener(oldClient);
+        verify(oldClient).removeListener(oldListener);
+        addedListener(newClient);
+        assertSame(newClient, handler.getClient());
+
+        handler.onReady();
+        verify(newClient).initializeNode(eq(NODE_ID), any());
+    }
+
+    /**
+     * Until the new connection is up, neither the controller nor its nodes can be used.
+     */
+    @Test
+    public void statusIsUnknownAfterSettingsChange(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        when(nodeHandler.getThing().getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        handler.setCallback(callback);
+
+        restart(userData);
+
+        // Once for each of the two initializations
+        ThingStatusInfo unknown = new ThingStatusInfo(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, null);
+        verify(callback, times(2)).statusUpdated(bridge, unknown);
+        verify(nodeHandler, times(2)).setEndpointStatus(eq(ThingStatus.UNKNOWN), any(), any());
+    }
+
+    /**
+     * A connection may already be calling its listeners when a settings change replaces it.
+     */
+    @Test
+    public void lateDisconnectOfReplacedClientIsIgnored(@TempDir File userData) throws Exception {
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        List<MatterControllerClient> clients = restart(userData);
+        MatterControllerClient newClient = clients.get(1);
+
+        addedListener(clients.get(0)).onDisconnect("late");
+        verify(newClient, never()).disconnect();
+
+        // Control: the same signal from the current connection still counts
+        addedListener(newClient).onDisconnect("gone");
+        verify(newClient).disconnect();
+    }
+
+    @Test
+    public void nodeDisposedWhileConnectingIsForgotten() throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        Thing nodeThing = nodeHandler.getThing();
+        setField(handler, "ready", Boolean.FALSE);
+
+        handler.childHandlerDisposed(nodeHandler, nodeThing);
+        handler.onReady();
+
+        verify(client, never()).initializeNode(any(), any());
+    }
+
+    @Test
+    public void failedRequestOfReplacedClientLeavesNodeAlone(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        Thing nodeThing = nodeHandler.getThing();
+        when(nodeThing.getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        MatterControllerClient newClient = restart(userData).get(1);
+        CompletableFuture<Void> request = new CompletableFuture<>();
+        when(newClient.initializeNode(any(), any())).thenReturn(request);
+        handler.onReady();
+
+        // Disconnecting fails the requests which are still waiting
+        handler.dispose();
+        request.completeExceptionally(new Exception("Client disconnected"));
+
+        verify(nodeHandler, never()).setEndpointStatus(eq(ThingStatus.OFFLINE), any(), any());
+    }
+
+    @Test
+    public void retryAfterDisposeDoesNotConnect(@TempDir File userData) throws Exception {
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        MatterControllerClient newClient = restart(userData).get(1);
+        handler.dispose();
+
+        Method connect = ControllerHandler.class.getDeclaredMethod("connect");
+        connect.setAccessible(true);
+        connect.invoke(handler);
+
+        // Only the call from initialize()
+        verify(newClient).connect(any(), any(), any(), any());
+    }
+
+    /**
+     * The answer to a request of the replaced client can arrive while the new client waits for the same node.
+     */
+    @Test
+    public void lateAnswerOfReplacedClientDoesNotAllowASecondRequest(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        when(nodeHandler.getThing().getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        CompletableFuture<Void> lateAnswer = new CompletableFuture<>();
+        when(client.initializeNode(any(), any())).thenReturn(lateAnswer);
+        handler.updateNode(NODE_ID);
+
+        MatterControllerClient newClient = restart(userData).get(1);
+        when(newClient.initializeNode(any(), any())).thenReturn(new CompletableFuture<>());
+        handler.onReady();
+        lateAnswer.complete(completedVoid().join());
+        handler.onEvent(nodeState(NODE_ID, NodeState.STRUCTURECHANGED));
+
+        verify(newClient).initializeNode(eq(NODE_ID), any());
+    }
+
+    @Test
+    public void nodeGetsTimeFromNewClientAfterSettingsChange(@TempDir File userData) throws Exception {
+        NodeHandler nodeHandler = linkNodeThing(NODE_ID);
+        when(nodeHandler.getThing().getStatus()).thenReturn(ThingStatus.ONLINE);
+        when(bridge.getUID()).thenReturn(new ThingUID("matter:controller:main"));
+        when(bridge.getConfiguration()).thenReturn(new Configuration(Map.of("nodeId", "1")));
+        MatterControllerClient newClient = restart(userData).get(1);
+        when(newClient.requestAllNodeData(any())).thenReturn(completedVoid());
+        when(newClient.clusterCommand(any(), any(), any(), any()))
+                .thenReturn(CompletableFuture.completedFuture(JsonNull.INSTANCE));
+        handler.onReady();
+
+        handler.onEvent(nodeState(NODE_ID, NodeState.CONNECTED));
+        handler.onEvent(timeSyncNodeData());
+
+        verify(newClient).clusterCommand(eq(NODE_ID), eq(0), any(), any());
+    }
+
+    /**
      * Links a node handler whose Thing is a child of the controller, so status updates reach it
      */
     @SuppressWarnings("null")
@@ -353,6 +514,36 @@ public class ControllerHandlerTest {
         Map<BigInteger, NodeHandler> linkedNodes = getField(handler, "linkedNodes");
         linkedNodes.put(nodeId, nodeHandler);
         return nodeHandler;
+    }
+
+    /**
+     * Initializes the handler, then disposes and initializes it again, as a settings change does.
+     *
+     * @return the client of before and after the change
+     */
+    private List<MatterControllerClient> restart(File userData) {
+        String previousUserData = System.getProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT);
+        try (MockedConstruction<MatterControllerClient> clients = mockConstruction(MatterControllerClient.class,
+                (mock, context) -> when(mock.initializeNode(any(), any())).thenReturn(completedVoid()))) {
+            System.setProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT, userData.toString());
+            handler.initialize();
+            handler.dispose();
+            handler.initialize();
+            return List.copyOf(clients.constructed());
+        } finally {
+            if (previousUserData == null) {
+                System.clearProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT);
+            } else {
+                System.setProperty(OpenHAB.USERDATA_DIR_PROG_ARGUMENT, previousUserData);
+            }
+        }
+    }
+
+    @SuppressWarnings("null")
+    private static MatterClientListener addedListener(MatterControllerClient client) {
+        ArgumentCaptor<MatterClientListener> listener = ArgumentCaptor.forClass(MatterClientListener.class);
+        verify(client).addListener(listener.capture());
+        return listener.getValue();
     }
 
     private static IcdStateMessage icdState(BigInteger nodeId, IcdEvent event) {

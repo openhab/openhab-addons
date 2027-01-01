@@ -112,7 +112,7 @@ public abstract class MatterBaseThingHandler extends BaseThingHandler
     protected final Map<Integer, DeviceType> devices = new ConcurrentHashMap<>();
     private final Map<String, ConfigDescription> configDescriptionParts = new LinkedHashMap<>();
     private final Set<URI> channelConfigDescriptionURIs = new HashSet<>();
-    protected @Nullable MatterControllerClient cachedClient;
+    private @Nullable ControllerHandler cachedController;
     private int currentFabricIndex = 0;
     private static final int FIRST_POLL_DELAY_SECONDS = 15;
     private @Nullable ScheduledFuture<?> pollingTask;
@@ -411,13 +411,13 @@ public abstract class MatterBaseThingHandler extends BaseThingHandler
      * @return The MatterControllerClient instance, or null if not available.
      */
     public @Nullable MatterControllerClient getClient() {
-        if (cachedClient == null) {
-            ControllerHandler c = controllerHandler();
-            if (c != null) {
-                cachedClient = c.getClient();
-            }
+        ControllerHandler c = cachedController;
+        if (c == null) {
+            c = controllerHandler();
+            cachedController = c;
         }
-        return cachedClient;
+        // The controller replaces its client when its settings change
+        return c != null ? c.getClient() : null;
     }
 
     /**
