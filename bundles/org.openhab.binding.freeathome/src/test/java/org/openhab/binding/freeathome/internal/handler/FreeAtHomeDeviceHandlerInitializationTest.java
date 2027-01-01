@@ -79,13 +79,15 @@ import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
+import org.openhab.core.types.RefreshType;
 
 import com.google.gson.JsonParser;
 
 /**
  * Tests that only the current initialization run reaches the outside world, because a run left over from a previous
  * configuration would otherwise keep the old device id registered on the bridge, and a later devicesRemoved event for
- * that id then marks the reconfigured thing GONE.
+ * that id then marks the reconfigured thing GONE. Also tests that missing values are read again and that an unanswered
+ * command leaves the thing ONLINE.
  *
  * @author Martin Littkovsky - Initial contribution
  */
@@ -325,6 +327,41 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         verifyStatus(0, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
     }
 
+    @Test
+    @SuppressWarnings("null")
+    public void valueThatIsNeverAnsweredIsGivenUpUntilTheNextRefresh() throws FreeAtHomeHttpCommunicationException {
+        describeLinkedSwitches("TP", FIRST_SWITCH);
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED);
+        handler.initialize();
+        runSubmittedJob();
+
+        for (int retry = 1; retry <= 120; retry++) {
+            runRetry(retry);
+        }
+        assertEquals(120, retries.size(), "The value must be given up after 120 retries");
+
+        handler.handleCommand(FIRST_SWITCH, RefreshType.REFRESH);
+        runRetry(121);
+        assertEquals(122, retries.size(), "A refresh must start the retries again");
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void disposeCancelsAValueThatIsBeingReadAgain() throws FreeAtHomeHttpCommunicationException {
+        describeLinkedSwitches("TP", FIRST_SWITCH);
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED).thenAnswer(invocation -> {
+            handler.dispose();
+            throw UNANSWERED;
+        });
+        handler.initialize();
+        runSubmittedJob();
+
+        runRetry(1);
+
+        verify(scheduledRetry).cancel(true);
+        assertEquals(1, retries.size(), "A disposed device must not be read again");
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { HttpStatus.OK_200, HttpStatus.NOT_FOUND_404 })
     @SuppressWarnings("null")
@@ -375,6 +412,37 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
 
     @Test
     @SuppressWarnings("null")
+    public void reportedValueEndsTheWaitingRetry() throws FreeAtHomeHttpCommunicationException {
+        describeLinkedSwitches("TP", FIRST_SWITCH);
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED);
+        handler.initialize();
+        runSubmittedJob();
+
+        handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/odp0000", "1");
+
+        verify(callback).stateUpdated(FIRST_SWITCH, OnOffType.ON);
+        verify(scheduledRetry).cancel(false);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void retryOfARemovedDeviceDoesNotSetItOnline() throws FreeAtHomeHttpCommunicationException {
+        describeLinkedSwitches("TP", FIRST_SWITCH);
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED).thenReturn("1");
+        handler.initialize();
+        runSubmittedJob();
+
+        when(callback.isChannelLinked(any())).thenAnswer(invocation -> {
+            handler.onDeviceRemoved();
+            return true;
+        });
+        runRetry(1);
+
+        assertEquals(ThingStatus.OFFLINE, lastStatus());
+    }
+
+    @Test
+    @SuppressWarnings("null")
     public void readingAgainWhileTheDeviceIsDisposedReportsNoError() throws FreeAtHomeHttpCommunicationException {
         describeLinkedSwitches("TP", FIRST_SWITCH);
         when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED);
@@ -400,14 +468,65 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         when(bridgeHandler.setDatapoint(eq(DEVICE_ID), any(), any(), any()))
                 .thenThrow(new FreeAtHomeHttpCommunicationException(httpStatus, "Not switched"));
 
+        when(scheduledRetry.getDelay(any())).thenReturn(1L);
+
         handler.handleCommand(FIRST_SWITCH, OnOffType.ON);
         handler.handleCommand(FIRST_SWITCH, OnOffType.ON);
+        verify(scheduledRetry, never()).cancel(anyBoolean());
         runRetry(1);
 
         verify(callback).stateUpdated(FIRST_SWITCH, OnOffType.OFF);
         verify(bridgeHandler, times(2)).setDatapoint(any(), any(), any(), any());
         assertEquals(1, retries.size(), "The value was read");
         verifyStatus(0, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void failedCommandToAVirtualDeviceEndsTheWaitingRetry() throws FreeAtHomeHttpCommunicationException {
+        readTheDeviceWithValue("0", "vdev:installer@example.org");
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED);
+        when(bridgeHandler.setDatapoint(eq(DEVICE_ID), any(), any(), any())).thenThrow(UNANSWERED);
+
+        handler.handleCommand(FIRST_SWITCH, RefreshType.REFRESH);
+        handler.handleCommand(FIRST_SWITCH, OnOffType.ON);
+
+        verify(scheduledRetry).cancel(false);
+        assertEquals(1, retries.size(), "The SysAP would report the previous value");
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void valueSetByASceneEndsTheWaitingRetry() throws FreeAtHomeHttpCommunicationException {
+        readTheDeviceWithValue("0", "vdev:installer@example.org");
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED);
+        handler.handleCommand(FIRST_SWITCH, RefreshType.REFRESH);
+
+        handler.onSceneTriggered(JsonParser.parseString("""
+                { "ch0000": { "outputs": { "odp0000": { "value": "1" } } } }
+                """).getAsJsonObject());
+
+        verify(callback).stateUpdated(FIRST_SWITCH, OnOffType.ON);
+        verify(scheduledRetry).cancel(false);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void answeredValueStartsCountingTheRetriesAgain() throws FreeAtHomeHttpCommunicationException {
+        readTheDeviceWithValue("0", "TP");
+        FreeAtHomeHttpCommunicationException[] failures = new FreeAtHomeHttpCommunicationException[120];
+        Arrays.fill(failures, UNANSWERED);
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(failures).thenReturn("1")
+                .thenThrow(UNANSWERED);
+
+        handler.handleCommand(FIRST_SWITCH, RefreshType.REFRESH);
+        for (int retry = 1; retry <= 120; retry++) {
+            runRetry(retry);
+        }
+        handler.handleCommand(FIRST_SWITCH, RefreshType.REFRESH);
+
+        verify(callback).stateUpdated(FIRST_SWITCH, OnOffType.ON);
+        assertEquals(121, retries.size(), "The value must be read again after the next failure");
     }
 
     @Test

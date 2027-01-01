@@ -13,7 +13,6 @@
 package org.openhab.binding.freeathome.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -176,15 +175,15 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "", "[]", "{ \"00000000-0000" })
+    @CsvSource(delimiter = '|', value = { "'' | false", "[] | false", "{ \"00000000-0000 | true" })
     @SuppressWarnings("null")
-    public void answerWithoutAValueCountsAsAnswered(String content) throws Exception {
+    public void onlyADamagedAnswerIsWorthAskingAgain(String content, boolean temporary) throws Exception {
         answer(HttpStatus.OK_200, content);
 
         FreeAtHomeHttpCommunicationException failure = assertThrows(FreeAtHomeHttpCommunicationException.class,
                 () -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0000"));
 
-        assertFalse(failure.isTemporary());
+        assertEquals(temporary, failure.isTemporary());
         verify(callback, never()).statusUpdated(any(), any());
     }
 

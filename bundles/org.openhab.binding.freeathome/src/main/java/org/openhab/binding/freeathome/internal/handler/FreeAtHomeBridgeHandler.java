@@ -387,13 +387,8 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             ContentResponse response = send(req);
 
             if (response.getStatus() != HttpStatus.OK_200) {
-                FreeAtHomeHttpCommunicationException failure = new FreeAtHomeHttpCommunicationException(
-                        response.getStatus(), response.getReason());
-                if (!failure.isTemporary()) {
-                    logger.warn("HTTP request failed in getDatapoint with status [{}] and reason [{}]",
-                            response.getStatus(), response.getReason());
-                }
-                throw failure;
+                throw new FreeAtHomeHttpCommunicationException(response.getStatus(),
+                        "Status " + response.getStatus() + ": " + response.getReason());
             }
 
             String deviceString = response.getContentAsString();
@@ -423,7 +418,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             throw new FreeAtHomeHttpCommunicationException(0,
                     "Http communication timout or execution interrupted [ " + e.getMessage() + " ]");
         } catch (JsonParseException e) {
-            throw new FreeAtHomeHttpCommunicationException(HttpStatus.OK_200,
+            throw new FreeAtHomeHttpCommunicationException(0,
                     "Invalid JSON file is received by getDatapoint with the URL [ " + e.getMessage() + " ]");
         }
     }
@@ -451,7 +446,8 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             ContentResponse response = send(req);
 
             if (response.getStatus() != HttpStatus.OK_200) {
-                throw new FreeAtHomeHttpCommunicationException(response.getStatus(), response.getReason());
+                throw new FreeAtHomeHttpCommunicationException(response.getStatus(),
+                        "Status " + response.getStatus() + ": " + response.getReason());
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();

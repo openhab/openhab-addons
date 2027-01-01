@@ -60,7 +60,8 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
 
 /**
- * Tests that the gateway reports a failed connection attempt and connects as soon as the SysAP is ready.
+ * Tests that the gateway reports a failed connection attempt, connects as soon as the SysAP is ready and goes OFFLINE
+ * when the SysAP stays silent or rejects the credentials.
  *
  * @author Martin Littkovsky - Initial contribution
  */
