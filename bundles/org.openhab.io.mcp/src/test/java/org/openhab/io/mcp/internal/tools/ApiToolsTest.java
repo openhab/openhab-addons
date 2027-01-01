@@ -18,14 +18,16 @@ import static org.mockito.Mockito.*;
 import static org.openhab.io.mcp.internal.McpTestHelper.*;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
+import java.util.function.Consumer;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.http.HttpFields;
 import org.eclipse.jetty.http.HttpMethod;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.io.mcp.internal.McpTestHelper;
 
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
@@ -78,7 +81,6 @@ class ApiToolsTest {
     McpSyncServerExchange exchange;
 
     private final McpJsonMapper jsonMapper = McpTestHelper.newJsonMapper();
-    private final Function<String, @Nullable String> tokenSupplier = sid -> "test-token";
 
     @BeforeEach
     void setUp() throws Exception {
@@ -90,10 +92,11 @@ class ApiToolsTest {
         lenient().when(r.send()).thenReturn(requireNonNull(response));
         lenient().when(httpClient.newRequest(any(URI.class))).thenReturn(r);
         lenient().when(exchange.sessionId()).thenReturn("session-1");
+        lenient().when(requireNonNull(exchange).transportContext()).thenReturn(tokenContext("test-token"));
     }
 
     private ApiTools tools() {
-        return new ApiTools(requireNonNull(httpClient), BASE_URL, tokenSupplier, jsonMapper);
+        return new ApiTools(requireNonNull(httpClient), BASE_URL, jsonMapper);
     }
 
     private void stubSpecAvailable() {
@@ -208,6 +211,38 @@ class ApiToolsTest {
         CallToolResult result = callApi(Map.of("method", "POST", "path", "/some/unknown/path", "body", true));
         assertSuccess(result);
         assertEquals("text/plain", capturedContentType());
+    }
+
+    @Test
+    void callApiForwardsTheTokenOfEachRequest() {
+        stubSpecUnavailable();
+        ApiTools t = tools();
+        McpSyncServerExchange ex = requireNonNull(exchange);
+
+        when(ex.transportContext()).thenReturn(tokenContext("token-a"));
+        assertSuccess(t.handleCallApi(ex, createRequest(Map.of("method", "GET", "path", "/items"))));
+        when(ex.transportContext()).thenReturn(tokenContext("token-b"));
+        assertSuccess(t.handleCallApi(ex, createRequest(Map.of("method", "GET", "path", "/items"))));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Consumer<HttpFields.Mutable>> captor = ArgumentCaptor.forClass(Consumer.class);
+        verify(requireNonNull(request), times(2)).headers(captor.capture());
+        List<String> sent = captor.getAllValues().stream().map(c -> {
+            HttpFields.Mutable headers = HttpFields.build();
+            c.accept(headers);
+            return headers.get("Authorization");
+        }).toList();
+        assertEquals(List.of("Bearer token-a", "Bearer token-b"), sent);
+    }
+
+    @Test
+    void callApiWithoutTokenOnTheRequestIsRefused() {
+        when(requireNonNull(exchange).transportContext()).thenReturn(McpTransportContext.EMPTY);
+
+        CallToolResult result = callApi(Map.of("method", "GET", "path", "/items"));
+
+        assertErrorContains(result, "bearer token");
+        verifyNoInteractions(requireNonNull(httpClient));
     }
 
     @Test

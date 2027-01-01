@@ -15,10 +15,12 @@ package org.openhab.io.mcp.internal;
 import java.io.IOException;
 import java.net.URI;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -58,6 +60,7 @@ public class McpCloudWebhookService {
 
     private static final long REFRESH_INTERVAL_HOURS = 24;
     private static final int REQUEST_TIMEOUT_SECONDS = 30;
+    private static final long LOOKUP_RETRY_SECONDS = 60;
     private static final String PROXY_URL_PATH = "/api/v1/proxyurl";
 
     private final Logger logger = LoggerFactory.getLogger(McpCloudWebhookService.class);
@@ -67,17 +70,29 @@ public class McpCloudWebhookService {
     private final String localPath;
     private final HttpClient httpClient;
     private final ScheduledExecutorService scheduler;
+    private final LongSupplier nanoClock;
     private final Object lock = new Object();
+    /** Separate from {@link #lock}, which is held during registration's network calls. */
+    private final Object fetchLock = new Object();
 
+    private volatile boolean stopped;
     private volatile @Nullable String publicUrl;
     private volatile @Nullable String browserBaseUrl;
     private @Nullable ScheduledFuture<?> refreshTask;
+    private @Nullable Future<?> browserUrlFetch;
+    private long browserUrlFetchStartNanos;
 
     public McpCloudWebhookService(Supplier<@Nullable WebhookService> webhookServiceSupplier, String localPath,
             HttpClient httpClient) {
+        this(webhookServiceSupplier, localPath, httpClient, System::nanoTime);
+    }
+
+    McpCloudWebhookService(Supplier<@Nullable WebhookService> webhookServiceSupplier, String localPath,
+            HttpClient httpClient, LongSupplier nanoClock) {
         this.webhookServiceSupplier = webhookServiceSupplier;
         this.localPath = localPath;
         this.httpClient = httpClient;
+        this.nanoClock = nanoClock;
         this.scheduler = ThreadPoolManager.getScheduledPool("mcp-cloud-webhook");
     }
 
@@ -85,18 +100,26 @@ public class McpCloudWebhookService {
      * Registers the webhook with openHAB Cloud. Starts a daily refresh task the first
      * time a URL comes back.
      *
-     * @return {@code true} if the path was successfully registered.
+     * @return {@code true} if the path was successfully registered, {@code false} if not or if this service was
+     *         stopped.
      */
     public boolean register() {
         synchronized (lock) {
+            if (stopped) {
+                return false;
+            }
             String url = fetchWebhookUrl();
             if (url == null) {
                 logger.debug("MCP cloud webhook for {} unavailable (openHAB Cloud service not connected?)", localPath);
                 return false;
             }
+            String browserUrl = fetchBrowserBaseUrl(url);
+            if (stopped) {
+                return false;
+            }
             publicUrl = url;
-            browserBaseUrl = fetchBrowserBaseUrl(url);
-            logger.debug("MCP cloud webhook registered: {} -> {} (browser: {})", localPath, url, browserBaseUrl);
+            browserBaseUrl = browserUrl;
+            logger.debug("MCP cloud webhook registered for {} (browser URL known: {})", localPath, browserUrl != null);
             if (refreshTask == null) {
                 refreshTask = scheduler.scheduleWithFixedDelay(this::refresh, REFRESH_INTERVAL_HOURS,
                         REFRESH_INTERVAL_HOURS, TimeUnit.HOURS);
@@ -125,11 +148,14 @@ public class McpCloudWebhookService {
     }
 
     /**
-     * Cancels the daily refresh task without removing the hook. Used on normal
-     * service shutdown so the Cloud-side registration persists (same UUID on next
-     * startup). The Cloud's 30-day TTL will eventually expire abandoned hooks.
+     * Cancels the daily refresh task and any browser URL lookup, without removing
+     * the hook. Used on normal service shutdown so the Cloud-side registration
+     * persists (same UUID on next startup). The Cloud's 30-day TTL will eventually
+     * expire abandoned hooks. This instance can't be used again afterwards.
      */
     public void stopRefresh() {
+        // Before taking the locks, so that a registration that holds one notices it.
+        stopped = true;
         synchronized (lock) {
             ScheduledFuture<?> task = refreshTask;
             if (task != null) {
@@ -137,6 +163,20 @@ public class McpCloudWebhookService {
                 refreshTask = null;
             }
         }
+        synchronized (fetchLock) {
+            Future<?> fetch = browserUrlFetch;
+            if (fetch != null) {
+                fetch.cancel(true);
+                browserUrlFetch = null;
+            }
+        }
+    }
+
+    /**
+     * @return whether {@link #stopRefresh()} was called.
+     */
+    public boolean isStopped() {
+        return stopped;
     }
 
     /**
@@ -149,33 +189,57 @@ public class McpCloudWebhookService {
     /**
      * Browser-facing URL that the user's browser is redirected to for OAuth consent.
      * Sourced from the Cloud service's {@code /api/v1/proxyurl} endpoint
-     * ({@code browserUrl} field), so the Cloud operator controls the host. If the
+     * ({@code browserUrl} field), so the Cloud operator controls the host.
+     * <p>
+     * Returns at once, as it is called on unauthenticated metadata requests. If the
      * value wasn't cached at registration time (Cloud service not up yet, transient
-     * failure, …) we retry on demand so the first OAuth metadata request after the
-     * Cloud comes back online can still populate it.
+     * failure, …) a fetch is started in the background and {@code null} is returned
+     * until it succeeds. A failed fetch is retried at most once a minute.
      */
     public @Nullable String deriveBrowserBaseUrl() {
         String cached = browserBaseUrl;
-        if (cached != null) {
-            return cached;
+        if (cached == null) {
+            fetchBrowserBaseUrlInBackground();
         }
-        String hookUrl = publicUrl;
-        if (hookUrl == null) {
-            return null;
-        }
-        String fresh = fetchBrowserBaseUrl(hookUrl);
-        if (fresh != null) {
-            browserBaseUrl = fresh;
-        }
-        return fresh;
+        return cached;
     }
 
-    private void refresh() {
+    private void fetchBrowserBaseUrlInBackground() {
+        String hookUrl = publicUrl;
+        if (hookUrl == null) {
+            return;
+        }
+        synchronized (fetchLock) {
+            if (stopped) {
+                return;
+            }
+            Future<?> last = browserUrlFetch;
+            long now = nanoClock.getAsLong();
+            if (last != null && (!last.isDone()
+                    || now - browserUrlFetchStartNanos < TimeUnit.SECONDS.toNanos(LOOKUP_RETRY_SECONDS))) {
+                return;
+            }
+            browserUrlFetchStartNanos = now;
+            browserUrlFetch = scheduler.submit(() -> {
+                String fresh = fetchBrowserBaseUrl(hookUrl);
+                // The hook may have changed or gone away while the request ran.
+                if (fresh != null && !stopped && hookUrl.equals(publicUrl)) {
+                    browserBaseUrl = fresh;
+                }
+            });
+        }
+    }
+
+    void refresh() {
         String url = fetchWebhookUrl();
-        if (url != null) {
+        if (url != null && !stopped) {
             publicUrl = url;
-            browserBaseUrl = fetchBrowserBaseUrl(url);
-            logger.trace("MCP cloud webhook refreshed: {} -> {} (browser: {})", localPath, url, browserBaseUrl);
+            String browserUrl = fetchBrowserBaseUrl(url);
+            // A failed lookup says nothing about the last good value.
+            if (browserUrl != null && !stopped) {
+                browserBaseUrl = browserUrl;
+            }
+            logger.trace("MCP cloud webhook refreshed for {}", localPath);
         }
     }
 

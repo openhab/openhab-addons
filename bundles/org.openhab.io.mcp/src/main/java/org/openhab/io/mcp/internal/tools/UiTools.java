@@ -27,7 +27,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -35,6 +34,7 @@ import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.io.mcp.internal.auth.McpUser;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -89,7 +89,6 @@ public class UiTools {
 
     private final HttpClient httpClient;
     private final String baseUrl;
-    private final Function<String, @Nullable String> tokenForSession;
     private final McpJsonMapper jsonMapper;
 
     /**
@@ -114,11 +113,9 @@ public class UiTools {
      */
     private final String manageDescription;
 
-    public UiTools(HttpClient httpClient, String baseUrl, Function<String, @Nullable String> tokenForSession,
-            McpJsonMapper jsonMapper) {
+    public UiTools(HttpClient httpClient, String baseUrl, McpJsonMapper jsonMapper) {
         this.httpClient = httpClient;
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.tokenForSession = tokenForSession;
         this.jsonMapper = jsonMapper;
         loadCatalog();
         this.manageDescription = loadResourceText("/widgets/descriptions/manage_ui_component.txt",
@@ -515,10 +512,9 @@ public class UiTools {
         if (namespace == null || !ALLOWED_NAMESPACES.contains(namespace)) {
             return errorResult("'namespace' is required and must be one of: " + String.join(", ", ALLOWED_NAMESPACES));
         }
-        String token = tokenForSession.apply(exchange.sessionId());
+        String token = McpUser.token(exchange);
         if (token == null) {
-            return errorResult(
-                    "No bearer token captured for this session. Reconnect with Authorization: Bearer <token>.");
+            return errorResult("No bearer token on this request. Send Authorization: Bearer <token>.");
         }
         return switch (action.toLowerCase(Locale.ROOT)) {
             case "get" -> getComponent(token, namespace, getStringArg(args, "uid"), getStringListArg(args, "fields"));

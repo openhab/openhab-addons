@@ -23,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.Function;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -39,6 +38,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.io.mcp.internal.McpTestHelper;
 
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.json.McpJsonMapper;
 import io.modelcontextprotocol.server.McpSyncServerExchange;
 import io.modelcontextprotocol.spec.McpSchema.CallToolResult;
@@ -72,7 +72,6 @@ class UiToolsTest {
     McpSyncServerExchange exchange;
 
     private final McpJsonMapper jsonMapper = McpTestHelper.newJsonMapper();
-    private final Function<String, @Nullable String> tokenSupplier = sid -> TOKEN;
 
     /**
      * Constructs a fresh UiTools and clears mock invocations recorded by the constructor's
@@ -83,7 +82,7 @@ class UiToolsTest {
      * to avoid a race between the constructor's mock calls and the test's clearInvocations().
      */
     private UiTools tools() {
-        UiTools t = new UiTools(requireNonNull(httpClient), BASE_URL, tokenSupplier, jsonMapper);
+        UiTools t = new UiTools(requireNonNull(httpClient), BASE_URL, jsonMapper);
         awaitLiveLoad(t);
         clearInvocations(requireNonNull(httpClient), requireNonNull(request));
         return t;
@@ -113,6 +112,7 @@ class UiToolsTest {
         lenient().when(r.send()).thenReturn(requireNonNull(response));
         lenient().when(httpClient.newRequest(any(URI.class))).thenReturn(r);
         lenient().when(exchange.sessionId()).thenReturn("session-1");
+        lenient().when(requireNonNull(exchange).transportContext()).thenReturn(tokenContext(TOKEN));
     }
 
     // ============ catalog loading ============
@@ -146,7 +146,7 @@ class UiToolsTest {
         when(response.getContentAsString()).thenReturn(
                 "{\"version\":\"99-test\",\"widgets\":[{\"name\":\"oh-fake-widget\",\"label\":\"Fake\",\"category\":\"system\",\"description\":\"\",\"props\":[],\"slots\":[]}]}");
         // Don't call tools() helper here — we need to verify the construction-time fetch and inspect catalog state.
-        UiTools t = new UiTools(requireNonNull(httpClient), BASE_URL, tokenSupplier, jsonMapper);
+        UiTools t = new UiTools(requireNonNull(httpClient), BASE_URL, jsonMapper);
         // Live fetch is now async — wait for it before asserting the catalog has been replaced.
         awaitLiveLoad(t);
         CallToolResult result = t.handleListWidgets(createRequest(Map.of()));
@@ -254,8 +254,8 @@ class UiToolsTest {
 
     @Test
     void manageUiComponentNoToken() throws Exception {
-        UiTools t = new UiTools(requireNonNull(httpClient), BASE_URL, sid -> null, jsonMapper);
-        CallToolResult result = t.handleManageUiComponent(requireNonNull(exchange),
+        when(requireNonNull(exchange).transportContext()).thenReturn(McpTransportContext.EMPTY);
+        CallToolResult result = tools().handleManageUiComponent(requireNonNull(exchange),
                 createRequest(Map.of("action", "get", "namespace", "ui:page")));
         assertErrorContains(result, "bearer token");
     }

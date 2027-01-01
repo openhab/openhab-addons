@@ -20,7 +20,7 @@ import io.modelcontextprotocol.server.McpSyncServerExchange;
 /**
  * The user behind an MCP request.
  *
- * @param name username, empty for JWTs
+ * @param name username, empty if unknown
  * @param admin true for an administrator
  *
  * @author Dan Cunningham - Initial contribution
@@ -30,6 +30,9 @@ public record McpUser(String name, boolean admin) {
 
     /** Key for the request's user in the MCP transport context. */
     public static final String CONTEXT_KEY = "openhab.mcp.user";
+
+    /** Key for the request's bearer token in the MCP transport context. */
+    public static final String TOKEN_CONTEXT_KEY = "openhab.mcp.token";
 
     /**
      * @return the user of the request being handled, or {@code null} if none was set
@@ -41,5 +44,12 @@ public record McpUser(String name, boolean admin) {
     public static boolean isAdmin(McpSyncServerExchange exchange) {
         McpUser user = of(exchange);
         return user != null && user.admin();
+    }
+
+    /**
+     * @return the bearer token of the request being handled, or {@code null} if none was set
+     */
+    public static @Nullable String token(McpSyncServerExchange exchange) {
+        return exchange.transportContext().get(TOKEN_CONTEXT_KEY) instanceof String token ? token : null;
     }
 }

@@ -236,7 +236,7 @@ public class McpService {
                 if (webhook.register()) {
                     String url = webhook.getPublicUrl();
                     if (url != null) {
-                        logger.debug("MCP cloud webhook URL registered after WebhookService bound: {}", url);
+                        logger.debug("MCP cloud webhook URL registered after WebhookService bound");
                         persistWebhookUrl(url);
                     }
                 }
@@ -279,8 +279,8 @@ public class McpService {
                 McpCloudWebhookService webhookRef = webhook;
                 scheduler.execute(() -> {
                     String mcpHook = webhookRef.register() ? webhookRef.getPublicUrl() : null;
-                    if (mcpHook != null) {
-                        logger.debug("MCP cloud webhook URL: {}", mcpHook);
+                    if (webhookRef.isStopped()) {
+                        return;
                     }
                     persistWebhookUrl(mcpHook != null ? mcpHook : "");
                 });
@@ -377,7 +377,7 @@ public class McpService {
                             (exchange, req) -> watchTools.handleGetEvents(exchange, req))));
 
             if (config.enableFullApiAccess) {
-                ApiTools apiTools = new ApiTools(httpClient, localBaseUrl, transport::getSessionToken, jsonMapper);
+                ApiTools apiTools = new ApiTools(httpClient, localBaseUrl, jsonMapper);
                 tools.addAll(List.of(
                         new SyncToolSpecification(apiTools.getListApiEndpointsTool(),
                                 (exchange, req) -> apiTools.handleListApiEndpoints(exchange, req)),
@@ -397,8 +397,8 @@ public class McpService {
             }
 
             if (config.enableLoggingAccess) {
-                LoggingTools logTools = new LoggingTools(logReaderService, httpClient, localBaseUrl,
-                        transport::getSessionToken, scheduler, jsonMapper);
+                LoggingTools logTools = new LoggingTools(logReaderService, httpClient, localBaseUrl, scheduler,
+                        jsonMapper);
                 this.loggingTools = logTools;
                 tools.addAll(List.of(
                         new SyncToolSpecification(logTools.getReadLogsTool(),
@@ -408,7 +408,7 @@ public class McpService {
             }
 
             if (config.enableUiDesign) {
-                UiTools uiTools = new UiTools(httpClient, localBaseUrl, transport::getSessionToken, jsonMapper);
+                UiTools uiTools = new UiTools(httpClient, localBaseUrl, jsonMapper);
                 tools.addAll(List.of(
                         new SyncToolSpecification(uiTools.getListWidgetsTool(),
                                 (exchange, req) -> uiTools.handleListWidgets(req)),
@@ -433,7 +433,8 @@ public class McpService {
                     .jsonSchemaValidator(new DefaultJsonSchemaValidator()).serverInfo(SERVER_NAME, SERVER_VERSION)
                     .capabilities(capabilities).resources(resourceProvider.resources())
                     .resourceTemplates(resourceProvider.templates()).instructions(buildInstructions())
-                    .rootsChangeHandlers(List.of((exchange, roots) -> logger.debug("Roots list changed: {}", roots)))
+                    .rootsChangeHandlers(
+                            List.of((exchange, roots) -> logger.debug("Client now has {} roots", roots.size())))
                     .tools(adminByDefault(tools, USER_TOOLS)).build();
 
             this.mcpServer = server;

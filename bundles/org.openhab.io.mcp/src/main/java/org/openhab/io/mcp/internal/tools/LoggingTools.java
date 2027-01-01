@@ -32,7 +32,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 
@@ -43,6 +42,7 @@ import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.StringRequestContent;
 import org.eclipse.jetty.http.HttpMethod;
+import org.openhab.io.mcp.internal.auth.McpUser;
 import org.openhab.io.mcp.internal.util.LogRingBuffer;
 import org.osgi.service.log.LogEntry;
 import org.osgi.service.log.LogLevel;
@@ -87,7 +87,6 @@ public class LoggingTools {
     private final LogRingBuffer logBuffer;
     private final HttpClient httpClient;
     private final String baseUrl;
-    private final Function<String, @Nullable String> tokenForSession;
     private final ScheduledExecutorService scheduler;
     private final McpJsonMapper jsonMapper;
 
@@ -105,12 +104,10 @@ public class LoggingTools {
     }
 
     public LoggingTools(LogReaderService logReaderService, HttpClient httpClient, String baseUrl,
-            Function<String, @Nullable String> tokenForSession, ScheduledExecutorService scheduler,
-            McpJsonMapper jsonMapper) {
+            ScheduledExecutorService scheduler, McpJsonMapper jsonMapper) {
         this.logBuffer = new LogRingBuffer(logReaderService);
         this.httpClient = httpClient;
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        this.tokenForSession = tokenForSession;
         this.scheduler = scheduler;
         this.jsonMapper = jsonMapper;
     }
@@ -273,10 +270,9 @@ public class LoggingTools {
         if (action == null || action.isBlank()) {
             return errorResult("'action' is required (one of: get, set).");
         }
-        String token = tokenForSession.apply(exchange.sessionId());
+        String token = McpUser.token(exchange);
         if (token == null) {
-            return errorResult(
-                    "No bearer token captured for this session. Reconnect with Authorization: Bearer <token>.");
+            return errorResult("No bearer token on this request. Send Authorization: Bearer <token>.");
         }
         return switch (action.toLowerCase(Locale.ROOT)) {
             case "get" -> getLogLevels(token, args);
