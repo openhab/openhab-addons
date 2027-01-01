@@ -46,6 +46,22 @@ public class PortalIotCommandJsonResponse extends AbstractPortalIotCommandRespon
         }
     }
 
+    /**
+     * @return the code the device answered with; 0 means the command succeeded
+     */
+    public int getResponseCode(Gson gson) throws DataParsingException {
+        try {
+            @Nullable
+            JsonResponsePayloadWrapper wrapper = gson.fromJson(response, JsonResponsePayloadWrapper.class);
+            if (wrapper == null || wrapper.body == null) {
+                throw new DataParsingException("Empty JSON payload");
+            }
+            return wrapper.body.code;
+        } catch (JsonSyntaxException e) {
+            throw new DataParsingException(e);
+        }
+    }
+
     public JsonElement getResponsePayload(Gson gson) throws DataParsingException {
         try {
             @Nullable

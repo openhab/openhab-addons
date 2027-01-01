@@ -50,6 +50,16 @@ class MapRendererTest {
     }
 
     @Test
+    void rotatesClockwise() {
+        // rotated by 90 degrees the map is 1000 x 2000 mm: 90 x 140 pixels
+        MapRenderer renderer = new MapRenderer(layout(new MapPoint(0, 0), new MapPoint(2000, 1000)), 90);
+
+        // the bottom left corner moves to the top left, the bottom right corner to the bottom left
+        assertArrayEquals(new double[] { 22.2, 14.3 }, renderer.toImagePercent(new MapPoint(0, 0)));
+        assertArrayEquals(new double[] { 22.2, 85.7 }, renderer.toImagePercent(new MapPoint(2000, 0)));
+    }
+
+    @Test
     void rejectsHugeMaps() {
         MapPoint min = new MapPoint(Integer.MIN_VALUE, Integer.MIN_VALUE);
         MapPoint max = new MapPoint(Integer.MAX_VALUE, 0);

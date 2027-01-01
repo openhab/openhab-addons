@@ -19,6 +19,17 @@
 				<type>ecovacs:current-map-rooms</type>
 			</add-channel>
 		</instruction-set>
+		<instruction-set targetVersion="4">
+			<add-channel id="active-map" groupIds="settings">
+				<type>ecovacs:active-map</type>
+			</add-channel>
+			<add-channel id="work-mode" groupIds="settings">
+				<type>ecovacs:work-mode</type>
+			</add-channel>
+			<add-channel id="cleaning-intensity" groupIds="settings">
+				<type>ecovacs:cleaning-intensity</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 
 </update:update-descriptions>

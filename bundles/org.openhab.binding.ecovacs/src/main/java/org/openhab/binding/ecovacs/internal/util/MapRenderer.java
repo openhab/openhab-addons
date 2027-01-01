@@ -63,6 +63,7 @@ public class MapRenderer {
     private static final Color LABEL_COLOR = new Color(0x333333);
 
     private final MapLayout layout;
+    private final int angle;
     private final int minX;
     private final int maxX;
     private final int minY;
@@ -71,11 +72,19 @@ public class MapRenderer {
     private final long height;
 
     public MapRenderer(MapLayout layout) {
+        this(layout, 0);
+    }
+
+    /**
+     * @param angle clockwise rotation of the rendered map in degrees, a multiple of 90
+     */
+    public MapRenderer(MapLayout layout, int angle) {
         this.layout = layout;
+        this.angle = Math.floorMod(angle, 360) / 90 * 90;
         List<MapPoint> points = Stream
                 .concat(Stream.concat(layout.rooms().stream(), layout.floor().stream()).map(MapLayout.Area::points),
                         layout.walls().stream())
-                .flatMap(List::stream).toList();
+                .flatMap(List::stream).map(this::rotate).toList();
         minX = points.stream().mapToInt(MapPoint::x).min().orElse(0);
         maxX = points.stream().mapToInt(MapPoint::x).max().orElse(0);
         minY = points.stream().mapToInt(MapPoint::y).min().orElse(0);
@@ -225,11 +234,20 @@ public class MapRenderer {
     }
 
     private double toX(MapPoint point) {
-        return MARGIN + ((double) point.x() - minX) / MM_PER_PIXEL;
+        return MARGIN + ((double) rotate(point).x() - minX) / MM_PER_PIXEL;
     }
 
     // the device's y axis points up
     private double toY(MapPoint point) {
-        return MARGIN + ((double) maxY - point.y()) / MM_PER_PIXEL;
+        return MARGIN + ((double) maxY - rotate(point).y()) / MM_PER_PIXEL;
+    }
+
+    private MapPoint rotate(MapPoint point) {
+        return switch (angle) {
+            case 90 -> new MapPoint(point.y(), -point.x());
+            case 180 -> new MapPoint(-point.x(), -point.y());
+            case 270 -> new MapPoint(-point.y(), point.x());
+            default -> point;
+        };
     }
 }

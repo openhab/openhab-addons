@@ -20,7 +20,6 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.ecovacs.internal.api.EcovacsApiException;
 import org.openhab.binding.ecovacs.internal.api.EcovacsDevice;
-import org.openhab.binding.ecovacs.internal.api.commands.GetActiveMapIdCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapLayoutCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapPositionsCommand;
 import org.openhab.binding.ecovacs.internal.api.commands.GetMapRoomsCommand;
@@ -30,6 +29,7 @@ import org.openhab.binding.ecovacs.internal.api.model.MapPoint;
 import org.openhab.binding.ecovacs.internal.api.model.MapPositions;
 import org.openhab.binding.ecovacs.internal.api.model.MapRoom;
 import org.openhab.binding.ecovacs.internal.api.model.MapTrace;
+import org.openhab.binding.ecovacs.internal.api.model.SavedMap;
 import org.openhab.binding.ecovacs.internal.util.MapRenderer;
 
 import com.google.gson.JsonArray;
@@ -42,6 +42,7 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 class CurrentMap {
+    private String mapId = "";
     private @Nullable MapRenderer renderer;
     private List<MapRoom> rooms = List.of();
     private List<List<MapPoint>> virtualWalls = List.of();
@@ -55,18 +56,50 @@ class CurrentMap {
     }
 
     /**
-     * Fetches the outlines, rooms and virtual walls of the active map from the device.
+     * Fetches the outlines, rooms and virtual walls of the active map from the device. The previous map is kept until
+     * they are received. If fetching another map fails, the previous one is dropped, so that its rooms can't be
+     * mistaken for those of the active map.
+     *
+     * @param activeMap the active map, or null if there is none
      */
-    void refreshLayout(EcovacsDevice device) throws EcovacsApiException, InterruptedException {
-        String mapId = device.sendCommand(new GetActiveMapIdCommand());
-        MapRenderer renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)));
-        List<MapRoom> rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
-        List<List<MapPoint>> virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
-        synchronized (this) {
-            this.renderer = renderer;
-            this.rooms = rooms;
-            this.virtualWalls = virtualWalls;
+    void refreshLayout(EcovacsDevice device, @Nullable SavedMap activeMap)
+            throws EcovacsApiException, InterruptedException {
+        if (activeMap == null) {
+            switchTo("");
+            return;
         }
+        String mapId = activeMap.id();
+        try {
+            MapRenderer renderer = new MapRenderer(device.sendCommand(new GetMapLayoutCommand(mapId)),
+                    activeMap.angle());
+            List<MapRoom> rooms = device.sendCommand(new GetMapRoomsCommand(mapId));
+            List<List<MapPoint>> virtualWalls = device.sendCommand(new GetVirtualWallsCommand(mapId));
+            synchronized (this) {
+                switchTo(mapId);
+                this.renderer = renderer;
+                this.rooms = rooms;
+                this.virtualWalls = virtualWalls;
+            }
+        } catch (EcovacsApiException | InterruptedException e) {
+            switchTo(mapId);
+            throw e;
+        }
+    }
+
+    /**
+     * Drops all data if it belongs to another map.
+     */
+    private synchronized void switchTo(String mapId) {
+        if (mapId.equals(this.mapId)) {
+            return;
+        }
+        this.mapId = mapId;
+        renderer = null;
+        rooms = List.of();
+        virtualWalls = List.of();
+        positions = new MapPositions(null, null);
+        traceId = "";
+        trace.clear();
     }
 
     /**
