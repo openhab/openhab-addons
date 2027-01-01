@@ -36,6 +36,7 @@ import org.mockito.ArgumentMatchers;
 import org.openhab.binding.ntp.internal.NtpBindingConstants;
 import org.openhab.binding.ntp.internal.handler.NtpHandler;
 import org.openhab.binding.ntp.server.SimpleNTPServer;
+import org.openhab.core.common.registry.AbstractRegistry;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.events.Event;
 import org.openhab.core.events.EventSubscriber;
@@ -165,7 +166,7 @@ public class NtpOSGiTest extends JavaOSGiTest {
 
         ItemChannelLinkRegistry itemChannelLinkRegistry = getService(ItemChannelLinkRegistry.class);
         assertNotNull(itemChannelLinkRegistry);
-        itemChannelLinkRegistry.waitForCompletedAsyncActivationTasks();
+        ((AbstractRegistry<?, ?, ?>) itemChannelLinkRegistry).waitForCompletedAsyncActivationTasks();
 
         channelTypeUID = new ChannelTypeUID(NtpBindingConstants.BINDING_ID + ":channelType");
         channelTypeProvider = mock(ChannelTypeProvider.class);
