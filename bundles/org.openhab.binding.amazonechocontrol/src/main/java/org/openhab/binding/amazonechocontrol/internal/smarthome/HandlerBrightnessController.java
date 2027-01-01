@@ -88,25 +88,25 @@ public class HandlerBrightnessController extends AbstractInterfaceHandler {
                 if (command.equals(IncreaseDecreaseType.INCREASE)) {
                     Integer lastBrightness = this.lastBrightness;
                     if (lastBrightness != null) {
-                        int newValue = lastBrightness++;
+                        int newValue = lastBrightness + 1;
                         if (newValue > 100) {
                             newValue = 100;
                         }
                         this.lastBrightness = newValue;
                         connection.smartHomeCommand(entityId, "setBrightness",
-                                Map.of(BRIGHTNESS.propertyName, newValue));
+                                Map.of(BRIGHTNESS.propertyName, newValue / 100f));
                         return true;
                     }
                 } else if (command.equals(IncreaseDecreaseType.DECREASE)) {
                     Integer lastBrightness = this.lastBrightness;
                     if (lastBrightness != null) {
-                        int newValue = lastBrightness--;
+                        int newValue = lastBrightness - 1;
                         if (newValue < 0) {
                             newValue = 0;
                         }
                         this.lastBrightness = newValue;
                         connection.smartHomeCommand(entityId, "setBrightness",
-                                Map.of(BRIGHTNESS.propertyName, newValue));
+                                Map.of(BRIGHTNESS.propertyName, newValue / 100f));
                         return true;
                     }
                 } else if (command.equals(OnOffType.OFF)) {

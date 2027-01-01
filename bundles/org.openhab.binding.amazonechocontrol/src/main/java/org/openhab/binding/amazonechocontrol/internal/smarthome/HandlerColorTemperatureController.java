@@ -83,7 +83,7 @@ public class HandlerColorTemperatureController extends AbstractInterfaceHandler 
             }
             smartHomeDeviceHandler.updateState(COLOR_TEMPERATURE_IN_KELVIN.channelId,
                     colorTemperatureInKelvinValue == null ? UnDefType.UNDEF
-                            : new DecimalType(colorTemperatureInKelvinValue));
+                            : new QuantityType<>(colorTemperatureInKelvinValue, Units.KELVIN));
         }
         if (INTERFACE_COLOR_PROPERTIES.equals(interfaceName)) {
             String colorTemperatureNameValue = null;
