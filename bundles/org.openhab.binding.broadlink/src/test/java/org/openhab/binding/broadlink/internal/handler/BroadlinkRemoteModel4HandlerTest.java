@@ -236,11 +236,11 @@ public class BroadlinkRemoteModel4HandlerTest extends AbstractBroadlinkThingHand
         setMocksForTesting(model4);
 
         // Length field of 10 covers the command word plus the 6-byte code.
-        byte[] payload = { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26, 0x00, (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96,
-                0x00, 0x00, 0x00, 0x00 };
+        byte[] payload = { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26, 0x00, 0x02, 0x00, (byte) 0x92, (byte) 0x96, 0x00,
+                0x00, 0x00, 0x00 };
         byte[] response = generateReceivedBroadlinkMessage(payload);
 
-        assertArrayEquals(new byte[] { 0x26, 0x00, (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96 },
+        assertArrayEquals(new byte[] { 0x26, 0x00, 0x02, 0x00, (byte) 0x92, (byte) 0x96 },
                 model4.extractResponsePayload(response));
     }
 
@@ -253,14 +253,14 @@ public class BroadlinkRemoteModel4HandlerTest extends AbstractBroadlinkThingHand
         byte[] noCodeYet = generateReceivedBroadlinkMessage(new byte[] { 0x04, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
                 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 });
         byte[] learntCode = generateReceivedBroadlinkMessage(new byte[] { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26,
-                0x00, (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96, 0x00, 0x00, 0x00, 0x00 });
+                0x00, 0x02, 0x00, (byte) 0x92, (byte) 0x96, 0x00, 0x00, 0x00, 0x00 });
         Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
                 .thenReturn(noCodeYet, learntCode);
 
         model4.handleLearningCommand(LEARNING_CONTROL_COMMAND_CHECK);
 
         verify(mockSocket, times(2)).sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString());
-        assertEquals("26008c009296", irStorage.get("DEVICE_ON"));
+        assertEquals("260002009296", irStorage.get("DEVICE_ON"));
     }
 
     @Test
@@ -273,14 +273,51 @@ public class BroadlinkRemoteModel4HandlerTest extends AbstractBroadlinkThingHand
         byte[] sensorReply = generateReceivedBroadlinkMessage(new byte[] { 0x0a, 0x00, 0x24, 0x00, 0x00, 0x00, 0x17,
                 0x18, 0x20, 0x1f, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00 });
         byte[] learntCode = generateReceivedBroadlinkMessage(new byte[] { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26,
-                0x00, (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96, 0x00, 0x00, 0x00, 0x00 });
+                0x00, 0x02, 0x00, (byte) 0x92, (byte) 0x96, 0x00, 0x00, 0x00, 0x00 });
         Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
                 .thenReturn(sensorReply, learntCode);
 
         model4.handleLearningCommand(LEARNING_CONTROL_COMMAND_CHECK);
 
         verify(mockSocket, times(2)).sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString());
-        assertEquals("26008c009296", irStorage.get("DEVICE_ON"));
+        assertEquals("260002009296", irStorage.get("DEVICE_ON"));
+    }
+
+    @Test
+    public void checkingLearntCodeRetriesPastTruncatedReply() throws IOException {
+        BroadlinkRemoteModel4MiniHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing,
+                commandDescriptionProvider, storageService);
+        setMocksForTesting(model4);
+
+        // Declares 140 bytes of pulse data but only carries two of them.
+        byte[] truncated = generateReceivedBroadlinkMessage(new byte[] { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26, 0x00,
+                (byte) 0x8c, 0x00, (byte) 0x92, (byte) 0x96, 0x00, 0x00, 0x00, 0x00 });
+        byte[] learntCode = generateReceivedBroadlinkMessage(new byte[] { 0x0a, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26,
+                0x00, 0x02, 0x00, (byte) 0x92, (byte) 0x96, 0x00, 0x00, 0x00, 0x00 });
+        Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
+                .thenReturn(truncated, learntCode);
+
+        model4.handleLearningCommand(LEARNING_CONTROL_COMMAND_CHECK);
+
+        verify(mockSocket, times(2)).sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString());
+        assertEquals("260002009296", irStorage.get("DEVICE_ON"));
+    }
+
+    @Test
+    public void checkingLearntCodeTrimsBytesBeyondDeclaredLength() throws IOException {
+        BroadlinkRemoteModel4MiniHandler model4 = new BroadlinkRemoteModel4MiniHandler(thing,
+                commandDescriptionProvider, storageService);
+        setMocksForTesting(model4);
+
+        // Declares 2 bytes of pulse data but carries two trailing bytes.
+        byte[] padded = generateReceivedBroadlinkMessage(new byte[] { 0x0c, 0x00, 0x04, 0x00, 0x00, 0x00, 0x26, 0x00,
+                0x02, 0x00, (byte) 0x92, (byte) 0x96, (byte) 0xaa, (byte) 0xbb, 0x00, 0x00 });
+        Mockito.when(mockSocket.sendAndReceive(ArgumentMatchers.any(byte[].class), ArgumentMatchers.anyString()))
+                .thenReturn(padded);
+
+        model4.handleLearningCommand(LEARNING_CONTROL_COMMAND_CHECK);
+
+        assertEquals("260002009296", irStorage.get("DEVICE_ON"));
     }
 
     @Test

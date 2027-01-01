@@ -87,9 +87,4 @@ public class RetryableSocket {
             return null;
         }
     }
-
-    public void close() {
-        // Sockets are created per request and closed when the request completes,
-        // so there is nothing persistent to release.
-    }
 }

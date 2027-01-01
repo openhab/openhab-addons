@@ -15,6 +15,7 @@ package org.openhab.binding.broadlink.internal.handler;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.ProtocolException;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.concurrent.TimeUnit;
 
@@ -183,14 +184,11 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
             try {
                 byte[] response = sendCommand(COMMAND_BYTE_CHECK_LEARNT_DATA, "send learnt code check command");
                 if (response != null) {
-                    byte[] payload = extractResponsePayload(response);
-                    // Learnt IR codes always start with 0x26. Rejecting anything else
-                    // (empty, all-zero, or a short sensor-shaped reply such as
-                    // 1718201f0500) keeps non-code payloads out of the code store.
-                    if (payload.length > 0 && payload[0] == 0x26) {
-                        return payload;
+                    byte[] code = completeIRCode(extractResponsePayload(response));
+                    if (code != null) {
+                        return code;
                     }
-                    logger.debug("No learnt code yet, retrying...");
+                    logger.debug("No complete learnt code yet, retrying...");
                 }
             } catch (IOException e) {
                 logger.debug("Learnt code not ready yet: {}", e.getMessage());
@@ -204,6 +202,24 @@ public abstract class BroadlinkRemoteHandler extends BroadlinkBaseThingHandler {
         }
         logger.debug("Timed out waiting for learnt IR code");
         return null;
+    }
+
+    /**
+     * Return the learnt IR code contained in {@code payload}, or {@code null} if it does
+     * not hold a complete one. IR codes start with {@code 0x26} and bytes 2-3 hold the
+     * little-endian length of the pulse data following the 4-byte header, so a reply
+     * that is shorter than {@code 4 + declaredLength} (e.g. a clipped reply) is not
+     * accepted. Trailing bytes beyond the declared length are discarded.
+     */
+    private static byte @Nullable [] completeIRCode(byte[] payload) {
+        if (payload.length < 4 || payload[0] != 0x26) {
+            return null;
+        }
+        int declaredLength = (payload[2] & 0xFF) | ((payload[3] & 0xFF) << 8);
+        if (payload.length < 4 + declaredLength) {
+            return null;
+        }
+        return payload.length == 4 + declaredLength ? payload : Arrays.copyOf(payload, 4 + declaredLength);
     }
 
     @SuppressWarnings("null")
