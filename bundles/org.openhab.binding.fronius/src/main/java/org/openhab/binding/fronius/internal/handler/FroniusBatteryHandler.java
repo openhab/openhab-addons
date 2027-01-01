@@ -45,7 +45,6 @@ import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.library.unit.Units;
-import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -97,13 +96,11 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
     public void initialize() {
         FroniusBatteryConfiguration config = this.config = getConfigAs(FroniusBatteryConfiguration.class);
         FroniusBridgeHandler bridgeHandler = getFroniusBridgeHandler();
-        Bridge bridge = getBridge();
-        if (bridge == null || bridgeHandler == null) {
-            logger.warn("bridge ({}) or bridgeHandler ({}) is null in initialize(), this is a bug, please report it.",
-                    bridge, bridgeHandler);
+        if (bridgeHandler == null) {
+            logger.warn("bridgeHandler is null in initialize(), this is a bug, please report it.");
             return;
         }
-        FroniusBridgeConfiguration bridgeConfig = bridge.getConfiguration().as(FroniusBridgeConfiguration.class);
+        FroniusBridgeConfiguration bridgeConfig = bridgeHandler.getBridgeConfiguration();
         initializeBatteryControl(bridgeHandler, bridgeConfig.scheme, bridgeConfig.hostname, bridgeConfig.username,
                 bridgeConfig.password);
         startBatterySettingsRefreshJob(config);
@@ -118,20 +115,17 @@ public class FroniusBatteryHandler extends FroniusBaseThingHandler {
     @Override
     public void handleBridgeConfigurationUpdate(Map<String, Object> configurationParameters) {
         super.handleBridgeConfigurationUpdate(configurationParameters);
-        Bridge bridge = getBridge();
         FroniusBridgeHandler bridgeHandler = getFroniusBridgeHandler();
         FroniusBatteryConfiguration config = this.config;
-        if (bridge == null || bridgeHandler == null) {
-            logger.warn(
-                    "bridge ({}) or bridgeHandler ({}) is null in handleBridgeConfigurationUpdate(), this is a bug, please report it.",
-                    bridge, bridgeHandler);
+        if (bridgeHandler == null) {
+            logger.warn("bridgeHandler is null in handleBridgeConfigurationUpdate(), this is a bug, please report it.");
             return;
         }
         if (config == null) {
             logger.warn("config is null in handleBridgeConfigurationUpdate(), this is a bug, please report it.");
             return;
         }
-        FroniusBridgeConfiguration bridgeConfig = bridge.getConfiguration().as(FroniusBridgeConfiguration.class);
+        FroniusBridgeConfiguration bridgeConfig = bridgeHandler.getBridgeConfiguration();
         initializeBatteryControl(bridgeHandler, bridgeConfig.scheme, bridgeConfig.hostname, bridgeConfig.username,
                 bridgeConfig.password);
         startBatterySettingsRefreshJob(config);

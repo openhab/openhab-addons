@@ -20,7 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -30,12 +32,15 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jetty.client.HttpClient;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.fronius.internal.FroniusBindingConstants;
 import org.openhab.binding.fronius.internal.FroniusDynamicStateDescriptionProvider;
 import org.openhab.binding.fronius.internal.api.FroniusBatteryControl;
 import org.openhab.binding.fronius.internal.api.FroniusCommunicationException;
 import org.openhab.binding.fronius.internal.api.FroniusConfigApiClient;
+import org.openhab.binding.fronius.internal.api.FroniusConfigApiEndpoint;
 import org.openhab.binding.fronius.internal.api.FroniusHttpUtil;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.events.Event;
@@ -73,18 +78,19 @@ public class FroniusBatteryHandlerStateDescriptionTest {
             .withMinimum(BigDecimal.valueOf(5)).withMaximum(BigDecimal.valueOf(100)).withStep(BigDecimal.ONE)
             .withPattern("%d %%").withReadOnly(false).build().toStateDescription());
 
+    private String password = "password";
+
     private FroniusBatteryHandler initializeHandler(Channel... channels) throws Exception {
         FroniusHttpUtil httpUtil = mock(FroniusHttpUtil.class);
         when(httpUtil.executeUrl(any(), anyString(), anyInt()))
                 .thenReturn("{\"swrevisions\":{\"GEN24\":\"1.43.7-1\"}}");
-        FroniusBridgeHandler bridgeHandler = mock(FroniusBridgeHandler.class);
-        when(bridgeHandler.getHttpUtil()).thenReturn(httpUtil);
-        when(bridgeHandler.getConfigApiClient()).thenReturn(client);
-
         Bridge bridge = BridgeBuilder.create(FroniusBindingConstants.THING_TYPE_BRIDGE, BRIDGE_UID)
                 .withConfiguration(
-                        new Configuration(Map.of("hostname", "inverter", "username", "user", "password", "password")))
+                        new Configuration(Map.of("hostname", "inverter", "username", "user", "password", password)))
                 .build();
+        FroniusBridgeHandler bridgeHandler = spy(new FroniusBridgeHandler(bridge, mock(HttpClient.class)));
+        doReturn(httpUtil).when(bridgeHandler).getHttpUtil();
+        doReturn(client).when(bridgeHandler).getConfigApiClient();
         bridge.setHandler(bridgeHandler);
         ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
         when(callback.getBridge(BRIDGE_UID)).thenReturn(bridge);
@@ -120,6 +126,15 @@ public class FroniusBatteryHandlerStateDescriptionTest {
 
     private void assertStaticDescription() {
         assertNull(provider.getStateDescription(channel, original, null));
+    }
+
+    @Test
+    public void logsInWithAPasswordFromAnEnvironmentVariable() throws Exception {
+        password = "${ENV:PATH}";
+        readBatterySettings(initializeHandler(channel));
+        ArgumentCaptor<FroniusConfigApiEndpoint> endpoint = ArgumentCaptor.forClass(FroniusConfigApiEndpoint.class);
+        verify(client).executeRequest(endpoint.capture(), any(), any(), any());
+        assertEquals(System.getenv("PATH"), endpoint.getValue().password());
     }
 
     @Test
