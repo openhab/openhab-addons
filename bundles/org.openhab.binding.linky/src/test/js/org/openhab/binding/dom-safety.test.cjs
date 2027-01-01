@@ -16,7 +16,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const templates = path.resolve(__dirname, '../../main/resources/templates');
+const templates = path.resolve(__dirname, '../../../../../main/resources/templates');
 const callback = 'https://openhab.example/connectlinky/callback?state=existing';
 const values = ['12345678901234', '', 'code&state=attacker', 'code#fragment',
     '<img src=x onerror=alert(1)>', 'a + % é'];

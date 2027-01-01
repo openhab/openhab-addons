@@ -16,7 +16,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const html = readFileSync(path.resolve(__dirname, '../../main/resources/sniplets/overview.html'), 'utf8');
+const html = readFileSync(path.resolve(__dirname, '../../../../../main/resources/sniplets/overview.html'), 'utf8');
 const handler = html.match(/onchange="([^"]*)"/)[1].replaceAll('${uri}', '/shelly');
 const values = ['*', 'online', 'inactive', 'attention', 'update', 'unprotected',
     'online&action=reset_stat', 'online#fragment', '<img src=x onerror=alert(1)>', 'a + % é'];

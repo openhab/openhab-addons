@@ -16,7 +16,7 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 
-const resources = path.resolve(__dirname, '../../main/resources');
+const resources = path.resolve(__dirname, '../../../../../main/resources');
 const html = readFileSync(path.join(resources, 'org/openhab/binding/mielecloud/internal/config/success.html'), 'utf8');
 const script = html.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i)[1];
 const template = 'Bridge mielecloud:account:home [ email="a&b<lab>@example.invalid", locale="en" ]';
