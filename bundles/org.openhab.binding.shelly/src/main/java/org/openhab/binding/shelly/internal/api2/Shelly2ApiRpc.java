@@ -1384,14 +1384,12 @@ public class Shelly2ApiRpc extends Shelly2ApiClient implements ShellyApiInterfac
     @Override
     public ShellySettingsUpdate firmwareUpdate(String fwurl) throws ShellyApiException {
         ShellySettingsUpdate res = new ShellySettingsUpdate();
-        boolean prod = fwurl.contains("update");
-        boolean beta = fwurl.contains("beta");
-
         Shelly2RpcRequestParams params = new Shelly2RpcRequestParams();
-        if (prod || beta) {
-            params.stage = prod ? "stable" : "beta";
-        } else {
-            params.url = fwurl;
+        // The Shelly Manager passes the Gen1 query string: update=true, beta=true or url=<firmware url>
+        switch (fwurl) {
+            case "update=true" -> params.stage = "stable";
+            case "beta=true" -> params.stage = "beta";
+            default -> params.url = fwurl.startsWith("url=") ? fwurl.substring("url=".length()) : fwurl;
         }
         apiRequest(SHELLYRPC_METHOD_UPDATE, params, String.class);
         res.status = "Update initiated";
