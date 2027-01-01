@@ -27,6 +27,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -35,6 +36,7 @@ import org.eclipse.jetty.client.FormRequestContent;
 import org.eclipse.jetty.client.HttpClient;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.client.StringRequestContent;
+import org.eclipse.jetty.client.WWWAuthenticationProtocolHandler;
 import org.eclipse.jetty.http.HttpHeader;
 import org.eclipse.jetty.http.HttpMethod;
 import org.eclipse.jetty.util.Fields;
@@ -70,11 +72,13 @@ import com.google.gson.JsonSyntaxException;
  * {@link GardenaSmart} implementation to access Gardena smart system.
  *
  * @author Gerhard Riegler - Initial contribution
+ * @author Leo Siepel - HTTP diagnostics
  */
 @NonNullByDefault
 public class GardenaSmartImpl implements GardenaSmart, GardenaSmartWebSocketListener {
     private final Logger logger = LoggerFactory.getLogger(GardenaSmartImpl.class);
     private static final int REQUEST_TIMEOUT_MS = 10_000;
+    private static final AtomicLong HTTP_REQUEST_IDS = new AtomicLong();
 
     private Gson gson = new GsonBuilder().registerTypeAdapter(DataItem.class, new DataItemDeserializer()).create();
 
@@ -127,6 +131,9 @@ public class GardenaSmartImpl implements GardenaSmart, GardenaSmartWebSocketList
         logger.debug("Starting GardenaSmart");
         try {
             httpClient.start();
+            // Gardena API sends 401 without a WWW-Authenticate header, Jetty reports it as a protocol violation.
+            // Without this the response is processed like any other error.
+            httpClient.getProtocolHandlers().remove(WWWAuthenticationProtocolHandler.NAME);
             webSocketClient.start();
 
             // initially load access token
@@ -210,53 +217,75 @@ public class GardenaSmartImpl implements GardenaSmart, GardenaSmartWebSocketList
      */
     private <T> T executeRequest(HttpMethod method, String url, @Nullable Object content, @Nullable Class<T> result)
             throws GardenaException {
-        try {
-            final String contentType = content instanceof Fields ? "application/x-www-form-urlencoded"
-                    : "application/vnd.api+json";
+        Fields form = content instanceof Fields fields ? fields : null;
+        String contentType = form != null ? "application/x-www-form-urlencoded" : "application/vnd.api+json";
+        Request request = httpClient.newRequest(url).method(method).timeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .headers(headers -> {
+                    headers.put(HttpHeader.CONTENT_TYPE, contentType);
+                    headers.put(HttpHeader.ACCEPT, "application/vnd.api+json");
+                    headers.put(HttpHeader.ACCEPT_ENCODING, "gzip");
+                });
 
-            if (logger.isTraceEnabled()) {
-                logger.trace(">>> {} {}, data: {}", method, url, content == null ? null : gson.toJson(content));
-            }
-
-            Request request = httpClient.newRequest(url).method(method)
-                    .timeout(REQUEST_TIMEOUT_MS, TimeUnit.MILLISECONDS).headers(headers -> {
-                        headers.put(HttpHeader.CONTENT_TYPE, contentType);
-                        headers.put(HttpHeader.ACCEPT, "application/vnd.api+json");
-                        headers.put(HttpHeader.ACCEPT_ENCODING, "gzip");
-                    });
-
-            if (!URL_API_TOKEN.equals(url)) {
-                verifyToken();
-                final PostOAuth2Response token = this.token;
-                if (token != null) {
-                    request.headers(headers -> headers.add("Authorization", token.tokenType + " " + token.accessToken));
-                }
-                request.headers(headers -> headers.add("X-Api-Key", config.getApiKey()));
-            }
-
-            if (content instanceof Fields contentAsFields) {
-                request.body(new FormRequestContent(contentAsFields));
-            } else if (content != null) {
-                request.body(new StringRequestContent(contentType, gson.toJson(content), StandardCharsets.UTF_8));
-            }
-            ContentResponse contentResponse = request.send();
-            int status = contentResponse.getStatus();
-            if (logger.isTraceEnabled()) {
-                logger.trace("<<< status:{}, {}", status, contentResponse.getContentAsString());
-            }
-
-            if (status != 200 && status != 204 && status != 201 && status != 202) {
-                throw new GardenaException(String.format("Error %s %s, %s", status, contentResponse.getReason(),
-                        contentResponse.getContentAsString()), status);
-            }
-
-            if (result == null) {
-                return (T) null;
-            }
-            return (T) gson.fromJson(contentResponse.getContentAsString(), result);
-        } catch (InterruptedException | TimeoutException | ExecutionException ex) {
-            throw new GardenaException(ex.getMessage(), ex);
+        boolean tokenRequest = URL_API_TOKEN.equals(url);
+        if (!tokenRequest) {
+            verifyToken();
         }
+        PostOAuth2Response currentToken = token;
+        String accessToken = currentToken == null ? null : currentToken.accessToken;
+        if (!tokenRequest) {
+            if (currentToken != null) {
+                request.headers(
+                        headers -> headers.add(HttpHeader.AUTHORIZATION, currentToken.tokenType + " " + accessToken));
+            }
+            request.headers(headers -> headers.add("X-Api-Key", config.getApiKey()));
+        }
+
+        String json = form == null && content != null ? gson.toJson(content) : null;
+        if (form != null) {
+            request.body(new FormRequestContent(form));
+        } else if (json != null) {
+            request.body(new StringRequestContent(contentType, json, StandardCharsets.UTF_8));
+        }
+
+        long requestId = HTTP_REQUEST_IDS.incrementAndGet();
+        GardenaHttpTrace trace = null;
+        if (logger.isTraceEnabled()) {
+            GardenaHttpTrace formatter = new GardenaHttpTrace(config.getApiKey(), config.getApiSecret(), accessToken,
+                    currentToken == null ? null : currentToken.refreshToken);
+            trace = formatter;
+            String body = form == null ? formatter.body(json, false) : formatter.form(form);
+            request.onRequestHeaders(sent -> logger.trace("Gardena '{}', HTTP #{} >>> {} {}\nHeaders: {}\nBody: {}", id,
+                    requestId, method, url, formatter.headers(sent.getHeaders()), body));
+        }
+
+        long started = System.nanoTime();
+        ContentResponse response;
+        try {
+            response = request.send();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new GardenaException(String.format("HTTP %s %s interrupted", method, url), ex);
+        } catch (TimeoutException | ExecutionException ex) {
+            Throwable cause = ex.getCause();
+            String error = (cause == null ? ex : cause).getClass().getSimpleName();
+            logger.debug("Gardena '{}', HTTP #{} {} {} failed after {} ms: {}", id, requestId, method, url,
+                    TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started), error);
+            throw new GardenaException(String.format("HTTP %s %s failed: %s", method, url, error), ex);
+        }
+
+        int status = response.getStatus();
+        logger.debug("Gardena '{}', HTTP #{} {} {} returned {} in {} ms", id, requestId, method, url, status,
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started));
+        if (trace != null) {
+            logger.trace("Gardena '{}', HTTP #{} <<< {} {}\nHeaders: {}\nBody: {}", id, requestId, status,
+                    trace.redact(response.getReason()), trace.headers(response.getHeaders()),
+                    trace.body(response.getContentAsString(), tokenRequest || URL_API_WEBSOCKET.equals(url)));
+        }
+
+        if (status != 200 && status != 204 && status != 201 && status != 202) {
+            throw new GardenaException(String.format("HTTP %s %s returned %d", method, url, status), status);
+        }
+        return result == null ? (T) null : gson.fromJson(response.getContentAsString(), result);
     }
 
     /**
@@ -368,12 +397,8 @@ public class GardenaSmartImpl implements GardenaSmart, GardenaSmartWebSocketList
         try {
             startWebsockets();
         } catch (Exception ex) {
-            // restart binding
-            if (logger.isDebugEnabled()) {
-                logger.warn("Restarting GardenaSmart Webservices failed! Restarting binding", ex);
-            } else {
-                logger.warn("Restarting GardenaSmart Webservices failed: {}! Restarting binding", ex.getMessage());
-            }
+            logger.debug("Restarting Gardena WebSocket connections failed: {}. Reconnecting account '{}'",
+                    ex.getMessage(), id);
             eventListener.onError();
         }
     }
@@ -450,13 +475,8 @@ public class GardenaSmartImpl implements GardenaSmart, GardenaSmartWebSocketList
             if (message == null || message.isBlank()) {
                 message = ex.getClass().getSimpleName();
             }
-            if (logger.isDebugEnabled()) {
-                logger.warn("Restarting GardenaSmart Webservice failed ({}): {}, restarting binding",
-                        socket.getSocketID(), message, ex);
-            } else {
-                logger.warn("Restarting GardenaSmart Webservice failed ({}): {}, restarting binding",
-                        socket.getSocketID(), message);
-            }
+            logger.debug("Restarting Gardena WebSocket '{}' failed: {}. Reconnecting the account", socket.getSocketID(),
+                    message);
             eventListener.onError();
         }
     }

@@ -12,15 +12,20 @@
  */
 package org.openhab.binding.gardena.internal;
 
+import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.Request;
+import org.eclipse.jetty.client.Response;
 import org.eclipse.jetty.websocket.api.Callback;
 import org.eclipse.jetty.websocket.api.Session;
 import org.eclipse.jetty.websocket.api.StatusCode;
@@ -30,7 +35,10 @@ import org.eclipse.jetty.websocket.api.annotations.OnWebSocketMessage;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketOpen;
 import org.eclipse.jetty.websocket.api.annotations.OnWebSocketPong;
 import org.eclipse.jetty.websocket.api.annotations.WebSocket;
+import org.eclipse.jetty.websocket.api.exceptions.UpgradeException;
+import org.eclipse.jetty.websocket.client.JettyUpgradeListener;
 import org.eclipse.jetty.websocket.client.WebSocketClient;
+import org.openhab.binding.gardena.internal.exception.GardenaException;
 import org.openhab.binding.gardena.internal.model.dto.api.PostOAuth2Response;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +48,7 @@ import org.slf4j.LoggerFactory;
  * system.
  *
  * @author Gerhard Riegler - Initial contribution
+ * @author Leo Siepel - WebSocket handshake diagnostics
  */
 @NonNullByDefault
 @WebSocket
@@ -72,8 +81,8 @@ public class GardenaSmartWebSocket {
         this.socketId = socketId;
         this.locationID = locationID;
 
-        session = webSocketClient.connect(this, new URI(url)).get();
         logger.debug("Connecting to Gardena Webservice ({})", socketId);
+        session = connect(url);
     }
 
     /**
@@ -110,7 +119,46 @@ public class GardenaSmartWebSocket {
 
     public void restart(String newUrl) throws Exception {
         logger.debug("Reconnecting to Gardena Webservice ({})", socketId);
-        session = webSocketClient.connect(this, new URI(newUrl)).get();
+        session = connect(newUrl);
+    }
+
+    private Session connect(String url) throws GardenaException {
+        try {
+            URI uri = new URI(url);
+            if (!logger.isTraceEnabled()) {
+                return webSocketClient.connect(this, uri).get();
+            }
+            GardenaHttpTrace trace = new GardenaHttpTrace(url);
+            return webSocketClient.connect(this, uri, new JettyUpgradeListener() {
+                @Override
+                public void onHandshakeRequest(@NonNullByDefault({}) Request request) {
+                    logger.trace("Gardena WebSocket '{}', HTTP upgrade request headers: {}", socketId,
+                            trace.headers(request.getHeaders()));
+                }
+
+                @Override
+                public void onHandshakeResponse(@NonNullByDefault({}) Request request,
+                        @NonNullByDefault({}) Response response) {
+                    logger.trace("Gardena WebSocket '{}', HTTP upgrade response {} headers: {}", socketId,
+                            response.getStatus(), trace.headers(response.getHeaders()));
+                }
+            }).get();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new GardenaException("Gardena WebSocket connection interrupted", ex);
+        } catch (ExecutionException | IOException | URISyntaxException | IllegalArgumentException ex) {
+            Throwable cause = ex.getCause();
+            throw new GardenaException(
+                    "Gardena WebSocket connection failed: " + describeFailure(cause == null ? ex : cause), ex);
+        }
+    }
+
+    private static String describeFailure(Throwable cause) {
+        // Jetty's exception message can contain the signed WebSocket URI.
+        if (cause instanceof UpgradeException upgrade && upgrade.getResponseStatusCode() > 0) {
+            return "HTTP " + upgrade.getResponseStatusCode();
+        }
+        return cause.getClass().getSimpleName();
     }
 
     @OnWebSocketOpen
@@ -143,7 +191,7 @@ public class GardenaSmartWebSocket {
 
     @OnWebSocketError
     public void onError(Throwable cause) {
-        logger.debug("Gardena Webservice error ({})", socketId, cause); // log whole stack trace
+        logger.debug("Gardena Webservice error ({}): {}", socketId, describeFailure(cause));
 
         if (!closing) {
             // let listener handle restart of socket

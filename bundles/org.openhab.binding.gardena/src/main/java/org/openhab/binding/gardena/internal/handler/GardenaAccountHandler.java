@@ -22,6 +22,7 @@ import java.time.format.DateTimeParseException;
 import java.time.format.FormatStyle;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +60,7 @@ import org.slf4j.LoggerFactory;
  * The {@link GardenaAccountHandler} is the handler for a Gardena smart system access and connects it to the framework.
  *
  * @author Gerhard Riegler - Initial contribution
+ * @author Leo Siepel - Credential-aware connection backoff
  */
 @NonNullByDefault
 public class GardenaAccountHandler extends BaseBridgeHandler implements GardenaSmartEventListener {
@@ -68,18 +70,27 @@ public class GardenaAccountHandler extends BaseBridgeHandler implements GardenaS
     private static final Duration REINITIALIZE_DELAY_SECONDS = Duration.ofSeconds(120);
     private static final Duration REINITIALIZE_DELAY_MINUTES_BACK_OFF = Duration.ofMinutes(15).plusSeconds(10);
     private static final Duration REINITIALIZE_DELAY_HOURS_LIMIT_EXCEEDED = Duration.ofHours(24).plusSeconds(10);
+    private static final String API_CALL_SUPPRESSION_ACCESS_DENIED = "apiCallSuppressionAccessDenied";
 
     // assets
     private @Nullable GardenaDeviceDiscoveryService discoveryService;
-    private @Nullable GardenaSmart gardenaSmart;
+    private volatile @Nullable GardenaSmart gardenaSmart;
     private final HttpClientFactory httpClientFactory;
     private final WebSocketFactory webSocketFactory;
     private final TimeZoneProvider timeZoneProvider;
 
-    // re- initialisation stuff
-    private final Object reInitializationCodeLock = new Object();
+    private final Object reInitializationLock = new Object();
     private @Nullable ScheduledFuture<?> reInitializationTask;
-    private @Nullable Instant apiCallSuppressionUntil;
+    private @Nullable GardenaConfig lastConfig;
+    private boolean active;
+    private @Nullable ApiCallSuppression apiCallSuppression;
+
+    private record ApiCallSuppression(Instant until, boolean accessDenied) {
+        Duration remaining() {
+            Duration remaining = Duration.between(Instant.now(), until);
+            return remaining.isNegative() ? Duration.ZERO : remaining;
+        }
+    }
 
     public GardenaAccountHandler(Bridge bridge, HttpClientFactory httpClientFactory, WebSocketFactory webSocketFactory,
             TimeZoneProvider timeZoneProvider) {
@@ -89,145 +100,162 @@ public class GardenaAccountHandler extends BaseBridgeHandler implements GardenaS
         this.timeZoneProvider = timeZoneProvider;
     }
 
-    /**
-     * Load the api call suppression until property.
-     */
-    private void loadApiCallSuppressionUntil() {
+    private @Nullable ApiCallSuppression loadApiCallSuppression() {
+        Map<String, String> properties = getThing().getProperties();
         try {
-            Map<String, String> properties = getThing().getProperties();
-            apiCallSuppressionUntil = Instant
+            Instant until = Instant
                     .parse(properties.getOrDefault(GardenaBindingConstants.API_CALL_SUPPRESSION_UNTIL, ""));
+            return new ApiCallSuppression(until,
+                    Boolean.parseBoolean(properties.get(API_CALL_SUPPRESSION_ACCESS_DENIED)));
         } catch (DateTimeParseException e) {
-            apiCallSuppressionUntil = null;
+            return null;
         }
     }
 
-    /**
-     * Get the duration remaining until the end of the api call suppression window, or Duration.ZERO if we are outside
-     * the call suppression window.
-     *
-     * @return the duration until the end of the suppression window, or zero.
-     */
-    private Duration apiCallSuppressionDelay() {
-        Instant now = Instant.now();
-        Instant until = apiCallSuppressionUntil;
-        return (until != null) && now.isBefore(until) ? Duration.between(now, until) : Duration.ZERO;
-    }
-
-    /**
-     * Updates the time when api call suppression ends to now() plus the given delay. If delay is zero or negative, the
-     * suppression time is nulled. Saves the value as a property to ensure consistent behaviour across restarts.
-     *
-     * @param delay the delay until the end of the suppression window.
-     */
-    private void apiCallSuppressionUpdate(Duration delay) {
-        Instant until = (delay.isZero() || delay.isNegative()) ? null : Instant.now().plus(delay);
-        getThing().setProperty(GardenaBindingConstants.API_CALL_SUPPRESSION_UNTIL,
-                until == null ? null : until.toString());
-        apiCallSuppressionUntil = until;
+    private void setApiCallSuppression(@Nullable ApiCallSuppression suppression) {
+        Thing thing = getThing();
+        thing.setProperty(GardenaBindingConstants.API_CALL_SUPPRESSION_UNTIL,
+                suppression == null ? null : suppression.until().toString());
+        thing.setProperty(API_CALL_SUPPRESSION_ACCESS_DENIED,
+                suppression != null && suppression.accessDenied() ? Boolean.TRUE.toString() : null);
+        apiCallSuppression = suppression;
     }
 
     @Override
     public void initialize() {
         logger.debug("Initializing Gardena account '{}'", getThing().getUID().getId());
-        loadApiCallSuppressionUntil();
-        Duration delay = apiCallSuppressionDelay();
-        if (delay.isZero()) {
-            // do immediate initialisation
-            scheduler.submit(() -> initializeGardena());
-        } else {
-            // delay the initialisation
-            scheduleReinitialize(delay);
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, getUiText());
+        GardenaConfig config = getConfigAs(GardenaConfig.class);
+        ApiCallSuppression suppression;
+        synchronized (reInitializationLock) {
+            GardenaConfig previousConfig = lastConfig;
+            if (previousConfig == null) {
+                apiCallSuppression = loadApiCallSuppression();
+            } else if (!Objects.equals(previousConfig.getApiKey(), config.getApiKey())
+                    || !Objects.equals(previousConfig.getApiSecret(), config.getApiSecret())) {
+                setApiCallSuppression(null);
+            }
+            lastConfig = config;
+            active = true;
+            suppression = apiCallSuppression;
+            if (suppression == null || suppression.remaining().isZero()) {
+                scheduleReinitialize(config, Duration.ZERO);
+                return;
+            }
         }
+        updateSuppressionStatus(suppression);
+        synchronized (reInitializationLock) {
+            if (isCurrentInitialization(config)) {
+                scheduleReinitialize(config, suppression.remaining());
+            }
+        }
+    }
+
+    @SuppressWarnings("PMD.CompareObjectsWithEquals")
+    private boolean isCurrentInitialization(GardenaConfig config) {
+        // A fresh snapshot identifies each initialization, including reinitializations with identical settings.
+        return active && lastConfig == config;
     }
 
     public void setDiscoveryService(GardenaDeviceDiscoveryService discoveryService) {
         this.discoveryService = discoveryService;
     }
 
-    /**
-     * Format a localized explanatory description regarding active call suppression.
-     *
-     * @return the localized description text, or null if call suppression is not active.
-     */
-    private @Nullable String getUiText() {
-        Instant until = apiCallSuppressionUntil;
-        if (until != null) {
-            ZoneId zone = timeZoneProvider.getTimeZone();
-            boolean isToday = LocalDate.now(zone).equals(LocalDate.ofInstant(until, zone));
-            DateTimeFormatter formatter = isToday ? DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM)
-                    : DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM);
-            return "@text/accounthandler.waiting-until-to-reconnect [\""
-                    + formatter.format(ZonedDateTime.ofInstant(until, zone)) + "\"]";
-        }
-        return null;
+    private void updateSuppressionStatus(ApiCallSuppression suppression) {
+        Instant until = suppression.until();
+        ZoneId zone = timeZoneProvider.getTimeZone();
+        boolean isToday = LocalDate.now(zone).equals(LocalDate.ofInstant(until, zone));
+        DateTimeFormatter formatter = isToday ? DateTimeFormatter.ofLocalizedTime(FormatStyle.MEDIUM)
+                : DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM);
+        String key = suppression.accessDenied() ? "accounthandler.access-denied-waiting-until-to-reconnect"
+                : "accounthandler.waiting-until-to-reconnect";
+        ThingStatusDetail detail = suppression.accessDenied() ? ThingStatusDetail.CONFIGURATION_ERROR
+                : ThingStatusDetail.COMMUNICATION_ERROR;
+        updateStatus(detail, "@text/" + key + " [\"" + formatter.format(ZonedDateTime.ofInstant(until, zone)) + "\"]");
     }
 
     /**
      * Initializes the GardenaSmart account.
      * This method is called on a background thread.
      */
-    private synchronized void initializeGardena() {
+    private synchronized void initializeGardena(GardenaConfig config) {
+        synchronized (reInitializationLock) {
+            if (!isCurrentInitialization(config)) {
+                return;
+            }
+        }
         try {
-            GardenaConfig gardenaConfig = getConfigAs(GardenaConfig.class);
-            logger.debug("Loaded Gardena config (timeout={}, apiKeySet={})", gardenaConfig.getConnectionTimeout(),
-                    gardenaConfig.getApiKey() != null && !gardenaConfig.getApiKey().isBlank());
-            gardenaSmart = new GardenaSmartImpl(getThing().getUID(), gardenaConfig, this, scheduler, httpClientFactory,
+            String apiKey = config.getApiKey();
+            logger.debug("Loaded Gardena config (timeout={}, apiKeySet={})", config.getConnectionTimeout(),
+                    apiKey != null && !apiKey.isBlank());
+            GardenaSmart smart = new GardenaSmartImpl(getThing().getUID(), config, this, scheduler, httpClientFactory,
                     webSocketFactory);
+            boolean current;
+            synchronized (reInitializationLock) {
+                current = isCurrentInitialization(config);
+                if (current) {
+                    gardenaSmart = smart;
+                }
+            }
+            if (!current) {
+                smart.dispose();
+                return;
+            }
             final GardenaDeviceDiscoveryService discoveryService = this.discoveryService;
             if (discoveryService != null) {
                 discoveryService.startScan(null);
                 discoveryService.waitForScanFinishing();
             }
-            apiCallSuppressionUpdate(Duration.ZERO);
+            synchronized (reInitializationLock) {
+                if (!isCurrentInitialization(config)) {
+                    return;
+                }
+                setApiCallSuppression(null);
+            }
             updateStatus(ThingStatus.ONLINE);
         } catch (GardenaException ex) {
-            logger.warn("{}", ex.getMessage());
-            synchronized (reInitializationCodeLock) {
+            logger.debug("Initializing Gardena account '{}' failed: {}", getThing().getUID().getId(), ex.getMessage());
+            int status = ex.getStatus();
+            // The token endpoint can return 400, and the Gardena API can return 401 or 403.
+            boolean accessDenied = status == HttpStatus.BAD_REQUEST_400 || status == HttpStatus.UNAUTHORIZED_401
+                    || status == HttpStatus.FORBIDDEN_403;
+            ApiCallSuppression suppression;
+            synchronized (reInitializationLock) {
+                if (!isCurrentInitialization(config)) {
+                    return;
+                }
                 Duration delay;
-                int status = ex.getStatus();
                 if (status <= 0) {
                     delay = REINITIALIZE_DELAY_SECONDS;
                 } else if (status == HttpStatus.TOO_MANY_REQUESTS_429) {
                     delay = REINITIALIZE_DELAY_HOURS_LIMIT_EXCEEDED;
                 } else {
-                    delay = apiCallSuppressionDelay().plus(REINITIALIZE_DELAY_MINUTES_BACK_OFF);
+                    ApiCallSuppression previousSuppression = apiCallSuppression;
+                    Duration remaining = previousSuppression == null ? Duration.ZERO : previousSuppression.remaining();
+                    delay = remaining.plus(REINITIALIZE_DELAY_MINUTES_BACK_OFF);
                 }
-                scheduleReinitialize(delay);
-                apiCallSuppressionUpdate(delay);
+                suppression = new ApiCallSuppression(Instant.now().plus(delay), accessDenied);
+                setApiCallSuppression(suppression);
+                scheduleReinitialize(config, delay);
             }
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, getUiText());
+            updateSuppressionStatus(suppression);
             disposeGardena();
         }
     }
 
-    /**
-     * Re-initializes the GardenaSmart account.
-     * This method is called on a background thread.
-     */
-    private synchronized void reIninitializeGardena() {
-        if (getThing().getStatus() != ThingStatus.UNINITIALIZED) {
-            initializeGardena();
-        }
-    }
-
-    /**
-     * Schedules a reinitialization, if Gardena smart system account is not reachable.
-     */
-    private void scheduleReinitialize(Duration delay) {
+    private void scheduleReinitialize(GardenaConfig config, Duration delay) {
         ScheduledFuture<?> reInitializationTask = this.reInitializationTask;
         if (reInitializationTask != null) {
             reInitializationTask.cancel(false);
         }
-        this.reInitializationTask = scheduler.schedule(() -> reIninitializeGardena(), delay.getSeconds(),
-                TimeUnit.SECONDS);
+        this.reInitializationTask = scheduler.schedule(() -> initializeGardena(config), delay.toMillis(),
+                TimeUnit.MILLISECONDS);
     }
 
     @Override
     public void dispose() {
         super.dispose();
-        synchronized (reInitializationCodeLock) {
+        synchronized (reInitializationLock) {
+            active = false;
             ScheduledFuture<?> reInitializeTask = this.reInitializationTask;
             if (reInitializeTask != null) {
                 reInitializeTask.cancel(true);
@@ -242,15 +270,18 @@ public class GardenaAccountHandler extends BaseBridgeHandler implements GardenaS
      */
     private void disposeGardena() {
         logger.debug("Disposing Gardena account '{}'", getThing().getUID().getId());
+        GardenaSmart smart;
+        synchronized (reInitializationLock) {
+            smart = gardenaSmart;
+            gardenaSmart = null;
+        }
         final GardenaDeviceDiscoveryService discoveryService = this.discoveryService;
         if (discoveryService != null) {
             discoveryService.stopScan();
         }
-        final GardenaSmart gardenaSmart = this.gardenaSmart;
-        if (gardenaSmart != null) {
-            gardenaSmart.dispose();
+        if (smart != null) {
+            smart.dispose();
         }
-        this.gardenaSmart = null;
     }
 
     /**
@@ -308,11 +339,17 @@ public class GardenaAccountHandler extends BaseBridgeHandler implements GardenaS
     @Override
     public void onError() {
         Duration delay = REINITIALIZE_DELAY_SECONDS;
-        synchronized (reInitializationCodeLock) {
-            scheduleReinitialize(delay);
+        ApiCallSuppression suppression;
+        synchronized (reInitializationLock) {
+            GardenaConfig config = lastConfig;
+            if (!active || config == null) {
+                return;
+            }
+            suppression = new ApiCallSuppression(Instant.now().plus(delay), false);
+            setApiCallSuppression(suppression);
+            scheduleReinitialize(config, delay);
         }
-        apiCallSuppressionUpdate(delay);
-        updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, getUiText());
+        updateSuppressionStatus(suppression);
         disposeGardena();
     }
 }

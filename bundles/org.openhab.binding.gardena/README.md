@@ -133,13 +133,16 @@ Attempting to force reconnect within the 24 hours causes the call rate to be exc
 
 ### Debugging and Tracing
 
-If you want to see what's going on in the binding, switch the loglevel to TRACE in the Karaf console
+`DEBUG` logging shows the method, URL, status and duration of each Gardena API request, as well as connection failures.
+At `TRACE`, the binding adds HTTP request and response headers and bodies, plus WebSocket upgrade headers.
+Set the level in the openHAB console.
 
 ```shell
 log:set TRACE org.openhab.binding.gardena
 ```
 
-Set the logging back to normal
+Credentials, tokens and signed WebSocket URLs are redacted. Trace logs can still contain device and location data.
+After reproducing the problem, restore `INFO` in the same console.
 
 ```shell
 log:set INFO org.openhab.binding.gardena
@@ -157,9 +160,7 @@ Further API documentation: <https://developer.1689.cloud/apis/GARDENA+smart+syst
 ### Troubleshooting
 
 Occasionally it can happen that the API key is no longer valid.
+The account Thing is then `OFFLINE` with the status detail `CONFIGURATION_ERROR` and reports that access was denied by Gardena.
+In this case, check that both APIs are still connected to your application, or create a new API key as described in 'Obtaining your API Key' and update the account configuration.
 
-```text
-HTTP protocol violation: Authentication challenge without WWW-Authenticate header
-```
-
-If this error message appears in the log file, simply renew or delete/create a new API key as described in 'Obtaining your API Key' and restart openHAB.
+See [Debugging and Tracing](#debugging-and-tracing) for details on capturing the failing request and response.
