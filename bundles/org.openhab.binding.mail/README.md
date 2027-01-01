@@ -15,13 +15,20 @@ There are two mandatory parameters `hostname` and `sender`.
 The `hostname` may contain an IP address or a FQDN like `smtp.gmail.com`.
 The `sender` must be a valid mail address used as sender address for mails.
 
-The `security`, `port`, `username` and `password` parameters are optional.
+The `security`, `port`, `username`, `password` and `attachmentFolder` parameters are optional.
 
 The `security` parameter defines the transport security and can be set to `PLAIN` (default), `STARTTLS` or `SSL` (for implicit SSL/TLS).
 The `port` parameter is used to change the default ports for the SMTP server.
 Default ports are `25` (for `PLAIN` and `STARTTLS`) and `465` (for `SSL`).
 For authentication, `username` and `password` can be supplied.
 If one or both are empty, no authentication data is provided to the SMTP server during connect.
+
+The `attachmentFolder` parameter is the absolute path of a folder, e.g. `/var/lib/openhab/attachments`.
+The [rule actions](#rule-action) can attach local files from this folder and its subfolders.
+If it is empty (default), local files cannot be attached.
+Everyone who can run Thing actions can send the files in this folder to any address.
+By default, this includes everyone who can reach openHAB over the network, even without signing in.
+Use a separate folder that only contains files to be sent, and not a folder such as the openHAB configuration or userdata folder.
 
 ### IMAP Server (`imap`) / POP3 Server (`pop3`)
 
@@ -143,6 +150,9 @@ The `sendHtmlMail(...)` send a HTML mail (with attachments if supplied).
 
 Both functions return a boolean as the result of the operation.
 
+Attachments have to be `http` or `https` URLs, or `file` URLs of files in the `attachmentFolder` that is configured for the `smtp` Thing.
+If an attachment has any other URL, the mail is not sent.
+
 `recipient` can be a single address (`mail@example.com`) or a list of addresses, concatenated by a comma (`mail@example.com, mail2@example.com`).
 
 Since there is a separate rule action instance for each `smtp` Thing, this needs to be retrieved through `getActions(scope, thingUID)` (DSL) or `actions.get(scope, thingUID)` (Javascript).
@@ -170,7 +180,7 @@ import java.util.List
 
 val List<String> attachmentUrlList = newArrayList(
   "http://some.web/site/snap.jpg&param=value",
-  "file:///tmp/201601011031.jpg")
+  "file:///var/lib/openhab/attachments/201601011031.jpg")
 val mailActions = getActions("mail","mail:smtp:sampleserver")
 mailActions.sendHtmlMailWithAttachments("mail@example.com", "Test subject", "<h1>Header</h1>This is the mail content.", attachmentUrlList)
 ```
@@ -190,7 +200,7 @@ import java.util.List
 
 val List<String> attachmentUrlList = newArrayList(
   "http://some.web/site/snap.jpg&param=value",
-  "file:///tmp/201601011031.jpg")
+  "file:///var/lib/openhab/attachments/201601011031.jpg")
 val mailActions = actions.get("mail","mail:smtp:sampleserver")
 mailActions.sendHtmlMailWithAttachments("mail@example.com", "Test subject", "<h1>Header</h1>This is the mail content.", attachmentUrlList)
 ```
@@ -208,7 +218,7 @@ success = mail.send_mail("mail1@example.com, mail2@example.com", "Test subject",
 ```ruby
 attachment_urls = [
   "http://some.web/site/snap.jpg&param=value",
-  "file:///tmp/201601011031.jpg"
+  "file:///var/lib/openhab/attachments/201601011031.jpg"
 ]
 things["mail:smtp:sampleserver"].send_html_mail_with_attachments("mail@example.com", "Test subject", "<h1>Header</h1>This is the mail content.", attachment_urls)
 ```

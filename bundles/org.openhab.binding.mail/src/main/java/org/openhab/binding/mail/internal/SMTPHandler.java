@@ -13,6 +13,8 @@
 package org.openhab.binding.mail.internal;
 
 import java.lang.reflect.Field;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.List;
 
@@ -26,12 +28,14 @@ import org.apache.commons.mail.DefaultAuthenticator;
 import org.apache.commons.mail.Email;
 import org.apache.commons.mail.EmailException;
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.mail.internal.action.SendMailActions;
 import org.openhab.binding.mail.internal.activation.PatchedMailcapCommandMap;
 import org.openhab.binding.mail.internal.config.SMTPConfig;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.ThingHandlerService;
 import org.openhab.core.types.Command;
@@ -52,6 +56,7 @@ public class SMTPHandler extends BaseThingHandler {
     private final PatchedMailcapCommandMap commandMap = new PatchedMailcapCommandMap();
 
     private @NonNullByDefault({}) SMTPConfig config;
+    private volatile @Nullable Path attachmentFolder;
 
     public SMTPHandler(Thing thing) {
         super(thing);
@@ -73,7 +78,32 @@ public class SMTPHandler extends BaseThingHandler {
             }
         }
 
+        Path folder = parseAbsolutePath(config.attachmentFolder);
+        attachmentFolder = folder;
+        if (folder == null && !config.attachmentFolder.isBlank()) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.attachment-folder");
+            return;
+        }
+
         updateStatus(ThingStatus.ONLINE);
+    }
+
+    private static @Nullable Path parseAbsolutePath(String pathString) {
+        try {
+            Path path = Path.of(pathString);
+            return path.isAbsolute() ? path : null;
+        } catch (InvalidPathException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Get the folder that local files may be attached from
+     *
+     * @return absolute path of the folder, or null if local files must not be attached
+     */
+    public @Nullable Path getAttachmentFolder() {
+        return attachmentFolder;
     }
 
     /**
