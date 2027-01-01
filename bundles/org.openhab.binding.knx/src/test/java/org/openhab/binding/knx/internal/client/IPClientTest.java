@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 import java.net.InetSocketAddress;
-import java.util.TreeMap;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 
@@ -54,7 +54,8 @@ class IPClientTest {
         InetSocketAddress localEndPoint = new InetSocketAddress("192.0.2.1", 0);
         IPClient client = new IPClient(IPClient.IpConnectionType.TUNNEL, "192.168.0.73", "0.0.0", 3671, localEndPoint,
                 false, 0, new byte[0], 0, new byte[0], 0, new byte[0], new ThingUID("knx:ip:bridge"), 5, 50, 1,
-                knxScheduler, new CommandExtensionData(new TreeMap<>()), Security.newSecurity(), statusUpdateCallback);
+                knxScheduler, new CommandExtensionData(new ConcurrentSkipListMap<>()), Security.newSecurity(),
+                statusUpdateCallback);
 
         client.initialize();
 

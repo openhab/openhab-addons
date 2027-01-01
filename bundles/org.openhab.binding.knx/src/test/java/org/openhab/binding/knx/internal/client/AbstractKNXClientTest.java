@@ -16,8 +16,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import java.util.TreeMap;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentSkipListMap;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -51,8 +51,8 @@ class AbstractKNXClientTest {
         private int attempts;
 
         FailTwiceClient(ScheduledExecutorService scheduler, StatusUpdateCallback callback) {
-            super(60, new ThingUID("knx:ip:test"), 2, 50, 3, scheduler, new CommandExtensionData(new TreeMap<>()),
-                    Security.newSecurity(), callback);
+            super(60, new ThingUID("knx:ip:test"), 2, 50, 3, scheduler,
+                    new CommandExtensionData(new ConcurrentSkipListMap<>()), Security.newSecurity(), callback);
         }
 
         @Override
@@ -89,7 +89,7 @@ class AbstractKNXClientTest {
             "290610053000132900FD800FA0" // frame ends before the destination address
     })
     void indicationIgnoresFramesWithoutServiceCode(String frame) throws KNXException {
-        CommandExtensionData commandExtensionData = new CommandExtensionData(new TreeMap<>());
+        CommandExtensionData commandExtensionData = new CommandExtensionData(new ConcurrentSkipListMap<>());
         ConnectedClient client = new ConnectedClient(commandExtensionData);
 
         // Calimero removes a listener which throws an exception
@@ -99,7 +99,7 @@ class AbstractKNXClientTest {
 
     @Test
     void indicationRecordsSecureFrameWithoutGroupKey() throws KNXException {
-        CommandExtensionData commandExtensionData = new CommandExtensionData(new TreeMap<>());
+        CommandExtensionData commandExtensionData = new CommandExtensionData(new ConcurrentSkipListMap<>());
         ConnectedClient client = new ConnectedClient(commandExtensionData);
 
         client.indication(createFrameEvent("2900BCE011010801" + "0E" + "03F1" + "10000000000001AA01020304" + "05"));
