@@ -46,6 +46,7 @@ import org.openhab.binding.mielecloud.internal.webservice.exception.MieleWebserv
 import org.openhab.core.auth.client.oauth2.AccessTokenResponse;
 import org.openhab.core.auth.client.oauth2.OAuthClientService;
 import org.openhab.core.auth.client.oauth2.OAuthFactory;
+import org.openhab.core.common.registry.AbstractRegistry;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemBuilder;
@@ -310,7 +311,7 @@ public abstract class AbstractMieleThingHandlerTest extends JavaOSGiTest {
         ItemChannelLinkRegistry itemChannelLinkRegistry = getService(ItemChannelLinkRegistry.class,
                 ItemChannelLinkRegistry.class);
         assertNotNull(itemChannelLinkRegistry);
-        itemChannelLinkRegistry.waitForCompletedAsyncActivationTasks();
+        ((AbstractRegistry<?, ?, ?>) itemChannelLinkRegistry).waitForCompletedAsyncActivationTasks();
 
         for (Channel channel : thing.getChannels()) {
             String itemName = channel.getUID().getId();

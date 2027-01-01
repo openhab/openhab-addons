@@ -41,6 +41,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.openhab.binding.modbus.internal.ModbusHandlerFactory;
+import org.openhab.core.common.registry.AbstractRegistry;
 import org.openhab.core.events.Event;
 import org.openhab.core.events.EventFilter;
 import org.openhab.core.events.EventSubscriber;
@@ -156,7 +157,7 @@ public abstract class AbstractModbusOSGiTest extends JavaOSGiTest {
         assertThat("Could not get ItemRegistry", itemRegistry, is(notNullValue()));
         itemChannelLinkRegistry = getService(ItemChannelLinkRegistry.class);
         assertThat("Could not get ItemChannelLinkRegistry", itemChannelLinkRegistry, is(notNullValue()));
-        itemChannelLinkRegistry.waitForCompletedAsyncActivationTasks();
+        ((AbstractRegistry<?, ?, ?>) itemChannelLinkRegistry).waitForCompletedAsyncActivationTasks();
 
         coreItemFactory = new CoreItemFactory(mockedUnitProvider);
 
