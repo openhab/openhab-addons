@@ -16,6 +16,7 @@ import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.http.HttpStatus;
 
 /**
  * The {@link FreeAtHomeHttpCommunicationException} is responsible for handling the communication exception to the SysAp
@@ -44,6 +45,10 @@ public class FreeAtHomeHttpCommunicationException extends Exception {
 
     public int getErrorCode() {
         return this.errorCode;
+    }
+
+    public boolean isTemporary() {
+        return this.errorCode == 0 || HttpStatus.isServerError(this.errorCode);
     }
 
     @Override

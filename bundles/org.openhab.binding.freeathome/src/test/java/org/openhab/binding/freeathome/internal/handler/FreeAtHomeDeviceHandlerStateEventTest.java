@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
@@ -624,8 +625,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
         sendStopWhenTheMovementReadFailsAfter(3000);
 
         verifyNoStopSent();
-        verify(callback).statusUpdated(handler.getThing(), new ThingStatusInfo(ThingStatus.OFFLINE,
-                ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.error-in-sysap-com"));
+        verifyThingNeverOffline();
     }
 
     private void sendStopWhenTheMovementReadFailsAfter(long milliseconds) throws FreeAtHomeHttpCommunicationException {
@@ -705,7 +705,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @Test
-    public void failedReportReadTakesTheThingOffline() throws FreeAtHomeHttpCommunicationException {
+    public void failedReportReadSendsNoStopAndKeepsTheThingOnline() throws FreeAtHomeHttpCommunicationException {
         initialize(SHUTTER_ACTUATOR, List.of());
         forgetInitialization();
         when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001"))
@@ -714,8 +714,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
         handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
 
         verifyNoStopSent();
-        verify(callback).statusUpdated(handler.getThing(), new ThingStatusInfo(ThingStatus.OFFLINE,
-                ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.error-in-sysap-com"));
+        verifyThingNeverOffline();
     }
 
     @Test
@@ -845,6 +844,11 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
         }
     }
 
+    @SuppressWarnings("null")
+    private void verifyThingNeverOffline() {
+        verify(callback, never()).statusUpdated(any(), argThat(status -> status.getStatus() == ThingStatus.OFFLINE));
+    }
+
     private void forgetInitialization() {
         clearInvocations(callback);
         clearInvocations(bridgeHandler);
@@ -939,6 +943,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
                 { "00000000-0000-0000-0000-000000000000": { "values": %s } }
                 """.formatted(values));
         Request request = mock(Request.class);
+        when(request.idleTimeout(anyLong(), any())).thenReturn(request);
         when(request.timeout(anyLong(), any())).thenReturn(request);
         when(request.send()).thenReturn(response);
         HttpClient httpClient = mock(HttpClient.class);
