@@ -26,6 +26,7 @@ import java.util.Set;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.graalvm.polyglot.Context;
+import org.graalvm.polyglot.HostAccess;
 import org.graalvm.polyglot.PolyglotException;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyExecutable;
@@ -65,7 +66,11 @@ public class HomeAssistantPythonBridge {
             File cachePath = Path.of(OpenHAB.getUserDataFolder(), "cache", "org.graalvm.polyglot").toFile();
             System.setProperty("polyglot.engine.userResourceCache", cachePath.getAbsolutePath());
         }
-        context = GraalPyResources.contextBuilder(vfs).logHandler(new LogHandler(logger))
+        // Templates come from MQTT messages, so they must not be able to use Java objects. GraalPy allows access to all
+        // public members by default, which includes reflection. Only the maps with the template variables and the
+        // elements of lists are needed.
+        HostAccess hostAccess = HostAccess.newBuilder().allowMapAccess(true).allowListAccess(true).build();
+        context = GraalPyResources.contextBuilder(vfs).allowHostAccess(hostAccess).logHandler(new LogHandler(logger))
                 .option("engine.WarnInterpreterOnly", "false").build();
 
         Value bindings = context.getBindings(PYTHON);
