@@ -163,6 +163,7 @@ public class SmartHomeDevicesDiscovery extends AbstractThingHandlerDiscoveryServ
                     deviceName = shd.friendlyName;
                 }
                 props.put(DEVICE_PROPERTY_ID, id);
+                props.put(DEVICE_PROPERTY_UNIQUE_ID, SmartHomeDeviceHandler.getUniqueId(bridgeThingUID, id));
                 List<JsonSmartHomeDevice.DeviceIdentifier> alexaDeviceIdentifierList = shd.alexaDeviceIdentifierList;
                 if (alexaDeviceIdentifierList != null && !alexaDeviceIdentifierList.isEmpty()) {
                     props.put(DEVICE_PROPERTY_DEVICE_IDENTIFIER_LIST,
@@ -187,11 +188,13 @@ public class SmartHomeDevicesDiscovery extends AbstractThingHandlerDiscoveryServ
                 thingUID = new ThingUID(THING_TYPE_SMART_HOME_DEVICE_GROUP, bridgeThingUID, id.replace(".", "-"));
                 deviceName = shg.applianceGroupName;
                 props.put(DEVICE_PROPERTY_ID, id);
+                props.put(DEVICE_PROPERTY_UNIQUE_ID, SmartHomeDeviceHandler.getUniqueId(bridgeThingUID, id));
             }
 
             if (thingUID != null) {
                 DiscoveryResult result = DiscoveryResultBuilder.create(thingUID).withLabel(deviceName)
-                        .withProperties(props).withBridge(bridgeThingUID).build();
+                        .withProperties(props).withRepresentationProperty(DEVICE_PROPERTY_UNIQUE_ID)
+                        .withBridge(bridgeThingUID).build();
 
                 logger.debug("Device [{}] found.", deviceName);
 

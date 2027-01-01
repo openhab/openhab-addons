@@ -110,6 +110,7 @@ public class AmazonEchoControlBindingConstants {
     public static final String DEVICE_PROPERTY_DEVICE_IDENTIFIER_LIST = "deviceIdentifierList";
     public static final String DEVICE_PROPERTY_FLASH_BRIEFING_PROFILE = "configurationJson";
     public static final String DEVICE_PROPERTY_ID = "id";
+    public static final String DEVICE_PROPERTY_UNIQUE_ID = "uniqueId";
 
     // Other
     public static final String FLASH_BRIEFING_COMMAND_PREFIX = "FlashBriefing.";

@@ -293,7 +293,7 @@
 		<properties>
 			<property name="thingTypeVersion">2</property>
 		</properties>
-		<representation-property>id</representation-property>
+		<representation-property>uniqueId</representation-property>
 		<config-description>
 			<parameter name="id" type="text" required="true">
 				<label>Device Id</label>
@@ -310,7 +310,7 @@
 		<properties>
 			<property name="thingTypeVersion">1</property>
 		</properties>
-		<representation-property>id</representation-property>
+		<representation-property>uniqueId</representation-property>
 		<config-description>
 			<parameter name="id" type="text" required="true">
 				<label>Group Id</label>
@@ -384,6 +384,10 @@
 	<channel-type id="title">
 		<item-type>String</item-type>
 		<label>Title</label>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 	<channel-type id="subtitle1" advanced="true">
@@ -400,15 +404,6 @@
 		<item-type>Switch</item-type>
 		<label>Bluetooth Connection</label>
 		<description>Connect to last used device</description>
-	</channel-type>
-	<channel-type id="loop">
-		<item-type>Switch</item-type>
-		<label>Loop</label>
-		<description>Loop</description>
-		<tags>
-			<point>Switch</point>
-			<property>Mode</property>
-		</tags>
 	</channel-type>
 	<channel-type id="shuffle">
 		<item-type>Switch</item-type>
@@ -501,6 +496,10 @@
 		<item-type>Dimmer</item-type>
 		<label>Speak Volume</label>
 		<description>Volume of the Speak channel. If 0, the current volume will be used.</description>
+		<tags>
+			<point>Control</point>
+			<property>SoundVolume</property>
+		</tags>
 	</channel-type>
 	<channel-type id="textCommand">
 		<item-type>String</item-type>
@@ -547,6 +546,10 @@
 	<channel-type id="notificationVolume" advanced="true">
 		<item-type>Dimmer</item-type>
 		<label>Notification Volume</label>
+		<tags>
+			<point>Control</point>
+			<property>SoundVolume</property>
+		</tags>
 	</channel-type>
 	<channel-type id="ascendingAlarm" advanced="true">
 		<item-type>Switch</item-type>
@@ -736,6 +739,10 @@
 	<channel-type id="contact">
 		<item-type>Contact</item-type>
 		<label>Contact</label>
+		<tags>
+			<point>Status</point>
+			<property>OpenState</property>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 	<!-- Alexa.Location -->
@@ -811,12 +818,12 @@
 		<category>Humidity</category>
 		<tags>
 			<point>Measurement</point>
-			<property>Temperature</property>
+			<property>Humidity</property>
 		</tags>
-		<state readOnly="true" pattern=":.1%"/>
+		<state readOnly="true" pattern="%.1f %%"/>
 	</channel-type>
 	<channel-type id="pm25">
-		<item-type>Number:Density</item-type>
+		<item-type unitHint="µg/m³">Number:Density</item-type>
 		<label>PM2.5</label>
 		<description>Particulate Matter PM2.5 density.</description>
 		<tags>
@@ -826,7 +833,7 @@
 		<state readOnly="true"/>
 	</channel-type>
 	<channel-type id="carbonMonoxide">
-		<item-type>Number:Dimensionless</item-type>
+		<item-type unitHint="ppm">Number:Dimensionless</item-type>
 		<label>Carbon Monoxide</label>
 		<tags>
 			<point>Measurement</point>
@@ -837,6 +844,10 @@
 	<channel-type id="voc">
 		<item-type>Number</item-type>
 		<label>VOC</label>
+		<tags>
+			<point>Measurement</point>
+			<property>VOC</property>
+		</tags>
 		<state readOnly="true"/>
 	</channel-type>
 	<channel-type id="fanSpeed">

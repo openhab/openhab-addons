@@ -13,6 +13,8 @@
 package org.openhab.binding.amazonechocontrol.internal.handler;
 
 import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.DEVICE_PROPERTY_ID;
+import static org.openhab.binding.amazonechocontrol.internal.AmazonEchoControlBindingConstants.DEVICE_PROPERTY_UNIQUE_ID;
+import static org.openhab.binding.amazonechocontrol.internal.smarthome.Constants.CHANNEL_TYPE_AIR_QUALITY_HUMIDITY;
 import static org.openhab.binding.amazonechocontrol.internal.smarthome.Constants.SUPPORTED_INTERFACES;
 
 import java.util.ArrayList;
@@ -46,6 +48,7 @@ import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.BaseThingHandler;
 import org.openhab.core.thing.binding.BridgeHandler;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
@@ -69,6 +72,9 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 public class SmartHomeDeviceHandler extends BaseThingHandler {
+    private static final Set<String> WRONG_HUMIDITY_TAGS = Set.of("Measurement", "Temperature");
+    private static final Set<String> HUMIDITY_TAGS = Set.of("Measurement", "Humidity");
+
     private final Logger logger = LoggerFactory.getLogger(SmartHomeDeviceHandler.class);
     private final AmazonEchoControlCommandDescriptionProvider dynamicCommandDescriptionProvider;
     private final AmazonEchoControlStateDescriptionProvider dynamicStateDescriptionProvider;
@@ -107,6 +113,12 @@ public class SmartHomeDeviceHandler extends BaseThingHandler {
         Map<String, List<JsonSmartHomeCapability>> capabilities = getCapabilities(accountHandler, smartHomeBaseDevice);
 
         ThingBuilder thingBuilder = editThing();
+        if (thing.getChannels().stream().anyMatch(SmartHomeDeviceHandler::hasWrongHumidityTags)) {
+            // an update instruction would reset the label
+            thingBuilder.withChannels(
+                    thing.getChannels().stream().map(SmartHomeDeviceHandler::withCorrectHumidityTags).toList());
+            changed = true;
+        }
 
         for (Map.Entry<String, List<JsonSmartHomeCapability>> capability : capabilities.entrySet()) {
             String interfaceName = capability.getKey();
@@ -178,6 +190,7 @@ public class SmartHomeDeviceHandler extends BaseThingHandler {
 
         AccountHandler accountHandler = getAccountHandler();
         if (accountHandler != null) {
+            updateProperty(DEVICE_PROPERTY_UNIQUE_ID, getUniqueId(accountHandler.getThing().getUID(), deviceId));
             accountHandler.addSmartHomeDeviceHandler(this);
             setDeviceAndUpdateThingState(accountHandler, smartHomeBaseDevice);
         } else {
@@ -193,6 +206,20 @@ public class SmartHomeDeviceHandler extends BaseThingHandler {
 
     public String getId() {
         return deviceId;
+    }
+
+    public static String getUniqueId(ThingUID accountUID, String deviceId) {
+        return accountUID.getId() + ":" + deviceId;
+    }
+
+    private static boolean hasWrongHumidityTags(Channel channel) {
+        return CHANNEL_TYPE_AIR_QUALITY_HUMIDITY.equals(channel.getChannelTypeUID())
+                && WRONG_HUMIDITY_TAGS.equals(channel.getDefaultTags());
+    }
+
+    private static Channel withCorrectHumidityTags(Channel channel) {
+        return hasWrongHumidityTags(channel) ? ChannelBuilder.create(channel).withDefaultTags(HUMIDITY_TAGS).build()
+                : channel;
     }
 
     private Channel addChannelToDevice(ThingBuilder thingBuilder, ThingHandlerCallback callback,

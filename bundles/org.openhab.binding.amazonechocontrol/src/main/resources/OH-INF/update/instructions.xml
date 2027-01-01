@@ -88,7 +88,7 @@
 				<label>Humidity</label>
 				<tags>
 					<point>Measurement</point>
-					<property>Temperature</property>
+					<property>Humidity</property>
 				</tags>
 			</update-channel>
 		</instruction-set>
