@@ -487,6 +487,24 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
         }
     }
 
+    private void updateUnresponsiveDevicesOnWebsocketFeedback(String receivedText) {
+        JsonReader reader = new JsonReader(new StringReader(receivedText));
+        reader.setStrictness(Strictness.LENIENT);
+
+        if (JsonParser.parseReader(reader) instanceof JsonObject message
+                && message.get(sysApUID) instanceof JsonObject sysAp
+                && sysAp.get("devices") instanceof JsonObject devices) {
+            for (Map.Entry<String, JsonElement> entry : devices.entrySet()) {
+                FreeAtHomeDeviceHandler deviceHandler = mapEventListeners.get(entry.getKey());
+
+                if (deviceHandler != null && entry.getValue() instanceof JsonObject device
+                        && device.get("unresponsive") instanceof JsonPrimitive flag && flag.isBoolean()) {
+                    deviceHandler.onDeviceUnresponsiveReported(flag.getAsBoolean());
+                }
+            }
+        }
+    }
+
     public void markDeviceRemovedOnWebsocketFeedback(String receivedText) {
         for (FreeAtHomeDeviceHandler deviceHandler : findDeviceHandlers(receivedText, "devicesRemoved")) {
             deviceHandler.onDeviceRemoved();
@@ -905,6 +923,10 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                                 }
                             }
                             logger.debug("Socket connection closed - isSocketConnectionAlive == false");
+                            boolean silenceIsAFailure = !sendKeepAliveMessage;
+                            if (silenceIsAFailure) {
+                                reportConnectionFailure(false);
+                            }
                         } else {
                             // Log if the connection attempt failed
                             logger.debug("WebSocket connection attempt failed");
@@ -991,20 +1013,21 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             }
 
             reportConnectionFailure(rejected);
+            reconnectDelay.set(rejected ? BRIDGE_REJECTED_RECONNECT_DELAY : BRIDGE_WEBSOCKET_RECONNECT_DELAY);
             return false;
         }
 
         private void reportConnectionFailure(boolean rejected) {
             synchronized (FreeAtHomeBridgeHandler.this) {
                 if (equals(socketMonitor)) {
+                    FreeAtHomeWebsocketListener listener = websocketListener;
                     if (rejected) {
                         updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/comm-error.wrong-credentials");
-                    } else {
+                    } else if (listener == null || !listener.errorReported) {
                         updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.general-websocket-issue");
                     }
                 }
             }
-            reconnectDelay.set(rejected ? BRIDGE_REJECTED_RECONNECT_DELAY : BRIDGE_WEBSOCKET_RECONNECT_DELAY);
         }
     }
 
@@ -1169,6 +1192,9 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
         if (message != null) {
             logger.debug("Received websocket text: {} ", message);
 
+            // Before the values, because confirming one publishes the status
+            updateUnresponsiveDevicesOnWebsocketFeedback(message);
+
             setDatapointOnWebsocketFeedback(message);
 
             markDeviceRemovedOnWebsocketFeedback(message);
@@ -1185,6 +1211,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     public class FreeAtHomeWebsocketListener {
 
         private volatile @Nullable Session session = null;
+        private volatile boolean errorReported = false;
 
         @OnWebSocketOpen
         public void onOpen(@Nullable Session session) {
@@ -1205,6 +1232,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
         public void onError(@Nullable Throwable cause) {
             synchronized (FreeAtHomeBridgeHandler.this) {
                 if (equals(websocketListener)) {
+                    errorReported = true;
                     onWebSocketError(cause);
                 }
             }

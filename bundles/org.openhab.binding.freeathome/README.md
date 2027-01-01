@@ -65,6 +65,11 @@ To find it, start the scene once and read the number from the openHAB event log.
 The Thing of a scene does not report every start, for example not when the scene is started in the free@home web interface.
 To react to a scene, add a virtual switch to it and use the `scene` channel of the switch.
 
+**Information about unresponsive devices**
+The Thing of a device that free@home marks as unresponsive is OFFLINE until free@home removes the mark.
+Its items keep their last values, and commands are still sent.
+This includes virtual devices without a keep-alive signal.
+
 ## Tested SysAP Versions
 
 | Version | Supported |
@@ -72,6 +77,7 @@ To react to a scene, add a virtual switch to it and use the `scene` channel of t
 | 2.6.1   | yes       |
 | 2.6.3   | yes       |
 | 3.1.1   | yes       |
+| 3.6.2   | yes       |
 
 ## Setup / Installation
 

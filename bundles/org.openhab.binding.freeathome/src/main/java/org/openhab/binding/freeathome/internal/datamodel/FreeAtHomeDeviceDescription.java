@@ -22,6 +22,7 @@ import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link FreeAtHomeDeviceDescription} is responsible for determining the device type
@@ -49,6 +50,7 @@ public class FreeAtHomeDeviceDescription {
 
     private boolean sceneIsDetected;
     private boolean ruleIsDetected;
+    private boolean unresponsive;
 
     public List<FreeAtHomeDeviceChannel> listOfChannels = new ArrayList<>();
 
@@ -72,6 +74,9 @@ public class FreeAtHomeDeviceDescription {
         if (jsonObjectOfId == null) {
             return;
         }
+
+        unresponsive = jsonObjectOfId.get("unresponsive") instanceof JsonPrimitive flag && flag.isBoolean()
+                && flag.getAsBoolean();
 
         JsonElement jsonObjectOfInterface = jsonObjectOfId.get("interface");
 
@@ -137,6 +142,10 @@ public class FreeAtHomeDeviceDescription {
 
     public boolean isVirtual() {
         return interfaceType == DEVICE_INTERFACE_VIRTUAL_TYPE;
+    }
+
+    public boolean isUnresponsive() {
+        return unresponsive;
     }
 
     public int getNumberOfChannels() {

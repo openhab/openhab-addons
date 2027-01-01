@@ -15,7 +15,10 @@ package org.openhab.binding.freeathome.internal.handler;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BRIDGE_TYPE_UID;
@@ -39,6 +42,7 @@ import org.eclipse.jetty.server.Server;
 import org.eclipse.jetty.server.ServerConnector;
 import org.eclipse.jetty.util.Callback;
 import org.eclipse.jetty.websocket.api.Session;
+import org.eclipse.jetty.websocket.api.StatusCode;
 import org.eclipse.jetty.websocket.server.WebSocketUpgradeHandler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,7 +78,12 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
     private @Nullable FreeAtHomeBridgeHandler handler;
 
     @BeforeEach
+    @SuppressWarnings("null")
     public void setUp() throws Exception {
+        doAnswer(invocation -> {
+            invocation.getArgument(0, Bridge.class).setStatusInfo(invocation.getArgument(1));
+            return null;
+        }).when(callback).statusUpdated(any(), any());
         sysAp.start();
         httpClient.setMaxConnectionsPerDestination(1);
         httpClient.start();
@@ -123,6 +132,60 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
     }
 
     @Test
+    @SuppressWarnings("null")
+    public void droppedConnectionKeepsItsErrorText() throws Exception {
+        initializeGateway();
+        Session connection = sysAp.awaitConnection();
+        awaitStatus(ThingStatus.ONLINE, null);
+
+        connection.disconnect();
+
+        sysAp.awaitConnection();
+        verify(callback, atLeastOnce()).statusUpdated(any(),
+                argThat(info -> String.valueOf(info.getDescription()).startsWith("WebSocket connection failed")));
+        verify(callback, never()).statusUpdated(any(), argThat(info -> WEBSOCKET_FAILED.equals(info.getDescription())));
+    }
+
+    @Test
+    public void closedConnectionReplacesTheTextOfTheMissingVersion() throws Exception {
+        sysAp.versionStatus = HttpStatus.SERVICE_UNAVAILABLE_503;
+        initializeGateway();
+        Session connection = sysAp.awaitConnection();
+        awaitStatus(ThingStatus.OFFLINE, VERSION_MISSING);
+
+        connection.close(StatusCode.NORMAL, "bye", org.eclipse.jetty.websocket.api.Callback.NOOP);
+
+        awaitStatus(ThingStatus.OFFLINE, WEBSOCKET_FAILED);
+    }
+
+    @Test
+    public void closedConnectionSetsTheGatewayOfflineUntilItIsOpenedAgain() throws Exception {
+        initializeGateway();
+        Session connection = sysAp.awaitConnection();
+        awaitStatus(ThingStatus.ONLINE, null);
+
+        connection.close(StatusCode.NORMAL, "bye", org.eclipse.jetty.websocket.api.Callback.NOOP);
+
+        awaitStatus(ThingStatus.OFFLINE, WEBSOCKET_FAILED);
+        clearInvocations(callback);
+        sysAp.awaitConnection();
+        awaitStatus(ThingStatus.ONLINE, null);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void closedConnectionKeepsTheGatewayOnlineWithKeepAliveMessages() throws Exception {
+        initializeGateway(true);
+        Session connection = sysAp.awaitConnection();
+        awaitStatus(ThingStatus.ONLINE, null);
+
+        connection.close(StatusCode.NORMAL, "bye", org.eclipse.jetty.websocket.api.Callback.NOOP);
+
+        sysAp.awaitConnection();
+        verify(callback, never()).statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+    }
+
+    @Test
     public void sysApThatAnswersTheVersionRequestLaterIsFound() throws Exception {
         sysAp.versionStatus = HttpStatus.SERVICE_UNAVAILABLE_503;
         initializeGateway();
@@ -164,8 +227,13 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
     }
 
     private FreeAtHomeBridgeHandler initializeGateway() {
-        Bridge bridge = BridgeBuilder.create(BRIDGE_TYPE_UID, "gateway").withConfiguration(
-                new Configuration(Map.of("ipAddress", sysAp.address(), "username", "user", "password", "secret")))
+        return initializeGateway(false);
+    }
+
+    private FreeAtHomeBridgeHandler initializeGateway(boolean sendKeepAliveMessage) {
+        Bridge bridge = BridgeBuilder.create(BRIDGE_TYPE_UID, "gateway")
+                .withConfiguration(new Configuration(Map.of("ipAddress", sysAp.address(), "username", "user",
+                        "password", "secret", "sendKeepAliveMessage", sendKeepAliveMessage)))
                 .build();
         FreeAtHomeBridgeHandler gateway = new FreeAtHomeBridgeHandler(bridge, httpClient);
         gateway.setCallback(callback);

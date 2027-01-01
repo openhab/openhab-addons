@@ -28,4 +28,6 @@ public interface FreeAtHomeDeviceStateListener {
     void onDeviceRemoved();
 
     void onDeviceStateChanged(String event, String valueString);
+
+    void onDeviceUnresponsiveReported(boolean reported);
 }
