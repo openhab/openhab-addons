@@ -19,14 +19,24 @@ import static org.mockito.Mockito.*;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.lutron.internal.radiora.protocol.LocalZoneChangeFeedback;
 import org.openhab.binding.lutron.internal.radiora.protocol.RadioRAFeedback;
 import org.openhab.binding.lutron.internal.radiora.protocol.ZoneMapFeedback;
@@ -99,10 +109,9 @@ public class RS232ConnectionTest {
     }
 
     @Test
-    public void eachDataEventDeliversOneMessage() throws Exception {
+    public void oneDataEventDeliversEveryBufferedMessage() throws Exception {
         openWithInput("LZC,4,ON\rZMP,1000000000000000000000000000000X\r");
 
-        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
         connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
 
         assertEquals(2, feedback.size());
@@ -110,6 +119,156 @@ public class RS232ConnectionTest {
         assertEquals(4, change.getZoneNumber());
         ZoneMapFeedback map = assertInstanceOf(ZoneMapFeedback.class, feedback.get(1));
         assertEquals('1', map.getZoneValue(1));
+    }
+
+    @Test
+    public void malformedMessageDoesNotStopLaterMessages() throws Exception {
+        openWithInput("LZC,abc,ON\rLZC\rLZC,4,ON\r");
+
+        assertDoesNotThrow(() -> connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE)));
+
+        assertEquals(1, feedback.size());
+        assertEquals(4, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(0)).getZoneNumber());
+    }
+
+    @Test
+    public void handlerErrorDoesNotReachTheSerialThread() throws Exception {
+        connection.setListener(received -> {
+            if (feedback.isEmpty()) {
+                feedback.add(received);
+                throw new IllegalArgumentException("handler bug");
+            }
+            feedback.add(received);
+        });
+        openWithInput("LZC,4,CHG\rLZC,5,ON\r");
+
+        assertDoesNotThrow(() -> connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE)));
+
+        assertEquals(2, feedback.size());
+        assertEquals(5, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(1)).getZoneNumber());
+    }
+
+    @Test
+    @Timeout(10)
+    public void dataArrivingAfterAnEventIsDeliveredOnTheNextEvent() throws Exception {
+        PipedOutputStream device = new PipedOutputStream();
+        when(port.getInputStream()).thenReturn(new PipedInputStream(device));
+        connection.open(PORT, 9600);
+
+        device.write("LZC,4,ON\r".getBytes(StandardCharsets.US_ASCII));
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+        assertEquals(1, feedback.size());
+
+        device.write("LZC,abc,ON\rLZC,5,OFF\r".getBytes(StandardCharsets.US_ASCII));
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+
+        assertEquals(2, feedback.size());
+        assertEquals(5, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(1)).getZoneNumber());
+    }
+
+    @Test
+    @Timeout(10)
+    public void aPartialLineWaitsForItsEndWithoutBlockingTheEvent() throws Exception {
+        PipedOutputStream device = new PipedOutputStream();
+        when(port.getInputStream()).thenReturn(new PipedInputStream(device));
+        connection.open(PORT, 9600);
+
+        device.write("LZC,4,ON\rLZC,5,O".getBytes(StandardCharsets.US_ASCII));
+        // Returns although the second line is incomplete and nothing more arrives
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+        assertEquals(1, feedback.size());
+
+        device.write("N,S2\r".getBytes(StandardCharsets.US_ASCII));
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+
+        assertEquals(2, feedback.size());
+        LocalZoneChangeFeedback change = assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(1));
+        assertEquals(5, change.getZoneNumber());
+        assertEquals(2, change.getSystem());
+    }
+
+    /** Serial input that fails the test when a read would have to wait for more data. */
+    private static class NonBlockingInput extends InputStream {
+        private final Deque<Integer> arrived = new ArrayDeque<>();
+
+        void arrive(int... bytes) {
+            for (int b : bytes) {
+                arrived.add(b);
+            }
+        }
+
+        @Override
+        public int available() {
+            return arrived.size();
+        }
+
+        @Override
+        public int read() {
+            Integer next = arrived.poll();
+            if (next == null) {
+                throw new AssertionError("the serial event would block waiting for more input");
+            }
+            return next;
+        }
+
+        @Override
+        public int read(byte @Nullable [] buffer, int offset, int length) {
+            Objects.requireNonNull(buffer)[offset] = (byte) read();
+            return 1;
+        }
+    }
+
+    // In UTF-8 these start a two-byte, a three-byte and a four-byte character
+    @ParameterizedTest
+    @ValueSource(ints = { 0xC3, 0xE2, 0xF0 })
+    public void aStrayByteOutsideAsciiDoesNotBlockTheEvent(int stray) throws Exception {
+        NonBlockingInput input = new NonBlockingInput();
+        when(port.getInputStream()).thenReturn(input);
+        connection.open(PORT, 9600);
+
+        input.arrive(stray);
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+        assertTrue(feedback.isEmpty());
+
+        input.arrive("\rLZC,5,ON\r".chars().toArray());
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+
+        assertEquals(1, feedback.size());
+        assertEquals(5, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(0)).getZoneNumber());
+    }
+
+    @Test
+    public void aLineCutShortByTheEndOfTheStreamIsNotHandled() throws Exception {
+        // Cut at a comma, the rest would read as a valid message for system 1
+        openWithInput("LZC,4,ON\rLZC,5,ON");
+
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+
+        assertEquals(1, feedback.size());
+        assertEquals(4, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(0)).getZoneNumber());
+    }
+
+    @Test
+    public void aPartialLineIsNotJoinedToTheInputOfTheNextConnection() throws Exception {
+        openWithInput("LZC,4,ON\rLZC,5,O");
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+
+        openWithInput("N\rLZC,6,ON\r");
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+
+        assertEquals(2, feedback.size());
+        assertEquals(6, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(1)).getZoneNumber());
+    }
+
+    @Test
+    public void aLineLongerThanAnyMessageIsDiscarded() throws Exception {
+        // Trimmed, this would read as a valid change for zone 4
+        openWithInput("LZC,4,ON" + " ".repeat(300) + "\rLZC,5,ON\n");
+
+        connection.serialEvent(event(SerialPortEvent.DATA_AVAILABLE));
+
+        assertEquals(1, feedback.size());
+        assertEquals(5, assertInstanceOf(LocalZoneChangeFeedback.class, feedback.get(0)).getZoneNumber());
     }
 
     @Test

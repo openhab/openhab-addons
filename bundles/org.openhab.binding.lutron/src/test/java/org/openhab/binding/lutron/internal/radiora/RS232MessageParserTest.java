@@ -50,9 +50,9 @@ public class RS232MessageParserTest {
 
     @Test
     public void ledMapOutsideTheBitmapIsOff() {
-        LEDMapFeedback feedback = parse("LMP,11", LEDMapFeedback.class);
+        LEDMapFeedback feedback = parse("LMP,110000000000000", LEDMapFeedback.class);
         assertEquals('0', feedback.getZoneValue(0));
-        assertEquals('0', feedback.getZoneValue(3));
+        assertEquals('0', feedback.getZoneValue(16));
         assertEquals('0', feedback.getZoneValue(-1));
     }
 
@@ -73,9 +73,11 @@ public class RS232MessageParserTest {
     }
 
     @Test
-    public void localZoneChangeWithAnUnknownSystemHasNone() {
+    public void localZoneChangeWithAnUnknownSystemIsIgnored() {
         assertEquals(1, parse("LZC,1,OFF,S1", LocalZoneChangeFeedback.class).getSystem());
-        assertEquals(0, parse("LZC,1,OFF,S3", LocalZoneChangeFeedback.class).getSystem());
+        // Treating a damaged S2 suffix as no system would apply the change to system 1
+        assertNull(parser.parse("LZC,1,OFF,S3"));
+        assertNull(parser.parse("LZC,04,ON,S?"));
     }
 
     @Test
@@ -90,11 +92,43 @@ public class RS232MessageParserTest {
 
     @Test
     public void zoneMapOutsideTheMapIsUnknown() {
-        ZoneMapFeedback feedback = parse("ZMP,01", ZoneMapFeedback.class);
+        ZoneMapFeedback feedback = parse("ZMP,01000000000000000000000000000000", ZoneMapFeedback.class);
         assertEquals('X', feedback.getZoneValue(0));
-        assertEquals('X', feedback.getZoneValue(3));
+        assertEquals('X', feedback.getZoneValue(33));
         assertEquals(0, feedback.getSystem());
-        assertEquals(0, parse("ZMP,01,S9", ZoneMapFeedback.class).getSystem());
+        assertNull(parser.parse("ZMP,01000000000000000000000000000000,S9"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "LMP,1", "LMP,10001000000000", "LMP,1000100000000000", "LMP,10001000000000X", "ZMP,0100",
+            "ZMP,0100000010000000000000000000XX", "ZMP,010000001000000000000000000000XXX",
+            "ZMP,01000000100000000000000000000Y0X", "LZC,0,ON", "LZC,33,ON" })
+    public void mapsAndZonesOutsideTheProtocolFormatAreIgnored(String message) {
+        // The LED map is 15 digits of 0 or 1, the zone map 32 characters of 0, 1 or X, and zones are 1 to 32
+        assertNull(parser.parse(message));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "LZC", "LZC,4", "LZC,abc,ON", "LZC,,ON", "LZC,4,DIM", "LZC,99999999999,ON", "LMP", "ZMP",
+            "LZC,4,ON,S1,extra,," })
+    public void malformedFeedbackIsIgnored(String message) {
+        assertNull(assertDoesNotThrow(() -> parser.parse(message)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "LZC,04,ON,", "LZC,04,ON,  ", "LZC,04,ON,S2,", "LZC,04,ON,S2,S1",
+            "ZMP,01000000000000000000000000000000,", "ZMP,01000000000000000000000000000000, ",
+            "ZMP,01000000000000000000000000000000,S1,", "LMP,100010000000000,", "LMP,100010000000000,S1" })
+    public void blankOrExtraFieldsAreIgnored(String message) {
+        // A suffix damaged down to nothing would otherwise match system 1, and the LED map has no suffix at all
+        assertNull(parser.parse(message));
+    }
+
+    @Test
+    public void malformedFeedbackGivesNoFeedback() {
+        assertNull(parser.parse("LZC,abc,ON"));
+        assertNull(parser.parse("LZC,4,DIM"));
+        assertNull(parser.parse("LMP"));
     }
 
     @ParameterizedTest
