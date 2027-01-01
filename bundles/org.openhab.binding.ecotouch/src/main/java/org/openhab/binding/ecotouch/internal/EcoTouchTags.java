@@ -1208,6 +1208,7 @@ public enum EcoTouchTags {
             command = "disinfection_max_duration";
             tagName = "I507";
             type = Type.Word;
+            unit = HOUR;
             divisor = 1;
         }
     },
