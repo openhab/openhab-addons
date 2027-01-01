@@ -784,6 +784,9 @@ public class Clip2ThingHandler extends BaseThingHandler {
         updateServiceContributorsTask = scheduler.schedule(() -> {
             try {
                 updateServiceContributors();
+                if (thisResource.getType() == ResourceType.MOTION_AREA_CONFIGURATION) {
+                    updateResource(getResourceReference());
+                }
             } catch (ApiException | AssetNotLoadedException e) {
                 logger.debug("{} -> handleCommand() error {}", resourceId, e.getMessage(), e);
             } catch (InterruptedException e) {
