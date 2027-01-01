@@ -177,9 +177,9 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
     private void refreshElectricityPrices() {
         RetryStrategy retryPolicy;
         boolean pricesDownloaded = false;
+        Map<SpotPriceSubscription, Boolean> initialCacheFullState = new HashMap<>();
         try {
             // Track initial cache state for all spot price subscriptions to detect transitions
-            Map<SpotPriceSubscription, Boolean> initialCacheFullState = new HashMap<>();
             for (Entry<Subscription, Set<ElectricityPriceListener>> subscriptionListener : subscriptionToListeners
                     .entrySet()) {
                 if (subscriptionListener.getKey() instanceof SpotPriceSubscription spotPriceSubscription) {
@@ -195,30 +195,18 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
 
                 pricesDownloaded |= downloadPricesIfNotCached(subscription);
 
-                updateCurrentPrices(subscription);
-                publishPricesFromCache(subscription, listeners);
-            }
-
-            // Notify listeners for subscriptions whose cache transitioned to fully-cached state
-            for (Entry<SpotPriceSubscription, Boolean> entry : initialCacheFullState.entrySet()) {
-                SpotPriceSubscription spotPriceSubscription = entry.getKey();
-                boolean wasFullyCached = entry.getValue();
-                boolean isNowFullyCached = getSpotPriceSubscriptionDataCache(spotPriceSubscription)
-                        .arePricesFullyCached();
-
-                if (!wasFullyCached && isNowFullyCached) {
-                    Set<ElectricityPriceListener> listenersForSubscription = subscriptionToListeners
-                            .get(spotPriceSubscription);
-                    if (listenersForSubscription != null) {
-                        listenersForSubscription.forEach(ElectricityPriceListener::onDayAheadAvailable);
-                    }
+                if (!(subscription instanceof SpotPriceSubscription)) {
+                    updateCurrentPrices(subscription);
+                    publishPricesFromCache(subscription, listeners);
                 }
             }
 
+            publishSpotPricesAndNotify(initialCacheFullState);
             reschedulePriceUpdateJob();
 
             retryPolicy = determineRetryPolicy();
         } catch (DataServiceException e) {
+            publishSpotPricesAndNotify(initialCacheFullState);
             if (pricesDownloaded) {
                 // Successful requests break the sequence of communication failures, even if the data is unchanged.
                 this.retryPolicy = RetryPolicyFactory.initial();
@@ -240,6 +228,26 @@ public class ElectricityPriceProvider extends AbstractProvider<ElectricityPriceL
         }
 
         reschedulePriceRefreshJob(retryPolicy);
+    }
+
+    private void publishSpotPricesAndNotify(Map<SpotPriceSubscription, Boolean> initialCacheFullState) {
+        // Publish all spot subscriptions before events, including shared caches filled before a later request failed.
+        for (SpotPriceSubscription subscription : initialCacheFullState.keySet()) {
+            Set<ElectricityPriceListener> listeners = subscriptionToListeners.get(subscription);
+            if (listeners != null) {
+                updateCurrentPrices(subscription);
+                publishPricesFromCache(subscription, listeners);
+            }
+        }
+
+        for (Entry<SpotPriceSubscription, Boolean> entry : initialCacheFullState.entrySet()) {
+            SpotPriceSubscription subscription = entry.getKey();
+            Set<ElectricityPriceListener> listeners = subscriptionToListeners.get(subscription);
+            if (listeners != null && !entry.getValue()
+                    && getSpotPriceSubscriptionDataCache(subscription).arePricesFullyCached()) {
+                listeners.forEach(ElectricityPriceListener::onDayAheadAvailable);
+            }
+        }
     }
 
     private RetryStrategy determineRetryPolicy() {
