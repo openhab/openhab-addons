@@ -17,11 +17,17 @@ import static org.hamcrest.CoreMatchers.nullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.Mockito.*;
 
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -106,6 +112,28 @@ public class HomeAssistantChannelTransformationTests extends AbstractHomeAssista
     public void testIntegerDictLookup() {
         assertThat(transform("{{ {0:'off', 1:'low', 2:'medium', 3:'high'}[value] | default('') }}", 0, true),
                 is("off"));
+    }
+
+    @Test
+    public void testVariables() {
+        assertThat(transform("{{ text }},{{ number + 1 }},{{ decimal * 2 }},{{ missing is defined }}",
+                Map.of("text", "abc", "number", 1, "decimal", 1.5)), is("abc,2,3.0,False"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{{ object.getClass().getName() }}", "{{ object.toString() }}",
+            "{{ object.getClass().getClass().static.forName('java.lang.Runtime') }}",
+            "{% for method in object.getClass().getClass().getMethods() %}{{ method.getName() }}{% endfor %}",
+            "{{ list.getClass().getName() }}", "{{ map.getClass().getName() }}" })
+    public void testTemplatesCannotCallJavaMethods(String template) {
+        assertThat(transform(template,
+                Map.of("object", new BigDecimal("1.5"), "list", List.of("item"), "map", Map.of("key", "value"))),
+                is(nullValue()));
+    }
+
+    private @Nullable Object transform(String template, Map<String, @Nullable Object> variables) {
+        return new HomeAssistantChannelTransformation(PYTHON, component, PYTHON.newRawTemplate(template), true)
+                .transform("", variables);
     }
 
     protected @Nullable Object transform(String template, Object value) {
