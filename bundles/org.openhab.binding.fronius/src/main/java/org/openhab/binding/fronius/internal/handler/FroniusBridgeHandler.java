@@ -132,6 +132,13 @@ public class FroniusBridgeHandler extends BaseBridgeHandler {
         unregisterTlsTrustManager();
     }
 
+    /**
+     * Returns the bridge configuration with variables such as {@code ${ENV:NAME}} resolved.
+     */
+    FroniusBridgeConfiguration getBridgeConfiguration() {
+        return getConfigAs(FroniusBridgeConfiguration.class);
+    }
+
     FroniusHttpUtil getHttpUtil() {
         return httpUtil;
     }
