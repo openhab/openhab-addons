@@ -541,6 +541,26 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
 
     @Test
     @SuppressWarnings("null")
+    public void failedStartOfASceneReadsNothingBack() throws FreeAtHomeHttpCommunicationException {
+        ChannelUID scene = new ChannelUID(DEVICE_UID, "ch0000", "scene-control");
+        String sceneId = "FFFF48000004";
+        FreeAtHomeDeviceDescription description = new FreeAtHomeDeviceDescription(JsonParser.parseString("""
+                { "%s": { "displayName": "Morning", "channels": { "ch0000": { "functionID": "4800",
+                "displayName": "Morning", "inputs": {}, "outputs": { "odp0000": { "pairingID": 4 } } } } } }
+                """.formatted(sceneId)).getAsJsonObject(), sceneId);
+        when(bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID)).thenReturn(description);
+        when(bridgeHandler.setDatapoint(eq(sceneId), any(), any(), any())).thenThrow(UNANSWERED);
+        handler.initialize();
+        runSubmittedJob();
+
+        handler.handleCommand(scene, OnOffType.ON);
+
+        verify(bridgeHandler).setDatapoint(sceneId, "ch0000", "odp0000", "1");
+        assertEquals(0, retries.size(), "A scene has no value to read back");
+    }
+
+    @Test
+    @SuppressWarnings("null")
     public void failedCommandToAVirtualDeviceEndsTheWaitingRetry() throws FreeAtHomeHttpCommunicationException {
         readTheDeviceWithValue("0", "vdev:installer@example.org");
         when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED);

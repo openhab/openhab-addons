@@ -49,6 +49,7 @@ public class FreeAtHomeDatapointGroup {
     private DatapointGroupDirection datapointGroupDirection;
     private int pairingId;
     private boolean eventOutput;
+    private boolean sceneStart;
     private boolean virtualDevice;
     private boolean stopAndStepGroup;
 
@@ -95,6 +96,7 @@ public class FreeAtHomeDatapointGroup {
                 }
                 case INPUTOUTPUT:
                 case INPUT_AS_OUTPUT:
+                case OUTPUT_AS_INPUT:
                 case UNKNOWN:
                     break;
             }
@@ -119,6 +121,10 @@ public class FreeAtHomeDatapointGroup {
 
     void addEventOutputToGroup(int pairingId, String channelId, JsonObject channel) {
         eventOutput = addDatapointToGroup(DatapointDirection.OUTPUT, pairingId, channelId, channel);
+    }
+
+    void addSceneStartToGroup(int pairingId, String channelId, JsonObject channel) {
+        sceneStart = addDatapointToGroup(DatapointDirection.OUTPUT_AS_INPUT, pairingId, channelId, channel);
     }
 
     boolean addMaskedOutputToGroup(int neededPairingId, int mask, String channelId, JsonObject jsonObjectOfChannel) {
@@ -209,6 +215,10 @@ public class FreeAtHomeDatapointGroup {
         return datapointGroupDirection;
     }
 
+    public boolean isSceneStart() {
+        return sceneStart;
+    }
+
     public boolean isDecimal() throws FreeAtHomeGeneralException {
         return PidTranslationUtils.PID_VALUETYPE_DECIMAL
                 .equals(PidTranslationUtils.getValueTypeForPairingId(String.format("0x%04X", pairingId)));
@@ -241,6 +251,10 @@ public class FreeAtHomeDatapointGroup {
     }
 
     public String getDescription() throws FreeAtHomeGeneralException {
+        if (sceneStart) {
+            return "pid-scene-start-text";
+        }
+
         return PidTranslationUtils.getDescriptionTextForPairingId(String.format("0x%04X", pairingId));
     }
 
@@ -274,6 +288,10 @@ public class FreeAtHomeDatapointGroup {
         ValueStateConverter maskedConverter = maskedOutputConverter;
         if (maskedConverter != null) {
             return maskedConverter;
+        }
+
+        if (sceneStart) {
+            return new BooleanValueStateConverter();
         }
 
         ValueStateConverter valueStateConverter = new BooleanValueStateConverter();
