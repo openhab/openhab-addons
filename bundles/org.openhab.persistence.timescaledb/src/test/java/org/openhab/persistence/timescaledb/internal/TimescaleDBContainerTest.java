@@ -19,6 +19,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.Collections;
 import java.util.List;
@@ -26,8 +27,11 @@ import java.util.Map;
 import java.util.concurrent.ScheduledFuture;
 import java.util.stream.StreamSupport;
 
+import javax.measure.quantity.Temperature;
+
 import org.eclipse.jdt.annotation.DefaultLocation;
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.MethodOrderer;
@@ -35,7 +39,10 @@ import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
+import org.openhab.core.i18n.TimeZoneProvider;
+import org.openhab.core.i18n.UnitProvider;
 import org.openhab.core.items.GroupItem;
+import org.openhab.core.items.Item;
 import org.openhab.core.items.ItemRegistry;
 import org.openhab.core.items.Metadata;
 import org.openhab.core.items.MetadataKey;
@@ -64,10 +71,17 @@ import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.RawType;
 import org.openhab.core.library.types.StringListType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.types.UpDownType;
+import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.persistence.FilterCriteria;
 import org.openhab.core.persistence.FilterCriteria.Ordering;
 import org.openhab.core.persistence.HistoricItem;
+import org.openhab.core.persistence.PersistenceManager;
+import org.openhab.core.persistence.PersistenceServiceRegistry;
+import org.openhab.core.persistence.extensions.PersistenceExtensions;
+import org.openhab.core.persistence.registry.PersistenceServiceConfigurationRegistry;
 import org.openhab.core.types.State;
+import org.openhab.core.types.TimeSeries;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -788,8 +802,212 @@ class TimescaleDBContainerTest {
     }
 
     // ------------------------------------------------------------------
+    // Timestamped stores via core persistence API (state conversion contract)
+    // ------------------------------------------------------------------
+
+    @Test
+    @Order(90)
+    void timestampedDimmerOnIsStoredAsHundredPercent() throws Exception {
+        DimmerItem item = new DimmerItem("TsDimmer");
+        TimescaleDBPersistenceService service = activateService();
+        try {
+            persistTimestamped(service, item, ZonedDateTime.now(), OnOffType.ON);
+
+            StoredRow row = latestRow("TsDimmer");
+            assertEquals(100.0, row.value(), 1e-6, "Dimmer ON must be stored as 100%");
+            assertNull(row.string());
+            assertNull(row.unit());
+        } finally {
+            service.deactivate();
+        }
+    }
+
+    @Test
+    @Order(91)
+    void timestampedColorOnAndPercentAreStoredAsHsb() throws Exception {
+        ColorItem colorOn = new ColorItem("TsColorOn");
+        ColorItem colorPercent = new ColorItem("TsColorPercent");
+        TimescaleDBPersistenceService service = activateService();
+        try {
+            persistTimestamped(service, colorOn, ZonedDateTime.now(), OnOffType.ON);
+            persistTimestamped(service, colorPercent, ZonedDateTime.now(), new PercentType(50));
+
+            assertEquals("0,0,100", latestRow("TsColorOn").string(), "Color ON must be stored as HSB 0,0,100");
+            assertEquals("0,0,50", latestRow("TsColorPercent").string(),
+                    "Color PercentType must be stored as HSB 0,0,<percent>");
+        } finally {
+            service.deactivate();
+        }
+    }
+
+    @Test
+    @Order(92)
+    void timestampedRollershutterDownIsStoredAsHundredPercent() throws Exception {
+        RollershutterItem item = new RollershutterItem("TsRoller");
+        TimescaleDBPersistenceService service = activateService();
+        try {
+            persistTimestamped(service, item, ZonedDateTime.now(), UpDownType.DOWN);
+
+            StoredRow row = latestRow("TsRoller");
+            assertEquals(100.0, row.value(), 1e-6, "Rollershutter DOWN must be stored as 100%");
+            assertNull(row.string());
+            assertNull(row.unit());
+        } finally {
+            service.deactivate();
+        }
+    }
+
+    @Test
+    @Order(93)
+    void timestampedQuantityIsConvertedToItemUnit() throws Exception {
+        UnitProvider unitProvider = mock(UnitProvider.class);
+        when(unitProvider.getUnit(Temperature.class)).thenReturn(SIUnits.CELSIUS);
+        NumberItem item = new NumberItem("Number:Temperature", "TsTemperature", unitProvider);
+        TimescaleDBPersistenceService service = activateService();
+        try {
+            persistTimestamped(service, item, ZonedDateTime.now(), new QuantityType<>("68 °F"));
+
+            StoredRow row = latestRow("TsTemperature");
+            assertEquals(20.0, row.value(), 1e-6, "68 °F must be converted to 20 °C");
+            assertEquals("°C", row.unit(), "Stored unit must be the item unit");
+            assertNull(row.string());
+        } finally {
+            service.deactivate();
+        }
+    }
+
+    @Test
+    @Order(94)
+    void timestampedStatesRejectedByItemAreNotStored() throws Exception {
+        DimmerItem dimmer = new DimmerItem("TsRejectedDimmer");
+        UnitProvider unitProvider = mock(UnitProvider.class);
+        when(unitProvider.getUnit(Temperature.class)).thenReturn(SIUnits.CELSIUS);
+        NumberItem temperature = new NumberItem("Number:Temperature", "TsRejectedTemperature", unitProvider);
+        TimescaleDBPersistenceService service = activateService();
+        try {
+            persistTimestamped(service, dimmer, ZonedDateTime.now(), new StringType("not a dimmer state"));
+            persistTimestamped(service, temperature, ZonedDateTime.now(), new QuantityType<>("5 m"));
+
+            assertEquals(0, countTableRows("item_meta"), "Rejected states must not create item_meta rows");
+            assertEquals(0, countTableRows("items"), "Rejected states must not create items rows");
+        } finally {
+            service.deactivate();
+        }
+    }
+
+    @Test
+    @Order(95)
+    void timeSeriesSkipsOnlyRejectedEntries() throws Exception {
+        DimmerItem item = new DimmerItem("TsSeriesDimmer");
+        ZonedDateTime base = ZonedDateTime.now().minusHours(1);
+        TimescaleDBPersistenceService service = activateService();
+        try {
+            service.store(item, base, new PercentType(25), null);
+
+            TimeSeries series = new TimeSeries(TimeSeries.Policy.ADD);
+            series.add(base.plusMinutes(10).toInstant(), OnOffType.ON);
+            series.add(base.plusMinutes(20).toInstant(), new StringType("rejected"));
+
+            initPersistenceExtensions(service);
+            PersistenceExtensions.persist(item, series, "timescaledb");
+
+            assertEquals(2, countItemRows("TsSeriesDimmer"), "Existing row plus accepted series entry expected");
+            assertEquals(100.0, latestRow("TsSeriesDimmer").value(), 1e-6,
+                    "Accepted ON entry must be converted to 100%");
+        } finally {
+            service.deactivate();
+        }
+    }
+
+    @Test
+    @Order(96)
+    void replaceSeriesWithOnlyRejectedEntriesKeepsExistingRows() throws Exception {
+        DimmerItem item = new DimmerItem("TsReplaceDimmer");
+        ZonedDateTime base = ZonedDateTime.now().minusHours(1);
+        TimescaleDBPersistenceService service = activateService();
+        try {
+            service.store(item, base.plusMinutes(10), new PercentType(25), null);
+
+            TimeSeries series = new TimeSeries(TimeSeries.Policy.REPLACE);
+            series.add(base.toInstant(), new StringType("rejected-start"));
+            series.add(base.plusMinutes(20).toInstant(), new StringType("rejected-end"));
+
+            initPersistenceExtensions(service);
+            PersistenceExtensions.persist(item, series, "timescaledb");
+
+            assertEquals(1, countItemRows("TsReplaceDimmer"),
+                    "REPLACE series with only rejected entries must not remove existing rows");
+            assertEquals(25.0, latestRow("TsReplaceDimmer").value(), 1e-6);
+        } finally {
+            service.deactivate();
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Helpers
     // ------------------------------------------------------------------
+
+    private TimescaleDBPersistenceService activateService() throws Exception {
+        MetadataRegistry mr = mock(MetadataRegistry.class);
+        when(mr.getAll()).thenReturn(Collections.emptyList());
+        TimescaleDBPersistenceService service = new TimescaleDBPersistenceService(mock(ItemRegistry.class), mr,
+                new TimescaleDBMetadataService(mr));
+        service.activate(Map.of("url", DB.getJdbcUrl(), "user", DB.getUsername(), "password", DB.getPassword()));
+        return service;
+    }
+
+    private void initPersistenceExtensions(TimescaleDBPersistenceService service) {
+        PersistenceServiceRegistry registry = mock(PersistenceServiceRegistry.class);
+        when(registry.get("timescaledb")).thenReturn(service);
+        PersistenceServiceConfigurationRegistry configRegistry = mock(PersistenceServiceConfigurationRegistry.class);
+        TimeZoneProvider timeZoneProvider = mock(TimeZoneProvider.class);
+        when(timeZoneProvider.getTimeZone()).thenReturn(ZoneId.of("UTC"));
+        new PersistenceExtensions(mock(PersistenceManager.class), registry, configRegistry, timeZoneProvider);
+    }
+
+    private void persistTimestamped(TimescaleDBPersistenceService service, Item item, ZonedDateTime timestamp,
+            State state) {
+        initPersistenceExtensions(service);
+        PersistenceExtensions.persist(item, timestamp, state, "timescaledb");
+    }
+
+    private record StoredRow(@Nullable Double value, @Nullable String string, @Nullable String unit) {
+    }
+
+    private StoredRow latestRow(String itemName) throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement(
+                        "SELECT i.value, i.string, i.unit FROM items i JOIN item_meta m ON m.id = i.item_id "
+                                + "WHERE m.name = ? ORDER BY i.time DESC LIMIT 1")) {
+            ps.setString(1, itemName);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next(), "Expected a stored row for item " + itemName);
+                Object value = rs.getObject(1);
+                return new StoredRow(value == null ? null : rs.getDouble(1), rs.getString(2), rs.getString(3));
+            }
+        }
+    }
+
+    private int countItemRows(String itemName) throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement(
+                        "SELECT COUNT(*) FROM items i JOIN item_meta m ON m.id = i.item_id WHERE m.name = ?")) {
+            ps.setString(1, itemName);
+            try (ResultSet rs = ps.executeQuery()) {
+                assertTrue(rs.next());
+                return rs.getInt(1);
+            }
+        }
+    }
+
+    private int countTableRows(String tableName) throws SQLException {
+        try (Connection conn = dataSource.getConnection();
+                PreparedStatement ps = conn.prepareStatement("SELECT COUNT(*) FROM " + tableName);
+                ResultSet rs = ps.executeQuery()) {
+            assertTrue(rs.next());
+            return rs.getInt(1);
+        }
+    }
 
     // ------------------------------------------------------------------
     // item_meta.value + metadata JSONB (integration)
