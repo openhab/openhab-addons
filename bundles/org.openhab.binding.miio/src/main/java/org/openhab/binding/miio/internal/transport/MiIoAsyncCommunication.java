@@ -74,12 +74,14 @@ public class MiIoAsyncCommunication {
     private int timeDelta;
     private int timeStamp;
     private @Nullable MessageSenderThread senderThread;
-    private boolean connected;
+    private volatile boolean connected;
     private ThingStatusDetail status = ThingStatusDetail.NONE;
     private int errorCounter;
     private int timeout;
     private boolean needPing = true;
     private volatile boolean online;
+    /** Guards {@link #online} together with the delivery of the status to the listeners. */
+    private final Object statusLock = new Object();
     private static final int MAX_ERRORS = 3;
     private static final int MAX_ID = 15000;
     private final CloudConnector cloudConnector;
@@ -409,33 +411,41 @@ public class MiIoAsyncCommunication {
     }
 
     private void setOnline() {
-        if (!online) {
-            errorCounter = 0;
-            status = ThingStatusDetail.NONE;
-            updateStatus(ThingStatus.ONLINE);
+        synchronized (statusLock) {
+            if (!online) {
+                errorCounter = 0;
+                status = ThingStatusDetail.NONE;
+                updateStatus(ThingStatus.ONLINE);
+            }
         }
     }
 
     private void updateStatus(ThingStatus status) {
-        online = ThingStatus.ONLINE.equals(status);
-        for (MiIoMessageListener listener : listeners) {
-            logger.trace("inform listener {}, status {}", listener, status);
-            try {
-                listener.onStatusUpdated(status);
-            } catch (Exception e) {
-                logger.debug("Could not inform listener {}: {}", listener, e.getMessage(), e);
+        // flag and notification must change atomically, otherwise concurrent updates can leave the flag out of sync
+        // with the status last delivered to the listeners, which would stop setOnline() from ever recovering
+        synchronized (statusLock) {
+            online = ThingStatus.ONLINE.equals(status);
+            for (MiIoMessageListener listener : listeners) {
+                logger.trace("inform listener {}, status {}", listener, status);
+                try {
+                    listener.onStatusUpdated(status);
+                } catch (Exception e) {
+                    logger.debug("Could not inform listener {}: {}", listener, e.getMessage(), e);
+                }
             }
         }
     }
 
     private void updateStatus(ThingStatusDetail statusDetail) {
-        online = false;
-        for (MiIoMessageListener listener : listeners) {
-            logger.trace("inform listener {}, status detail {}", listener, statusDetail);
-            try {
-                listener.onStatusUpdated(statusDetail);
-            } catch (Exception e) {
-                logger.debug("Could not inform listener {}: {}", listener, e.getMessage(), e);
+        synchronized (statusLock) {
+            online = false;
+            for (MiIoMessageListener listener : listeners) {
+                logger.trace("inform listener {}, status detail {}", listener, statusDetail);
+                try {
+                    listener.onStatusUpdated(statusDetail);
+                } catch (Exception e) {
+                    logger.debug("Could not inform listener {}: {}", listener, e.getMessage(), e);
+                }
             }
         }
     }
