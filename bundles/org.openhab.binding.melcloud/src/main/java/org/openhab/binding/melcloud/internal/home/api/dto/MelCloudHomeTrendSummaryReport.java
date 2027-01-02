@@ -19,6 +19,8 @@ import java.util.Optional;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
+import com.google.gson.annotations.SerializedName;
+
 /**
  * One report in the {@code GET /report/v1/trendsummary} response. The mobile BFF wraps the response
  * in a top-level JSON array of these, so {@code MelCloudHomeApiClient} deserializes
@@ -33,6 +35,7 @@ public class MelCloudHomeTrendSummaryReport {
 
     private static final String OUTDOOR_TEMPERATURE_LABEL_MARKER = "OUTDOOR_TEMPERATURE";
 
+    @SerializedName(value = "datasets", alternate = "Datasets")
     public List<MelCloudHomeTrendDataset> datasets = List.of();
 
     /**

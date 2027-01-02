@@ -14,6 +14,8 @@ package org.openhab.binding.melcloud.internal.home.api.dto;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
+import com.google.gson.annotations.SerializedName;
+
 /**
  * One {@code {x, y}} data point in a {@code report/v1/trendsummary} dataset (see
  * {@link MelCloudHomeTrendSummaryReport}). {@code x} is an ISO-8601-like timestamp, {@code y} the measured value.
@@ -23,6 +25,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class MelCloudHomeTrendDataPoint {
 
+    @SerializedName(value = "x", alternate = "X")
     public String x = "";
+    @SerializedName(value = "y", alternate = "Y")
     public double y;
 }

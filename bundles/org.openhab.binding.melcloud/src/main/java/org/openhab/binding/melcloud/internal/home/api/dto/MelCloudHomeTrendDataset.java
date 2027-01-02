@@ -16,6 +16,8 @@ import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 
+import com.google.gson.annotations.SerializedName;
+
 /**
  * One dataset in a {@code report/v1/trendsummary} report (see {@link MelCloudHomeTrendSummaryReport}).
  * {@code label} is a translation-key-like string; the outdoor temperature series contains {@code OUTDOOR_TEMPERATURE}.
@@ -25,6 +27,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 @NonNullByDefault
 public class MelCloudHomeTrendDataset {
 
+    @SerializedName(value = "label", alternate = "Label")
     public String label = "";
+    @SerializedName(value = "data", alternate = "Data")
     public List<MelCloudHomeTrendDataPoint> data = List.of();
 }
