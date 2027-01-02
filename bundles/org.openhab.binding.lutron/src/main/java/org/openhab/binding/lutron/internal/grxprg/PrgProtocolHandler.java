@@ -19,8 +19,8 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,6 +45,13 @@ import org.slf4j.LoggerFactory;
  *
  */
 class PrgProtocolHandler {
+    /**
+     * The most responses kept while logging in. The control units refresh as soon as the bridge is online, which is up
+     * to
+     * six responses for each of the eight units, so this is only reached if something is wrong.
+     */
+    static final int MAX_LOGIN_RESPONSES = 200;
+
     private Logger logger = LoggerFactory.getLogger(PrgProtocolHandler.class);
 
     /**
@@ -321,7 +328,16 @@ class PrgProtocolHandler {
         }
         final NoDispatchingCallback callback = new NoDispatchingCallback();
         session.setCallback(callback);
+        try {
+            return login(username, callback);
+        } finally {
+            // If the login failed, nothing takes what still arrives, and the next one must not find this callback
+            callback.stopCaching();
+            session.replaceCallback(callback, null);
+        }
+    }
 
+    private String login(String username, NoDispatchingCallback callback) throws Exception {
         String response = callback.getResponse();
         if ("login".equals(response)) {
             session.sendCommand(username);
@@ -338,7 +354,7 @@ class PrgProtocolHandler {
         }
 
         if (RSP_CONNECTION_ESTABLISHED.equals(response)) {
-            postLogin();
+            postLogin(callback);
             return null;
         } else {
             return "login failed";
@@ -348,12 +364,30 @@ class PrgProtocolHandler {
     /**
      * Post successful login stuff - mark us online and refresh from the switch
      *
-     * @throws IOException
+     * @param loginCallback the callback used during the login, which may still hold unprocessed responses
+     * @throws Exception if the connection failed before normal processing started
      */
-    private void postLogin() throws IOException {
+    private void postLogin(NoDispatchingCallback loginCallback) throws Exception {
+        final NormalResponseCallback normalCallback = new NormalResponseCallback();
+
+        // The connection may already have ended again, so process what has arrived before reporting that we are online
+        if (!loginCallback.processCached(normalCallback)) {
+            return;
+        }
+        // The session may not have handed over the end of the connection yet
+        session.checkConnection();
+        if (!session.isCurrentCallback(loginCallback)) {
+            return; // disconnected by the bridge, which has set the status if needed
+        }
+
         logger.info("PRG interface now connected");
-        session.setCallback(new NormalResponseCallback());
         phCallback.statusChanged(ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
+
+        // The login callback stays in place until now, so that a connection lost in the meantime is reported after
+        // ONLINE and not before it. The session may already have picked it for the next response, so it passes on
+        // whatever still reaches it after that.
+        loginCallback.forwardTo(normalCallback);
+        session.replaceCallback(loginCallback, normalCallback);
     }
 
     /**
@@ -1260,17 +1294,28 @@ class PrgProtocolHandler {
 
     /**
      * Special callback used during the login process to not dispatch the responses to this class but rather give them
-     * back at each call to {@link NoDispatchingCallback#getResponse()}
+     * back at each call to {@link NoDispatchingCallback#getResponse()}. Package-private only for unit tests.
      *
      * @author Tim Roberts
      *
      */
-    private class NoDispatchingCallback implements SocketSessionCallback {
+    class NoDispatchingCallback implements SocketSessionCallback {
 
         /**
-         * Cache of responses that have occurred
+         * Cache of responses that have occurred. Bounded by {@link #cache(Object)}, which must never block the
+         * dispatcher.
          */
-        private BlockingQueue<Object> responses = new ArrayBlockingQueue<>(5);
+        private final BlockingQueue<Object> responses = new LinkedBlockingQueue<>(MAX_LOGIN_RESPONSES);
+
+        /**
+         * The callback that takes over after the login. Null until every cached response was handed to it.
+         */
+        private SocketSessionCallback next;
+
+        /**
+         * Whether responses are still wanted. False once the login has ended.
+         */
+        private boolean caching = true;
 
         /**
          * Will return the next response from {@link #responses}. If the response is an exception, that exception will
@@ -1292,19 +1337,101 @@ class PrgProtocolHandler {
             }
         }
 
+        /**
+         * Hands the responses that the login did not consume to the given callback. Stops when a response made the
+         * bridge disconnect: the ones after it are outdated, and the reason for the disconnect must stay visible.
+         *
+         * @param callback the callback that processes the responses
+         * @return whether the session is still connected
+         * @throws Exception the exception that ended the connection, if there was one
+         */
+        boolean processCached(SocketSessionCallback callback) throws Exception {
+            while (session.isCurrentCallback(this)) {
+                final Object response = nextCached();
+                if (response == null) {
+                    return true;
+                }
+                process(response, callback);
+            }
+            return false;
+        }
+
+        /**
+         * As {@link #processCached(SocketSessionCallback)}, but the given callback also gets any later responses as
+         * they arrive.
+         *
+         * @param callback the callback that takes over
+         * @throws Exception the exception that ended the connection, if there was one
+         */
+        void forwardTo(SocketSessionCallback callback) throws Exception {
+            while (session.isCurrentCallback(this)) {
+                final Object response;
+                synchronized (this) {
+                    response = nextCached();
+                    if (response == null) {
+                        next = callback;
+                        return;
+                    }
+                }
+                process(response, callback);
+            }
+        }
+
+        private void process(Object response, SocketSessionCallback callback) throws Exception {
+            if (response instanceof Exception exception) {
+                throw exception;
+            }
+            try {
+                callback.responseReceived((String) response);
+            } catch (RuntimeException e) {
+                // As in the session's dispatcher, a response that can't be processed doesn't affect the others
+                logger.warn("Exception occurred processing the response '{}': ", response, e);
+            }
+        }
+
+        private synchronized Object nextCached() {
+            return responses.poll();
+        }
+
+        /**
+         * Caches the response unless another callback has taken over or the login has ended. More responses than any
+         * login produces fail it, so that it is retried instead of continuing with a part of them missing.
+         *
+         * @return the callback that has taken over, or null if there is none
+         */
+        private synchronized SocketSessionCallback cache(Object response) {
+            if (next == null && caching && !responses.offer(response)) {
+                stopCaching();
+                responses.add(new IOException("Too many responses during the login"));
+            }
+            return next;
+        }
+
+        /**
+         * Drops the cached responses and any later ones, unless another callback has taken over.
+         */
+        synchronized void stopCaching() {
+            caching = false;
+            responses.clear();
+        }
+
+        int cachedResponses() {
+            return responses.size();
+        }
+
         @Override
         public void responseReceived(String response) {
-            try {
-                responses.put(response);
-            } catch (InterruptedException e) {
+            final SocketSessionCallback callback = cache(response);
+            if (callback != null) {
+                callback.responseReceived(response);
             }
         }
 
         @Override
         public void responseException(Exception e) {
-            try {
-                responses.put(e);
-            } catch (InterruptedException e1) {
+            final SocketSessionCallback callback = cache(e);
+            if (callback != null) {
+                callback.responseException(e);
             }
         }
     }
