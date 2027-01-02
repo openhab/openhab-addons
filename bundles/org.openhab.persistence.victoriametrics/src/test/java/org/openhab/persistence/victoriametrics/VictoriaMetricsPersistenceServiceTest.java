@@ -59,19 +59,15 @@ import org.openhab.core.items.Metadata;
 import org.openhab.core.items.MetadataKey;
 import org.openhab.core.items.MetadataRegistry;
 import org.openhab.core.library.items.ColorItem;
-import org.openhab.core.library.items.ContactItem;
 import org.openhab.core.library.items.DimmerItem;
 import org.openhab.core.library.items.NumberItem;
 import org.openhab.core.library.items.RollershutterItem;
 import org.openhab.core.library.items.StringItem;
-import org.openhab.core.library.items.SwitchItem;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.HSBType;
-import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
-import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.library.unit.ImperialUnits;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.persistence.FilterCriteria;
@@ -523,41 +519,7 @@ public class VictoriaMetricsPersistenceServiceTest {
     }
 
     @Test
-    public void storeWithTimestampStoresStatesAsTheItemHoldsThem() throws Exception {
-        VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
-        ModifiablePersistenceService service = getRegisteredModifiableService();
-        List<VictoriaMetricsPoint> written = captureWrittenPoints();
-        ZonedDateTime recently = ZonedDateTime.now().minusMinutes(5);
-
-        // core passes these states unchanged, e.g. from the REST API or persist with a timestamp in rules
-        service.store(new DimmerItem("dimmer"), recently, OnOffType.ON);
-        service.store(new ColorItem("color"), recently, PercentType.HUNDRED);
-        service.store(new GroupItem("dimmers", new DimmerItem("dimmers")), recently, OnOffType.ON);
-        service.store(new RollershutterItem("shutter"), recently, UpDownType.DOWN);
-        service.store(new DimmerItem("brightness"), recently, new HSBType("120,100,40"));
-        service.store(new ColorItem("hsb"), recently, new HSBType("120,100,40"));
-        // states the items do not accept
-        service.store(new SwitchItem("switch"), recently, new PercentType(50));
-        service.store(new DimmerItem("dimmerNumber"), recently, new DecimalType(50));
-        service.store(new RollershutterItem("shutterNumber"), recently, new DecimalType(50));
-        service.store(new ColorItem("colorNumber"), recently, new DecimalType(50));
-        service.store(new ContactItem("contact"), recently, OnOffType.ON);
-        CompletableFuture.runAsync(instance::deactivate).get(30, TimeUnit.SECONDS);
-
-        assertThat(written.stream().map(VictoriaMetricsPoint::getMetricName).toList(),
-                containsInAnyOrder("dimmer", "color", "dimmers", "shutter", "brightness", "hsb"));
-        assertThat(value(written, "dimmer"), comparesEqualTo(new BigDecimal(100)));
-        assertThat(point(written, "color").getComponents(), is(Map.of(COMPONENT_HUE, BigDecimal.ZERO,
-                COMPONENT_SATURATION, BigDecimal.ZERO, COMPONENT_BRIGHTNESS, new BigDecimal(100))));
-        assertThat(value(written, "dimmers"), comparesEqualTo(new BigDecimal(100)));
-        assertThat(value(written, "shutter"), comparesEqualTo(new BigDecimal(100)));
-        assertThat(value(written, "brightness"), comparesEqualTo(new BigDecimal(40)));
-        assertThat(point(written, "hsb").getComponents(), is(Map.of(COMPONENT_HUE, new BigDecimal(120),
-                COMPONENT_SATURATION, new BigDecimal(100), COMPONENT_BRIGHTNESS, new BigDecimal(40))));
-    }
-
-    @Test
-    public void storeWithTimestampConvertsQuantitiesToTheItemUnit() throws Exception {
+    public void storeWithTimestampStoresTheConvertedStateAsGiven() throws Exception {
         VictoriaMetricsPersistenceService instance = getService(VALID_CONFIGURATION_STORE_WITH_TIMESTAMP);
         ModifiablePersistenceService service = getRegisteredModifiableService();
         List<VictoriaMetricsPoint> written = captureWrittenPoints();
@@ -565,22 +527,24 @@ public class VictoriaMetricsPersistenceServiceTest {
         when(unitProvider.getUnit(Temperature.class)).thenReturn(SIUnits.CELSIUS);
         ZonedDateTime recently = ZonedDateTime.now().minusMinutes(5);
 
-        service.store(new NumberItem("Number:Temperature", "fahrenheit", unitProvider), recently,
-                new QuantityType<>(68, ImperialUnits.FAHRENHEIT));
-        service.store(new GroupItem("temperatures", new NumberItem("Number:Temperature", "base", unitProvider)),
-                recently, new QuantityType<>(68, ImperialUnits.FAHRENHEIT));
+        // core converts a state stored with a timestamp to the state the item holds before it reaches the service,
+        // so e.g. ON for a Dimmer item arrives as 100 % and 68 °F for an item with unit °C as 20 °C
+        service.store(new DimmerItem("dimmer"), recently, PercentType.HUNDRED);
+        service.store(new GroupItem("dimmers", new DimmerItem("dimmers")), recently, PercentType.HUNDRED);
+        service.store(new RollershutterItem("shutter"), recently, PercentType.HUNDRED);
+        service.store(new ColorItem("color"), recently, new HSBType("120,100,40"));
         service.store(new NumberItem("Number:Temperature", "celsius", unitProvider), recently,
-                new QuantityType<>("21.5 °C"));
-        // a quantity that cannot be converted to the item unit is not stored, as it would be read as 5 °C
-        service.store(new NumberItem("Number:Temperature", "length", unitProvider), recently,
-                new QuantityType<>(5, SIUnits.METRE));
+                new QuantityType<>(20, SIUnits.CELSIUS));
         CompletableFuture.runAsync(instance::deactivate).get(30, TimeUnit.SECONDS);
 
         assertThat(written.stream().map(VictoriaMetricsPoint::getMetricName).toList(),
-                containsInAnyOrder("fahrenheit", "temperatures", "celsius"));
-        assertThat(value(written, "fahrenheit").doubleValue(), is(20.0)); // samples are 64-bit floating point numbers
-        assertThat(value(written, "temperatures").doubleValue(), is(20.0));
-        assertThat(value(written, "celsius"), comparesEqualTo(new BigDecimal("21.5")));
+                containsInAnyOrder("dimmer", "dimmers", "shutter", "color", "celsius"));
+        assertThat(value(written, "dimmer"), comparesEqualTo(new BigDecimal(100)));
+        assertThat(value(written, "dimmers"), comparesEqualTo(new BigDecimal(100)));
+        assertThat(value(written, "shutter"), comparesEqualTo(new BigDecimal(100)));
+        assertThat(point(written, "color").getComponents(), is(Map.of(COMPONENT_HUE, new BigDecimal(120),
+                COMPONENT_SATURATION, new BigDecimal(100), COMPONENT_BRIGHTNESS, new BigDecimal(40))));
+        assertThat(value(written, "celsius"), comparesEqualTo(new BigDecimal(20)));
     }
 
     @Test

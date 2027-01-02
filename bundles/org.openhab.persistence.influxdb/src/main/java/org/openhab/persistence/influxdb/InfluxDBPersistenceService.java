@@ -17,8 +17,6 @@ import static org.openhab.persistence.influxdb.internal.InfluxDBConstants.*;
 import java.time.Instant;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -36,9 +34,7 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.config.core.ConfigurableService;
 import org.openhab.core.items.Item;
-import org.openhab.core.items.ItemFactory;
 import org.openhab.core.items.ItemRegistry;
-import org.openhab.core.items.ItemUtil;
 import org.openhab.core.persistence.FilterCriteria;
 import org.openhab.core.persistence.HistoricItem;
 import org.openhab.core.persistence.ModifiablePersistenceService;
@@ -65,8 +61,6 @@ import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
-import org.osgi.service.component.annotations.ReferenceCardinality;
-import org.osgi.service.component.annotations.ReferencePolicy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -117,10 +111,6 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
     // storage
     private final @Nullable ScheduledFuture<?> storeJob;
     private final BlockingQueue<InfluxPoint> pointsQueue = new LinkedBlockingQueue<>();
-
-    // conversion
-    private final Set<ItemFactory> itemFactories = new HashSet<>();
-    private Map<String, Class<? extends State>> desiredClasses = new HashMap<>();
 
     @Activate
     public InfluxDBPersistenceService(final @Reference ItemRegistry itemRegistry,
@@ -354,9 +344,8 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
                 measurementName = measurementName.replace('_', '.');
             }
 
-            State storeState = Objects
-                    .requireNonNullElse(state.as(desiredClasses.get(ItemUtil.getMainItemType(itemType))), state);
-            Object value = InfluxDBStateConvertUtils.stateToObject(storeState);
+            // core converts the state to the state the item holds before it reaches this service
+            Object value = InfluxDBStateConvertUtils.stateToObject(state);
 
             InfluxPoint.Builder pointBuilder = InfluxPoint.newBuilder(measurementName).withTime(timeStamp)
                     .withValue(value).withTag(TAG_ITEM_NAME, alias);
@@ -380,32 +369,5 @@ public class InfluxDBPersistenceService implements ModifiablePersistenceService 
 
             return pointBuilder.build();
         });
-    }
-
-    @Reference(cardinality = ReferenceCardinality.AT_LEAST_ONE, policy = ReferencePolicy.DYNAMIC)
-    public void setItemFactory(ItemFactory itemFactory) {
-        itemFactories.add(itemFactory);
-        calculateItemTypeClasses();
-    }
-
-    public void unsetItemFactory(ItemFactory itemFactory) {
-        itemFactories.remove(itemFactory);
-        calculateItemTypeClasses();
-    }
-
-    private synchronized void calculateItemTypeClasses() {
-        Map<String, Class<? extends State>> desiredClasses = new HashMap<>();
-        itemFactories.forEach(factory -> {
-            for (String itemType : factory.getSupportedItemTypes()) {
-                Item item = factory.createItem(itemType, "influxItem");
-                if (item != null) {
-                    item.getAcceptedCommandTypes().stream()
-                            .filter(commandType -> commandType.isAssignableFrom(State.class)).findFirst()
-                            .map(commandType -> (Class<? extends State>) commandType.asSubclass(State.class))
-                            .ifPresent(desiredClass -> desiredClasses.put(itemType, desiredClass));
-                }
-            }
-        });
-        this.desiredClasses = desiredClasses;
     }
 }
