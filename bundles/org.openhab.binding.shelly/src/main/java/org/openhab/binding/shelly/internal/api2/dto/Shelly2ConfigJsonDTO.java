@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2ConfigJsonDTO.Shelly2DevConfigBle.Shelly2DevConfigBleObserver;
 import org.openhab.binding.shelly.internal.api2.dto.Shelly2ConfigJsonDTO.Shelly2DevConfigBle.Shelly2DevConfigBleRpc;
+import org.openhab.binding.shelly.internal.api2.dto.ShellyCameraJsonDTO.Shelly2CameraConfig;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyCoverJsonDTO.Shelly2DevConfigCover;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLightJsonDTO.Shelly2GetConfigLight;
 import org.openhab.binding.shelly.internal.api2.dto.ShellyLoraJsonDTO.Shelly2DeviceConfigLora;
@@ -336,6 +337,9 @@ public class Shelly2ConfigJsonDTO {
             public @Nullable Shelly2DeviceConfigLora lora100;
 
             public @Nullable Shelly2DevConfigPresence presence;
+
+            @SerializedName("camera:0")
+            public @Nullable Shelly2CameraConfig camera0;
         }
 
         public class Shelly2DeviceConfigSta {

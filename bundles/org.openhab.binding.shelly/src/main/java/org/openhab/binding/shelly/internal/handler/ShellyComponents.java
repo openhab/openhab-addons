@@ -61,6 +61,7 @@ import org.openhab.binding.shelly.internal.handler.LightModelAccessor.LightModel
 import org.openhab.binding.shelly.internal.handler.ShellyLightModel.Mode;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentBattery;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentMedia;
+import org.openhab.binding.shelly.internal.handler.component.ShellyComponentStorage;
 import org.openhab.binding.shelly.internal.handler.component.ShellyComponentThermostat;
 import org.openhab.binding.shelly.internal.provider.ShellyChannelDefinitions;
 import org.openhab.core.library.types.OnOffType;
@@ -143,6 +144,7 @@ public class ShellyComponents {
         }
         ShellyComponentThermostat.updateChannels(thingHandler, status);
         ShellyComponentMedia.updateChannels(thingHandler, status);
+        ShellyComponentStorage.updateChannels(thingHandler, status);
 
         return false; // device status never triggers update
     }
@@ -1007,7 +1009,6 @@ public class ShellyComponents {
 
         boolean updated = false;
         try (LightModels lightModels = accessor.acquire()) {
-
             ShellyLightModel model = lightModels.getByApiLightIndex(idx);
             if (model == null) {
                 throw new ShellyApiException("updateRGBW() failed: index:%d model missing".formatted(idx));
@@ -1065,7 +1066,6 @@ public class ShellyComponents {
 
         boolean updated = false;
         try (LightModels lightModels = accessor.acquire()) {
-
             ShellyLightModel model = lightModels.getByApiLightIndex(idx);
             if (model == null) {
                 throw new ShellyApiException("updateRGBCCT() failed: index:%d model missing".formatted(idx));
@@ -1131,7 +1131,6 @@ public class ShellyComponents {
 
         boolean updated = false;
         try (LightModels lightModels = accessor.acquire()) {
-
             ShellyLightModel model = lightModels.getByApiLightIndex(idx);
             if (model == null) {
                 throw new ShellyApiException("updateLightMode() failed: index:%d model missing".formatted(idx));
