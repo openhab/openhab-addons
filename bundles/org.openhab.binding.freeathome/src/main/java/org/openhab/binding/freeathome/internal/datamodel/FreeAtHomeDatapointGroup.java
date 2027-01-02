@@ -290,10 +290,6 @@ public class FreeAtHomeDatapointGroup {
             return maskedConverter;
         }
 
-        if (sceneStart) {
-            return new BooleanValueStateConverter();
-        }
-
         ValueStateConverter valueStateConverter = new BooleanValueStateConverter();
 
         functionString = PidTranslationUtils.getValueTypeForPairingId(String.format("0x%04X", pairingId));

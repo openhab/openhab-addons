@@ -317,6 +317,9 @@ public class FreeAtHomeDeviceHandlerSceneStartTest {
 
         handler.handleCommand(SCENE_CHANNEL, OnOffType.ON);
         handler.onDeviceStateChanged(SCENE_ID + "/ch0000/odp0000", "1");
+        handler.onSceneTriggered(JsonParser.parseString("""
+                { "ch0000": { "outputs": { "odp0000": { "value": "1" } } } }
+                """).getAsJsonObject());
 
         verifyStarted(1);
         verifyNoStatePublished();

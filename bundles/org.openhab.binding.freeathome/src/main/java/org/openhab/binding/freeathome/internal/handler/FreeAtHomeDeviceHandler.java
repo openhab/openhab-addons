@@ -738,7 +738,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 FreeAtHomeDatapointGroup dpg = entry.getValue();
                 String requestedValue = findRequestedValue(channels, dpg.getInputDatapoint());
 
-                if (requestedValue != null && dpg.getOutputDatapoint() != null) {
+                if (requestedValue != null && dpg.getOutputDatapoint() != null && !dpg.isSceneStart()) {
                     applyValue(entry.getKey(), dpg, requestedValue);
                 }
             }
