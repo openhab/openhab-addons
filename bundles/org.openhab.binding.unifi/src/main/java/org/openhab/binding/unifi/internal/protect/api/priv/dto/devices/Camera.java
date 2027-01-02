@@ -253,7 +253,7 @@ public class Camera extends UniFiProtectAdoptableDevice {
         public Integer id;
         public String name;
         public String color;
-        public List<List<Integer>> points;
+        public List<List<Double>> points;
     }
 
     public static class SmartDetectZone {
