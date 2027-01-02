@@ -20,6 +20,7 @@ import java.util.Set;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.mqtt.generic.values.TextValue;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.types.CommandOption;
 import org.openhab.core.types.StateOption;
@@ -50,7 +51,11 @@ public class LawnMowerTests extends AbstractComponentTests {
                 """);
         linkAllChannels(component);
 
-        assertEquals(1, component.getChannels().size());
+        assertEquals(2, component.getChannels().size());
+        assertChannel(component, "json-attributes", "mower/attributes", "", "JSON Attributes", TextValue.class);
+        String attributes = "{\"battery\": 85}";
+        assertTrue(publishMessage("mower/attributes", attributes));
+        assertState(component, "json-attributes", new StringType(attributes));
         var channel = requireNonNull(component.getChannel("state"));
         var stateDescription = requireNonNull(channel.getStateDescription());
         assertFalse(stateDescription.isReadOnly());
@@ -73,8 +78,12 @@ public class LawnMowerTests extends AbstractComponentTests {
         assertPublished("mower/dock", "dock");
         assertPublished("mower/stop", "stop");
         assertState(component, "state", new StringType("returning"));
-        publishMessage("mower/activity", "{\"activity\": \"None\"}");
-        assertState(component, "state", UnDefType.NULL);
+        for (String sentinel : List.of("None", "none", "NONE", "nOnE")) {
+            publishMessage("mower/activity", "{\"activity\": \"mowing\"}");
+            assertState(component, "state", new StringType("mowing"));
+            publishMessage("mower/activity", "{\"activity\": \"" + sentinel + "\"}");
+            assertState(component, "state", UnDefType.NULL);
+        }
     }
 
     @Test

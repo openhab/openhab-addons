@@ -22,10 +22,13 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.graalvm.polyglot.Value;
 import org.openhab.binding.homeassistant.internal.ComponentChannel;
 import org.openhab.binding.homeassistant.internal.ComponentChannelType;
-import org.openhab.binding.homeassistant.internal.config.dto.AbstractComponentConfiguration;
+import org.openhab.binding.homeassistant.internal.config.dto.EntityConfiguration;
 import org.openhab.binding.mqtt.generic.values.TextValue;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.type.AutoUpdatePolicy;
+import org.openhab.core.types.Command;
+import org.openhab.core.types.Type;
+import org.openhab.core.types.UnDefType;
 
 /**
  * A Home Assistant MQTT lawn mower with a combined activity and command channel.
@@ -52,7 +55,7 @@ public class LawnMower extends AbstractComponent<LawnMower.Configuration> {
         }
     }
 
-    public static class Configuration extends AbstractComponentConfiguration {
+    public static class Configuration extends EntityConfiguration {
         public Configuration(Map<String, @Nullable Object> config) {
             super(config, "MQTT Lawn Mower");
         }
@@ -118,8 +121,15 @@ public class LawnMower extends AbstractComponent<LawnMower.Configuration> {
             }
         }
 
-        TextValue stateValue = new TextValue(activities, commands, stateLabels, commandLabels);
-        stateValue.setNullValue("None");
+        TextValue stateValue = new TextValue(activities, commands, stateLabels, commandLabels) {
+            @Override
+            public Type parseMessage(Command command) {
+                if (command instanceof StringType && "none".equalsIgnoreCase(command.toString())) {
+                    return UnDefType.NULL;
+                }
+                return super.parseMessage(command);
+            }
+        };
         stateValue.setIgnoreValue("");
 
         String stateTopic = config.getActivityTopic();
