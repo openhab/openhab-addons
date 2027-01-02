@@ -12,6 +12,8 @@
  */
 package org.openhab.binding.freeathome.internal.valuestateconverter;
 
+import java.math.BigDecimal;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.types.State;
@@ -27,7 +29,7 @@ public class DecimalValueStateConverter implements ValueStateConverter {
 
     @Override
     public State convertToState(String value) {
-        return new DecimalType(value);
+        return new DecimalType(new BigDecimal(value));
     }
 
     @Override

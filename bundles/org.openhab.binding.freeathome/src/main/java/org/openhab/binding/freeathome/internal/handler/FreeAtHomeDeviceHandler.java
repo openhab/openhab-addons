@@ -61,6 +61,7 @@ import org.openhab.core.thing.type.ChannelTypeUID;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 import org.openhab.core.util.StringUtils;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.FrameworkUtil;
@@ -268,9 +269,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             String valueStr = freeAtHomeBridge.getDatapoint(device.getDeviceId(), datapoint.channelId,
                     datapoint.getDatapointId());
 
-            ValueStateConverter vsc = dpg.getValueStateConverter();
-
-            updateState(channelUID, vsc.convertToState(valueStr));
+            updateState(channelUID, toState(channelUID, dpg, valueStr));
         } catch (FreeAtHomeHttpCommunicationException e) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
@@ -456,14 +455,30 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     private void applyValue(ChannelUID channelUID, FreeAtHomeDatapointGroup dpg, String valueString)
             throws FreeAtHomeGeneralException {
-        State state = dpg.getValueStateConverter().convertToState(valueString);
+        State state = toState(channelUID, dpg, valueString);
 
         // if it is virtual device, give a feedback to free@home also
-        if (isThingHandlesVirtualDevice()) {
+        if (isThingHandlesVirtualDevice() && state != UnDefType.UNDEF) {
             feedbackForVirtualDevice(channelUID, valueString);
         }
 
         handleEventBasedUpdate(channelUID, state);
+    }
+
+    private State toState(ChannelUID channelUID, FreeAtHomeDatapointGroup dpg, String value)
+            throws FreeAtHomeGeneralException {
+        ValueStateConverter converter = dpg.getValueStateConverter();
+        State state;
+        try {
+            state = converter.convertToState(value);
+        } catch (IllegalArgumentException | ArithmeticException e) {
+            state = UnDefType.UNDEF;
+        }
+
+        if (state == UnDefType.UNDEF) {
+            logger.debug("Unreadable value '{}' for channel {}", value, channelUID);
+        }
+        return state;
     }
 
     private void handleEventBasedUpdate(ChannelUID channelUID, State state) {
