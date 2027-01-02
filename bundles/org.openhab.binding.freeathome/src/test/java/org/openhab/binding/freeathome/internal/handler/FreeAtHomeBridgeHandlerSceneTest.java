@@ -90,11 +90,22 @@ public class FreeAtHomeBridgeHandlerSceneTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "", "keep-alive", "[]" })
+    @ValueSource(strings = { "", "keep-alive", "[]", "{" })
     public void messageThatIsNoObjectIsIgnored(String message) {
         bridgeHandler.onWebSocketText(message);
 
         verifyNoMoreInteractions(deviceHandler);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "\"datapoints\": null,", "\"datapoints\": [],", "\"datapoints\": \"invalid\"," })
+    public void sceneIsProcessedWithoutReadableDatapoints(String datapoints) {
+        bridgeHandler.onWebSocketText("""
+                { "00000000-0000-0000-0000-000000000000": { %s "devicesRemoved": [],
+                "scenesTriggered": { "%s": { "channels": %s } } } }
+                """.formatted(datapoints, DEVICE_ID, CHANNELS));
+
+        verify(deviceHandler).onSceneTriggered(JsonParser.parseString(CHANNELS).getAsJsonObject());
     }
 
     @Test

@@ -688,7 +688,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     public void onDeviceStateChanged(String event, String valueString) {
         ChannelUID sceneChannelUID = mapEventToSceneChannelUID.get(event);
 
-        if (sceneChannelUID != null && !valueString.isEmpty()) {
+        if (sceneChannelUID != null && valueString.matches("\\d+(\\.0+)?")) {
             triggerChannel(sceneChannelUID, valueString);
         }
 
@@ -753,7 +753,9 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             throws FreeAtHomeGeneralException {
         long generation = currentInitializationGeneration();
         State state = toState(channelUID, dpg, valueString);
-        endReadRetry(channelUID);
+        if (state != UnDefType.UNDEF) {
+            endReadRetry(channelUID);
+        }
 
         // if it is virtual device, give a feedback to free@home also
         if (isThingHandlesVirtualDevice() && state != UnDefType.UNDEF) {

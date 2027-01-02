@@ -190,15 +190,15 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     }
 
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = { "'' | false", "[] | false", "{ \"00000000-0000 | true" })
+    @ValueSource(strings = { "", "[]", "{}", "{ \"00000000-0000" })
     @SuppressWarnings("null")
-    public void onlyADamagedAnswerIsWorthAskingAgain(String content, boolean temporary) throws Exception {
+    public void damagedAnswerIsWorthAskingAgain(String content) throws Exception {
         answer(HttpStatus.OK_200, content);
 
         FreeAtHomeHttpCommunicationException failure = assertThrows(FreeAtHomeHttpCommunicationException.class,
                 () -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0000"));
 
-        assertEquals(temporary, failure.isTemporary());
+        assertTrue(failure.isTemporary());
         verify(callback, never()).statusUpdated(any(), any());
     }
 

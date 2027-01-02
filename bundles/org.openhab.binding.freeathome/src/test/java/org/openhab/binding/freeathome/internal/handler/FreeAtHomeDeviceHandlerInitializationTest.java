@@ -367,7 +367,7 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints = { HttpStatus.OK_200, HttpStatus.NOT_FOUND_404 })
+    @ValueSource(ints = { HttpStatus.BAD_REQUEST_400, HttpStatus.NOT_FOUND_404 })
     @SuppressWarnings("null")
     public void valueIsNotReadAgainAfterAPermanentError(int httpStatus) throws FreeAtHomeHttpCommunicationException {
         describeASwitchWithTwoLinkedChannels();
@@ -412,6 +412,20 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         handler.handleCommand(FIRST_SWITCH, OnOffType.ON);
 
         assertEquals(0, retries.size(), "The new reading already has the value");
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void unreadableReportKeepsTheWaitingRetry() throws FreeAtHomeHttpCommunicationException {
+        describeLinkedSwitches("TP", FIRST_SWITCH);
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenThrow(UNANSWERED).thenReturn("1");
+        handler.initialize();
+        runSubmittedJob();
+
+        handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/odp0000", "invalid");
+        runRetry(1);
+
+        verify(callback).stateUpdated(FIRST_SWITCH, OnOffType.ON);
     }
 
     @Test

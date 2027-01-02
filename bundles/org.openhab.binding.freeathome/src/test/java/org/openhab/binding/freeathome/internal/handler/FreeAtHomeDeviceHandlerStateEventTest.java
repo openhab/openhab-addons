@@ -908,7 +908,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "21.5", "-5.5", "4294967300" })
+    @ValueSource(strings = { "21.5", "-5.5", "-1", "4294967300" })
     public void numberThatIsNoBitMaskHasNoEcoMode(String value) throws FreeAtHomeHttpCommunicationException {
         initialize(ROOM_TEMPERATURE_CONTROLLER, List.of());
 

@@ -20,11 +20,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collection;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
@@ -450,20 +448,15 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
             JsonReader reader = new JsonReader(new StringReader(deviceString));
             reader.setStrictness(Strictness.LENIENT);
-            JsonElement jsonTree = JsonParser.parseReader(reader);
 
-            if (!jsonTree.isJsonObject()) {
-                throw new FreeAtHomeHttpCommunicationException(response.getStatus(),
-                        "No data is received by getDatapoint with the URL [ " + url + " ]");
+            if (JsonParser.parseReader(reader) instanceof JsonObject answer
+                    && answer.get(sysApUID) instanceof JsonObject sysAp
+                    && sysAp.get("values") instanceof JsonArray values) {
+                return !values.isEmpty() && values.get(0) instanceof JsonPrimitive value ? value.getAsString() : "";
             }
 
-            if (jsonTree.getAsJsonObject().get(sysApUID) instanceof JsonObject sysAp
-                    && sysAp.get("values") instanceof JsonArray values && !values.isEmpty()
-                    && values.get(0) instanceof JsonPrimitive value) {
-                return value.getAsString();
-            }
-
-            return "";
+            throw new FreeAtHomeHttpCommunicationException(0,
+                    "No data is received by getDatapoint with the URL [ " + url + " ]");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
 
@@ -528,23 +521,13 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     public void setDatapointOnWebsocketFeedback(String receivedText) {
         JsonReader reader = new JsonReader(new StringReader(receivedText));
         reader.setStrictness(Strictness.LENIENT);
-        JsonElement jsonTree = JsonParser.parseReader(reader);
 
-        // check the output
-        if (jsonTree.isJsonObject()) {
-            JsonObject jsonObject = jsonTree.getAsJsonObject();
-
-            jsonObject = jsonObject.getAsJsonObject(sysApUID);
-            jsonObject = jsonObject.getAsJsonObject("datapoints");
-
-            Set<String> keys = jsonObject.keySet();
-
-            Iterator<String> iter = keys.iterator();
-
-            while (iter.hasNext()) {
-                String eventDatapointID = iter.next();
-
-                JsonElement element = jsonObject.get(eventDatapointID);
+        if (JsonParser.parseReader(reader) instanceof JsonObject message
+                && message.get(sysApUID) instanceof JsonObject sysAp
+                && sysAp.get("datapoints") instanceof JsonObject datapoints) {
+            for (Map.Entry<String, JsonElement> entry : datapoints.entrySet()) {
+                String eventDatapointID = entry.getKey();
+                JsonElement element = entry.getValue();
                 String value = element instanceof JsonPrimitive ? element.getAsString() : "";
 
                 String[] parts = eventDatapointID.split("/");
@@ -1275,6 +1258,14 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      * Text message received. Processing will be started
      */
     void onWebSocketText(@Nullable String message) {
+        try {
+            processMessage(message);
+        } catch (JsonParseException e) {
+            logger.debug("Unreadable message skipped: {}", e.getMessage());
+        }
+    }
+
+    private void processMessage(@Nullable String message) {
         if (message != null) {
             logger.debug("Received websocket text: {} ", message);
 
