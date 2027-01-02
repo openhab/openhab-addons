@@ -28,6 +28,7 @@ import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -41,10 +42,12 @@ import org.openhab.binding.homeassistant.internal.HomeAssistantChannelLinkageChe
 import org.openhab.binding.homeassistant.internal.HomeAssistantPythonBridge;
 import org.openhab.binding.homeassistant.internal.ImageDownload;
 import org.openhab.binding.homeassistant.internal.actions.HomeAssistantInfraredThingActions;
+import org.openhab.binding.homeassistant.internal.actions.HomeAssistantSirenThingActions;
 import org.openhab.binding.homeassistant.internal.actions.HomeAssistantUpdateThingActions;
 import org.openhab.binding.homeassistant.internal.component.AbstractComponent;
 import org.openhab.binding.homeassistant.internal.component.ComponentFactory;
 import org.openhab.binding.homeassistant.internal.component.Infrared;
+import org.openhab.binding.homeassistant.internal.component.Siren;
 import org.openhab.binding.homeassistant.internal.component.Update;
 import org.openhab.binding.homeassistant.internal.exception.ConfigurationException;
 import org.openhab.binding.mqtt.generic.AbstractMQTTThingHandler;
@@ -97,6 +100,7 @@ import com.google.gson.JsonParser;
  * @author Cody Cutrer - Route infrared Thing actions to discovered emitters
  * @author Cody Cutrer - Persist configurations for components without channels
  * @author Cody Cutrer - Restore cached components safely across broker reconnects
+ * @author Cody Cutrer - Route siren Thing actions to discovered sirens
  */
 @NonNullByDefault
 public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
@@ -150,6 +154,7 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
     private boolean restoreOnReconnect;
     private boolean infraredActionRegistered;
     private boolean updateActionRegistered;
+    private boolean sirenActionRegistered;
     private @Nullable Update updateComponent;
 
     /**
@@ -558,25 +563,44 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
 
     public void sendInfrared(List<Integer> timings, @Nullable Integer modulation, int repeatCount,
             @Nullable String id) {
-        List<Infrared> emitters;
-        synchronized (haComponents) {
-            emitters = haComponents.values().stream().filter(Infrared.class::isInstance).map(Infrared.class::cast)
-                    .filter(Infrared::isEmitter).filter(emitter -> id == null || id.equals(emitter.getComponentId()))
-                    .toList();
-        }
-        if (emitters.isEmpty()) {
-            throw new IllegalArgumentException(
-                    id == null ? "The Thing has no infrared emitter" : "No infrared emitter with component ID " + id);
-        }
-        if (emitters.size() > 1) {
-            throw new IllegalArgumentException("Specify an infrared emitter ID: "
-                    + emitters.stream().map(Infrared::getComponentId).sorted().toList());
-        }
-        emitters.getFirst().send(timings, modulation, repeatCount).whenComplete((sent, error) -> {
+        Infrared emitter = selectActionComponent(Infrared.class, Infrared::isEmitter, id,
+                id == null ? "The Thing has no infrared emitter" : "No infrared emitter with component ID " + id,
+                "Specify an infrared emitter ID: ");
+        emitter.send(timings, modulation, repeatCount).whenComplete((sent, error) -> {
             if (error != null || !Boolean.TRUE.equals(sent)) {
                 logger.debug("Could not send infrared command for {}", getThing().getUID(), error);
             }
         });
+    }
+
+    public void turnOnSiren(@Nullable String tone, @Nullable Integer volume, @Nullable Integer duration,
+            @Nullable String id) {
+        Siren siren = selectActionComponent(Siren.class, Siren::hasTurnOnOptions, id,
+                id == null ? "The Thing has no siren with turn-on options"
+                        : "No siren with turn-on options has component ID " + id,
+                "Specify a siren ID: ");
+        siren.turnOn(tone, volume, duration).whenComplete((sent, error) -> {
+            if (error != null || !Boolean.TRUE.equals(sent)) {
+                logger.debug("Could not send siren command for {}", getThing().getUID(), error);
+            }
+        });
+    }
+
+    private <T extends AbstractComponent<?>> T selectActionComponent(Class<T> type, Predicate<T> eligible,
+            @Nullable String id, String missingMessage, String ambiguousMessage) {
+        List<T> candidates;
+        synchronized (haComponents) {
+            candidates = haComponents.values().stream().filter(type::isInstance).map(type::cast).filter(eligible)
+                    .filter(component -> id == null || id.equals(component.getComponentId())).toList();
+        }
+        if (candidates.isEmpty()) {
+            throw new IllegalArgumentException(missingMessage);
+        }
+        if (candidates.size() > 1) {
+            throw new IllegalArgumentException(
+                    ambiguousMessage + candidates.stream().map(AbstractComponent::getComponentId).sorted().toList());
+        }
+        return candidates.getFirst();
     }
 
     public void doUpdate() {
@@ -849,6 +873,10 @@ public class HomeAssistantThingHandler extends AbstractMQTTThingHandler
         if (!infraredActionRegistered && component instanceof Infrared infrared && infrared.isEmitter()) {
             infraredActionRegistered = true;
             thingHandlerFactory.registerService(this, HomeAssistantInfraredThingActions.class);
+        }
+        if (!sirenActionRegistered && component instanceof Siren siren && siren.hasTurnOnOptions()) {
+            sirenActionRegistered = true;
+            thingHandlerFactory.registerService(this, HomeAssistantSirenThingActions.class);
         }
         if (component instanceof Update updateComponent) {
             this.updateComponent = updateComponent;
