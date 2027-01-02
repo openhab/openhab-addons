@@ -17,11 +17,13 @@ import java.util.List;
 import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 
 /**
  * The {@link FreeAtHomeDeviceDescription} is responsible for determining the device type
@@ -49,6 +51,7 @@ public class FreeAtHomeDeviceDescription {
 
     private boolean sceneIsDetected;
     private boolean ruleIsDetected;
+    private @Nullable Boolean unresponsive = false;
 
     public List<FreeAtHomeDeviceChannel> listOfChannels = new ArrayList<>();
 
@@ -71,6 +74,12 @@ public class FreeAtHomeDeviceDescription {
 
         if (jsonObjectOfId == null) {
             return;
+        }
+
+        if (jsonObjectOfId.has("unresponsive")) {
+            unresponsive = jsonObjectOfId.get("unresponsive") instanceof JsonPrimitive flag && flag.isBoolean()
+                    ? flag.getAsBoolean()
+                    : null;
         }
 
         JsonElement jsonObjectOfInterface = jsonObjectOfId.get("interface");
@@ -137,6 +146,11 @@ public class FreeAtHomeDeviceDescription {
 
     public boolean isVirtual() {
         return interfaceType == DEVICE_INTERFACE_VIRTUAL_TYPE;
+    }
+
+    /** Null if the flag of the SysAP cannot be read. */
+    public @Nullable Boolean getUnresponsive() {
+        return unresponsive;
     }
 
     public int getNumberOfChannels() {
