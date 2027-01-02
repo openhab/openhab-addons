@@ -99,7 +99,16 @@ final class GraalPythonBindings extends AbstractMap<String, Object> implements j
     @Override
     public void close() throws PolyglotException, IllegalStateException {
         if (context != null) {
-            context.close(true);
+            try {
+                context.close(true);
+            } catch (PolyglotException e) {
+                java.util.concurrent.CancellationException cancellationException = GraalPythonScriptEngine
+                        .translateGraalCancellation(e);
+                if (cancellationException != null) {
+                    throw cancellationException;
+                }
+                throw e;
+            }
             // context = null;
             // global = null;
         }
