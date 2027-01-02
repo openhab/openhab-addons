@@ -23,3 +23,13 @@ Matter DCL data snapshot (@matter/dcl-data)
 * License: Apache 2.0
 * Project: https://github.com/matter-js/dcl-data
 * Source: https://github.com/matter-js/dcl-data
+
+noble (@stoprocent/noble)
+* License: MIT
+* Project: https://github.com/stoprocent/noble
+* Source: https://github.com/stoprocent/noble
+
+dbus-next, Particle's maintained fork (@particle/dbus-next)
+* License: MIT
+* Project: https://github.com/particle-iot/node-dbus-next
+* Source: https://github.com/particle-iot/node-dbus-next

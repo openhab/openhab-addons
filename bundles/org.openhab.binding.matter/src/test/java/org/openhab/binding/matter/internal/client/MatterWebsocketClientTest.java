@@ -26,7 +26,9 @@ import static org.mockito.Mockito.verify;
 import java.math.BigInteger;
 import java.net.ServerSocket;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -71,6 +73,16 @@ class MatterWebsocketClientTest {
     @BeforeEach
     void setUp() {
         client = new MatterWebsocketClient();
+    }
+
+    @Test
+    void testQueryStringMasksPasswordForLogging() {
+        Map<String, String> parameters = Map.of("nodeId", "1", "wifiSsid", "my network", "wifiPassword", "p&ss=word");
+
+        assertEquals(Set.of("nodeId=1", "wifiSsid=my+network", "wifiPassword=p%26ss%3Dword"),
+                Set.of(MatterWebsocketClient.queryString(parameters, false).split("&")));
+        assertEquals(Set.of("nodeId=1", "wifiSsid=my+network", "wifiPassword=***"),
+                Set.of(MatterWebsocketClient.queryString(parameters, true).split("&")));
     }
 
     @Test

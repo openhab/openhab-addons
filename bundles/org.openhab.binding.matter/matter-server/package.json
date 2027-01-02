@@ -36,8 +36,16 @@
         "@matter/dcl-data": "2026.12.11",
         "@matter/main": "0.18.2",
         "@matter/node": "0.18.2",
+        "@matter/nodejs-ble": "0.18.2",
+        "@stoprocent/noble": "2.8.0",
+        "dbus-next": "npm:@particle/dbus-next@0.11.4",
         "ws": "^8.18.0",
         "yargs": "^17.7.2"
+    },
+    "overrides": {
+        "@stoprocent/noble": {
+            "dbus-next": "$dbus-next"
+        }
     },
     "files": [
         "dist/**/*",
