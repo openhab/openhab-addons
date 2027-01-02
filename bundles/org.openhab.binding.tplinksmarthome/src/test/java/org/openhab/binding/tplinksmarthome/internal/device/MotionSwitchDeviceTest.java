@@ -98,6 +98,24 @@ public class MotionSwitchDeviceTest extends DeviceTestBase<MotionSwitchDevice> {
     }
 
     @Test
+    public void testMotionEndsWhenSensorIsDisabled() throws IOException {
+        poll(2497);
+        device.refreshedDeviceState(new DeviceState(ModelTestUtil.readJson("ks200m_get_sensors_response")
+                .replaceFirst("\"enable\":\\s*1", "\"enable\":0")));
+        advance(Duration.ofSeconds(1));
+
+        assertEquals(OnOffType.OFF, device.updateChannel(CHANNEL_UID_MOTION, poll(2028)));
+    }
+
+    @Test
+    public void testMotionEndsWhenClockIsSetBack() throws IOException {
+        poll(2497);
+        advance(Duration.ofMinutes(-20));
+
+        assertEquals(OnOffType.OFF, device.updateChannel(CHANNEL_UID_MOTION, poll(2028)));
+    }
+
+    @Test
     public void testUpdateCommandReadsSwitchAndSensors() {
         final JsonObject command = JsonParser.parseString(device.getUpdateCommand()).getAsJsonObject();
 

@@ -44,7 +44,7 @@ public class MotionSwitchDevice extends SwitchDevice {
     static final Duration MOTION_HOLD_TIME = Duration.ofSeconds(10);
 
     private final InstantSource clock;
-    private volatile Instant motionHoldEnd = Instant.MIN;
+    private volatile Instant lastMotion = Instant.MIN;
 
     public MotionSwitchDevice() {
         this(InstantSource.system());
@@ -71,9 +71,23 @@ public class MotionSwitchDevice extends SwitchDevice {
 
     @Override
     public void refreshedDeviceState(@Nullable DeviceState deviceState) {
-        if (deviceState != null && Boolean.TRUE.equals(deviceState.getSensors().isMotionDetected())) {
-            motionHoldEnd = clock.instant().plus(MOTION_HOLD_TIME);
+        if (deviceState == null) {
+            return;
         }
+        if (Boolean.TRUE.equals(deviceState.getSensors().isMotionDetected())) {
+            lastMotion = clock.instant();
+        } else if (Boolean.FALSE.equals(deviceState.getSensors().isMotionSensorEnabled())) {
+            lastMotion = Instant.MIN;
+        }
+    }
+
+    /**
+     * A last motion in the future means that the system clock was set back, so its age is unknown.
+     */
+    private boolean isMotionHeld() {
+        final Instant now = clock.instant();
+        final Instant motion = lastMotion;
+        return !now.isBefore(motion) && now.isBefore(motion.plus(MOTION_HOLD_TIME));
     }
 
     @Override
@@ -81,8 +95,7 @@ public class MotionSwitchDevice extends SwitchDevice {
         return switch (channelUid.getId()) {
             case CHANNEL_MOTION -> {
                 final Boolean motion = deviceState.getSensors().isMotionDetected();
-                yield motion == null ? UnDefType.UNDEF
-                        : OnOffType.from(motion || clock.instant().isBefore(motionHoldEnd));
+                yield motion == null ? UnDefType.UNDEF : OnOffType.from(motion || isMotionHeld());
             }
             case CHANNEL_MOTION_ENABLED -> {
                 final Boolean enabled = deviceState.getSensors().isMotionSensorEnabled();
