@@ -10,3 +10,11 @@ Some disadvantages of other persistence services compared to MapDB are that they
 - `rrd4j` cannot store all item types (only numeric types)
 
 It is only possible to query the last value and not other historic values because the MapDB persistence service can only store one value per item.
+
+## Configuration
+
+The service can be configured via the UI or in `services/mapdb.cfg`:
+
+| Parameter | Default | Description |
+|---|---|---|
+| `commitInterval` | `0` | Interval in seconds between batched commits to disk. `0` commits immediately on every item store. Setting a positive value (e.g. `5` or `60`) buffers and coalesces repeated item changes in memory and writes all dirty items in a single transaction per interval, significantly reducing disk writes on busy systems. Pending changes are always flushed on shutdown. |

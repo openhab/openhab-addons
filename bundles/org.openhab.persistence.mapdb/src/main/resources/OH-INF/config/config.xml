@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config-description:config-descriptions
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:config-description="https://openhab.org/schemas/config-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0
+		https://openhab.org/schemas/config-description-1.0.0.xsd">
+	<config-description uri="persistence:mapdb">
+		<parameter name="commitInterval" type="integer" unit="s" min="0" required="false">
+			<label>Commit Interval</label>
+			<description>Interval in seconds between batched commits to disk. Set to 0 to commit immediately on every store
+				(default). Increasing this value coalesces repeated item updates in memory and significantly reduces disk writes.</description>
+			<default>0</default>
+		</parameter>
+	</config-description>
+</config-description:config-descriptions>
