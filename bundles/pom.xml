@@ -63,6 +63,7 @@
     <module>org.openhab.binding.alarmdecoder</module>
     <module>org.openhab.binding.amazondashbutton</module>
     <module>org.openhab.binding.amazonechocontrol</module>
+    <module>org.openhab.binding.ambeo</module>
     <module>org.openhab.binding.amberelectric</module>
     <module>org.openhab.binding.ambientweather</module>
     <module>org.openhab.binding.amplipi</module>
