@@ -72,6 +72,7 @@ public class ThingDiscoveryService extends AbstractThingHandlerDiscoveryService<
             Map.entry("PLUG_COMPACT_DUAL", BoschSHCBindingConstants.THING_TYPE_SMART_PLUG_COMPACT_MATTER),
             Map.entry("CAMERA_360", BoschSHCBindingConstants.THING_TYPE_CAMERA_360),
             Map.entry("CAMERA_EYES", BoschSHCBindingConstants.THING_TYPE_CAMERA_EYES),
+            Map.entry("CAMERA_OUTDOOR_GEN2", BoschSHCBindingConstants.THING_TYPE_EYES_OUTDOOR_CAMERA_2),
             Map.entry("BWTH", BoschSHCBindingConstants.THING_TYPE_WALL_THERMOSTAT), // wall thermostat
             Map.entry("THB", BoschSHCBindingConstants.THING_TYPE_WALL_THERMOSTAT), // wall thermostat with batteries
             Map.entry("SD", BoschSHCBindingConstants.THING_TYPE_SMOKE_DETECTOR),
