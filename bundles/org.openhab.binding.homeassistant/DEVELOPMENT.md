@@ -3,6 +3,9 @@
 src/main/python is forked from [Home Assistant core](https://github.com/home-assistant/core), in order to have near-perfect compatibility with the Jinja templates and configuration validation.
 The fork is based on [Home Assistant Core 2026.12.1](https://github.com/home-assistant/core/releases/tag/2026.12.1).
 
+When updating the fork, compare the binding's Python packages in `pom.xml` with the requirements and package constraints for the same Home Assistant Core release.
+Update the applicable pins and regenerate `graalpy.lock` with `mvn graalpy:lock-packages` from the binding directory.
+
 The following alterations have been made:
 
 - Code not specifically used by this binding has been stripped out.

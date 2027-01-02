@@ -131,7 +131,7 @@
             <package>Jinja2==3.1.6</package>
             <package>probatio==0.13.0</package>
             <package>python-dateutil~=2.1</package>
-            <package>python-slugify==8.0.4</package>
+            <package>python-slugify==9.2.0</package>
           </packages>
         </configuration>
 
