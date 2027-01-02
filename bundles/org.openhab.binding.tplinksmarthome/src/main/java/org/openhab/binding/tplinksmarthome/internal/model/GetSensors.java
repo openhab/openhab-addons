@@ -19,7 +19,8 @@ import com.google.gson.annotations.SerializedName;
 
 /**
  * Data class for getting the state of the motion sensor (PIR) and the ambient light sensor (LAS) of a switch.
- * Only getter methods as the values are set by gson based on the retrieved json.
+ * Only getter methods as the values are set by gson based on the retrieved json. Gson leaves an object that is missing
+ * or null in the json as null.
  *
  * @author Christopher Smith - Initial contribution
  */
@@ -43,24 +44,26 @@ public class GetSensors {
     }
 
     private static class MotionSensor {
-        private MotionConfig getConfig = new MotionConfig();
-        private SensorValue getAdcValue = new SensorValue();
+        private @Nullable MotionConfig getConfig;
+        private @Nullable SensorValue getAdcValue;
     }
 
     private static class LightSensor {
-        private SensorValue getCurrentBrt = new SensorValue();
+        private @Nullable SensorValue getCurrentBrt;
     }
 
     @SerializedName("smartlife.iot.PIR")
-    private MotionSensor motionSensor = new MotionSensor();
+    private @Nullable MotionSensor motionSensor;
     @SerializedName("smartlife.iot.LAS")
-    private LightSensor lightSensor = new LightSensor();
+    private @Nullable LightSensor lightSensor;
 
     /**
      * @return whether the motion sensor is enabled, or null if the device doesn't report it
      */
     public @Nullable Boolean isMotionSensorEnabled() {
-        final Integer enable = motionSensor.getConfig.enable;
+        final MotionSensor sensor = motionSensor;
+        final MotionConfig config = sensor == null ? null : sensor.getConfig;
+        final Integer enable = config == null ? null : config.enable;
         return enable == null ? null : enable != 0;
     }
 
@@ -71,9 +74,15 @@ public class GetSensors {
      *         the device doesn't report it
      */
     public @Nullable Boolean isMotionDetected() {
-        final Integer value = motionSensor.getAdcValue.value;
-        final Integer min = motionSensor.getConfig.minAdc;
-        final Integer max = motionSensor.getConfig.maxAdc;
+        final MotionSensor sensor = motionSensor;
+        final MotionConfig config = sensor == null ? null : sensor.getConfig;
+        final SensorValue adcValue = sensor == null ? null : sensor.getAdcValue;
+        if (config == null || adcValue == null) {
+            return null;
+        }
+        final Integer value = adcValue.value;
+        final Integer min = config.minAdc;
+        final Integer max = config.maxAdc;
         if (!Boolean.TRUE.equals(isMotionSensorEnabled()) || value == null || min == null || max == null
                 || max <= min) {
             return null;
@@ -87,7 +96,9 @@ public class GetSensors {
      *         doesn't report it
      */
     public @Nullable Integer getLightLevel() {
-        return lightSensor.getCurrentBrt.value;
+        final LightSensor sensor = lightSensor;
+        final SensorValue brightness = sensor == null ? null : sensor.getCurrentBrt;
+        return brightness == null ? null : brightness.value;
     }
 
     @Override

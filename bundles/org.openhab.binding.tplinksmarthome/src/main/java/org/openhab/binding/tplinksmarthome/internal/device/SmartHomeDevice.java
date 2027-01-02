@@ -13,6 +13,7 @@
 package org.openhab.binding.tplinksmarthome.internal.device;
 
 import java.io.IOException;
+import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -76,6 +77,16 @@ public abstract class SmartHomeDevice {
      * @throws IOException In case of communications error or the device returned an error
      */
     public abstract boolean handleCommand(ChannelUID channelUID, Command command) throws IOException;
+
+    /**
+     * Returns the other channels whose state changes as a result of a command for the given channel.
+     *
+     * @param channelUID The channel the command is for
+     * @return ids of the channels to update together with the given channel
+     */
+    public List<String> getDependentChannels(final ChannelUID channelUID) {
+        return List.of();
+    }
 
     /**
      * Returns the {@link State} value for the given value extracted from the deviceState data.

@@ -16,8 +16,8 @@ import static org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeBindin
 
 import java.io.IOException;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.InstantSource;
+import java.util.List;
+import java.util.function.LongSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -43,15 +43,18 @@ public class MotionSwitchDevice extends SwitchDevice {
      */
     static final Duration MOTION_HOLD_TIME = Duration.ofSeconds(10);
 
-    private final InstantSource clock;
-    private volatile Instant lastMotion = Instant.MIN;
+    /**
+     * Monotonic, so a change of the system clock doesn't affect how long the motion is held.
+     */
+    private final LongSupplier nanoTime;
+    private volatile @Nullable Long lastMotion;
 
     public MotionSwitchDevice() {
-        this(InstantSource.system());
+        this(System::nanoTime);
     }
 
-    MotionSwitchDevice(final InstantSource clock) {
-        this.clock = clock;
+    MotionSwitchDevice(final LongSupplier nanoTime) {
+        this.nanoTime = nanoTime;
     }
 
     @Override
@@ -70,24 +73,25 @@ public class MotionSwitchDevice extends SwitchDevice {
     }
 
     @Override
+    public List<String> getDependentChannels(final ChannelUID channelUid) {
+        return CHANNEL_MOTION_ENABLED.equals(channelUid.getId()) ? List.of(CHANNEL_MOTION) : List.of();
+    }
+
+    @Override
     public void refreshedDeviceState(@Nullable DeviceState deviceState) {
         if (deviceState == null) {
             return;
         }
         if (Boolean.TRUE.equals(deviceState.getSensors().isMotionDetected())) {
-            lastMotion = clock.instant();
+            lastMotion = nanoTime.getAsLong();
         } else if (Boolean.FALSE.equals(deviceState.getSensors().isMotionSensorEnabled())) {
-            lastMotion = Instant.MIN;
+            lastMotion = null;
         }
     }
 
-    /**
-     * A last motion in the future means that the system clock was set back, so its age is unknown.
-     */
     private boolean isMotionHeld() {
-        final Instant now = clock.instant();
-        final Instant motion = lastMotion;
-        return !now.isBefore(motion) && now.isBefore(motion.plus(MOTION_HOLD_TIME));
+        final Long motion = lastMotion;
+        return motion != null && nanoTime.getAsLong() - motion < MOTION_HOLD_TIME.toNanos();
     }
 
     @Override

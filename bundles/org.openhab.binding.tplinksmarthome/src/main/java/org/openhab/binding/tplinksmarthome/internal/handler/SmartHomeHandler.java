@@ -151,7 +151,10 @@ public class SmartHomeHandler extends BaseThingHandler {
                         channelUid.getId());
             } else if (smartHomeDevice.handleCommand(channelUid, command)) {
                 // After a command always refresh the cache to make sure the cache has the latest data
-                updateChannelState(channelUid, forceCacheUpdate());
+                final @Nullable DeviceState deviceState = forceCacheUpdate();
+                updateChannelState(channelUid, deviceState);
+                smartHomeDevice.getDependentChannels(channelUid)
+                        .forEach(id -> updateChannelState(new ChannelUID(thing.getUID(), id), deviceState));
             } else {
                 logger.debug("Command {} is not supported for channel: {}", command, channelUid.getId());
             }
