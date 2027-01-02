@@ -14,6 +14,7 @@ package org.openhab.binding.unifi.internal.protect.api.priv.dto.system;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 import org.openhab.binding.unifi.internal.protect.api.priv.dto.base.UniFiProtectModel;
 import org.openhab.binding.unifi.internal.protect.api.priv.dto.types.EventType;
@@ -75,6 +76,8 @@ public class Event extends UniFiProtectModel {
         public String deviceId;
         public String mac;
         public List<EventDetectedThumbnail> detectedThumbnails;
+        /** Smart detect line status by line id */
+        public Map<String, EventLineStatus> linesStatus;
     }
 
     /**
@@ -83,7 +86,34 @@ public class Event extends UniFiProtectModel {
     public static class EventDetectedThumbnail {
         public Instant clockBestWall;
         public String type;
+        public String name;
+        public EventThumbnailAttributes attributes;
         public List<EventThumbnailGroup> groups;
+    }
+
+    /**
+     * Attributes of a detected thumbnail
+     */
+    public static class EventThumbnailAttributes {
+        /** Recognized license plate (vehicles) or name (faces), empty if unknown */
+        public String matchedName;
+    }
+
+    /**
+     * Status of a smart detect line, crossings are counted per event
+     */
+    public static class EventLineStatus {
+        public EventLineCrossings person;
+        public EventLineCrossings vehicle;
+        public EventLineCrossings animal;
+    }
+
+    /**
+     * Number of crossings of a smart detect line by direction
+     */
+    public static class EventLineCrossings {
+        public Integer crosslineA2B;
+        public Integer crosslineB2A;
     }
 
     /**

@@ -1092,6 +1092,13 @@ public class UnifiProtectNVRHandler extends BaseBridgeHandler {
                                 handleUpdateEvent(pubEvent, sequence);
                             }
                         }
+                        if (pubEvent != null && !"remove".equals(update.action)) {
+                            UnifiProtectCameraHandler detailsHandler = findChildHandler(event.cameraId,
+                                    UnifiProtectCameraHandler.class);
+                            if (detailsHandler != null) {
+                                detailsHandler.handleEventDetails(update.id, event);
+                            }
+                        }
                         // Merging makes the ids sticky, so only act on an id not already fetched.
                         if ("update".equals(update.action) && event.cameraId != null
                                 && isNewEventMedia(update.id, event.thumbnailId, event.heatmapId)) {

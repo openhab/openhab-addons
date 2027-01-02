@@ -209,6 +209,8 @@ The NVR bridge provides comprehensive monitoring channels for system health, sto
 | last-motion                 | DateTime  | R   | Timestamp of last motion                        | true     |
 | last-smart-detect           | DateTime  | R   | Timestamp of last smart detection               | false    |
 | last-smart-detect-types     | String    | R   | Types of last smart detection (comma-separated) | false    |
+| license-plate               | String    | R   | Most recently recognized license plate          | false    |
+| recognized-face             | String    | R   | Name of the most recently recognized face       | false    |
 
 #### Doorbell
 
@@ -331,8 +333,12 @@ Trigger channels (for rules):
 | smart-detect-zone-update   | `person`, `vehicle`, `package`, `licensePlate`, `face`, `animal`, `none`                                                              | Zone smart detection updated            |
 | smart-detect-line-start    | `person`, `vehicle`, `package`, `licensePlate`, `face`, `animal`, `none`                                                              | Line smart detection started            |
 | smart-detect-line-update   | `person`, `vehicle`, `package`, `licensePlate`, `face`, `animal`, `none`                                                              | Line smart detection updated            |
+| smart-detect-line-crossing | Object type (`person`, `vehicle`, `animal`), direction (`A2B`, `B2A`) and line id, e.g. `vehicle,A2B,1`                               | Object crossed a line                   |
 | smart-detect-loiter-start  | `person`, `vehicle`, `package`, `licensePlate`, `face`, `animal`, `none`                                                              | Loiter smart detection started          |
 | smart-detect-loiter-update | `person`, `vehicle`, `package`, `licensePlate`, `face`, `animal`, `none`                                                              | Loiter smart detection updated          |
+
+The recognized license plate, recognized face and line crossings are not part of the first notification of an event.
+Protect often adds them only when the event ends, which can take a minute.
 
 #### Snapshot Channels
 

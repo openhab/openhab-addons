@@ -723,6 +723,13 @@
 			</options>
 		</event>
 	</channel-type>
+	<channel-type id="smart-detect-line-crossing" advanced="true">
+		<kind>trigger</kind>
+		<label>Smart Detect Line Crossing</label>
+		<description>An object crossed a smart detect line: object type, direction (A2B or B2A) and line id, e.g.
+			"vehicle,A2B,1"</description>
+		<event/>
+	</channel-type>
 	<channel-type id="smart-detect-line-contact">
 		<item-type>Contact</item-type>
 		<label>Smart Detect Line</label>
@@ -1038,6 +1045,28 @@
 		</tags>
 		<state readOnly="true"/>
 		<config-description-ref uri="thing-type:unifi:snapshot-config"/>
+	</channel-type>
+
+	<channel-type id="license-plate">
+		<item-type>String</item-type>
+		<label>License Plate</label>
+		<description>Most recently recognized license plate</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="recognized-face">
+		<item-type>String</item-type>
+		<label>Recognized Face</label>
+		<description>Name of the most recently recognized face, as configured in Protect</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
 	</channel-type>
 
 	<channel-type id="smart-detect-score" advanced="true">
