@@ -531,6 +531,22 @@ public class HomeConnectApiClient {
     }
 
     /**
+     * Get a beverage counter of a coffee machine.
+     *
+     * @param haId home appliance id
+     * @param status beverage counter status key (e.g.
+     *            ConsumerProducts.CoffeeMaker.Status.BeverageCounterCoffee)
+     * @return {@link Data}
+     * @throws CommunicationException API communication exception
+     * @throws AuthorizationException oAuth authorization exception
+     * @throws ApplianceOfflineException appliance is not connected to the cloud
+     */
+    public Data getBeverageCounter(String haId, String status)
+            throws CommunicationException, AuthorizationException, ApplianceOfflineException {
+        return getStatus(haId, status);
+    }
+
+    /**
      * Get current map of cleaning robot.
      *
      * @param haId home appliance id
