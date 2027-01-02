@@ -17,20 +17,25 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.openhab.binding.freeathome.internal.handler.FreeAtHomeDeviceHandler.BLIND_TOTAL_TIMEOUT;
 
+import java.net.ConnectException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
+import org.eclipse.jetty.client.HttpResponseException;
 import org.eclipse.jetty.client.Request;
 import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,6 +44,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -49,6 +55,7 @@ import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationE
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 
@@ -78,6 +85,7 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     @BeforeEach
     public void setUp() {
         when(httpClient.newRequest(contains("/" + DEVICE_ID))).thenReturn(request);
+        when(request.idleTimeout(anyLong(), any())).thenReturn(request);
         when(request.timeout(anyLong(), any())).thenReturn(request);
 
         bridgeHandler = new FreeAtHomeBridgeHandler(bridge, httpClient);
@@ -92,7 +100,8 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
                 """.formatted(DEVICE_ID));
 
         assertEquals("Lamp", bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID).getDeviceLabel());
-        verify(request).timeout(15, TimeUnit.SECONDS);
+        verify(request).idleTimeout(15, TimeUnit.SECONDS);
+        verify(request).timeout(60, TimeUnit.SECONDS);
     }
 
     @ParameterizedTest
@@ -120,18 +129,6 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     }
 
     @Test
-    public void unansweredReadOrWriteEndsWithATimeout() throws Exception {
-        when(request.send()).thenThrow(new TimeoutException());
-
-        assertThrows(FreeAtHomeHttpCommunicationException.class,
-                () -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0000"));
-        verify(request).timeout(15, TimeUnit.SECONDS);
-        assertThrows(FreeAtHomeHttpCommunicationException.class,
-                () -> bridgeHandler.setDatapoint(DEVICE_ID, "ch0000", "idp0000", "1"));
-        verify(request, times(2)).timeout(15, TimeUnit.SECONDS);
-    }
-
-    @Test
     public void interruptedValueRequestLeavesTheGatewayOnline() throws Exception {
         assertInterruptLeavesTheGatewayOnline(() -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0000"));
     }
@@ -139,6 +136,91 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     @Test
     public void interruptedCommandLeavesTheGatewayOnline() throws Exception {
         assertInterruptLeavesTheGatewayOnline(() -> bridgeHandler.setDatapoint(DEVICE_ID, "ch0000", "idp0000", "1"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("requestsForASingleValue")
+    public void unansweredRequestForAValueLeavesTheGatewayOnline(ValueRequest valueRequest) throws Exception {
+        when(request.send()).thenThrow(new TimeoutException());
+
+        FreeAtHomeHttpCommunicationException failure = assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> valueRequest.sendTo(bridgeHandler));
+
+        assertTrue(failure.isTemporary());
+        verify(request).idleTimeout(15, TimeUnit.SECONDS);
+        verify(request).timeout(60, TimeUnit.SECONDS);
+        verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    public void commandToABlindWaitsLessLongThanOtherRequests() throws Exception {
+        when(request.send()).thenThrow(new TimeoutException());
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001", BLIND_TOTAL_TIMEOUT));
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> bridgeHandler.setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1", BLIND_TOTAL_TIMEOUT));
+
+        verify(request, times(2)).timeout(15, TimeUnit.SECONDS);
+        verify(request, never()).timeout(60, TimeUnit.SECONDS);
+    }
+
+    @ParameterizedTest
+    @MethodSource("requestsForASingleValue")
+    @SuppressWarnings("null")
+    public void refusedConnectionLeavesTheGatewayOnline(ValueRequest valueRequest) throws Exception {
+        when(request.send()).thenThrow(new ExecutionException(new ConnectException("Connection refused")));
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class, () -> valueRequest.sendTo(bridgeHandler));
+
+        verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("requestsForASingleValue")
+    @SuppressWarnings("null")
+    public void rejectedCredentialsTakeTheGatewayOffline(ValueRequest valueRequest) throws Exception {
+        when(response.getStatus()).thenReturn(HttpStatus.UNAUTHORIZED_401);
+        when(request.send()).thenThrow(new ExecutionException(new HttpResponseException("No challenge", response)));
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class, () -> valueRequest.sendTo(bridgeHandler));
+
+        verify(callback).statusUpdated(any(),
+                argThat(info -> info.getStatusDetail() == ThingStatusDetail.CONFIGURATION_ERROR));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "[]", "{}", "{ \"00000000-0000" })
+    @SuppressWarnings("null")
+    public void damagedAnswerIsWorthAskingAgain(String content) throws Exception {
+        answer(HttpStatus.OK_200, content);
+
+        FreeAtHomeHttpCommunicationException failure = assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0000"));
+
+        assertTrue(failure.isTemporary());
+        verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    static List<ValueRequest> requestsForASingleValue() {
+        return List.of(gateway -> gateway.getDatapoint(DEVICE_ID, "ch0000", "odp0000"),
+                gateway -> gateway.setDatapoint(DEVICE_ID, "ch0000", "idp0000", "1"));
+    }
+
+    @FunctionalInterface
+    interface ValueRequest {
+        void sendTo(FreeAtHomeBridgeHandler gateway) throws FreeAtHomeHttpCommunicationException;
+    }
+
+    @Test
+    public void unansweredRequestForTheDeviceListEnds() throws Exception {
+        when(httpClient.newRequest(contains("devicelist"))).thenReturn(request);
+        when(request.send()).thenThrow(new TimeoutException());
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class, () -> bridgeHandler.getDeviceDeviceList());
+
+        verify(request).idleTimeout(15, TimeUnit.SECONDS);
+        verify(request).timeout(60, TimeUnit.SECONDS);
     }
 
     @Test
@@ -196,6 +278,7 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
         return thing;
     }
 
+    @SuppressWarnings("null")
     private void assertInterruptLeavesTheGatewayOnline(Executable deviceRequest) throws Exception {
         when(request.send()).thenThrow(new InterruptedException());
 

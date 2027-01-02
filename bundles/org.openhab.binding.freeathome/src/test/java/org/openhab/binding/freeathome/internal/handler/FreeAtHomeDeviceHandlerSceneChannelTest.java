@@ -34,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.openhab.binding.freeathome.internal.datamodel.FreeAtHomeDeviceDescription;
 import org.openhab.binding.freeathome.internal.type.FreeAtHomeChannelTypeProvider;
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
@@ -227,10 +228,20 @@ public class FreeAtHomeDeviceHandlerSceneChannelTest {
     }
 
     @Test
-    public void clearedSceneNumberDoesNotTrigger() throws FreeAtHomeHttpCommunicationException {
+    public void sceneNumberWithDecimalsTriggers() throws FreeAtHomeHttpCommunicationException {
         initialize(VIRTUAL, SWITCH_AND_SCENE_INPUT, List.of());
 
-        handler.onDeviceStateChanged(SCENE_EVENT, "");
+        handler.onDeviceStateChanged(SCENE_EVENT, "4.0");
+
+        verifyTriggered(1, "4.0");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "invalid", "-1", "0,1" })
+    public void valueThatIsNoSceneNumberDoesNotTrigger(String value) throws FreeAtHomeHttpCommunicationException {
+        initialize(VIRTUAL, SWITCH_AND_SCENE_INPUT, List.of());
+
+        handler.onDeviceStateChanged(SCENE_EVENT, value);
 
         verifyNeverTriggered();
     }

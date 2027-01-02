@@ -246,6 +246,7 @@ public class FreeAtHomeBridgeHandlerLifecycleTest {
         Request request = mock(Request.class);
         when(httpClient.getAuthenticationStore()).thenReturn(mock(AuthenticationStore.class));
         when(httpClient.newRequest(anyString())).thenReturn(request);
+        when(request.idleTimeout(anyLong(), any())).thenReturn(request);
         when(request.timeout(anyLong(), any())).thenReturn(request);
         when(request.send()).thenAnswer(invocation -> {
             requestSent.countDown();
