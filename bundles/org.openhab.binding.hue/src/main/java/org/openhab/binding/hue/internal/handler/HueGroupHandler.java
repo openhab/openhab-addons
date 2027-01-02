@@ -382,6 +382,7 @@ public class HueGroupHandler extends BaseThingHandler implements HueLightActions
         if (handler != null) {
             FullGroup group = handler.getGroupById(groupId);
             if (group != null) {
+                lastFullGroup = null;
                 onGroupStateChanged(group);
             }
         }
