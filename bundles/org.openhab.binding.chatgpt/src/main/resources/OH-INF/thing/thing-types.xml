@@ -40,6 +40,7 @@
 				<default>https://api.openai.com/v1</default>
 				<advanced>true</advanced>
 				<options>
+					<option value="https://api.aiapi.network/v1">AI API (aiapi.network)</option>
 					<option value="https://api.anthropic.com/v1">Anthropic</option>
 					<option value="https://api.deepseek.com">DeepSeek</option>
 					<option value="https://api.llmbase.ai/v1">LLMBase</option>
