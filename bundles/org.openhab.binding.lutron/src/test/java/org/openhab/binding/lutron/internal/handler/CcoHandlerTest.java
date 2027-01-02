@@ -28,6 +28,7 @@ import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.types.RefreshType;
 
 /**
@@ -173,5 +174,32 @@ public class CcoHandlerTest {
         harness.takeSent();
         maintained.channelLinked(harness.channel(CHANNEL_SWITCH));
         assertEquals(List.of("?OUTPUT,4,1"), harness.takeSent());
+    }
+
+    @Test
+    public void pulsedOutputOnALeapBridgeIsAConfigurationError() {
+        CcoHandler handler = startOnLeap("Pulsed");
+
+        assertEquals(ThingStatusDetail.CONFIGURATION_ERROR, harness.status().getStatusDetail());
+        handler.handleCommand(harness.channel(CHANNEL_SWITCH), OnOffType.ON);
+        assertEquals(List.of(), harness.takeSent());
+    }
+
+    @Test
+    public void maintainedOutputWorksOnALeapBridge() {
+        CcoHandler handler = startOnLeap("Maintained");
+
+        handler.handleCommand(harness.channel(CHANNEL_SWITCH), OnOffType.ON);
+
+        assertEquals(List.of("?OUTPUT,4,1", "#OUTPUT,4,1,100"), harness.takeSent());
+    }
+
+    private CcoHandler startOnLeap(String outputType) {
+        harness = new ChildHandlerHarness("cco", Map.of("integrationId", 4, "outputType", outputType),
+                LeapBridgeHandler.class);
+        CcoHandler handler = new CcoHandler(harness.thing);
+        handler.setCallback(harness.callback);
+        handler.initialize();
+        return handler;
     }
 }

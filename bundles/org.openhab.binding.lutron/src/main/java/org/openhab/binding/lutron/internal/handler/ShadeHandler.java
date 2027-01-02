@@ -17,6 +17,7 @@ import static org.openhab.binding.lutron.internal.LutronBindingConstants.CHANNEL
 import java.math.BigDecimal;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.binding.lutron.internal.protocol.lip.TargetType;
@@ -30,6 +31,7 @@ import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.types.Command;
 import org.openhab.core.types.RefreshType;
+import org.openhab.core.types.UnDefType;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -101,6 +103,10 @@ public class ShadeHandler extends LutronHandler {
     public void handleCommand(ChannelUID channelUID, Command command) {
         if (channelUID.getId().equals(CHANNEL_SHADELEVEL)) {
             if (command instanceof PercentType shadePercent) {
+                if (Boolean.TRUE.equals(isPositionless())) {
+                    logger.debug("Ignoring level for Shade {}, which can only open, close and stop", integrationId);
+                    return;
+                }
                 int level = shadePercent.intValue();
                 output(TargetType.SHADE, OutputCommand.ACTION_ZONELEVEL, level, null, null);
                 if (leap) {
@@ -109,13 +115,13 @@ public class ShadeHandler extends LutronHandler {
                 }
             } else if (command.equals(UpDownType.UP)) {
                 output(TargetType.SHADE, OutputCommand.ACTION_STARTRAISING, null, null, null);
-                if (leap) {
+                if (leap && Boolean.FALSE.equals(isPositionless())) {
                     // LEAP won't send a position update when fully open
                     updateState(CHANNEL_SHADELEVEL, new PercentType(100));
                 }
             } else if (command.equals(UpDownType.DOWN)) {
                 output(TargetType.SHADE, OutputCommand.ACTION_STARTLOWERING, null, null, null);
-                if (leap) {
+                if (leap && Boolean.FALSE.equals(isPositionless())) {
                     // LEAP won't send a position update when fully closed
                     updateState(CHANNEL_SHADELEVEL, new PercentType(0));
                 }
@@ -125,6 +131,21 @@ public class ShadeHandler extends LutronHandler {
                 queryOutput(TargetType.SHADE, OutputCommand.ACTION_ZONELEVEL);
             }
         }
+    }
+
+    private @Nullable Boolean isPositionless() {
+        return getBridgeHandler() instanceof LeapBridgeHandler leapBridge ? leapBridge.isPositionless(integrationId)
+                : Boolean.FALSE;
+    }
+
+    /**
+     * Called when the bridge reports the status of a cover that can only open, close and stop, without a level.
+     */
+    void handleStatusWithoutPosition() {
+        if (getThing().getStatus() == ThingStatus.UNKNOWN) {
+            updateStatus(ThingStatus.ONLINE);
+        }
+        updateState(CHANNEL_SHADELEVEL, UnDefType.UNDEF);
     }
 
     @Override

@@ -119,6 +119,8 @@ public class CcoHandler extends LutronHandler {
         Bridge bridge = getBridge();
         if (bridge == null) {
             logger.debug("Bridge unavailable for Thing: {}", thing.getUID());
+        } else if (isUnsupportedPulse()) {
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.config-error-leap-pulsed-cco");
         } else if (bridge.getStatus() == ThingStatus.ONLINE) {
             updateStatus(ThingStatus.UNKNOWN, "Awaiting initial response");
             queryOutput(TargetType.CCO, OutputCommand.ACTION_STATE);
@@ -152,6 +154,10 @@ public class CcoHandler extends LutronHandler {
         if (channelUID.getId().equals(CHANNEL_SWITCH)) {
             if (command instanceof OnOffType && command == OnOffType.ON) {
                 if (outputType == CcoOutputType.PULSED) {
+                    if (isUnsupportedPulse()) {
+                        logger.debug("Ignoring pulse for CCO {} because LEAP has no pulse command", integrationId);
+                        return;
+                    }
                     output(TargetType.CCO, OutputCommand.ACTION_PULSE, Double.valueOf(defaultPulse), null, null);
                     updateState(channelUID, OnOffType.OFF);
                 } else {
@@ -177,6 +183,14 @@ public class CcoHandler extends LutronHandler {
         } else {
             logger.debug("ignoring command on invalid channel {} for CCO {}", channelUID.getId(), integrationId);
         }
+    }
+
+    /**
+     * LEAP has no pulse command, and a pulse timed by the binding could leave the output closed when the connection
+     * fails.
+     */
+    private boolean isUnsupportedPulse() {
+        return outputType == CcoOutputType.PULSED && getBridgeHandler() instanceof LeapBridgeHandler;
     }
 
     @Override

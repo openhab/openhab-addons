@@ -27,16 +27,21 @@ import java.util.UUID;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.AreaStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroupExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ExceptionDetail;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Header;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.LedStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroupStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.VirtualButton;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneStatus;
 import org.slf4j.Logger;
@@ -328,6 +333,30 @@ public class LeapMessageParser {
                 parseMultipleOccupancyGroupStatus(body);
                 break;
             case "MultipleVirtualButtonDefinition":
+                callback.handleMultipleVirtualButtonDefinition(
+                        parseBodyMultiple(body, "VirtualButtons", VirtualButton.class));
+                break;
+            case "MultipleButtonGroupExpandedDefinition":
+                callback.handleMultipleButtonGroupExpandedDefinition(
+                        parseBodyMultiple(body, "ButtonGroupsExpanded", ButtonGroupExpanded.class));
+                break;
+            case "OneLEDStatus":
+                LedStatus ledStatus = parseBodySingle(body, "LEDStatus", LedStatus.class);
+                if (ledStatus != null) {
+                    callback.handleLedStatus(ledStatus);
+                }
+                break;
+            case "MultipleAreaStatus":
+                for (AreaStatus status : parseBodyMultiple(body, "AreaStatuses", AreaStatus.class)) {
+                    // Areas without occupancy sensors report Unknown, and a push may leave the status out
+                    int area = status.getArea();
+                    if (area > 0 && status.occupancyStatus != null) {
+                        callback.handleGroupUpdate(area, status.occupancyStatus);
+                    }
+                }
+                break;
+            case "MultipleZoneDefinition":
+                callback.handleMultipleZoneDefinition(parseBodyMultiple(body, "Zones", Zone.class));
                 break;
             case "MultipleZoneStatus":
                 parseMultipleZoneStatus(body);

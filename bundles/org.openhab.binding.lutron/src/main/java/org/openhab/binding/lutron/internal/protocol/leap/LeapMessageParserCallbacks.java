@@ -18,11 +18,15 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Area;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.AwayStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroup;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonGroupExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ButtonStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Device;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.DeviceStatus;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.LedStatus;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.OccupancyGroup;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.Project;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.VirtualButton;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneExpanded;
 import org.openhab.binding.lutron.internal.protocol.leap.dto.ZoneStatus;
 
@@ -68,6 +72,14 @@ public interface LeapMessageParserCallbacks {
     void handleMultipleOccupancyGroupDefinition(List<OccupancyGroup> oGroupList);
 
     void handleButtonStatus(ButtonStatus buttonStatus);
+
+    void handleMultipleZoneDefinition(List<Zone> zones);
+
+    void handleMultipleButtonGroupExpandedDefinition(List<ButtonGroupExpanded> buttonGroups);
+
+    void handleLedStatus(LedStatus ledStatus);
+
+    void handleMultipleVirtualButtonDefinition(List<VirtualButton> virtualButtons);
 
     void handleAwayStatus(AwayStatus awayStatus);
 

@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -55,12 +56,19 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.openhab.binding.lutron.internal.config.LeapBridgeConfig;
+import org.openhab.binding.lutron.internal.discovery.LeapDeviceDiscoveryService;
 import org.openhab.binding.lutron.internal.protocol.DeviceCommand;
+import org.openhab.binding.lutron.internal.protocol.GroupCommand;
 import org.openhab.binding.lutron.internal.protocol.OutputCommand;
+import org.openhab.binding.lutron.internal.protocol.TunableLightCommand;
+import org.openhab.binding.lutron.internal.protocol.TunableLightCommand.Setting;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapCommand;
 import org.openhab.binding.lutron.internal.protocol.leap.LeapMessageParser;
 import org.openhab.binding.lutron.internal.protocol.leap.Request;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.ColorTuningStatus;
+import org.openhab.binding.lutron.internal.protocol.leap.dto.Zone;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronCommandType;
 import org.openhab.binding.lutron.internal.protocol.lip.LutronOperation;
 import org.openhab.binding.lutron.internal.protocol.lip.TargetType;
@@ -84,7 +92,7 @@ import com.google.gson.JsonParser;
  * Tests connection recovery through the LEAP handler lifecycle.
  *
  * @author Cody Cutrer - Initial contribution
- * @author Christopher Smith - Button group mapping, processor detection, Smart Away and battery tests
+ * @author Christopher Smith - Button group mapping, processor detection, Smart Away, battery and zone tests
  */
 @NonNullByDefault
 @Timeout(20)
@@ -375,6 +383,7 @@ class LeapBridgeHandlerTest {
         assertTrue(sent.contains(Request.subscribeAwayStatus()));
         assertTrue(sent.contains(Request.subscribeDeviceStatus()));
         assertTrue(sent.stream().anyMatch(LeapBridgeHandlerTest::isDeviceStatusRead));
+        assertTrue(sent.contains(Request.getVirtualButtons()));
         assertEquals(Boolean.TRUE, handler.reportsBatteryLevels());
     }
 
@@ -389,6 +398,494 @@ class LeapBridgeHandlerTest {
             sent.add(request);
         } while (!Request.subscribeOccupancyGroupStatus().equals(sent.get(sent.size() - 1)));
         return sent;
+    }
+
+    private static final String PROCESSOR_ZONES = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleZoneDefinition",\
+            "StatusCode":"200 OK","Url":"/area/547/associatedzone"},"Body":{"Zones":[\
+            {"href":"/zone/1361","Name":"Vanities","ControlType":"Dimmed","AssociatedArea":{"href":"/area/547"}},\
+            {"href":"/zone/1377","Name":"Shower","ControlType":"Dimmed","AssociatedArea":{"href":"/area/547"}}]}}
+            """;
+    private static final String RA3_PROJECT = PROJECT_RESPONSE.replace("Lutron Caseta Project",
+            "Lutron RadioRA 3 Project");
+    private static final String NO_BUTTON_GROUPS = """
+            {"CommuniqueType":"ReadResponse","Header":{"Url":"/buttongroup","StatusCode":"204 NoContent"}}
+            """;
+    private static final String PROCESSOR_DEVICES = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+            "StatusCode":"200 OK","Url":"/device"},"Body":{"Devices":[\
+            {"href":"/device/1354","DeviceType":"SunnataDimmer","LocalZones":[{"href":"/zone/1377"}]}]}}
+            """;
+
+    @Test
+    void processorZoneWithoutDeviceIsAddressedByItsZone() throws Exception {
+        LeapDeviceDiscoveryService discovery = mock(LeapDeviceDiscoveryService.class);
+        handler.setDiscoveryService(discovery);
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        LutronHandler panelLoad = mock(LutronHandler.class);
+        when(panelLoad.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(panelLoad, mock(Thing.class));
+        LutronHandler dimmer = mock(LutronHandler.class);
+        when(dimmer.getIntegrationId()).thenReturn(1354);
+        handler.childHandlerInitialized(dimmer, mock(Thing.class));
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        hub.write((PROCESSOR_ZONES + PROCESSOR_DEVICES).getBytes(StandardCharsets.UTF_8));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Zone>> zones = ArgumentCaptor.forClass(List.class);
+        verify(discovery, timeout(5_000)).processZoneDefinitions(zones.capture(), any());
+        assertEquals(List.of(1361), zones.getValue().stream().map(Zone::getZone).toList());
+
+        handler.sendCommand(new OutputCommand(TargetType.DIMMER, LutronOperation.EXECUTE, 1361,
+                OutputCommand.ACTION_ZONELEVEL, 50, null, null));
+        awaitRequest(requests, Request.goToLevel(1361, 50));
+        handler.sendCommand(new OutputCommand(TargetType.DIMMER, LutronOperation.EXECUTE, 1354,
+                OutputCommand.ACTION_ZONELEVEL, 30, null, null));
+        awaitRequest(requests, Request.goToLevel(1377, 30));
+
+        hub.write(zoneLevel(1361, 40).getBytes(StandardCharsets.UTF_8));
+        hub.write(zoneLevel(1377, 20).getBytes(StandardCharsets.UTF_8));
+        verify(panelLoad, timeout(5_000)).handleUpdate(LutronCommandType.OUTPUT, "1", "40");
+        verify(dimmer, timeout(5_000)).handleUpdate(LutronCommandType.OUTPUT, "1", "20");
+    }
+
+    // Shaped like the HomeWorks QSX device and zone lists in pylutron-caseta's tests (tests/responses/hwqsx), where
+    // several KetraD3 lamps list one SpectrumTune zone and a Lumaris strip lists a WhiteTune zone
+    private static final String KETRA_DEVICES = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+            "StatusCode":"200 OK","Url":"/device"},"Body":{"Devices":[\
+            {"href":"/device/1700","DeviceType":"KetraD3","LocalZones":[{"href":"/zone/1692"}]},\
+            {"href":"/device/1701","DeviceType":"KetraD3","LocalZones":[{"href":"/zone/1692"}]},\
+            {"href":"/device/990","DeviceType":"Lumaris","LocalZones":[{"href":"/zone/989"}]},\
+            {"href":"/device/1354","DeviceType":"SunnataDimmer","LocalZones":[{"href":"/zone/1377"}]}]}}
+            """;
+    private static final String KETRA_ZONES = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleZoneDefinition",\
+            "StatusCode":"200 OK","Url":"/area/547/associatedzone"},"Body":{"Zones":[\
+            {"href":"/zone/1692","Name":"Downlights","ControlType":"SpectrumTune","AssociatedArea":{"href":"/area/547"}},\
+            {"href":"/zone/989","Name":"Cove","ControlType":"WhiteTune","AssociatedArea":{"href":"/area/547"}},\
+            {"href":"/zone/1377","Name":"Shower","ControlType":"Dimmed","AssociatedArea":{"href":"/area/547"}}]}}
+            """;
+
+    @Test
+    void processorZonesOfKetraAndLumarisDevicesAreAddressedByTheirZone() throws Exception {
+        LeapDeviceDiscoveryService discovery = mock(LeapDeviceDiscoveryService.class);
+        handler.setDiscoveryService(discovery);
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        LutronHandler downlights = mock(LutronHandler.class);
+        when(downlights.getIntegrationId()).thenReturn(1692);
+        handler.childHandlerInitialized(downlights, mock(Thing.class));
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron HWQS Project")
+                .getBytes(StandardCharsets.UTF_8));
+        requestsForProject(requests);
+
+        hub.write((KETRA_ZONES + KETRA_DEVICES).getBytes(StandardCharsets.UTF_8));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Zone>> zones = ArgumentCaptor.forClass(List.class);
+        verify(discovery, timeout(5_000)).processZoneDefinitions(zones.capture(), any());
+        assertEquals(Set.of(1692, 989), Set.copyOf(zones.getValue().stream().map(Zone::getZone).toList()));
+
+        handler.sendCommand(new OutputCommand(TargetType.DIMMER, LutronOperation.EXECUTE, 1692,
+                OutputCommand.ACTION_ZONELEVEL, 50, null, null));
+        awaitRequest(requests, Request.goToLevel(1692, 50));
+        hub.write(zoneLevel(1692, 40).getBytes(StandardCharsets.UTF_8));
+        verify(downlights, timeout(5_000)).handleUpdate(LutronCommandType.OUTPUT, "1", "40");
+    }
+
+    @Test
+    void zoneThatNoDeviceClaimsIsReadAgainOnceItIsKnown() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        hub.write((PROCESSOR_DEVICES + PROCESSOR_ZONES).getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.getZoneStatus(1361));
+        handler.handleCommand(new ChannelUID(bridge.getUID(), "command"), new StringType("marker"));
+
+        assertEquals("marker", requests.poll(5, TimeUnit.SECONDS));
+    }
+
+    @Test
+    void ccoLevelIsSentAsOutputState() {
+        LutronHandler cco = mock(LutronHandler.class);
+        when(cco.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(cco, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(PROCESSOR_ZONES);
+
+        parser.handleMessage(ccoLevel("Closed"));
+        verify(cco).handleUpdate(LutronCommandType.OUTPUT, "1", "100");
+        parser.handleMessage(ccoLevel("Open"));
+        verify(cco).handleUpdate(LutronCommandType.OUTPUT, "1", "0");
+    }
+
+    @Test
+    void blindLevelAndTiltAreSentAsOutputUpdates() {
+        LutronHandler blind = mock(LutronHandler.class);
+        when(blind.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(blind, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(PROCESSOR_ZONES);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/1361/status","Level":60,"Tilt":25,"Zone":{"href":"/zone/1361"}}}}\
+                """);
+        verify(blind).handleUpdate(LutronCommandType.OUTPUT, "1", "60");
+        verify(blind).handleUpdate(LutronCommandType.OUTPUT, "9", "25");
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/1361/status","Tilt":50,"Zone":{"href":"/zone/1361"}}}}\
+                """);
+        verify(blind).handleUpdate(LutronCommandType.OUTPUT, "9", "50");
+        verify(blind, times(1)).handleUpdate(eq(LutronCommandType.OUTPUT), eq("1"), any());
+    }
+
+    @Test
+    void colorTuningIsSentToTunableLights() {
+        TunableLightHandler light = mock(TunableLightHandler.class);
+        when(light.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(light, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(PROCESSOR_ZONES);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/1361/status","Level":100,"ColorTuningStatus":\
+                {"HSVTuningLevel":{"Hue":120,"Saturation":100}},"Zone":{"href":"/zone/1361"}}}}\
+                """);
+
+        verify(light).handleUpdate(LutronCommandType.OUTPUT, "1", "100");
+        ArgumentCaptor<ColorTuningStatus> status = ArgumentCaptor.forClass(ColorTuningStatus.class);
+        verify(light).handleColorTuning(status.capture());
+        assertEquals(120, status.getValue().hsvTuningLevel.hue);
+    }
+
+    @Test
+    void tunableLightCommandsAreSentToTheZoneOfTheLight() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write((PROCESSOR_DEVICES + PROCESSOR_ZONES).getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.getZoneStatus(1361));
+
+        handler.sendCommand(new TunableLightCommand(1361, Setting.LEVEL, zone -> "tune zone " + zone));
+        awaitRequest(requests, "tune zone 1361");
+        handler.sendCommand(new TunableLightCommand(1354, Setting.LEVEL, zone -> "tune zone " + zone));
+        awaitRequest(requests, "tune zone 1377");
+    }
+
+    @Test
+    void commandsForProcessorZonesWaitUntilTheConnectionHasReadTheZone() throws Exception {
+        PipedOutputStream first = addConnection(false, new AtomicBoolean());
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream second = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        first.write((RA3_PROJECT + NO_BUTTON_GROUPS + PROCESSOR_ZONES + PROCESSOR_DEVICES)
+                .getBytes(StandardCharsets.UTF_8));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+
+        first.close();
+        assertLostConnection();
+        handler.sendCommand(new TunableLightCommand(1361, Setting.COLOR, zone -> "old color of zone " + zone));
+        handler.sendCommand(new TunableLightCommand(1361, Setting.COLOR, zone -> "color of zone " + zone));
+        handler.sendCommand(new TunableLightCommand(1361, Setting.WARM_DIM, zone -> "warm dim of zone " + zone));
+        handler.sendCommand(new OutputCommand(TargetType.DIMMER, LutronOperation.EXECUTE, 1361,
+                OutputCommand.ACTION_ZONELEVEL, 50, null, null));
+        // Device 1354 claims this zone, so no Thing can address the zone by its own ID
+        handler.sendCommand(new TunableLightCommand(1377, Setting.LEVEL, zone -> "level of zone " + zone));
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        second.write((RA3_PROJECT + NO_BUTTON_GROUPS + PROCESSOR_DEVICES).getBytes(StandardCharsets.UTF_8));
+        assertStatus(ThingStatus.ONLINE, ThingStatusDetail.NONE);
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        assertEquals(List.of(), zoneCommandsUntilPing(requests));
+
+        second.write(PROCESSOR_ZONES.getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, "color of zone 1361");
+        awaitRequest(requests, "warm dim of zone 1361");
+        awaitRequest(requests, Request.goToLevel(1361, 50));
+        handler.sendCommand(new LeapCommand(Request.ping()));
+        assertEquals(List.of(), zoneCommandsUntilPing(requests));
+    }
+
+    private static List<String> zoneCommandsUntilPing(BlockingQueue<String> requests) throws InterruptedException {
+        List<String> commands = new ArrayList<>();
+        String request;
+        while (!Request.ping().equals(request = requests.poll(5, TimeUnit.SECONDS))) {
+            assertNotNull(request, "Missing ping");
+            if (request.contains("of zone") || request.contains("commandprocessor")) {
+                commands.add(request);
+            }
+        }
+        return commands;
+    }
+
+    @Test
+    void openCloseStopZoneReportsItsStatusWithoutAPosition() {
+        ShadeHandler cover = mock(ShadeHandler.class);
+        when(cover.getIntegrationId()).thenReturn(1361);
+        handler.childHandlerInitialized(cover, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        String statusWithoutLevel = zoneLevel(1361, 0).replace("\"Level\":0,", "");
+        parser.handleMessage(PROCESSOR_ZONES);
+        parser.handleMessage(statusWithoutLevel);
+        verify(cover, never()).handleStatusWithoutPosition();
+
+        parser.handleMessage(PROCESSOR_ZONES.replaceFirst("Dimmed", "OpenCloseStop"));
+        assertEquals(Boolean.TRUE, handler.isPositionless(1361));
+        parser.handleMessage(statusWithoutLevel);
+        verify(cover).handleStatusWithoutPosition();
+
+        parser.handleMessage(zoneLevel(1361, 100));
+        verify(cover).handleUpdate(LutronCommandType.OUTPUT, "1", "100");
+    }
+
+    // Buttons 2 and 1 are listed out of order to show that the button number sets the order
+    private static final String KEYPAD_EXPANDED = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleButtonGroupExpandedDefinition",\
+            "StatusCode":"200 OK","Url":"/device/1409/buttongroup/expanded"},"Body":{"ButtonGroupsExpanded":[\
+            {"href":"/buttongroup/1421","Parent":{"href":"/device/1409"},"Buttons":[\
+            {"href":"/button/1425","ButtonNumber":2,"Name":"Button 2","Engraving":{"Text":"Off"},\
+            "AssociatedLED":{"href":"/led/1415"}},\
+            {"href":"/button/1422","ButtonNumber":1,"Name":"Button 1","Engraving":{"Text":"Welcome"},\
+            "AssociatedLED":{"href":"/led/1414"}}]}]}}
+            """;
+
+    private static final String LED_ON = """
+            {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"OneLEDStatus",\
+            "StatusCode":"200 OK","Url":"/led/1415/status"},\
+            "Body":{"LEDStatus":{"href":"/led/1415/status","LED":{"href":"/led/1415"},"State":"On"}}}\
+            """;
+
+    @Test
+    void expandedButtonGroupsMapPressesAndLeds() {
+        LutronHandler keypad = mock(LutronHandler.class);
+        when(keypad.getIntegrationId()).thenReturn(1409);
+        handler.childHandlerInitialized(keypad, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage(KEYPAD_EXPANDED);
+
+        assertEquals(List.of(new LeapBridgeHandler.KeypadButton(1422, "Welcome", 1414),
+                new LeapBridgeHandler.KeypadButton(1425, "Off", 1415)), handler.getKeypadButtons(1409));
+        assertEquals(1425, handler.getButton(1409, 2));
+        assertEquals(1415, handler.getLed(1409, 2));
+
+        parser.handleMessage(buttonPress(1425));
+        verify(keypad).handleUpdate(LutronCommandType.DEVICE, "2", "3");
+
+        parser.handleMessage(LED_ON);
+        verify(keypad).handleUpdate(LutronCommandType.DEVICE, "2", "9", "1");
+    }
+
+    @Test
+    void keypadButtonsAreForgottenWhenTheBridgeChangesToAnotherProcessor() {
+        LutronHandler keypad = mock(LutronHandler.class);
+        when(keypad.getIntegrationId()).thenReturn(1409);
+        handler.childHandlerInitialized(keypad, mock(Thing.class));
+        handler.initialize();
+        LeapMessageParser parser = new LeapMessageParser(handler);
+        parser.handleMessage(KEYPAD_EXPANDED);
+        assertEquals(1425, handler.getButton(1409, 2));
+
+        Configuration changed = new Configuration(bridge.getConfiguration());
+        changed.put("ipAddress", "127.0.0.2");
+        when(bridge.getConfiguration()).thenReturn(changed);
+        handler.thingUpdated(bridge);
+
+        assertEquals(List.of(), handler.getKeypadButtons(1409));
+        assertEquals(0, handler.getButton(1409, 2));
+        parser.handleMessage(buttonPress(1425));
+        parser.handleMessage(LED_ON);
+        verify(keypad, never()).handleUpdate(any(), any(String[].class));
+    }
+
+    @Test
+    void buttonsThatAreReadAgainAreNotSubscribedAgain() throws Exception {
+        LeapKeypadHandler keypad = mock(LeapKeypadHandler.class);
+        when(keypad.getIntegrationId()).thenReturn(1409);
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        handler.childHandlerInitialized(keypad, mock(Thing.class));
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(KEYPAD_EXPANDED.getBytes(StandardCharsets.UTF_8));
+        awaitRequest(requests, Request.subscribeLedStatus(1415));
+        verify(keypad, timeout(5_000)).buttonsChanged();
+        // The buttons of another device follow, so that their subscription shows the repeated read was handled
+        hub.write((KEYPAD_EXPANDED + KEYPAD_EXPANDED.replace("1409", "1500").replace("/button/1422", "/button/1600"))
+                .getBytes(StandardCharsets.UTF_8));
+
+        assertEquals(Request.subscribeButtonStatus(1600), requests.poll(5, TimeUnit.SECONDS));
+        verify(keypad, times(1)).buttonsChanged();
+    }
+
+    @Test
+    void processorReadsTheButtonsOfKeypadsAndPicos() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+        requestsForProject(requests);
+
+        hub.write("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleDeviceDefinition",\
+                "StatusCode":"200 OK","Url":"/device"},"Body":{"Devices":[\
+                {"href":"/device/1354","DeviceType":"SunnataDimmer"},\
+                {"href":"/device/1409","DeviceType":"SunnataKeypad"},\
+                {"href":"/device/1488","DeviceType":"Pico3ButtonRaiseLower"}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getExpandedButtonGroups(1409));
+        awaitRequest(requests, Request.getExpandedButtonGroups(1488));
+    }
+
+    @Test
+    void areaOccupancyIsSentToTheGroupOfTheArea() {
+        OGroupHandler group = mock(OGroupHandler.class);
+        when(group.getIntegrationId()).thenReturn(547);
+        handler.childHandlerInitialized(group, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaStatus",\
+                "StatusCode":"200 OK","Url":"/area/status"},"Body":{"AreaStatuses":[\
+                {"href":"/area/3/status","CurrentScene":null},\
+                {"href":"/area/547/status","OccupancyStatus":"Occupied","CurrentScene":null}]}}\
+                """);
+
+        verify(group).handleUpdate(LutronCommandType.GROUP, "3", "3");
+        verify(group, times(1)).handleUpdate(any(), any(String[].class));
+    }
+
+    @Test
+    void areaThatReportsUnknownOccupancyReachesOnlyItsOwnGroup() {
+        // Shape of an Athena /area/status reply, where areas without sensors report Unknown
+        OGroupHandler group = mock(OGroupHandler.class);
+        when(group.getIntegrationId()).thenReturn(547);
+        handler.childHandlerInitialized(group, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage("""
+                {"CommuniqueType":"SubscribeResponse","Header":{"MessageBodyType":"MultipleAreaStatus",\
+                "StatusCode":"200 OK","Url":"/area/status"},"Body":{"AreaStatuses":[\
+                {"href":"/area/3/status","Level":0,"OccupancyStatus":"Unknown"},\
+                {"href":"/area/547/status","Level":0,"OccupancyStatus":"Unknown"}]}}\
+                """);
+
+        verify(group).handleUpdate(LutronCommandType.GROUP, "3", "255");
+        verify(group, times(1)).handleUpdate(any(), any(String[].class));
+    }
+
+    @Test
+    void processorSubscribesToAreaStatus() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.subscribeAreaStatus());
+        assertTrue(handler.isProcessor());
+        assertEquals(Request.getAreaStatuses(),
+                String.valueOf(new GroupCommand(LutronOperation.QUERY, 547, GroupCommand.ACTION_GROUPSTATE, null)
+                        .leapCommand(handler, null)));
+    }
+
+    private static final String VIRTUAL_BUTTONS = """
+            {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleVirtualButtonDefinition",\
+            "StatusCode":"200 OK","Url":"/virtualbutton"},"Body":{"VirtualButtons":[\
+            {"href":"/virtualbutton/1","Name":"Movie Time","ButtonNumber":0,"IsProgrammed":true},\
+            {"href":"/virtualbutton/2","Name":"Button 2","ButtonNumber":1,"IsProgrammed":false},\
+            {"href":"/virtualbutton/3","ButtonNumber":2,"IsProgrammed":true}]}}\
+            """;
+
+    @Test
+    void programmedVirtualButtonsNameTheirScenes() {
+        VirtualKeypadHandler virtualKeypad = mock(VirtualKeypadHandler.class);
+        when(virtualKeypad.getIntegrationId()).thenReturn(1);
+        handler.childHandlerInitialized(virtualKeypad, mock(Thing.class));
+        LeapMessageParser parser = new LeapMessageParser(handler);
+
+        parser.handleMessage(VIRTUAL_BUTTONS);
+
+        assertEquals("Movie Time", handler.getSceneName(1));
+        assertNull(handler.getSceneName(2));
+        assertNull(handler.getSceneName(3));
+        verify(virtualKeypad).sceneNamesChanged();
+
+        // The same names again on a reconnect leave the virtual keypad alone
+        parser.handleMessage(VIRTUAL_BUTTONS);
+        verify(virtualKeypad, times(1)).sceneNamesChanged();
+    }
+
+    private static String ccoLevel(String level) {
+        return """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/1361/status","CCOLevel":"%s","Zone":{"href":"/zone/1361"}}}}\
+                """.formatted(level);
+    }
+
+    private static String zoneLevel(int zone, int level) {
+        return """
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"OneZoneStatus","StatusCode":"200 OK"},\
+                "Body":{"ZoneStatus":{"href":"/zone/%d/status","Level":%d,"Zone":{"href":"/zone/%d"}}}}
+                """.formatted(zone, level, zone);
+    }
+
+    @Test
+    void processorReadsTheZonesOfEveryArea() throws Exception {
+        BlockingQueue<String> requests = new LinkedBlockingQueue<>();
+        PipedOutputStream hub = addConnection(false, recordRequests(requests));
+        handler.initialize();
+        assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
+        nextTask(0, TimeUnit.MINUTES).command().run();
+        awaitRequest(requests, Request.getProject());
+        hub.write(PROJECT_RESPONSE.replace("Lutron Caseta Project", "Lutron RadioRA 3 Project")
+                .getBytes(StandardCharsets.UTF_8));
+        requestsForProject(requests);
+
+        hub.write("""
+                {"CommuniqueType":"ReadResponse","Header":{"MessageBodyType":"MultipleAreaDefinition",\
+                "StatusCode":"200 OK","Url":"/area"},"Body":{"Areas":[{"href":"/area/3","Name":"Home"},\
+                {"href":"/area/547","Name":"Primary Bath"}]}}
+                """.getBytes(StandardCharsets.UTF_8));
+
+        awaitRequest(requests, Request.getAssociatedZones(3));
+        awaitRequest(requests, Request.getAssociatedZones(547));
     }
 
     @Test
