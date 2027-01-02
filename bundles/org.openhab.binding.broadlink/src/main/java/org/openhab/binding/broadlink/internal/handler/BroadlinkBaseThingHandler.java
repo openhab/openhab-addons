@@ -120,11 +120,7 @@ public abstract class BroadlinkBaseThingHandler extends BaseThingHandler impleme
             refreshHandle.cancel(true);
             this.refreshHandle = null;
         }
-        RetryableSocket socket = this.socket;
-        if (socket != null) {
-            socket.close();
-            this.socket = null;
-        }
+        this.socket = null;
         super.dispose();
     }
 
@@ -280,10 +276,6 @@ public abstract class BroadlinkBaseThingHandler extends BaseThingHandler impleme
             updateStatus(ThingStatus.OFFLINE, reason);
         } else {
             updateStatus(detail, reason);
-        }
-        RetryableSocket socket = this.socket;
-        if (socket != null) {
-            socket.close();
         }
     }
 

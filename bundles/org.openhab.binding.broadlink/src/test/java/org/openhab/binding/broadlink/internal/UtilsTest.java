@@ -14,6 +14,7 @@ package org.openhab.binding.broadlink.internal;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -64,6 +65,31 @@ public class UtilsTest {
         byte[] expected = { 0x01, 0x02, 0x03, 0x04, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, };
 
         assertArrayEquals(expected, result);
+    }
+
+    @Test
+    public void sliceReturnsExpectedRange() {
+        byte[] source = { 0x01, 0x02, 0x03, 0x04 };
+
+        assertArrayEquals(new byte[] { 0x02, 0x03 }, Utils.slice(source, 1, 3));
+    }
+
+    @Test
+    public void sliceWithEmptyRangeReturnsEmptyArray() {
+        byte[] source = { 0x01, 0x02, 0x03, 0x04 };
+
+        assertArrayEquals(new byte[0], Utils.slice(source, 2, 2));
+        assertArrayEquals(new byte[0], Utils.slice(source, 0, 0));
+        assertArrayEquals(new byte[0], Utils.slice(source, source.length, source.length));
+    }
+
+    @Test
+    public void sliceRejectsOutOfBoundsRange() {
+        byte[] source = { 0x01, 0x02, 0x03, 0x04 };
+
+        assertThrows(IllegalArgumentException.class, () -> Utils.slice(source, 3, 2));
+        assertThrows(IllegalArgumentException.class, () -> Utils.slice(source, -1, 2));
+        assertThrows(IllegalArgumentException.class, () -> Utils.slice(source, 1, source.length + 1));
     }
 
     @Test

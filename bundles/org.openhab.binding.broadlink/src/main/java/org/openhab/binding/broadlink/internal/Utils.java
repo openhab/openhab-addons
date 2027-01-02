@@ -13,6 +13,7 @@
 package org.openhab.binding.broadlink.internal;
 
 import java.io.IOException;
+import java.util.Arrays;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -59,22 +60,12 @@ public class Utils {
      * @throws IllegalArgumentException if the slice is not possible
      */
     public static byte[] slice(byte source[], int from, int to) throws IllegalArgumentException {
-        if (from > to) {
-            throw new IllegalArgumentException("Can't slice; from: " + from + " is larger than to: " + to);
-        }
-        if (to - from > source.length) {
+        if (from < 0 || from > to || to > source.length) {
             throw new IllegalArgumentException(
-                    "Can't slice; from: " + from + " - to: " + to + " is longer than source length: " + source.length);
+                    "Can't slice; from: " + from + " - to: " + to + " is not within source length: " + source.length);
         }
-        if (to == from) {
-            byte sliced[] = new byte[1];
-            sliced[0] = source[from];
-            return sliced;
-        } else {
-            byte sliced[] = new byte[to - from];
-            System.arraycopy(source, from, sliced, 0, to - from);
-            return sliced;
-        }
+        // An empty range (from == to) yields an empty array, not a phantom byte.
+        return Arrays.copyOfRange(source, from, to);
     }
 
     /**
