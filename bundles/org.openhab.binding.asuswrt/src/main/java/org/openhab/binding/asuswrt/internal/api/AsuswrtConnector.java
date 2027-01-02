@@ -105,7 +105,9 @@ public class AsuswrtConnector extends AsuswrtHttpClient {
         String payload = "{\"id\":\"" + requestId + "\"}";
         ContentResponse response = getSyncRequest(getURL("get_Nonce.cgi"), payload, JSON_CONTENT_TYPE);
         if (response == null) {
-            return LoginChallenge.unavailable();
+            // Routers without get_Nonce.cgi may close the connection instead of answering 404/405,
+            // so a missing response is treated like "not supported": fall back to the legacy login.cgi.
+            return LoginChallenge.legacy();
         }
         if (response.getStatus() == HttpStatus.NOT_FOUND_404
                 || response.getStatus() == HttpStatus.METHOD_NOT_ALLOWED_405) {
