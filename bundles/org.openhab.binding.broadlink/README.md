@@ -81,14 +81,23 @@ Here are the steps:
 1. Click the item, and click the rectangular area that is marked NULL
 1. In the pop-up menu that appears, select _Learn IR command_ for IR or _Learn RF command_ for RF
 1. _The LED on your RM device will illuminate solidly_
-1. Point your IR/RF remote control at your RM device and keep pressing the button you'd like to learn. For RF, this can take 10-30 seconds
-1. _The LED on your RM device will extinguish once it has identified the command_
-1. If the command has been identified succesfully, the channel will have changed it name to "Learn command" or _RF command learnt_
-1. If no success, the channel will be named "NULL". Look in the logs on your openHAB server for any issues - try under the Developer Tools section of Main UI.
+1. Point your IR/RF remote control at your RM device and press the button you'd like to learn. Keep pressing it until the next step completes; for RF this is the frequency sweep described below.
+1. Selecting a _Learn_ command only arms the device; it does not wait for a code to be captured. The channel will show that learning is in progress, and the captured code is only retrieved in the next step.
+1. If the device cannot be reached, the channel will be named "NULL". Look in the logs on your openHAB server for any issues - try under the Developer Tools section of Main UI.
 1. Check and save the IR/RF command by clicking the item once more and select "Check and save command"
 1. Keep pressing the remote control with the command to check and save
-1. If successfull, the channel will change name to the command saved
+1. If successful, the channel will change name to the command saved
 1. If no success, the channel be named "NULL", restart from step 3.
+
+### Learning RF commands
+
+RF learning takes two separate steps on the _Remote RF Learning Control_ channel, and both need the remote button pressed:
+
+1. Select _Learn RF command_. The device sweeps for the remote's frequency, which can take 10-30 seconds to reach the 433 MHz band. Keep holding the button down continuously for the whole sweep — releasing early means no frequency is found. When the sweep succeeds, the channel shows the frequency found (e.g. `RF frequency found: 433.92 MHz`); do not select CHECK until it does.
+1. Select _Check and save command_. The device then captures the code at that frequency. Press and hold the button for 1-2 seconds, release, and repeat for the whole capture window — a single brief tap is often too short for a 433 MHz remote to emit a decodable burst.
+1. If the command name already exists, _Check and save command_ will report that it already exists and leave the stored code unchanged. Use _Modify RF Command_ instead to relearn and replace an existing code.
+
+Frequencies found by the sweep are coarse steps, so captures near the standard 315.00 MHz and 433.92 MHz carriers are tuned to those exact frequencies; capturing at an off-centre sweep step produces a distorted code that can actuate the wrong command.
 
 ### Sending Remote Codes
 
@@ -98,7 +107,7 @@ In a rule, send your command to a String-type Item linked to the command (IR) or
 
 The binding is also capable of modifying a previously stored code, and to delete a previously stored code.
 
-To modify a previously stored code, the procedure is the same as the one shown above, except that in step 4, the option to choose is _Modify IR command_ or _Modify RF Command_
+To modify a previously stored code, the procedure is the same as the one shown above, except that in the pop-up menu the option to choose is _Modify IR command_ or _Modify RF Command_. For RF, this replaces the code after the same two-step frequency sweep and capture described under _Learning RF commands_.
 
 **Note**: The "Learn command" will not modify a previously existent code, and the "Modify" command will not create a new command.
 This is done to avoid accidentally overwriting commands
