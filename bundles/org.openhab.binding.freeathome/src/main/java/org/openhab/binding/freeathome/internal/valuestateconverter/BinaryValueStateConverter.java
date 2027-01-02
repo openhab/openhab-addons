@@ -17,6 +17,7 @@ import java.math.BigDecimal;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
 /**
  * The {@link BinaryValueStateConverter} is a value converter for integer values with a specific mask
@@ -36,6 +37,10 @@ public class BinaryValueStateConverter implements ValueStateConverter {
     @Override
     public State convertToState(String value) {
         int intValue = new BigDecimal(value).intValueExact();
+        if (intValue < 0) {
+            return UnDefType.UNDEF;
+        }
+
         int result;
 
         result = intValue & maskValue;

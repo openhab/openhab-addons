@@ -36,7 +36,8 @@ public class FreeAtHomeDatapoint {
         INPUT,
         OUTPUT,
         INPUTOUTPUT,
-        INPUT_AS_OUTPUT
+        INPUT_AS_OUTPUT,
+        OUTPUT_AS_INPUT
     };
 
     public String channelId = "";
@@ -57,6 +58,11 @@ public class FreeAtHomeDatapoint {
             case INPUT_AS_OUTPUT: {
                 localDatapoints = jsonObjectOfChannel.getAsJsonObject("inputs");
                 resultingDirection = DatapointDirection.OUTPUT;
+                break;
+            }
+            case OUTPUT_AS_INPUT: {
+                localDatapoints = jsonObjectOfChannel.getAsJsonObject("outputs");
+                resultingDirection = DatapointDirection.INPUT;
                 break;
             }
             case OUTPUT: {

@@ -12,10 +12,14 @@
  */
 package org.openhab.binding.freeathome.internal.handler;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BRIDGE_TYPE_UID;
@@ -24,9 +28,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -43,9 +49,13 @@ import org.eclipse.jetty.websocket.server.WebSocketUpgradeHandler;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ThingStatus;
@@ -53,7 +63,8 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
 
 /**
- * Tests that the gateway reports a failed connection attempt and connects as soon as the SysAP is ready.
+ * Tests that the gateway reports a failed connection attempt, connects as soon as the SysAP is ready and goes OFFLINE
+ * when the SysAP stays silent or rejects the credentials.
  *
  * @author Martin Littkovsky - Initial contribution
  */
@@ -74,7 +85,12 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
     private @Nullable FreeAtHomeBridgeHandler handler;
 
     @BeforeEach
+    @SuppressWarnings("null")
     public void setUp() throws Exception {
+        doAnswer(invocation -> {
+            invocation.getArgument(0, Bridge.class).setStatusInfo(invocation.getArgument(1));
+            return null;
+        }).when(callback).statusUpdated(any(), any());
         sysAp.start();
         httpClient.setMaxConnectionsPerDestination(1);
         httpClient.start();
@@ -143,6 +159,28 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
     }
 
     @Test
+    @SuppressWarnings("null")
+    public void credentialsRejectedLaterAreReportedUntilTheyAreAccepted() throws Exception {
+        FreeAtHomeBridgeHandler gateway = initializeGateway();
+        awaitVersionOverOpenWebSocket();
+        sysAp.restStatus = HttpStatus.UNAUTHORIZED_401;
+        sysAp.versionStatus = HttpStatus.UNAUTHORIZED_401;
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> gateway.getDatapoint("ABB0003", "ch0000", "odp0000"));
+        awaitStatus(ThingStatus.OFFLINE, CREDENTIALS_WRONG);
+
+        clearInvocations(callback);
+        awaitStatus(ThingStatus.OFFLINE, CREDENTIALS_WRONG);
+        verify(callback, never()).statusUpdated(any(), argThat(info -> VERSION_MISSING.equals(info.getDescription())));
+
+        clearInvocations(callback);
+        sysAp.restStatus = HttpStatus.OK_200;
+        sysAp.versionStatus = HttpStatus.OK_200;
+        awaitStatus(ThingStatus.ONLINE, null);
+    }
+
+    @Test
     public void rejectedCredentialsAreReportedByTheUpgrade() throws Exception {
         sysAp.upgradeStatus = HttpStatus.UNAUTHORIZED_401;
         initializeGateway();
@@ -163,6 +201,90 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
         sysAp.awaitConnection();
     }
 
+    @Test
+    @Timeout(TIMEOUT_SECONDS)
+    @SuppressWarnings("null")
+    public void requestsBehindAnUnansweredOneAreStillAnswered() throws Exception {
+        FreeAtHomeBridgeHandler gateway = initializeGateway();
+        awaitVersionOverOpenWebSocket();
+        CompletableFuture<Void> unanswered = CompletableFuture
+                .runAsync(() -> assertThrows(FreeAtHomeHttpCommunicationException.class,
+                        () -> gateway.getDatapoint("ABB0001", "ch0000", "odp0000")));
+        sysAp.awaitUnansweredValue();
+
+        assertEquals("1", gateway.getDatapoint("ABB0002", "ch0000", "odp0000"),
+                "The wait for the connection must not use up the 15 seconds");
+
+        unanswered.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        gateway.getDatapoint("ABB0002", "ch0000", "odp0000"); // waits behind the check of the gateway
+        verify(callback, never()).statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void fullQueueOnlyPostponesTheCheckOfTheGateway() throws Exception {
+        httpClient.setMaxRequestsQueuedPerDestination(1);
+        FreeAtHomeBridgeHandler gateway = initializeGateway();
+        awaitVersionOverOpenWebSocket();
+        sendWithoutWaiting("/ABB0001.ch0000.odp0000");
+        sysAp.awaitUnansweredValue();
+        CountDownLatch queuedRequestEnded = sendWithoutWaiting("/queued");
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> gateway.getDatapoint("ABB0003", "ch0000", "odp0000"));
+        verify(callback, never()).statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+
+        sysAp.restStatus = HttpStatus.SERVICE_UNAVAILABLE_503;
+        sysAp.versionStatus = HttpStatus.SERVICE_UNAVAILABLE_503;
+        sysAp.answerTheUnansweredValue();
+        assertTrue(queuedRequestEnded.await(TIMEOUT_SECONDS, TimeUnit.SECONDS));
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> gateway.getDatapoint("ABB0003", "ch0000", "odp0000"));
+        awaitStatus(ThingStatus.OFFLINE, VERSION_MISSING);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = { HttpStatus.SERVICE_UNAVAILABLE_503, FakeSysAp.UNANSWERED })
+    public void sysApThatFailsEveryRequestIsReportedAndFoundAgain(int failure) throws Exception {
+        FreeAtHomeBridgeHandler gateway = initializeGateway();
+        awaitVersionOverOpenWebSocket();
+        sysAp.restStatus = failure;
+        sysAp.versionStatus = failure;
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> gateway.getDatapoint("ABB0003", "ch0000", "odp0000"));
+        awaitStatus(ThingStatus.OFFLINE, VERSION_MISSING);
+
+        clearInvocations(callback);
+        sysAp.restStatus = HttpStatus.OK_200;
+        sysAp.versionStatus = HttpStatus.OK_200;
+        awaitStatus(ThingStatus.ONLINE, null);
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void sysApIsAskedOnceForItsVersionAfterFailedRequests() throws Exception {
+        FreeAtHomeBridgeHandler gateway = initializeGateway();
+        awaitVersionOverOpenWebSocket();
+        sysAp.restStatus = HttpStatus.SERVICE_UNAVAILABLE_503;
+        int versionRequests = sysAp.versionRequests.get();
+
+        int failedRequests = 3;
+        for (int request = 1; request <= failedRequests; request++) {
+            assertThrows(FreeAtHomeHttpCommunicationException.class,
+                    () -> gateway.getDatapoint("ABB0003", "ch0000", "odp0000"));
+        }
+
+        assertEquals(versionRequests + 1, sysAp.versionRequests.get());
+        verify(callback, never()).statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+    }
+
+    private CountDownLatch sendWithoutWaiting(String path) {
+        CountDownLatch ended = new CountDownLatch(1);
+        httpClient.newRequest("http://" + sysAp.address() + path).send(result -> ended.countDown());
+        return ended;
+    }
+
     private FreeAtHomeBridgeHandler initializeGateway() {
         Bridge bridge = BridgeBuilder.create(BRIDGE_TYPE_UID, "gateway").withConfiguration(
                 new Configuration(Map.of("ipAddress", sysAp.address(), "username", "user", "password", "secret")))
@@ -172,6 +294,13 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
         gateway.initialize();
         handler = gateway;
         return gateway;
+    }
+
+    @SuppressWarnings("null")
+    private void awaitVersionOverOpenWebSocket() {
+        int onlineByFirstRequestAndByVersion = 2;
+        verify(callback, timeout(TimeUnit.SECONDS.toMillis(TIMEOUT_SECONDS)).atLeast(onlineByFirstRequestAndByVersion))
+                .statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.ONLINE));
     }
 
     @SuppressWarnings("null")
@@ -185,14 +314,17 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
         private static final int UNANSWERED = 0;
         private static final String VERSION_PATH = "/fhapi/v1/api/rest/configuration";
         private static final String CONFIGURATION = """
-                {"00000000-0000-0000-0000-000000000000": {"sysap": {"version": "3.4.2"}}}
+                {"00000000-0000-0000-0000-000000000000": {"sysap": {"version": "3.4.2"}, "values": ["1"]}}
                 """;
 
         private final Server server = new Server();
         private final ServerConnector connector = new ServerConnector(server);
         private final BlockingQueue<Session> connections = new LinkedBlockingQueue<>();
         private final CountDownLatch upgradeLeftUnanswered = new CountDownLatch(1);
+        private final CountDownLatch valueLeftUnanswered = new CountDownLatch(1);
+        private final CountDownLatch valueAnswered = new CountDownLatch(1);
         private final CountDownLatch stopped = new CountDownLatch(1);
+        private final AtomicInteger versionRequests = new AtomicInteger();
         private volatile int restStatus = HttpStatus.OK_200;
         private volatile int versionStatus = HttpStatus.OK_200;
         private volatile int upgradeStatus = HttpStatus.SWITCHING_PROTOCOLS_101;
@@ -216,12 +348,28 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
             upgradeHandler.setHandler(new Handler.Abstract() {
                 @Override
                 public boolean handle(@Nullable Request request, @Nullable Response response,
-                        @Nullable Callback callback) {
+                        @Nullable Callback callback) throws InterruptedException {
                     if (request == null || response == null || callback == null) {
                         return false;
                     }
-                    response.setStatus(
-                            VERSION_PATH.equals(Request.getPathInContext(request)) ? versionStatus : restStatus);
+                    if (Request.getPathInContext(request).endsWith("ABB0001.ch0000.odp0000")) {
+                        valueLeftUnanswered.countDown();
+                        valueAnswered.await();
+                        return false;
+                    }
+                    if (Request.getPathInContext(request).endsWith("ABB0002.ch0000.odp0000")) {
+                        TimeUnit.SECONDS.sleep(1);
+                    }
+                    int status = restStatus;
+                    if (VERSION_PATH.equals(Request.getPathInContext(request))) {
+                        versionRequests.incrementAndGet();
+                        status = versionStatus;
+                    }
+                    if (status == UNANSWERED) {
+                        stopped.await();
+                        return false;
+                    }
+                    response.setStatus(status);
                     response.write(true, StandardCharsets.UTF_8.encode(CONFIGURATION), callback);
                     return true;
                 }
@@ -232,6 +380,7 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
         }
 
         void stop() throws Exception {
+            valueAnswered.countDown();
             stopped.countDown();
             server.stop();
         }
@@ -251,6 +400,15 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
         void awaitUnansweredUpgrade() throws InterruptedException {
             assertTrue(upgradeLeftUnanswered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS),
                     "The gateway did not try to open a WebSocket connection");
+        }
+
+        void awaitUnansweredValue() throws InterruptedException {
+            assertTrue(valueLeftUnanswered.await(TIMEOUT_SECONDS, TimeUnit.SECONDS),
+                    "The gateway did not ask for the value");
+        }
+
+        void answerTheUnansweredValue() {
+            valueAnswered.countDown();
         }
 
         Session awaitConnection() throws InterruptedException {
