@@ -14,6 +14,7 @@ package org.openhab.binding.hassbridge.internal.entity.util;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 
 /**
  * Tests for {@link CommandMapper}.
@@ -87,5 +89,38 @@ public class CommandMapperTest {
 
         assertTrue(result.isPresent());
         assertEquals(75, result.get().serviceData().get("percentage"));
+    }
+
+    @Test
+    void testOnParameterizedStringMappedWithAnonymousArgument() {
+        Optional<ServiceCall> result = CommandMapper.onParameterizedStringMapped(new StringType("unlock:1234"), "lock",
+                "lock.front_door", (action, arg, params) -> {
+                    if (arg != null) {
+                        params.put("code", arg);
+                    }
+                    return "unlock";
+                });
+
+        assertTrue(result.isPresent());
+        assertEquals("1234", result.get().serviceData().get("code"));
+    }
+
+    @Test
+    void testOnParameterizedStringMappedWithNamedValues() {
+        Optional<ServiceCall> result = CommandMapper.onParameterizedStringMapped(
+                new StringType("arm(mode=3, enabled=true, labels=[living_room,kitchen], "
+                        + "values=[\"2\",3,true], nested={\"rooms\":[\"1\",\"2\"]})"),
+                "alarm_control_panel", "alarm_control_panel.home", (action, arg, params) -> {
+                    assertNull(arg);
+                    assertEquals("arm", action);
+                    return "alarm_arm";
+                });
+
+        assertTrue(result.isPresent());
+        assertEquals(3, result.get().serviceData().get("mode"));
+        assertEquals(true, result.get().serviceData().get("enabled"));
+        assertEquals(List.of("living_room", "kitchen"), result.get().serviceData().get("labels"));
+        assertEquals(List.of("2", 3, true), result.get().serviceData().get("values"));
+        assertEquals(List.of("1", "2"), ((java.util.Map<?, ?>) result.get().serviceData().get("nested")).get("rooms"));
     }
 }

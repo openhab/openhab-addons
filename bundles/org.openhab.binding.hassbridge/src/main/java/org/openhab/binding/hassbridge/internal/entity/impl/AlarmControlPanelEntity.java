@@ -129,7 +129,7 @@ public class AlarmControlPanelEntity implements EntityType {
                             case "arm_custom_bypass" -> "alarm_arm_custom_bypass";
                             case "disarm" -> "alarm_disarm";
                             case "trigger" -> "alarm_trigger";
-                            default -> null;
+                            default -> action;
                         };
                     });
         }
