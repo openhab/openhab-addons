@@ -13,6 +13,8 @@
 package org.openhab.binding.freeathome.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -36,6 +38,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -145,6 +148,14 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
                     mock(TranslationProvider.class), localeProvider);
         }
         handler.setCallback(callback);
+    }
+
+    @Test
+    public void deviceIdFromAnEnvironmentVariableIsCompared() {
+        when(thing.getConfiguration()).thenReturn(new Configuration(Map.of("deviceId", "${ENV:PATH}")));
+
+        assertTrue(handler.isConfiguredFor(Objects.requireNonNull(System.getenv("PATH"))));
+        assertFalse(handler.isConfiguredFor("${ENV:PATH}"));
     }
 
     @Test

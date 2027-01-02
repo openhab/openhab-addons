@@ -16,6 +16,9 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.HttpClient;
@@ -25,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.openhab.core.thing.Bridge;
+import org.openhab.core.thing.Thing;
 
 import com.google.gson.JsonParser;
 
@@ -44,12 +48,14 @@ public class FreeAtHomeBridgeHandlerSceneTest {
     private @NonNullByDefault({}) HttpClient httpClient;
     private @NonNullByDefault({}) FreeAtHomeBridgeHandler bridgeHandler;
     private @NonNullByDefault({}) FreeAtHomeDeviceHandler deviceHandler;
+    private @NonNullByDefault({}) Thing thing;
 
     @BeforeEach
     public void setUp() {
         bridge = mock(Bridge.class);
         httpClient = mock(HttpClient.class);
         deviceHandler = mock(FreeAtHomeDeviceHandler.class);
+        thing = mock(Thing.class);
         bridgeHandler = new FreeAtHomeBridgeHandler(bridge, httpClient);
         bridgeHandler.registerDeviceStateListener(DEVICE_ID, deviceHandler);
     }
@@ -93,6 +99,10 @@ public class FreeAtHomeBridgeHandlerSceneTest {
 
     @Test
     public void removalIsProcessedDespiteAMalformedScene() {
+        when(thing.getHandler()).thenReturn(deviceHandler);
+        when(deviceHandler.isConfiguredFor(DEVICE_ID)).thenReturn(true);
+        when(bridge.getThings()).thenReturn(List.of(thing));
+
         bridgeHandler.onWebSocketText("""
                 { "00000000-0000-0000-0000-000000000000": { "datapoints": {}, "devicesRemoved": ["%s"],
                 "scenesTriggered": [] } }

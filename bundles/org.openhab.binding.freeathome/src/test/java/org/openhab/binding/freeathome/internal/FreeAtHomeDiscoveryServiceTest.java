@@ -136,6 +136,19 @@ public class FreeAtHomeDiscoveryServiceTest {
     }
 
     @Test
+    public void scanThatReplacesAnotherAtItsLastDeviceIsCompleted() {
+        gateway.afterLastDevice = () -> {
+            gateway.afterLastDevice = () -> {
+            };
+            discovery.startScan(null);
+        };
+
+        scan();
+
+        assertEquals(4, gateway.deviceRequests, "The second scan must read both devices too");
+    }
+
+    @Test
     public void scanWithoutDeviceListRemovesNothing() {
         gateway.beforeDeviceList = () -> {
             throw new FreeAtHomeHttpCommunicationException(0, "no answer");
@@ -144,6 +157,17 @@ public class FreeAtHomeDiscoveryServiceTest {
         scan();
 
         assertEquals(Set.of(LAMP, DELETED, LAMP_OF_OTHER_GATEWAY), inbox.things());
+        assertEquals(1, secondsUntilFinished, "A failed scan must end at once, not at its timeout");
+    }
+
+    @Test
+    public void emptyDeviceListRemovesNothing() {
+        gateway.deviceIds = List.of();
+
+        scan();
+
+        assertEquals(Set.of(LAMP, DELETED, LAMP_OF_OTHER_GATEWAY), inbox.things());
+        assertEquals(1, secondsUntilFinished, "The scan must end at once, not at its timeout");
     }
 
     @Test
@@ -205,7 +229,11 @@ public class FreeAtHomeDiscoveryServiceTest {
         };
         private Step beforeFirstDevice = () -> {
         };
+        private Step afterLastDevice = () -> {
+        };
         private boolean requestsFirstDevice;
+        private int deviceRequests;
+        private List<String> deviceIds = List.of(LAMP.getId(), BLIND.getId());
 
         Gateway(HttpClient httpClient) {
             super(BridgeBuilder.create(FreeAtHomeBindingConstants.BRIDGE_TYPE_UID, GATEWAY).build(), httpClient);
@@ -214,12 +242,13 @@ public class FreeAtHomeDiscoveryServiceTest {
         @Override
         public List<String> getDeviceDeviceList() throws FreeAtHomeHttpCommunicationException {
             beforeDeviceList.run();
-            return List.of(LAMP.getId(), BLIND.getId());
+            return deviceIds;
         }
 
         @Override
         public FreeAtHomeDeviceDescription getFreeatHomeDeviceDescription(String id)
                 throws FreeAtHomeHttpCommunicationException {
+            deviceRequests++;
             if (LAMP.getId().equals(id)) {
                 beforeFirstDevice.run();
                 if (requestsFirstDevice) {
@@ -228,6 +257,9 @@ public class FreeAtHomeDiscoveryServiceTest {
             }
             FreeAtHomeDeviceDescription device = new FreeAtHomeDeviceDescription();
             device.deviceId = id;
+            if (BLIND.getId().equals(id)) {
+                afterLastDevice.run();
+            }
             return device;
         }
     }

@@ -427,6 +427,10 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         }
     }
 
+    boolean isConfiguredFor(String deviceId) {
+        return deviceId.equals(getConfigAs(FreeAtHomeDeviceHandlerConfiguration.class).deviceId);
+    }
+
     @Override
     public void onDeviceAdded() {
         synchronized (initializeLock) {

@@ -48,9 +48,9 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
     private static final long BACKGROUND_DISCOVERY_DELAY = 1L;
     // The inbox receives results asynchronously, an immediate cleanup could overtake the last one
     private static final long INBOX_CLEANUP_DELAY = 5L;
-    private boolean isScanTerminated;
+    private volatile @Nullable DeviceScan currentScan;
 
-    Runnable runnable = new Runnable() {
+    private class DeviceScan implements Runnable {
         @Override
         public void run() {
             Instant scanStart = getTimestampOfLastScan();
@@ -58,16 +58,13 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
 
             try {
                 Iterator<String> deviceIds = thingHandler.getDeviceDeviceList().iterator();
-                boolean allDevicesDescribed = true;
+                boolean allDevicesDescribed = deviceIds.hasNext();
 
-                while (deviceIds.hasNext() && !isScanTerminated) {
+                while (deviceIds.hasNext() && equals(currentScan)) {
                     FreeAtHomeDeviceDescription device;
                     try {
                         device = thingHandler.getFreeatHomeDeviceDescription(deviceIds.next());
                     } catch (FreeAtHomeHttpCommunicationException e) {
-                        if (Thread.currentThread().isInterrupted()) {
-                            return;
-                        }
                         logger.debug("Device skipped in discovery: {}", e.getMessage());
                         allDevicesDescribed = false;
                         continue;
@@ -94,16 +91,16 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
                     scheduler.schedule(() -> removeOlderResults(scanStart, bridgeUID), INBOX_CLEANUP_DELAY,
                             TimeUnit.SECONDS);
                 }
-
-                stopScan();
             } catch (FreeAtHomeHttpCommunicationException e) {
                 logger.debug("Communication error in device discovery with the bridge {}: {}",
                         thingHandler.getThing().getLabel(), e.getMessage());
             } catch (RuntimeException e) {
                 logger.debug("Scanning interrupted");
+            } finally {
+                stopScan(this);
             }
         }
-    };
+    }
 
     public FreeAtHomeDiscoveryService(int timeout) {
         super(FreeAtHomeBridgeHandler.class, Set.of(FreeAtHomeBindingConstants.DEVICE_TYPE_UID), timeout, false);
@@ -119,10 +116,17 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
     }
 
     @Override
-    protected void startScan() {
+    protected synchronized void startScan() {
         if (backgroundDiscoveryJob == null) {
-            isScanTerminated = false;
-            backgroundDiscoveryJob = scheduler.schedule(runnable, BACKGROUND_DISCOVERY_DELAY, TimeUnit.SECONDS);
+            DeviceScan scan = new DeviceScan();
+            currentScan = scan;
+            backgroundDiscoveryJob = scheduler.schedule(scan, BACKGROUND_DISCOVERY_DELAY, TimeUnit.SECONDS);
+        }
+    }
+
+    private synchronized void stopScan(DeviceScan scan) {
+        if (scan.equals(currentScan)) {
+            stopScan();
         }
     }
 
@@ -130,7 +134,7 @@ public class FreeAtHomeDiscoveryService extends AbstractThingHandlerDiscoverySer
     protected synchronized void stopScan() {
         super.stopScan();
 
-        isScanTerminated = true;
+        currentScan = null;
 
         ScheduledFuture<?> localDiscoveryJob = backgroundDiscoveryJob;
 

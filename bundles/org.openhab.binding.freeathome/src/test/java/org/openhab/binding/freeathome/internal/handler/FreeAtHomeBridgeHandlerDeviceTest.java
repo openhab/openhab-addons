@@ -20,7 +20,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -39,6 +38,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -70,6 +70,7 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     private @Mock @NonNullByDefault({}) ContentResponse response;
     private @Mock @NonNullByDefault({}) ThingHandlerCallback callback;
     private @Mock @NonNullByDefault({}) FreeAtHomeDeviceHandler deviceHandler;
+    private @Mock @NonNullByDefault({}) FreeAtHomeDeviceHandler secondHandler;
     private @Mock @NonNullByDefault({}) FreeAtHomeDeviceHandler otherHandler;
     private @NonNullByDefault({}) FreeAtHomeBridgeHandler bridgeHandler;
 
@@ -85,7 +86,8 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
     @Test
     public void describedDeviceIsReturned() throws Exception {
         answer(HttpStatus.OK_200, """
-                { "00000000-0000-0000-0000-000000000000": { "devices": { "%s": { "displayName": "Lamp" } } } }
+                { "00000000-0000-0000-0000-000000000000": { "devices": {
+                    "%s": { "displayName": "Lamp", "channels": {} } } } }
                 """.formatted(DEVICE_ID));
 
         assertEquals("Lamp", bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID).getDeviceLabel());
@@ -97,8 +99,9 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
             "503 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": {} } }", "200 | ``", "200 | {}",
             "200 | { \"00000000-0000-0000-0000-000000000000\": {} }",
             "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": {} } }", "200 | { \"00000000-0000",
-            "503 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": {} } } }",
-            "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": { \"displayName\": {} } } } }",
+            "503 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": { \"channels\": {} } } } }",
+            "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": {} } } }",
+            "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": { \"displayName\": {}, \"channels\": {} } } } }",
             "200 | { \"00000000-0000-0000-0000-000000000000\": { \"devices\": { \"ABB700000001\": { \"channels\": null } } } }" })
     public void unusableAnswerIsACommunicationError(int status, String content) throws Exception {
         answer(status, content);
@@ -136,13 +139,47 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
                 """.formatted(DEVICE_ID));
 
         verify(deviceHandler).onDeviceAdded();
-        verifyNoMoreInteractions(deviceHandler, otherHandler);
+        verify(otherHandler, never()).onDeviceAdded();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "{}", "[]", "1" })
+    public void unreadableDeviceIdDoesNotStopTheRestOfTheMessage(String unreadable) {
+        List<Thing> things = List.of(createThing(DEVICE_ID, deviceHandler), createThing("ABB700000002", otherHandler));
+        when(bridge.getThings()).thenReturn(things);
+        bridgeHandler.registerDeviceStateListener("ABB700000002", otherHandler);
+
+        bridgeHandler.onWebSocketText("""
+                { "00000000-0000-0000-0000-000000000000": { "datapoints": {},
+                "devicesRemoved": [%1$s, "ABB700000002"], "devicesAdded": [%1$s, "%2$s"],
+                "scenesTriggered": { "ABB700000002": { "channels": {} } } } }
+                """.formatted(unreadable, DEVICE_ID));
+
+        verify(otherHandler).onDeviceRemoved();
+        verify(deviceHandler).onDeviceAdded();
+        verify(otherHandler).onSceneTriggered(any());
+    }
+
+    @Test
+    public void removedDeviceThatWasNeverReadIsAnnouncedToItsHandlersOnly() {
+        List<Thing> things = List.of(createThing(DEVICE_ID, deviceHandler), createThing(DEVICE_ID, secondHandler),
+                createThing("ABB700000002", otherHandler));
+        when(bridge.getThings()).thenReturn(things);
+
+        bridgeHandler.onWebSocketText("""
+                { "00000000-0000-0000-0000-000000000000": { "datapoints": {}, "devicesRemoved": ["%s"] } }
+                """.formatted(DEVICE_ID));
+
+        verify(deviceHandler).onDeviceRemoved();
+        verify(secondHandler).onDeviceRemoved();
+        verify(otherHandler, never()).onDeviceRemoved();
     }
 
     private static Thing createThing(String deviceId, FreeAtHomeDeviceHandler handler) {
         Thing thing = ThingBuilder.create(FreeAtHomeBindingConstants.DEVICE_TYPE_UID, deviceId)
                 .withConfiguration(new Configuration(Map.of("deviceId", deviceId))).build();
         thing.setHandler(handler);
+        when(handler.isConfiguredFor(deviceId)).thenReturn(true);
         return thing;
     }
 

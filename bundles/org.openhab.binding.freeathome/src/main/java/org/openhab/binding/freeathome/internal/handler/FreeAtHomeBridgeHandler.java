@@ -75,6 +75,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.Strictness;
 import com.google.gson.stream.JsonReader;
 
@@ -312,7 +313,8 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
             if (JsonParser.parseString(response.getContentAsString()) instanceof JsonObject answer
                     && answer.get(sysApUID) instanceof JsonObject sysAp
-                    && sysAp.get("devices") instanceof JsonObject devices && devices.get(id) instanceof JsonObject) {
+                    && sysAp.get("devices") instanceof JsonObject devices
+                    && devices.get(id) instanceof JsonObject device && device.get("channels") instanceof JsonObject) {
                 return new FreeAtHomeDeviceDescription(devices, id);
             }
 
@@ -492,52 +494,48 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     }
 
     public void markDeviceRemovedOnWebsocketFeedback(String receivedText) {
-        JsonReader reader = new JsonReader(new StringReader(receivedText));
-        reader.setStrictness(Strictness.LENIENT);
-        JsonElement jsonTree = JsonParser.parseReader(reader);
+        for (FreeAtHomeDeviceHandler deviceHandler : findDeviceHandlers(receivedText, "devicesRemoved")) {
+            deviceHandler.onDeviceRemoved();
 
-        // check the output
-        if (jsonTree.isJsonObject()) {
-            JsonObject jsonObject = jsonTree.getAsJsonObject();
-
-            jsonObject = jsonObject.getAsJsonObject(sysApUID);
-            JsonArray jsonArray = jsonObject.getAsJsonArray("devicesRemoved");
-
-            for (JsonElement element : jsonArray) {
-                FreeAtHomeDeviceHandler deviceHandler = mapEventListeners.get(element.getAsString());
-
-                if (deviceHandler != null) {
-                    deviceHandler.onDeviceRemoved();
-
-                    logger.debug("Device removal processed");
-                }
-            }
+            logger.debug("Device removal processed");
         }
     }
 
     private void announceAddedDevicesOnWebsocketFeedback(String receivedText) {
+        findDeviceHandlers(receivedText, "devicesAdded").forEach(FreeAtHomeDeviceHandler::onDeviceAdded);
+    }
+
+    private List<String> readDeviceIds(String receivedText, String listName) {
+        List<String> deviceIds = new ArrayList<>();
         JsonReader reader = new JsonReader(new StringReader(receivedText));
         reader.setStrictness(Strictness.LENIENT);
 
         if (JsonParser.parseReader(reader) instanceof JsonObject message
                 && message.get(sysApUID) instanceof JsonObject sysAp
-                && sysAp.get("devicesAdded") instanceof JsonArray addedDevices) {
-            for (JsonElement deviceId : addedDevices) {
-                announceAddedDevice(deviceId.getAsString());
+                && sysAp.get(listName) instanceof JsonArray devices) {
+            for (JsonElement device : devices) {
+                if (device instanceof JsonPrimitive deviceId && deviceId.isString()) {
+                    deviceIds.add(deviceId.getAsString());
+                }
             }
         }
+        return deviceIds;
     }
 
     /**
      * A device handler registers as a listener only after it has read its device, so the Things are searched instead.
      */
-    private void announceAddedDevice(String deviceId) {
-        for (Thing thing : getThing().getThings()) {
-            if (thing.getHandler() instanceof FreeAtHomeDeviceHandler deviceHandler
-                    && deviceId.equals(thing.getConfiguration().get("deviceId"))) {
-                deviceHandler.onDeviceAdded();
+    private List<FreeAtHomeDeviceHandler> findDeviceHandlers(String receivedText, String listName) {
+        List<FreeAtHomeDeviceHandler> deviceHandlers = new ArrayList<>();
+        for (String deviceId : readDeviceIds(receivedText, listName)) {
+            for (Thing thing : getThing().getThings()) {
+                if (thing.getHandler() instanceof FreeAtHomeDeviceHandler deviceHandler
+                        && deviceHandler.isConfiguredFor(deviceId)) {
+                    deviceHandlers.add(deviceHandler);
+                }
             }
         }
+        return deviceHandlers;
     }
 
     public void registerDeviceStateListener(String deviceID, FreeAtHomeDeviceHandler deviceHandler) {
