@@ -42,6 +42,7 @@
 				<options>
 					<option value="https://api.anthropic.com/v1">Anthropic</option>
 					<option value="https://api.deepseek.com">DeepSeek</option>
+					<option value="https://api.eurouter.ai/v1">EUrouter</option>
 					<option value="https://api.llmbase.ai/v1">LLMBase</option>
 					<option value="https://api.mistral.ai/v1">Mistral</option>
 					<option value="https://api.openai.com/v1">OpenAI</option>

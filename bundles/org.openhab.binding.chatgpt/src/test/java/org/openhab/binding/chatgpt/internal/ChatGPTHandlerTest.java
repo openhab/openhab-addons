@@ -49,6 +49,7 @@ public class ChatGPTHandlerTest {
         assertTrue(handler.isTokenRequiredEndpoint("https://openrouter.ai/api/v1"));
         assertTrue(handler.isTokenRequiredEndpoint("https://api.mistral.ai/v1"));
         assertTrue(handler.isTokenRequiredEndpoint("https://api.trustedrouter.com/v1"));
+        assertTrue(handler.isTokenRequiredEndpoint("https://api.eurouter.ai/v1"));
     }
 
     @Test
