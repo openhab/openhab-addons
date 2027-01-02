@@ -24,14 +24,21 @@ import org.openhab.core.i18n.CommunicationException;
 @NonNullByDefault
 public class EcowattApiLimitException extends CommunicationException {
     private static final long serialVersionUID = 1L;
+    private boolean causedByInternalServerError;
     private int retryAfter;
 
-    public EcowattApiLimitException(int retryAfter, String message, @Nullable Object @Nullable... msgParams) {
+    public EcowattApiLimitException(boolean causedByInternalServerError, int retryAfter, String message,
+            @Nullable Object @Nullable... msgParams) {
         super(message, msgParams);
+        this.causedByInternalServerError = causedByInternalServerError;
         this.retryAfter = retryAfter;
     }
 
     public int getRetryAfter() {
         return retryAfter;
+    }
+
+    public boolean isCausedByInternalServerError() {
+        return causedByInternalServerError;
     }
 }
