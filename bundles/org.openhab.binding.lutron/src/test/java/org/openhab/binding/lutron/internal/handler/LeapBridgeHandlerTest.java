@@ -358,8 +358,10 @@ class LeapBridgeHandlerTest {
         assertEquals(marker, requests.poll(5, TimeUnit.SECONDS));
     }
 
-    @Test
-    void unreadableProjectOnTheFirstConnectionIsReportedAndRetried() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = { UNREADABLE_PROJECT_RESPONSE,
+            "{\"CommuniqueType\":\"ReadResponse\",\"Header\":{\"Url\":\"/project\"}}\n" })
+    void unreadableProjectOnTheFirstConnectionIsReportedAndRetried(String response) throws Exception {
         BlockingQueue<String> requests = new LinkedBlockingQueue<>();
         PipedOutputStream hub = addConnection(false, recordRequests(requests));
         handler.initialize();
@@ -368,7 +370,7 @@ class LeapBridgeHandlerTest {
         assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.NONE);
         awaitRequest(requests, Request.getProject());
 
-        hub.write(UNREADABLE_PROJECT_RESPONSE.getBytes(StandardCharsets.UTF_8));
+        hub.write(response.getBytes(StandardCharsets.UTF_8));
 
         assertEquals("@text/offline.communication-error-project-unreadable",
                 assertStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR).getDescription());

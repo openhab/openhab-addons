@@ -425,6 +425,53 @@ public class LeapMessageParserDispatchTest {
         verify(callbacks, never()).handleProjectDefinition(any());
     }
 
+    private static final String NO_BODY = "{\"CommuniqueType\":\"%s\",\"Header\":{\"Url\":\"%s\"}}";
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"CommuniqueType\":\"ReadResponse\",\"Header\":{%s}}",
+            "{\"CommuniqueType\":\"ReadResponse\",\"Header\":{%s},\"Body\":null}",
+            "{\"CommuniqueType\":\"ReadResponse\",\"Header\":{%s},\"Body\":[]}" })
+    public void responseWithoutAnObjectBodyIsReportedAsUnreadable(String message) {
+        parser.handleMessage(message.formatted("\"Url\":\"/project\",\"MessageBodyType\":\"OneProjectDefinition\""));
+        verify(callbacks).handleUnreadableProjectDefinition();
+        parser.handleMessage(message.formatted("\"MessageBodyType\":\"OneProjectDefinition\""));
+        verify(callbacks, times(2)).handleUnreadableProjectDefinition();
+        parser.handleMessage(message.formatted("\"Url\":\"/device\""));
+        parser.handleMessage(message.formatted("\"Url\":\"/device?where=IsThisDevice:false\""));
+        verify(callbacks, times(2)).handleUnreadableDeviceDefinition();
+        parser.handleMessage(message.formatted("\"Url\":\"/area\""));
+        verify(callbacks).handleUnreadableAreaDefinition();
+        parser.handleMessage(message.formatted("\"Url\":\"/buttongroup\""));
+        verify(callbacks).handleUnreadableButtonGroupDefinition();
+    }
+
+    @Test
+    public void onlyAFinalReadResponseOfAFullListIsReportedAsUnreadable() {
+        parser.handleMessage(NO_BODY.formatted("UpdateResponse", "/device"));
+        parser.handleMessage(NO_BODY.formatted("SubscribeResponse", "/area"));
+        parser.handleMessage(NO_BODY.formatted("ReadResponse", "/device?where=IsThisDevice:true"));
+        parser.handleMessage("""
+                {"CommuniqueType":"ReadResponse","Header":{"Url":"/project","StatusCode":"102 Processing"}}""");
+
+        verify(callbacks, times(4)).validMessageReceived(anyString());
+        verifyNoMoreInteractions(callbacks);
+    }
+
+    @Test
+    public void listWithoutAReadableEntryIsUnreadableButAnEmptyListIsNot() {
+        parser.handleMessage(read("MultipleDeviceDefinition", "{\"Devices\":[null,7]}"));
+        parser.handleMessage(read("MultipleAreaDefinition", "{\"Areas\":[null]}"));
+        verify(callbacks).handleUnreadableDeviceDefinition();
+        verify(callbacks).handleUnreadableAreaDefinition();
+        verify(callbacks, never()).handleMultipleDeviceDefinition(any());
+        verify(callbacks, never()).handleMultipleAreaDefinition(any());
+
+        parser.handleMessage(read("MultipleDeviceDefinition", "{\"Devices\":[]}"));
+        parser.handleMessage(read("MultipleAreaDefinition", "{\"Areas\":[]}"));
+        verify(callbacks).handleMultipleDeviceDefinition(List.of());
+        verify(callbacks).handleMultipleAreaDefinition(List.of());
+    }
+
     @Test
     public void missingListMemberIsIgnored() {
         parser.handleMessage(read("MultipleZoneStatus", "{}"));
@@ -471,15 +518,11 @@ public class LeapMessageParserDispatchTest {
     }
 
     @Test
-    public void unreadableButtonGroupListIsPassedOnAsOneGroupWithoutParentOrButtons() {
-        parser.handleMessage(read("MultipleButtonGroupDefinition", """
-                {"ButtonGroups":{}}"""));
+    public void unreadableButtonGroupListIsReported() {
+        parser.handleMessage(read("MultipleButtonGroupDefinition", "{\"ButtonGroups\":{}}"));
 
-        ArgumentCaptor<List<ButtonGroup>> captor = ArgumentCaptor.forClass(List.class);
-        verify(callbacks).handleMultipleButtonGroupDefinition(captor.capture());
-        assertEquals(1, captor.getValue().size());
-        assertEquals(0, captor.getValue().get(0).getParentDevice());
-        assertNull(captor.getValue().get(0).buttons);
+        verify(callbacks).handleUnreadableButtonGroupDefinition();
+        verify(callbacks, never()).handleMultipleButtonGroupDefinition(any());
     }
 
     @Test

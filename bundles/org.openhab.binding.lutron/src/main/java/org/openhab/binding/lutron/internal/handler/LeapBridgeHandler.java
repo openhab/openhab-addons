@@ -39,6 +39,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
@@ -174,6 +175,9 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
 
     private @Nullable Map<Integer, List<Integer>> deviceButtonMap;
     private Map<Integer, Integer> buttonToDevice = new HashMap<>();
+    // The button groups of the devices whose mapping is settled, in the order of the last definition
+    private List<KnownButtonGroup> knownButtonGroups = List.of();
+    private boolean allButtonGroupsKnown = false;
     private final Object deviceButtonMapLock = new Object();
 
     private volatile boolean deviceDataLoaded = false;
@@ -312,6 +316,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         synchronized (deviceButtonMapLock) {
             deviceButtonMap = null;
             buttonToDevice = new HashMap<>();
+            knownButtonGroups = List.of();
+            allButtonGroupsKnown = false;
             sendQueue.clear();
         }
     }
@@ -632,6 +638,8 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         Map<Integer, List<Integer>> deviceButtonMap = new HashMap<>();
         synchronized (deviceButtonMapLock) {
             buttonToDevice.clear();
+            knownButtonGroups = List.of();
+            allButtonGroupsKnown = true;
             this.deviceButtonMap = deviceButtonMap;
             buttonDataLoaded = true;
         }
@@ -749,93 +757,161 @@ public class LeapBridgeHandler extends LutronBridgeHandler implements LeapMessag
         }
     }
 
+    private record KnownButtonGroup(int id, int device, List<Integer> buttons) {
+    }
+
+    /**
+     * Maps the buttons of each device to component numbers, which run across all button groups of the device in order.
+     *
+     * A group that cannot be read in full makes the numbers after it uncertain: for its device, or for every device if
+     * its device is unknown. The previous mapping is kept if all that could be read agrees with it, group by group.
+     * Otherwise the buttons after that group stay unmapped until a complete definition arrives, because a wrong number
+     * would fire the rules of another button, or press it.
+     */
     @Override
     public void handleMultipleButtonGroupDefinition(List<ButtonGroup> buttonGroupList) {
-        Map<Integer, List<Integer>> deviceButtonMap = new LinkedHashMap<>();
-        Map<Integer, Integer> buttonToDevice = new LinkedHashMap<>();
-        // Component numbers run across all button groups of a device in order, so a group without its button list
-        // makes them uncertain for its device, and a group without its device makes them uncertain for every device.
-        // Such a device keeps its previous mapping while that still holds every button read now. Otherwise the groups
-        // that could be read are used: the hub may leave the list out of an empty group, and leaving the device
-        // unmapped would then disable its buttons for good.
-        Set<Integer> incompleteDevices = new HashSet<>();
-        boolean allIncomplete = false;
-
-        for (ButtonGroup buttonGroup : buttonGroupList) {
-            int parentDevice = buttonGroup.getParentDevice();
-            logger.trace("Found ButtonGroup: {} parent device: {}", buttonGroup.getButtonGroup(), parentDevice);
-            if (buttonGroup.buttons == null || parentDevice <= 0) {
-                logger.debug("Button group {} of device {} has no button list or no device",
-                        buttonGroup.getButtonGroup(), parentDevice);
-                if (parentDevice > 0) {
-                    incompleteDevices.add(parentDevice);
-                } else {
-                    allIncomplete = true;
-                }
-                continue;
+        List<ButtonGroup> groups = new ArrayList<>();
+        for (ButtonGroup group : buttonGroupList) {
+            logger.trace("Found ButtonGroup: {} parent device: {}", group.getButtonGroup(), group.getParentDevice());
+            if (group.hasOtherParent()) {
+                logger.debug("Ignoring button group {} of {}", group.getButtonGroup(), group.parent.href);
+            } else {
+                groups.add(group);
             }
-            // A device such as a keypad can have several button groups; keep the buttons of all of them.
-            deviceButtonMap.computeIfAbsent(parentDevice, device -> new ArrayList<>())
-                    .addAll(buttonGroup.getButtonList());
         }
 
         synchronized (deviceButtonMapLock) {
-            Map<Integer, List<Integer>> previousMap = this.deviceButtonMap;
-            if (previousMap != null && deviceButtonMap.isEmpty() && incompleteDevices.isEmpty() && allIncomplete) {
-                logger.debug("No button group could be read; keeping the previous button mapping");
-                deviceButtonMap.putAll(previousMap);
-            } else if (previousMap != null) {
-                Map<Integer, Integer> readOwners = new HashMap<>();
-                deviceButtonMap
-                        .forEach((device, buttons) -> buttons.forEach(buttonId -> readOwners.put(buttonId, device)));
-                // Only devices that appear in this definition are kept, so a device removed from the hub stays removed
-                Set<Integer> presentDevices = new HashSet<>(deviceButtonMap.keySet());
-                presentDevices.addAll(incompleteDevices);
-                for (Integer device : allIncomplete ? presentDevices : incompleteDevices) {
-                    List<Integer> previousButtons = previousMap.get(device);
-                    List<Integer> readButtons = deviceButtonMap.getOrDefault(device, List.of());
-                    // Missing groups only take buttons away, so a reprogrammed or replaced device shows up as buttons
-                    // that are new or in a different order
-                    if (previousButtons != null && isSubsequence(readButtons, previousButtons)) {
-                        logger.debug("Keeping the previous button mapping of device {}", device);
-                        // A button now listed for another device leaves an empty slot, so no command presses it here
-                        deviceButtonMap.put(device, previousButtons.stream().map(
-                                buttonId -> device.equals(readOwners.getOrDefault(buttonId, device)) ? buttonId : 0)
-                                .toList());
-                    }
-                }
+            mapButtonGroups(groups);
+        }
+        buttonGroupsLoaded();
+    }
+
+    /**
+     * Keeps the buttons already known if the list could not be read, so that the bridge still goes online.
+     */
+    @Override
+    public void handleUnreadableButtonGroupDefinition() {
+        logger.debug("Button group list could not be read; keeping the previous button mapping");
+        synchronized (deviceButtonMapLock) {
+            if (deviceButtonMap == null) {
+                deviceButtonMap = new HashMap<>();
             }
-            for (Entry<Integer, List<Integer>> deviceButtons : deviceButtonMap.entrySet()) {
-                for (Integer buttonId : deviceButtons.getValue()) {
-                    if (buttonId > 0) {
-                        buttonToDevice.put(buttonId, deviceButtons.getKey());
-                    }
-                }
-            }
-            this.deviceButtonMap = deviceButtonMap;
-            this.buttonToDevice = buttonToDevice;
+        }
+        buttonGroupsLoaded();
+    }
+
+    private void buttonGroupsLoaded() {
+        Set<Integer> mappedButtons;
+        synchronized (deviceButtonMapLock) {
+            mappedButtons = new LinkedHashSet<>(buttonToDevice.keySet());
             buttonDataLoaded = true;
         }
-        for (Integer buttonId : buttonToDevice.keySet()) {
+        for (Integer buttonId : mappedButtons) {
             sendCommand(new LeapCommand(Request.subscribeButtonStatus(buttonId)));
         }
         checkInitialized();
     }
 
-    /**
-     * Returns whether the numbered buttons of {@code part} appear in {@code whole} in the same order.
-     */
-    private static boolean isSubsequence(List<Integer> part, List<Integer> whole) {
-        Iterator<Integer> wholeButtons = whole.iterator();
-        for (Integer buttonId : part) {
-            if (buttonId <= 0) {
+    private void mapButtonGroups(List<ButtonGroup> groups) {
+        Map<Integer, Integer> readOwners = new HashMap<>();
+        Map<Integer, Integer> readGroupOwners = new HashMap<>();
+        for (ButtonGroup group : groups) {
+            if (group.getParentDevice() > 0) {
+                readGroupOwners.put(group.getButtonGroup(), group.getParentDevice());
+                group.getButtonList().forEach(buttonId -> readOwners.put(buttonId, group.getParentDevice()));
+            }
+        }
+        boolean hasUnknownDevice = groups.stream().anyMatch(group -> group.getParentDevice() <= 0);
+        if (hasUnknownDevice && allButtonGroupsKnown && agree(groups, knownButtonGroups, readOwners, readGroupOwners)) {
+            logger.debug("Keeping the previous button mapping of all devices");
+            return;
+        }
+
+        List<KnownButtonGroup> newGroups = new ArrayList<>();
+        Set<Integer> uncertainDevices = new HashSet<>();
+        Set<Integer> keptDevices = new HashSet<>();
+        boolean afterUnknownDevice = false;
+        for (ButtonGroup group : groups) {
+            int device = group.getParentDevice();
+            if (device <= 0) {
+                logger.debug("The device of button group {} is unknown", group.getButtonGroup());
+                afterUnknownDevice = true;
+            } else if (keptDevices.contains(device)) {
                 continue;
+            } else if (afterUnknownDevice || uncertainDevices.contains(device)) {
+                logger.debug("The component numbers of button group {} of device {} are uncertain",
+                        group.getButtonGroup(), device);
+            } else if (group.buttons != null) {
+                newGroups.add(new KnownButtonGroup(group.getButtonGroup(), device, group.getButtonList()));
+            } else {
+                List<KnownButtonGroup> previous = knownButtonGroups.stream().filter(known -> known.device() == device)
+                        .toList();
+                if (!hasUnknownDevice
+                        && agree(groups.stream().filter(other -> other.getParentDevice() == device).toList(), previous,
+                                readOwners, readGroupOwners)) {
+                    logger.debug("Keeping the previous button mapping of device {}", device);
+                    newGroups.removeIf(known -> known.device() == device);
+                    newGroups.addAll(previous);
+                    keptDevices.add(device);
+                } else {
+                    logger.debug("The buttons of button group {} of device {} are unknown", group.getButtonGroup(),
+                            device);
+                    uncertainDevices.add(device);
+                }
             }
-            boolean found = false;
-            while (!found && wholeButtons.hasNext()) {
-                found = buttonId.equals(wholeButtons.next());
+        }
+
+        Map<Integer, List<Integer>> newDeviceButtonMap = new LinkedHashMap<>();
+        Map<Integer, Integer> newButtonToDevice = new LinkedHashMap<>();
+        for (KnownButtonGroup group : newGroups) {
+            newDeviceButtonMap.computeIfAbsent(group.device(), device -> new ArrayList<>()).addAll(group.buttons());
+            group.buttons().stream().filter(buttonId -> buttonId > 0)
+                    .forEach(buttonId -> newButtonToDevice.put(buttonId, group.device()));
+        }
+        deviceButtonMap = newDeviceButtonMap;
+        buttonToDevice = newButtonToDevice;
+        // A group of an unknown device could belong to any of them, so none is settled
+        knownButtonGroups = hasUnknownDevice ? List.of()
+                : newGroups.stream().filter(known -> !uncertainDevices.contains(known.device())).toList();
+        // The order across devices only holds if no device had to be filled in
+        allButtonGroupsKnown = !hasUnknownDevice && uncertainDevices.isEmpty() && keptDevices.isEmpty();
+    }
+
+    /**
+     * Returns whether everything that could be read of the groups agrees with the known groups, one by one.
+     */
+    private static boolean agree(List<ButtonGroup> groups, List<KnownButtonGroup> knownGroups,
+            Map<Integer, Integer> readOwners, Map<Integer, Integer> readGroupOwners) {
+        if (groups.size() != knownGroups.size()) {
+            return false;
+        }
+        Iterator<KnownButtonGroup> knownIterator = knownGroups.iterator();
+        for (ButtonGroup group : groups) {
+            KnownButtonGroup known = knownIterator.next();
+            int id = group.getButtonGroup();
+            int device = group.getParentDevice();
+            if ((id > 0 && known.id() > 0 && id != known.id()) || (device > 0 && device != known.device())
+                    || (group.buttons != null && !isSameButtons(group.getButtonList(), known.buttons()))
+                    || (known.id() > 0 && readGroupOwners.getOrDefault(known.id(), known.device()) != known.device())
+                    || known.buttons().stream().anyMatch(buttonId -> buttonId > 0
+                            && readOwners.getOrDefault(buttonId, known.device()) != known.device())) {
+                return false;
             }
-            if (!found) {
+        }
+        return true;
+    }
+
+    /**
+     * Returns whether the known buttons are those read, in the same order. A button read without a number matches any.
+     */
+    private static boolean isSameButtons(List<Integer> readButtons, List<Integer> knownButtons) {
+        if (readButtons.size() != knownButtons.size()) {
+            return false;
+        }
+        Iterator<Integer> known = knownButtons.iterator();
+        for (int buttonId : readButtons) {
+            int knownId = known.next();
+            if (buttonId > 0 && buttonId != knownId) {
                 return false;
             }
         }

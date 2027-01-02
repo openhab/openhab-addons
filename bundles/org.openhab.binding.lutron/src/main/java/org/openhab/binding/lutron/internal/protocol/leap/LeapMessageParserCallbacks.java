@@ -60,6 +60,11 @@ public interface LeapMessageParserCallbacks {
 
     void handleMultipleButtonGroupDefinition(List<ButtonGroup> buttonGroupList);
 
+    /**
+     * Called when a button group list response arrives but its list cannot be read.
+     */
+    void handleUnreadableButtonGroupDefinition();
+
     void handleMultipleDeviceDefinition(List<Device> deviceList);
 
     /**

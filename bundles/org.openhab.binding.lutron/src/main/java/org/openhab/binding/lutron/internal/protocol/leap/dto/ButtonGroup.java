@@ -28,6 +28,7 @@ import com.google.gson.annotations.SerializedName;
 public class ButtonGroup extends AbstractMessageBody {
     public static final Pattern BUTTONGROUP_HREF_PATTERN = Pattern.compile("/buttongroup/([0-9]+)");
     public static final Pattern BUTTON_HREF_PATTERN = Pattern.compile("/button/([0-9]+)");
+    private static final Pattern OTHER_PARENT_HREF_PATTERN = Pattern.compile("/(?!device/)[a-z]+/[0-9]+");
 
     @SerializedName("href")
     public String href;
@@ -57,6 +58,13 @@ public class ButtonGroup extends AbstractMessageBody {
         } else {
             return 0;
         }
+    }
+
+    /**
+     * Returns whether the group belongs to something other than a device, such as an area.
+     */
+    public boolean hasOtherParent() {
+        return parent != null && parent.href != null && OTHER_PARENT_HREF_PATTERN.matcher(parent.href).matches();
     }
 
     public List<Integer> getButtonList() {

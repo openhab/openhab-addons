@@ -254,15 +254,18 @@ public class LeapMessageParser {
             }
 
             String messageBodyType = stringMember(header, "MessageBodyType");
-            if (messageBodyType == null || !message.has("Body")) {
+            JsonObject body = objectMember(message, "Body");
+            if (messageBodyType == null || body == null) {
                 logger.debug("No MessageBodyType or Body found in message");
                 if (earlier != null) {
                     dispatchPages(earlier);
+                } else if (pageable && !(Request.AREA_URL.equals(headerObj.url)
+                        && Header.STATUS_NO_CONTENT.equalsIgnoreCase(statusCode))) { // no areas, not unreadable ones
+                    reportUnreadableResponse(headerObj.url, messageBodyType);
                 }
                 return;
             }
             logger.trace("MessageBodyType: {}", messageBodyType);
-            JsonObject body = message.get("Body").getAsJsonObject();
 
             // The tag of the request that this response completes; later pages carry tags of the binding's own
             String requestTag = earlier != null ? earlier.requestTag() : clientTag;
@@ -294,6 +297,26 @@ public class LeapMessageParser {
                         earlier.items().size());
                 dispatchPages(earlier);
             }
+        }
+    }
+
+    /**
+     * Reports a final response without a usable body like one whose content cannot be read, because the bridge handler
+     * waits for some of them.
+     */
+    private void reportUnreadableResponse(@Nullable String url, @Nullable String messageBodyType) {
+        if (Request.THIS_DEVICE_URL.equals(url)) {
+            return; // not the full device list
+        }
+        if (Request.PROJECT_URL.equals(url) || "OneProjectDefinition".equals(messageBodyType)) {
+            callback.handleUnreadableProjectDefinition();
+        } else if (Request.DEVICE_URL.equals(url) || Request.OTHER_DEVICES_URL.equals(url)
+                || "MultipleDeviceDefinition".equals(messageBodyType)) {
+            callback.handleUnreadableDeviceDefinition();
+        } else if (Request.BUTTON_GROUP_URL.equals(url) || "MultipleButtonGroupDefinition".equals(messageBodyType)) {
+            callback.handleUnreadableButtonGroupDefinition();
+        } else if (Request.AREA_URL.equals(url) || "MultipleAreaDefinition".equals(messageBodyType)) {
+            callback.handleUnreadableAreaDefinition();
         }
     }
 
@@ -471,7 +494,7 @@ public class LeapMessageParser {
      * Parses the objects of a list member. An entry that cannot be read is skipped, or replaced by
      * {@code placeholder} if one is given, so that it does not lose the entries after it.
      *
-     * @return the objects, or null if the member is missing or not a list
+     * @return the objects, or null if the member is missing, is not a list, or has entries but none that can be read
      */
     private <T extends AbstractMessageBody> @Nullable List<T> parseBodyMultiple(JsonObject messageBody,
             String memberName, Class<T> type, @Nullable Supplier<T> placeholder) {
@@ -499,6 +522,10 @@ public class LeapMessageParser {
             } else {
                 objList.add(obj);
             }
+        }
+        if (objList.isEmpty() && !member.getAsJsonArray().isEmpty()) {
+            logger.debug("No entry of {} could be read", memberName);
+            return null;
         }
         return objList;
     }
@@ -630,7 +657,9 @@ public class LeapMessageParser {
      */
     private void parseMultipleDeviceDefinition(JsonObject messageBody) {
         List<Device> deviceList = parseBodyMultiple(messageBody, "Devices", Device.class);
-        if (deviceList != null) {
+        // Entries without a device number, such as {}, tell no more than unreadable ones
+        if (deviceList != null
+                && (deviceList.isEmpty() || deviceList.stream().anyMatch(device -> device.getDevice() > 0))) {
             callback.handleMultipleDeviceDefinition(deviceList);
         } else {
             callback.handleUnreadableDeviceDefinition();
@@ -645,8 +674,11 @@ public class LeapMessageParser {
     private void parseMultipleButtonGroupDefinition(JsonObject messageBody) {
         List<ButtonGroup> buttonGroupList = parseBodyMultiple(messageBody, "ButtonGroups", ButtonGroup.class,
                 ButtonGroup::new);
-        callback.handleMultipleButtonGroupDefinition(
-                buttonGroupList == null ? List.of(new ButtonGroup()) : buttonGroupList);
+        if (buttonGroupList != null) {
+            callback.handleMultipleButtonGroupDefinition(buttonGroupList);
+        } else {
+            callback.handleUnreadableButtonGroupDefinition();
+        }
     }
 
     private void parseOneProjectDefinition(JsonObject messageBody) {
