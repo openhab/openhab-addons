@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.freeathome.internal.handler;
 
+import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BINDING_ID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_ID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_TYPE_UID;
 
@@ -24,6 +25,8 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -38,6 +41,7 @@ import org.openhab.binding.freeathome.internal.util.FreeAtHomeGeneralException;
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
 import org.openhab.binding.freeathome.internal.util.UidUtils;
 import org.openhab.binding.freeathome.internal.valuestateconverter.ValueStateConverter;
+import org.openhab.core.common.ThreadPoolManager;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.StopMoveType;
@@ -81,6 +85,9 @@ import com.google.gson.JsonPrimitive;
 @NonNullByDefault
 public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtHomeDeviceStateListener {
 
+    private static final int INITIALIZATION_RETRY_DELAY_SECONDS = 30;
+    private static final int MAX_INITIALIZATION_RETRIES = 120;
+
     private final Logger logger = LoggerFactory.getLogger(FreeAtHomeDeviceHandler.class);
     private volatile FreeAtHomeDeviceDescription device = new FreeAtHomeDeviceDescription();
     private final FreeAtHomeChannelTypeProvider channelTypeProvider;
@@ -93,9 +100,13 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     private final Map<String, ChannelUID> mapEventToSceneChannelUID = new ConcurrentHashMap<>();
 
     private volatile boolean disposed = false;
+    private boolean deviceRead = false;
     private long initializationGeneration = 0;
+    private int initializationRetries = 0;
     private @Nullable Future<?> initializeJob;
     private final Object initializeLock = new Object();
+    // A SysAP that does not answer must not block the threads that all bindings share
+    private final ScheduledExecutorService initializeScheduler = ThreadPoolManager.getScheduledPool(BINDING_ID);
 
     public FreeAtHomeDeviceHandler(Thing thing, FreeAtHomeChannelTypeProvider channelTypeProvider,
             TranslationProvider i18nProvider, LocaleProvider localeProvider) {
@@ -111,14 +122,51 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     public void initialize() {
         synchronized (initializeLock) {
             disposed = false;
+            deviceRead = false;
+            initializationRetries = 0;
             long generation = ++initializationGeneration;
             updateStatus(ThingStatus.UNKNOWN);
 
-            Future<?> previousJob = initializeJob;
-            if (previousJob != null) {
-                previousJob.cancel(true);
+            cancelInitializeJob();
+            initializeJob = initializeScheduler.submit(() -> initializeDevice(generation));
+        }
+    }
+
+    private void cancelInitializeJob() {
+        Future<?> pendingJob = initializeJob;
+        if (pendingJob != null) {
+            pendingJob.cancel(true);
+            initializeJob = null;
+        }
+    }
+
+    private void outdateInitialization() {
+        deviceRead = false;
+        initializationGeneration++;
+        cancelInitializeJob();
+    }
+
+    /**
+     * A command sets the thing ONLINE without reading its values, so the status alone does not tell.
+     */
+    private void initializeAgainIfNeeded() {
+        if (!deviceRead || getThing().getStatus() != ThingStatus.ONLINE) {
+            initialize();
+        }
+    }
+
+    private void scheduleInitializationRetry(long generation) {
+        synchronized (initializeLock) {
+            if (!isCurrentRun(generation)) {
+                return;
             }
-            initializeJob = scheduler.submit(() -> initializeDevice(generation));
+            if (initializationRetries < MAX_INITIALIZATION_RETRIES) {
+                initializationRetries++;
+                initializeJob = initializeScheduler.schedule(() -> initializeDevice(generation),
+                        INITIALIZATION_RETRY_DELAY_SECONDS, TimeUnit.SECONDS);
+            } else {
+                logger.debug("Gave up reading device {} after {} retries", getThing().getUID(), initializationRetries);
+            }
         }
     }
 
@@ -186,14 +234,18 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 updateChannels();
                 addSceneChannels();
                 bridgeHandler.registerDeviceStateListener(description.getDeviceId(), this);
+                deviceRead = true;
                 updateStatus(ThingStatus.ONLINE);
             }
             refreshLinkedChannels(generation);
 
             logger.debug("Device created - device id: {}", description.getDeviceId());
         } catch (FreeAtHomeHttpCommunicationException e) {
+            logger.debug("Initialization of device {} failed: {}", locDeviceId, e.getMessage());
+
             publishStatus(generation, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
                     "@text/comm-error.error-in-sysap-com");
+            scheduleInitializationRetry(generation);
         } catch (FreeAtHomeGeneralException e) {
             logger.debug("General error in the binding - during initialization {}", locDeviceId);
 
@@ -209,15 +261,9 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 return;
             }
             if (bridgeStatusInfo.getStatus() == ThingStatus.ONLINE) {
-                if (getThing().getStatus() != ThingStatus.ONLINE) {
-                    initialize();
-                }
+                initializeAgainIfNeeded();
             } else {
-                initializationGeneration++;
-                Future<?> pendingJob = initializeJob;
-                if (pendingJob != null) {
-                    pendingJob.cancel(true);
-                }
+                outdateInitialization();
                 updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             }
         }
@@ -229,11 +275,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         synchronized (initializeLock) {
             disposed = true;
 
-            Future<?> pendingJob = initializeJob;
-            if (pendingJob != null) {
-                pendingJob.cancel(true);
-                initializeJob = null;
-            }
+            cancelInitializeJob();
             registeredDeviceId = device.getDeviceId();
         }
 
@@ -384,9 +426,28 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         }
     }
 
+    boolean isConfiguredFor(String deviceId) {
+        return deviceId.equals(getConfigAs(FreeAtHomeDeviceHandlerConfiguration.class).deviceId);
+    }
+
+    @Override
+    public void onDeviceAdded() {
+        synchronized (initializeLock) {
+            if (!disposed) {
+                initializeAgainIfNeeded();
+            }
+        }
+    }
+
     @Override
     public void onDeviceRemoved() {
-        updateStatus(ThingStatusDetail.OFFLINE.GONE);
+        synchronized (initializeLock) {
+            if (disposed) {
+                return;
+            }
+            outdateInitialization();
+            updateStatus(ThingStatusDetail.OFFLINE.GONE);
+        }
     }
 
     @Override

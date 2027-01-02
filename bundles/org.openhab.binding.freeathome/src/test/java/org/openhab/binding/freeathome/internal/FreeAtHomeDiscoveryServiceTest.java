@@ -13,6 +13,12 @@
 package org.openhab.binding.freeathome.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.endsWith;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -30,8 +36,9 @@ import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.HttpClient;
-import org.junit.jupiter.api.AfterEach;
+import org.eclipse.jetty.http.HttpStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.freeathome.internal.datamodel.FreeAtHomeDeviceDescription;
@@ -41,6 +48,7 @@ import org.openhab.core.config.discovery.DiscoveryListener;
 import org.openhab.core.config.discovery.DiscoveryResult;
 import org.openhab.core.config.discovery.DiscoveryResultBuilder;
 import org.openhab.core.config.discovery.DiscoveryService;
+import org.openhab.core.config.discovery.ScanListener;
 import org.openhab.core.thing.ThingTypeUID;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
@@ -62,9 +70,12 @@ public class FreeAtHomeDiscoveryServiceTest {
     private static final ThingUID LAMP_OF_OTHER_GATEWAY = device(OTHER_GATEWAY, "ABB700000001");
 
     private final Inbox inbox = new Inbox();
-    private final Gateway gateway = new Gateway();
+    @SuppressWarnings("null")
+    private final HttpClient httpClient = mock(HttpClient.class, RETURNS_DEEP_STUBS);
+    private final Gateway gateway = new Gateway(httpClient);
     private final Scheduler scheduler = new Scheduler();
     private final FreeAtHomeDiscoveryService discovery = new FreeAtHomeDiscoveryService(scheduler);
+    private long secondsUntilFinished;
 
     @BeforeEach
     public void setUp() {
@@ -75,14 +86,6 @@ public class FreeAtHomeDiscoveryServiceTest {
         discovery.addDiscoveryListener(inbox);
     }
 
-    /**
-     * The scan cancels its own job at the end and leaves its thread interrupted.
-     */
-    @AfterEach
-    public void clearInterrupt() {
-        Thread.interrupted();
-    }
-
     @Test
     public void completeScanRemovesDeletedDevicesOfItsGateway() {
         scan();
@@ -91,14 +94,80 @@ public class FreeAtHomeDiscoveryServiceTest {
     }
 
     @Test
-    public void failedScanRemovesNothing() {
+    public void deviceWithoutDescriptionDoesNotStopTheScan() {
         gateway.beforeFirstDevice = () -> {
             throw new FreeAtHomeHttpCommunicationException(0, "no answer");
         };
 
         scan();
 
+        assertEquals(Set.of(LAMP, BLIND, DELETED, LAMP_OF_OTHER_GATEWAY), inbox.things());
+        assertEquals(1, secondsUntilFinished, "The scan must end after the last device, not at its timeout");
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void answerWithoutTheDeviceDoesNotStopTheScan() throws Exception {
+        ContentResponse answer = mock(ContentResponse.class);
+        when(answer.getStatus()).thenReturn(HttpStatus.OK_200);
+        when(answer.getContentAsString())
+                .thenReturn("{ \"00000000-0000-0000-0000-000000000000\": { \"devices\": {} } }");
+        when(httpClient.newRequest(endsWith("/" + LAMP.getId())).timeout(anyLong(), any()).send()).thenReturn(answer);
+        gateway.requestsFirstDevice = true;
+
+        scan();
+
+        assertEquals(Set.of(LAMP, BLIND, DELETED, LAMP_OF_OTHER_GATEWAY), inbox.things());
+        assertEquals(1, secondsUntilFinished, "The scan must end after the last device, not at its timeout");
+    }
+
+    @Test
+    public void restartedScanIsNotEndedByTheOneBefore() {
+        gateway.beforeFirstDevice = () -> {
+            gateway.beforeFirstDevice = () -> {
+            };
+            discovery.startScan(null);
+            throw new FreeAtHomeHttpCommunicationException(0, "interrupted");
+        };
+
+        scan();
+
+        assertEquals(Set.of(LAMP, BLIND, LAMP_OF_OTHER_GATEWAY), inbox.things());
+    }
+
+    @Test
+    public void scanThatReplacesAnotherAtItsLastDeviceIsCompleted() {
+        gateway.afterLastDevice = () -> {
+            gateway.afterLastDevice = () -> {
+            };
+            discovery.startScan(null);
+        };
+
+        scan();
+
+        assertEquals(4, gateway.deviceRequests, "The second scan must read both devices too");
+    }
+
+    @Test
+    public void scanWithoutDeviceListRemovesNothing() {
+        gateway.beforeDeviceList = () -> {
+            throw new FreeAtHomeHttpCommunicationException(0, "no answer");
+        };
+
+        scan();
+
         assertEquals(Set.of(LAMP, DELETED, LAMP_OF_OTHER_GATEWAY), inbox.things());
+        assertEquals(1, secondsUntilFinished, "A failed scan must end at once, not at its timeout");
+    }
+
+    @Test
+    public void emptyDeviceListRemovesNothing() {
+        gateway.deviceIds = List.of();
+
+        scan();
+
+        assertEquals(Set.of(LAMP, DELETED, LAMP_OF_OTHER_GATEWAY), inbox.things());
+        assertEquals(1, secondsUntilFinished, "The scan must end at once, not at its timeout");
     }
 
     @Test
@@ -134,7 +203,16 @@ public class FreeAtHomeDiscoveryServiceTest {
     }
 
     private void scan() {
-        discovery.startScan(null);
+        discovery.startScan(new ScanListener() {
+            @Override
+            public void onFinished() {
+                secondsUntilFinished = scheduler.now;
+            }
+
+            @Override
+            public void onErrorOccurred(@Nullable Exception exception) {
+            }
+        });
         scheduler.runDelayedTasks();
     }
 
@@ -147,26 +225,41 @@ public class FreeAtHomeDiscoveryServiceTest {
     }
 
     private static class Gateway extends FreeAtHomeBridgeHandler {
+        private Step beforeDeviceList = () -> {
+        };
         private Step beforeFirstDevice = () -> {
         };
+        private Step afterLastDevice = () -> {
+        };
+        private boolean requestsFirstDevice;
+        private int deviceRequests;
+        private List<String> deviceIds = List.of(LAMP.getId(), BLIND.getId());
 
-        Gateway() {
-            super(BridgeBuilder.create(FreeAtHomeBindingConstants.BRIDGE_TYPE_UID, GATEWAY).build(), new HttpClient());
+        Gateway(HttpClient httpClient) {
+            super(BridgeBuilder.create(FreeAtHomeBindingConstants.BRIDGE_TYPE_UID, GATEWAY).build(), httpClient);
         }
 
         @Override
-        public List<String> getDeviceDeviceList() {
-            return List.of(LAMP.getId(), BLIND.getId());
+        public List<String> getDeviceDeviceList() throws FreeAtHomeHttpCommunicationException {
+            beforeDeviceList.run();
+            return deviceIds;
         }
 
         @Override
         public FreeAtHomeDeviceDescription getFreeatHomeDeviceDescription(String id)
                 throws FreeAtHomeHttpCommunicationException {
+            deviceRequests++;
             if (LAMP.getId().equals(id)) {
                 beforeFirstDevice.run();
+                if (requestsFirstDevice) {
+                    return super.getFreeatHomeDeviceDescription(id);
+                }
             }
             FreeAtHomeDeviceDescription device = new FreeAtHomeDeviceDescription();
             device.deviceId = id;
+            if (BLIND.getId().equals(id)) {
+                afterLastDevice.run();
+            }
             return device;
         }
     }
@@ -242,6 +335,8 @@ public class FreeAtHomeDiscoveryServiceTest {
         void runNextTask() {
             now = delayed.firstKey();
             delayed.remove(now).run();
+            // A scan cancels its own job at the end, a thread pool clears that interrupt before the next task
+            Thread.interrupted();
             held.forEach(Runnable::run);
             held.clear();
         }

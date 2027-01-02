@@ -23,6 +23,8 @@ import org.eclipse.jdt.annotation.NonNullByDefault;
  */
 @NonNullByDefault
 public interface FreeAtHomeDeviceStateListener {
+    void onDeviceAdded();
+
     void onDeviceRemoved();
 
     void onDeviceStateChanged(String event, String valueString);

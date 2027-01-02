@@ -61,6 +61,7 @@ import org.openhab.binding.freeathome.internal.datamodel.FreeAtHomeDeviceDescrip
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.binding.BaseBridgeHandler;
@@ -300,72 +301,32 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      */
     public FreeAtHomeDeviceDescription getFreeatHomeDeviceDescription(String id)
             throws FreeAtHomeHttpCommunicationException {
-        FreeAtHomeDeviceDescription device = new FreeAtHomeDeviceDescription();
-
         String url = baseUrl + "/rest/device/" + sysApUID + "/" + id;
+
         try {
-            HttpClient client = httpClient;
-            Request req = client.newRequest(url);
+            ContentResponse response = httpClient.newRequest(url).timeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS).send();
 
-            if (req == null) {
-                throw new FreeAtHomeHttpCommunicationException(0,
-                        "Invalid request object in getDatapoint with the URL [ " + url + " ]");
+            if (response.getStatus() != HttpStatus.OK_200) {
+                throw new FreeAtHomeHttpCommunicationException(response.getStatus(),
+                        "No description of device " + id + ": " + response.getReason());
             }
 
-            ContentResponse response;
-            response = req.send();
-
-            // Get component List
-            String deviceString = response.getContentAsString();
-
-            JsonReader reader = new JsonReader(new StringReader(deviceString));
-            reader.setStrictness(Strictness.LENIENT);
-            JsonElement jsonTree = JsonParser.parseReader(reader);
-
-            if (!jsonTree.isJsonObject()) {
-                throw new FreeAtHomeHttpCommunicationException(0,
-                        "Invalid jsonObject in getFreeatHomeDeviceDescription with the URL [ " + url + " ]");
+            if (JsonParser.parseString(response.getContentAsString()) instanceof JsonObject answer
+                    && answer.get(sysApUID) instanceof JsonObject sysAp
+                    && sysAp.get("devices") instanceof JsonObject devices
+                    && devices.get(id) instanceof JsonObject device && device.get("channels") instanceof JsonObject) {
+                return new FreeAtHomeDeviceDescription(devices, id);
             }
 
-            // check the output
-            JsonObject jsonObject = jsonTree.getAsJsonObject();
-
-            if (!jsonObject.isJsonObject()) {
-                throw new FreeAtHomeHttpCommunicationException(0,
-                        "Main jsonObject is invalid in getFreeatHomeDeviceDescription with the URL [ " + url + " ]");
-            }
-
-            jsonObject = jsonObject.getAsJsonObject(sysApUID);
-
-            if (!jsonObject.isJsonObject()) {
-                throw new FreeAtHomeHttpCommunicationException(0,
-                        "jsonObject is invalid in getFreeatHomeDeviceDescription with the URL [ " + url + " ]");
-            }
-
-            jsonObject = jsonObject.getAsJsonObject("devices");
-
-            if (!jsonObject.isJsonObject()) {
-                throw new FreeAtHomeHttpCommunicationException(0,
-                        "Devices Section is missing in getFreeatHomeDeviceDescription with the URL [ " + url + " ]");
-            }
-
-            device = new FreeAtHomeDeviceDescription(jsonObject, id);
+            throw new FreeAtHomeHttpCommunicationException(0, "No description of device " + id);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            logger.debug("No communication possible to get device list - Communication interrupt [ {} ]",
-                    e.getMessage());
 
             throw new FreeAtHomeHttpCommunicationException(0,
                     "Http communication interrupted [ " + e.getMessage() + " ]");
-        } catch (ExecutionException | TimeoutException e) {
-            logger.debug("No communication possible to get device list - Communication interrupt [ {} ]",
-                    e.getMessage());
-
-            throw new FreeAtHomeHttpCommunicationException(0,
-                    "Http communication interrupted in getDeviceList [ " + e.getMessage() + " ]");
+        } catch (ExecutionException | TimeoutException | RuntimeException e) {
+            throw new FreeAtHomeHttpCommunicationException(0, "No description of device " + id + ": " + e);
         }
-
-        return device;
     }
 
     /**
@@ -413,7 +374,6 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             return "";
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.error-in-sysap-com");
 
             throw new FreeAtHomeHttpCommunicationException(0,
                     "Http communication interrupted [ " + e.getMessage() + " ]");
@@ -457,7 +417,6 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.error-in-sysap-com");
 
             throw new FreeAtHomeHttpCommunicationException(0,
                     "Http communication interrupted [ " + e.getMessage() + " ]");
@@ -529,27 +488,48 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     }
 
     public void markDeviceRemovedOnWebsocketFeedback(String receivedText) {
+        for (FreeAtHomeDeviceHandler deviceHandler : findDeviceHandlers(receivedText, "devicesRemoved")) {
+            deviceHandler.onDeviceRemoved();
+
+            logger.debug("Device removal processed");
+        }
+    }
+
+    private void announceAddedDevicesOnWebsocketFeedback(String receivedText) {
+        findDeviceHandlers(receivedText, "devicesAdded").forEach(FreeAtHomeDeviceHandler::onDeviceAdded);
+    }
+
+    private List<String> readDeviceIds(String receivedText, String listName) {
+        List<String> deviceIds = new ArrayList<>();
         JsonReader reader = new JsonReader(new StringReader(receivedText));
         reader.setStrictness(Strictness.LENIENT);
-        JsonElement jsonTree = JsonParser.parseReader(reader);
 
-        // check the output
-        if (jsonTree.isJsonObject()) {
-            JsonObject jsonObject = jsonTree.getAsJsonObject();
-
-            jsonObject = jsonObject.getAsJsonObject(sysApUID);
-            JsonArray jsonArray = jsonObject.getAsJsonArray("devicesRemoved");
-
-            for (JsonElement element : jsonArray) {
-                FreeAtHomeDeviceHandler deviceHandler = mapEventListeners.get(element.getAsString());
-
-                if (deviceHandler != null) {
-                    deviceHandler.onDeviceRemoved();
-
-                    logger.debug("Device removal processed");
+        if (JsonParser.parseReader(reader) instanceof JsonObject message
+                && message.get(sysApUID) instanceof JsonObject sysAp
+                && sysAp.get(listName) instanceof JsonArray devices) {
+            for (JsonElement device : devices) {
+                if (device instanceof JsonPrimitive deviceId && deviceId.isString()) {
+                    deviceIds.add(deviceId.getAsString());
                 }
             }
         }
+        return deviceIds;
+    }
+
+    /**
+     * A device handler registers as a listener only after it has read its device, so the Things are searched instead.
+     */
+    private List<FreeAtHomeDeviceHandler> findDeviceHandlers(String receivedText, String listName) {
+        List<FreeAtHomeDeviceHandler> deviceHandlers = new ArrayList<>();
+        for (String deviceId : readDeviceIds(receivedText, listName)) {
+            for (Thing thing : getThing().getThings()) {
+                if (thing.getHandler() instanceof FreeAtHomeDeviceHandler deviceHandler
+                        && deviceHandler.isConfiguredFor(deviceId)) {
+                    deviceHandlers.add(deviceHandler);
+                }
+            }
+        }
+        return deviceHandlers;
     }
 
     public void registerDeviceStateListener(String deviceID, FreeAtHomeDeviceHandler deviceHandler) {
@@ -1192,6 +1172,8 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
             setDatapointOnWebsocketFeedback(message);
 
             markDeviceRemovedOnWebsocketFeedback(message);
+
+            announceAddedDevicesOnWebsocketFeedback(message);
 
             applyScenesOnWebsocketFeedback(message);
         } else {
