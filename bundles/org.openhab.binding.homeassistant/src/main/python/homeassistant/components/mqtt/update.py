@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.components.update import (
     DEVICE_CLASSES_SCHEMA,
@@ -26,19 +26,19 @@ CONF_TITLE = "title"
 
 PLATFORM_SCHEMA_MODERN = MQTT_RO_SCHEMA.extend(
     {
-        vol.Optional(CONF_COMMAND_TOPIC): valid_publish_topic,
-        vol.Optional(CONF_DEVICE_CLASS): vol.Any(DEVICE_CLASSES_SCHEMA, None),
-        vol.Optional(CONF_DISPLAY_PRECISION, default=0): cv.positive_int,
-        vol.Optional(CONF_LATEST_VERSION_TEMPLATE): cv.template,
-        vol.Optional(CONF_LATEST_VERSION_TOPIC): valid_subscribe_topic,
-        vol.Optional(CONF_NAME): vol.Any(cv.string, None),
-        vol.Optional(CONF_PAYLOAD_INSTALL): cv.string,
-        vol.Optional(CONF_RELEASE_SUMMARY): cv.string,
-        vol.Optional(CONF_RELEASE_URL): cv.string,
-        vol.Optional(CONF_RETAIN, default=DEFAULT_RETAIN): cv.boolean,
-        vol.Optional(CONF_TITLE): cv.string,
+        probatio.Optional(CONF_COMMAND_TOPIC): valid_publish_topic,
+        probatio.Optional(CONF_DEVICE_CLASS): probatio.Any(DEVICE_CLASSES_SCHEMA, None),
+        probatio.Optional(CONF_DISPLAY_PRECISION, default=0): cv.positive_int,
+        probatio.Optional(CONF_LATEST_VERSION_TEMPLATE): cv.template,
+        probatio.Optional(CONF_LATEST_VERSION_TOPIC): valid_subscribe_topic,
+        probatio.Optional(CONF_NAME): probatio.Any(cv.string, None),
+        probatio.Optional(CONF_PAYLOAD_INSTALL): cv.string,
+        probatio.Optional(CONF_RELEASE_SUMMARY): cv.string,
+        probatio.Optional(CONF_RELEASE_URL): cv.string,
+        probatio.Optional(CONF_RETAIN, default=DEFAULT_RETAIN): cv.boolean,
+        probatio.Optional(CONF_TITLE): cv.string,
     },
 ).extend(MQTT_ENTITY_COMMON_SCHEMA.schema)
 
 
-DISCOVERY_SCHEMA = vol.All(PLATFORM_SCHEMA_MODERN.extend({}, extra=vol.REMOVE_EXTRA))
+DISCOVERY_SCHEMA = probatio.All(PLATFORM_SCHEMA_MODERN.extend({}, extra=probatio.REMOVE_EXTRA))

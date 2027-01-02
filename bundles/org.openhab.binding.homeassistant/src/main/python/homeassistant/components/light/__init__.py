@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-import voluptuous as vol
+import probatio
 
 from .const import (  # noqa: F401
     COLOR_MODES_COLOR,
@@ -24,7 +24,7 @@ def valid_supported_color_modes(
         or (ColorMode.ONOFF in color_modes and len(color_modes) > 1)
         or (ColorMode.WHITE in color_modes and not color_supported(color_modes))
     ):
-        raise vol.Error(f"Invalid supported_color_modes {sorted(color_modes)}")
+        raise probatio.Error(f"Invalid supported_color_modes {sorted(color_modes)}")
     return color_modes
 
 def color_supported(color_modes: Iterable | None) -> bool:
