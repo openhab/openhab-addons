@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+import java.net.InetAddress;
 import java.net.URI;
 import java.util.ArrayDeque;
 import java.util.List;
@@ -32,7 +33,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.jupnp.UpnpService;
 import org.jupnp.model.message.header.UDADeviceTypeHeader;
+import org.jupnp.model.meta.DeviceDetails;
 import org.jupnp.model.meta.RemoteDevice;
+import org.jupnp.model.meta.RemoteDeviceIdentity;
+import org.jupnp.model.meta.RemoteService;
+import org.jupnp.model.types.DeviceType;
+import org.jupnp.model.types.UDADeviceType;
+import org.jupnp.model.types.UDN;
 import org.jupnp.registry.Registry;
 import org.openhab.core.config.core.Configuration;
 import org.openhab.core.io.net.http.WebSocketFactory;
@@ -105,7 +112,15 @@ public class MediaRendererSearchTest {
         when(device.getIdentity().getUdn().getIdentifierString()).thenReturn(type);
         when(device.getDetails().getModelDetails().getModelName()).thenReturn("QE65Q80TATXXH");
         when(device.getType().getType()).thenReturn(type);
+        when(device.findDevices(any(DeviceType.class))).thenReturn(new RemoteDevice[0]);
         return device;
+    }
+
+    private RemoteDevice realDevice(DeviceType type, RemoteDevice... embeddedDevices) throws Exception {
+        RemoteDeviceIdentity identity = new RemoteDeviceIdentity(new UDN(type.getType()), 1800,
+                URI.create("http://" + TV + ":9197/").toURL(), new byte[0], InetAddress.getByName(TV));
+        return new RemoteDevice(identity, type, new DeviceDetails(type.getType()), new RemoteService[0],
+                embeddedDevices);
     }
 
     private void register(RemoteDevice... devices) {
@@ -184,6 +199,21 @@ public class MediaRendererSearchTest {
     }
 
     @Test
+    public void knownDeviceOfTheTvThatIsUpdatedSearchesForTheMediaRenderer() throws Exception {
+        RemoteDevice knownDevice = device(TV, "dialreceiver");
+        register(knownDevice);
+        handler.remoteDeviceUpdated(upnpService.getRegistry(), knownDevice);
+        verifySearch();
+    }
+
+    @Test
+    public void updatedDeviceOfAnotherHostSearchesForNothing() throws Exception {
+        register(device(TV, "dialreceiver"));
+        handler.remoteDeviceUpdated(upnpService.getRegistry(), device(OTHER_HOST, "dialreceiver"));
+        verifyNoSearch();
+    }
+
+    @Test
     public void startWithOnlyAnotherDeviceOfTheTvSearchesForTheMediaRenderer() throws Exception {
         register(device(TV, "dialreceiver"));
         handler.initialize();
@@ -234,6 +264,24 @@ public class MediaRendererSearchTest {
     @Test
     public void mediaRendererWithoutServiceIsNotMissing() throws Exception {
         register(device(TV, "MediaRenderer"), device(TV, "dialreceiver"));
+        assertFalse(handler.isMediaRendererMissing());
+    }
+
+    @Test
+    public void mediaRendererEmbeddedInAnotherDeviceIsNotMissing() throws Exception {
+        register(realDevice(new UDADeviceType("Basic"), realDevice(new UDADeviceType("MediaRenderer"))));
+        assertFalse(handler.isMediaRendererMissing());
+    }
+
+    @Test
+    public void mediaRendererIsMissingWhenOnlyAnotherDeviceIsEmbedded() throws Exception {
+        register(realDevice(new UDADeviceType("Basic"), realDevice(new UDADeviceType("dialreceiver"))));
+        assertTrue(handler.isMediaRendererMissing());
+    }
+
+    @Test
+    public void mediaRendererOfAnotherNamespaceIsNotMissing() throws Exception {
+        register(realDevice(new DeviceType("samsung.com", "MediaRenderer")));
         assertFalse(handler.isMediaRendererMissing());
     }
 

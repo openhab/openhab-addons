@@ -102,6 +102,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     // time to wait before asking for another IP Control token after a failed attempt
     private static final long IP_CONTROL_PAIRING_HOLDOFF_MS = TimeUnit.MINUTES.toMillis(5);
 
+    private static final UDADeviceType MEDIA_RENDERER = new UDADeviceType(MediaRendererService.SERVICE_NAME);
     private static final int MEDIA_RENDERER_RESPONSE_SECONDS = 1;
     private static final long MEDIA_RENDERER_SEARCH_DELAY_MS = TimeUnit.SECONDS.toMillis(2);
 
@@ -1057,16 +1058,19 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     }
 
     boolean isMediaRendererMissing() {
-        List<String> knownTypes = upnpService.getRegistry().getRemoteDevices().stream()
-                .filter(device -> host.equals(Utils.getHost(device))).map(Utils::getType).toList();
-        return !knownTypes.isEmpty() && !knownTypes.contains(MediaRendererService.SERVICE_NAME);
+        List<RemoteDevice> knownDevices = upnpService.getRegistry().getRemoteDevices().stream()
+                .filter(device -> host.equals(Utils.getHost(device))).toList();
+        return !knownDevices.isEmpty() && knownDevices.stream().noneMatch(SamsungTvHandler::hasMediaRenderer);
+    }
+
+    private static boolean hasMediaRenderer(RemoteDevice device) {
+        return MediaRendererService.SERVICE_NAME.equals(Utils.getType(device))
+                || device.findDevices(MEDIA_RENDERER).length > 0;
     }
 
     private void searchMediaRenderer() {
         logger.debug("{}: MediaRenderer is missing, searching for it", host);
-        upnpService.getControlPoint().search(
-                new UDADeviceTypeHeader(new UDADeviceType(MediaRendererService.SERVICE_NAME)),
-                MEDIA_RENDERER_RESPONSE_SECONDS);
+        upnpService.getControlPoint().search(new UDADeviceTypeHeader(MEDIA_RENDERER), MEDIA_RENDERER_RESPONSE_SECONDS);
     }
 
     /**
@@ -1187,6 +1191,7 @@ public class SamsungTvHandler extends BaseThingHandler implements RegistryListen
     public void remoteDeviceUpdated(@Nullable Registry registry, @Nullable RemoteDevice device) {
         if (device != null && host.equals(Utils.getHost(device))) {
             powerCheck.announced();
+            mediaRendererSearch.devicesChecked();
         }
     }
 
