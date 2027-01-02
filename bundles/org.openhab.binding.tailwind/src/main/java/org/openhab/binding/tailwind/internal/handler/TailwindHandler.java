@@ -25,6 +25,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
@@ -69,6 +70,7 @@ import org.slf4j.LoggerFactory;
  *
  * @author Dave J. Schoepel - Initial contribution
  * @author Christopher Smith - Reworked lifecycle, channels and status handling
+ * @author Leo Siepel - Guard notification registration across reinitialization
  */
 @NonNullByDefault
 public class TailwindHandler extends BaseThingHandler {
@@ -86,7 +88,8 @@ public class TailwindHandler extends BaseThingHandler {
     private volatile @Nullable TailwindApi api;
     private volatile @Nullable TailwindStatus lastStatus;
     private volatile Set<InetAddress> controllerAddresses = Set.of();
-    private volatile @Nullable String notifyAddress;
+    private @Nullable CompletableFuture<String> notificationRequest;
+    private boolean removing;
     // While false, the status request decides when the controller counts as reachable again
     private volatile boolean reachable;
     // Commands go out only after the controller at the address of the API proved to be this Thing's controller
@@ -132,9 +135,10 @@ public class TailwindHandler extends BaseThingHandler {
         identityVerified = false;
         updateStatus(ThingStatus.UNKNOWN);
         lastStatus = null;
-        controllerAddresses = Set.of();
-        notifyAddress = null;
         synchronized (this) {
+            controllerAddresses = Set.of();
+            notificationRequest = null;
+            removing = false;
             this.hostname = hostname;
             usingLastKnownAddress = false;
             reportsWarned = false;
@@ -147,18 +151,23 @@ public class TailwindHandler extends BaseThingHandler {
     // Only on removal, not on dispose: after a restart, the next status request registers again
     @Override
     public void handleRemoval() {
-        TailwindApi currentApi = api;
-        String registered = notifyAddress;
-        if (currentApi != null && registered != null) {
-            scheduler.execute(() -> {
+        final TailwindApi currentApi;
+        final CompletableFuture<String> request;
+        synchronized (this) {
+            removing = true;
+            currentApi = api;
+            request = notificationRequest;
+        }
+        if (currentApi != null && request != null) {
+            request.thenAcceptAsync(address -> {
                 try {
-                    currentApi.disableNotifyUrl(registered);
+                    currentApi.disableNotifyUrl(address);
                 } catch (TailwindException e) {
                     logger.debug("Could not stop the status reports of {}: {}", thing.getUID(), e.getMessage());
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
-            });
+            }, scheduler);
         }
         super.handleRemoval();
     }
@@ -168,10 +177,13 @@ public class TailwindHandler extends BaseThingHandler {
         Registration oldRegistration;
         synchronized (this) {
             api = null;
+            controllerAddresses = Set.of();
+            notificationRequest = null;
             pollGeneration++;
             ScheduledFuture<?> job = pollJob;
             if (job != null) {
-                job.cancel(true);
+                // On removal, let any registration finish before disabling reports.
+                job.cancel(!removing);
                 pollJob = null;
             }
             oldRegistration = registration;
@@ -181,7 +193,6 @@ public class TailwindHandler extends BaseThingHandler {
             oldRegistration.close();
         }
         lastStatus = null;
-        notifyAddress = null;
         reachable = false;
         identityVerified = false;
     }
@@ -223,7 +234,7 @@ public class TailwindHandler extends BaseThingHandler {
             }
         } catch (TailwindUnauthorizedException | TailwindCommunicationException e) {
             if (isCurrent(currentApi)) {
-                setOffline(e);
+                setOffline(currentApi, e);
                 pollSoon();
             }
         } catch (InterruptedException e) {
@@ -300,23 +311,27 @@ public class TailwindHandler extends BaseThingHandler {
         try {
             ResolvedHost resolved = resolveHost();
             TailwindStatus status = currentApi.getStatus(resolved.host());
-            if (!isCurrent(currentApi)) {
-                return;
-            }
             String reportedMac = TailwindDeviceId.toMacAddress(status.deviceId);
             String mac = thing.getProperties().get(Thing.PROPERTY_MAC_ADDRESS);
-            if (mac != null && !mac.equals(reportedMac)) {
-                // For example after the router gave the last known address of the controller to another one
-                identityVerified = false;
-                reachable = false;
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
-                        reportedMac == null ? "@text/offline.comm-error.no-device-id"
-                                : "@text/offline.comm-error.other-controller [\"" + reportedMac + "\"]");
-            } else {
-                currentApi.setHost(resolved.host());
-                identityVerified = true;
-                reachable = true;
-                updateStatus(ThingStatus.ONLINE);
+            boolean verified = mac == null || mac.equals(reportedMac);
+            synchronized (this) {
+                // An edit of the Thing can point it to another controller, which this answer does not verify
+                if (!isCurrent(currentApi)) {
+                    return;
+                }
+                identityVerified = verified;
+                reachable = verified;
+                if (verified) {
+                    currentApi.setHost(resolved.host());
+                    updateStatus(ThingStatus.ONLINE);
+                } else {
+                    // For example after the router gave the last known address of the controller to another one
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
+                            reportedMac == null ? "@text/offline.comm-error.no-device-id"
+                                    : "@text/offline.comm-error.other-controller [\"" + reportedMac + "\"]");
+                }
+            }
+            if (verified) {
                 handleStatus(status);
                 online = true;
                 // After publishing the status, so that it cannot replace a newer report
@@ -334,9 +349,7 @@ public class TailwindHandler extends BaseThingHandler {
                 }
             }
         } catch (TailwindException e) {
-            if (isCurrent(currentApi)) {
-                setOffline(e);
-            }
+            setOffline(currentApi, e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return;
@@ -346,7 +359,10 @@ public class TailwindHandler extends BaseThingHandler {
         scheduleNextPoll(generation, online);
     }
 
-    private void setOffline(TailwindException e) {
+    private synchronized void setOffline(TailwindApi currentApi, TailwindException e) {
+        if (!isCurrent(currentApi)) {
+            return;
+        }
         reachable = false;
         if (e instanceof TailwindUnauthorizedException) {
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.token-rejected");
@@ -402,7 +418,7 @@ public class TailwindHandler extends BaseThingHandler {
         }
         Registration currentRegistration;
         synchronized (this) {
-            if (!isCurrent(currentApi)) {
+            if (!isCurrent(currentApi) || removing) {
                 return;
             }
             currentRegistration = registration;
@@ -424,7 +440,7 @@ public class TailwindHandler extends BaseThingHandler {
             }
             boolean kept;
             synchronized (this) {
-                kept = isCurrent(currentApi) && registration == null;
+                kept = isCurrent(currentApi) && !removing && registration == null;
                 if (kept) {
                     registration = newRegistration;
                 }
@@ -436,11 +452,28 @@ public class TailwindHandler extends BaseThingHandler {
             currentRegistration = newRegistration;
         }
         int port = currentRegistration.getPort();
-        controllerAddresses = resolved.addresses();
         String hostAndPort = address + ":" + port;
-        currentApi.setNotifyUrl(hostAndPort);
-        notifyAddress = hostAndPort;
-        logger.debug("{} sends its status reports to {}:{}", thing.getUID(), address, port);
+        CompletableFuture<String> request;
+        synchronized (this) {
+            if (!isCurrent(currentApi) || removing || !currentRegistration.equals(registration)) {
+                return;
+            }
+            // Removal waits for the last registration, so keep only one request in flight.
+            CompletableFuture<String> previousRequest = notificationRequest;
+            if (previousRequest != null && !previousRequest.isDone()) {
+                return;
+            }
+            controllerAddresses = resolved.addresses();
+            request = new CompletableFuture<>();
+            notificationRequest = request;
+        }
+        try {
+            currentApi.setNotifyUrl(hostAndPort);
+        } finally {
+            // Removal can start while the controller is still processing the registration.
+            request.complete(hostAndPort);
+        }
+        logger.debug("Configured {} to send status reports to {}", thing.getUID(), hostAndPort);
     }
 
     private record ResolvedHost(String host, Set<InetAddress> addresses) {
