@@ -43,15 +43,13 @@ public class DoubleTypeAdapter extends TypeAdapter<Double> {
                 reader.nextNull();
                 return Double.NaN;
             }
+
             String stringValue = reader.nextString();
-            if (stringValue != null) {
-                stringValue = stringValue.replace(',', '.');
-            }
+            stringValue = stringValue.replace(',', '.');
+
             try {
-                Double value = Double.valueOf(stringValue);
-                return value;
+                return Double.valueOf(stringValue);
             } catch (NumberFormatException e) {
-                return Double.NaN;
             }
         }
         return Double.NaN;

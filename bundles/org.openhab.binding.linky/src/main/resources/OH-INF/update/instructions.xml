@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>
+<update:update-descriptions xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:update="https://openhab.org/schemas/update-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/update-description/v1.0.0 https://openhab.org/schemas/update-description-1.0.0.xsd">
+
+	<thing-type uid="linky:linky">
+
+		<instruction-set targetVersion="1">
+			<add-channel id="season" groupIds="tariff-schedule">
+				<type>linky:season</type>
+			</add-channel>
+			<add-channel id="season-until" groupIds="tariff-schedule">
+				<type>linky:timestamp</type>
+			</add-channel>
+			<add-channel id="value" groupIds="tariff-schedule">
+				<type>linky:schedule-value</type>
+			</add-channel>
+			<add-channel id="tariff-until" groupIds="tariff-schedule">
+				<type>linky:timestamp</type>
+			</add-channel>
+		</instruction-set>
+
+</update:update-descriptions>

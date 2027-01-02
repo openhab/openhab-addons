@@ -15,6 +15,7 @@ package org.openhab.binding.linky.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 
 import org.eclipse.jdt.annotation.Nullable;
@@ -71,6 +72,17 @@ public class ThingLinkyRemoteHandlerTest {
     public @Nullable MeterReading getMeterReadingAfterChecks(ThingLinkyRemoteHandler handler,
             @Nullable MeterReading meterReading) {
         return handler.getMeterReadingAfterChecks(meterReading);
+    }
+
+    @Test
+    public void tariffPollingReevaluatesAtSeasonChangeBeforeDailyEvent() {
+        handler = new ThingLinkyRemoteHandler(thing, localProvider, tzProvider, translationProvider);
+        Instant seasonEnd = Instant.parse("2026-03-31T21:59:59Z");
+        Instant seasonChange = Instant.parse("2026-03-31T22:00:00Z");
+        Instant dailyEvent = Instant.parse("2026-04-01T05:00:00Z");
+
+        assertEquals(seasonChange, ThingLinkyRemoteHandler.getNextTariffEvent(dailyEvent, seasonEnd));
+        assertEquals(dailyEvent, ThingLinkyRemoteHandler.getNextTariffEvent(dailyEvent, dailyEvent.minusSeconds(1)));
     }
 
     @Test

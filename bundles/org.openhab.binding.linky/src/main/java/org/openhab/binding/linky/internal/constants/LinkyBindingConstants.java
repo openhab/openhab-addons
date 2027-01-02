@@ -54,6 +54,7 @@ public class LinkyBindingConstants {
     public static final String LINKY_REMOTE_WEEKLY_GROUP = "weekly";
     public static final String LINKY_REMOTE_MONTHLY_GROUP = "monthly";
     public static final String LINKY_REMOTE_YEARLY_GROUP = "yearly";
+    public static final String LINKY_REMOTE_TARIFF_GROUP = "tariff-schedule";
     public static final String LINKY_TEMPO_CALENDAR_GROUP = "tempo-calendar";
     public static final String LINKY_REMOTE_LOAD_CURVE_GROUP = "load-curve";
 
@@ -93,6 +94,11 @@ public class LinkyBindingConstants {
     public static final String CHANNEL_TEMPO_TODAY_INFO = "tempo-info-today";
     public static final String CHANNEL_TEMPO_TOMORROW_INFO = "tempo-info-tomorrow";
     public static final String CHANNEL_TEMPO_TEMPO_INFO_TIME_SERIES = "tempo-info-timeseries";
+
+    public static final String CHANNEL_TARIFF_SEASON = "season";
+    public static final String CHANNEL_TARIFF_SEASON_UNTIL = "season-until";
+    public static final String CHANNEL_TARIFF_VALUE = "value";
+    public static final String CHANNEL_TARIFF_UNTIL = "tariff-until";
 
     public static final String PROPERTY_IDENTITY = "identity";
 
