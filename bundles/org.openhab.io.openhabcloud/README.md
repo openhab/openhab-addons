@@ -77,6 +77,13 @@ Alternatively, you can configure the settings in the file `conf/services/openhab
 # these items from the openHAB Cloud service are accepted and sent to the local bus.
 # Optional, default is an empty list.
 #expose=
+
+# Keeps a local copy of every notification sent, see "Notification History" below.
+# Optional, default is true.
+#notificationHistory=
+
+# Maximum number of notifications kept in the history. Optional, default is 5000.
+#notificationHistoryMaxEntries=
 ```
 
 Note: The optionally exposed items will show up after they receive an update to their state.
@@ -181,6 +188,20 @@ There are also actions to hide existing notifications, either by `referenceId` o
 - `hideBroadcastNotificationByReferenceId(referenceId)`
 - `hideNotificationByTag(emailAddress, tag)`
 - `hideBroadcastNotificationByTag(tag)`
+
+### Notification History
+
+The connector keeps a local copy of every notification it sends, so past notifications can be browsed in the Main UI under _Developer Tools -> Notifications_.
+A notification that could not be sent because the connection was down is kept and marked as not sent.
+
+The picture of an `item:` attachment or an inline `data:` picture is copied when the notification is sent, up to 10 MB.
+The app loads the picture of an item when the notification is opened, so without the copy an old notification would show the current camera picture instead of the one that went with it.
+The number of notifications kept is configurable, see above.
+The pictures take at most 1 GB in total, the oldest are removed first while their notifications stay.
+An attachment given as a web address is not downloaded.
+
+The history is available to administrators through the REST API at `/rest/openhabcloud/notifications`.
+Setting `notificationHistory` to `false` stops recording and removes the REST endpoint, which also hides the page in the Main UI.
 
 ### Examples
 
