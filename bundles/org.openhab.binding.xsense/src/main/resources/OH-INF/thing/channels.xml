@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="xsense"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<!-- Channel Group Types -->
+	<channel-group-type id="info">
+		<label>Information</label>
+		<description>General information about the device and its place in the account hierarchy.</description>
+		<channels>
+			<channel id="path" typeId="path"/>
+		</channels>
+	</channel-group-type>
+
+	<!-- Channel Types -->
+	<channel-type id="path" advanced="true">
+		<item-type>String</item-type>
+		<label>Hierarchy Path</label>
+		<description>JSON describing where this thing belongs in the account/home/station/device hierarchy, e.g.
+			{"account":"a03c377df2","home":{"id":"h1","name":"Home"},"station":{"sn":"SN1","name":"Hall"}}.</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+</thing:thing-descriptions>
