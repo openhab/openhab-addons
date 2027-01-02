@@ -14,6 +14,7 @@ package org.openhab.binding.energidataservice.internal.action;
 
 import static org.hamcrest.CoreMatchers.*;
 import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.closeTo;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -37,6 +38,8 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -335,9 +338,11 @@ public class EnergiDataServiceActionsTest {
         Map<String, Object> actual = actions.calculateCheapestPeriod(Instant.parse("2023-02-05T16:00:00Z"),
                 Instant.parse("2023-02-06T06:00:00Z"), Duration.ofMinutes(236), durations,
                 QuantityType.valueOf(0.1, Units.KILOWATT_HOUR));
-        assertThat(actual.get("LowestPrice"), is(equalTo(new BigDecimal("1.024218147103792520"))));
+        assertThat((BigDecimal) actual.get("LowestPrice"),
+                closeTo(new BigDecimal("1.0252949465619875217534607779"), new BigDecimal("1E-24")));
         assertThat(actual.get("CheapestStart"), is(equalTo(Instant.parse("2023-02-05T19:23:00Z"))));
-        assertThat(actual.get("HighestPrice"), is(equalTo(new BigDecimal("1.530671034828983196"))));
+        assertThat((BigDecimal) actual.get("HighestPrice"),
+                closeTo(new BigDecimal("1.5322658279163265364754998900"), new BigDecimal("1E-24")));
         assertThat(actual.get("MostExpensiveStart"), is(equalTo(Instant.parse("2023-02-05T16:00:00Z"))));
     }
 
@@ -403,6 +408,31 @@ public class EnergiDataServiceActionsTest {
         assertThat(actual.get("CheapestStart"), is(equalTo(Instant.parse("2025-11-04T23:00:00Z"))));
         assertThat(actual.get("HighestPrice"), is(equalTo(new BigDecimal("0.699644304600659000"))));
         assertThat(actual.get("MostExpensiveStart"), is(equalTo(Instant.parse("2025-11-05T16:15:00Z"))));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0.5", "1", "1000000", "2147483648" })
+    void calculateCheapestPeriodPreservesPhaseEnergy(String wattHours) {
+        Instant start = Instant.parse("2026-01-01T00:00:00Z");
+        Duration phase = Duration.ofMinutes(45);
+        BigDecimal energy = new BigDecimal(wattHours);
+        mockSpotPrices(Map.of(start, BigDecimal.ONE, start.plus(Duration.ofHours(1)), BigDecimal.ONE));
+
+        Map<String, Object> actual = actions.calculateCheapestPeriod(start, start.plus(phase), phase, List.of(phase),
+                new QuantityType<>(energy, Units.WATT_HOUR));
+
+        BigDecimal expectedPrice = energy.divide(BigDecimal.valueOf(1000));
+        assertThat((BigDecimal) actual.get("LowestPrice"), closeTo(expectedPrice, new BigDecimal("1E-25")));
+        assertThat((BigDecimal) actual.get("HighestPrice"), closeTo(expectedPrice, new BigDecimal("1E-25")));
+    }
+
+    private void mockSpotPrices(Map<Instant, BigDecimal> spotPrices) {
+        when(handler.getSpotPrices()).thenReturn(spotPrices);
+        when(handler.getCurrency()).thenReturn(EnergiDataServiceBindingConstants.CURRENCY_DKK);
+        for (DatahubTariff tariff : DatahubTariff.values()) {
+            when(handler.getTariffs(tariff)).thenReturn(Map.of());
+        }
+        actions.setThingHandler(handler);
     }
 
     private void mockCommonDatasets(EnergiDataServiceActions actions) throws IOException {
