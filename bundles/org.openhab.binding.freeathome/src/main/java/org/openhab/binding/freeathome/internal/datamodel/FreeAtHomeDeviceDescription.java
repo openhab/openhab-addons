@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -50,7 +51,7 @@ public class FreeAtHomeDeviceDescription {
 
     private boolean sceneIsDetected;
     private boolean ruleIsDetected;
-    private boolean unresponsive;
+    private @Nullable Boolean unresponsive = false;
 
     public List<FreeAtHomeDeviceChannel> listOfChannels = new ArrayList<>();
 
@@ -75,8 +76,11 @@ public class FreeAtHomeDeviceDescription {
             return;
         }
 
-        unresponsive = jsonObjectOfId.get("unresponsive") instanceof JsonPrimitive flag && flag.isBoolean()
-                && flag.getAsBoolean();
+        if (jsonObjectOfId.has("unresponsive")) {
+            unresponsive = jsonObjectOfId.get("unresponsive") instanceof JsonPrimitive flag && flag.isBoolean()
+                    ? flag.getAsBoolean()
+                    : null;
+        }
 
         JsonElement jsonObjectOfInterface = jsonObjectOfId.get("interface");
 
@@ -144,7 +148,8 @@ public class FreeAtHomeDeviceDescription {
         return interfaceType == DEVICE_INTERFACE_VIRTUAL_TYPE;
     }
 
-    public boolean isUnresponsive() {
+    /** Null if the flag of the SysAP cannot be read. */
+    public @Nullable Boolean getUnresponsive() {
         return unresponsive;
     }
 

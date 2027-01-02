@@ -535,7 +535,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     }
 
     /**
-     * A device handler registers as a listener only after it has read its device, so the Things are searched instead.
+     * A device handler is a listener only from its first read on, so the Things are searched instead.
      */
     private List<FreeAtHomeDeviceHandler> findDeviceHandlers(String receivedText, String listName) {
         List<FreeAtHomeDeviceHandler> deviceHandlers = new ArrayList<>();
@@ -809,24 +809,14 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
                 httpConnectionOK.set(httpStatus == HttpStatus.OK_200);
 
-                boolean thingReachable = true;
-
                 if (httpStatus != HttpStatus.OK_200) {
                     reportHttpFailure(httpStatus);
-
-                    thingReachable = false;
                 }
 
-                // Open the websocket connection for immediate status updates
+                // The gateway goes ONLINE once this connection is open, because nothing reports a change before that
                 if (!openWebSocketConnection()) {
                     updateStatus(ThingStatusDetail.COMMUNICATION_ERROR,
                             "@text/comm-error.not-able-open-websocketconnection");
-
-                    thingReachable = false;
-                }
-
-                if (thingReachable) {
-                    updateStatus(ThingStatus.ONLINE);
                 }
             }
         });
@@ -1263,7 +1253,8 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                 }
             }
 
-            if (message != null && message.toLowerCase(Locale.US).contains("bye")) {
+            if (message != null && !message.stripLeading().startsWith("{")
+                    && message.toLowerCase(Locale.US).contains("bye")) {
                 Session localSession = session;
 
                 if (localSession != null) {

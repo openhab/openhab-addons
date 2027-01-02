@@ -279,7 +279,8 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 updateChannels();
                 addSceneChannels();
                 Boolean newerReport = unresponsiveDuringRead;
-                unresponsive = newerReport != null ? newerReport : description.isUnresponsive();
+                Boolean report = newerReport != null ? newerReport : description.getUnresponsive();
+                unresponsive = report != null ? report : unresponsive;
                 deviceRead = true;
                 updateReachableStatus();
             }
@@ -322,6 +323,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         synchronized (initializeLock) {
             disposed = true;
             deviceRead = false;
+            unresponsive = false;
 
             cancelInitializeJob();
             registeredDeviceId = getConfigAs(FreeAtHomeDeviceHandlerConfiguration.class).deviceId;

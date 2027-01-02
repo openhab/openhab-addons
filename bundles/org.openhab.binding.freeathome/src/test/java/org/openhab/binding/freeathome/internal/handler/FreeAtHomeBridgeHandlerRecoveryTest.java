@@ -15,6 +15,7 @@ package org.openhab.binding.freeathome.internal.handler;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.after;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -183,6 +184,17 @@ public class FreeAtHomeBridgeHandlerRecoveryTest {
 
         sysAp.awaitConnection();
         verify(callback, never()).statusUpdated(any(), argThat(info -> info.getStatus() == ThingStatus.OFFLINE));
+    }
+
+    @Test
+    @SuppressWarnings("null")
+    public void gatewayIsNotOnlineBeforeItsConnectionIsOpen() throws Exception {
+        sysAp.upgradeStatus = FakeSysAp.UNANSWERED;
+        initializeGateway();
+        sysAp.awaitUnansweredUpgrade();
+
+        verify(callback, after(1000).never()).statusUpdated(any(),
+                argThat(info -> info.getStatus() == ThingStatus.ONLINE));
     }
 
     @Test

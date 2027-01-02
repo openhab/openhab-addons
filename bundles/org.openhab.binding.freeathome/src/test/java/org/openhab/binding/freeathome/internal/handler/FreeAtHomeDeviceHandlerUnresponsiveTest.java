@@ -117,6 +117,8 @@ public class FreeAtHomeDeviceHandlerUnresponsiveTest {
         handler = new FreeAtHomeDeviceHandler(thing, mock(FreeAtHomeChannelTypeProvider.class),
                 mock(TranslationProvider.class), localeProvider);
         handler.setCallback(callback);
+        when(thing.getHandler()).thenReturn(handler);
+        when(bridge.getThings()).thenReturn(List.of(thing));
 
         eventSource = new FreeAtHomeBridgeHandler(bridge, mock(HttpClient.class));
         doAnswer(invocation -> {
@@ -410,6 +412,34 @@ public class FreeAtHomeDeviceHandlerUnresponsiveTest {
 
         verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "odp0000", "1");
         verify(callback, never()).statusUpdated(thing, ONLINE);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "null", "1", "\"true\"", "{}" })
+    public void unreadableFlagInTheDescriptionKeepsTheDeviceOffline(String flag)
+            throws FreeAtHomeHttpCommunicationException {
+        initialize(true);
+        clearInvocations(callback);
+        when(bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID))
+                .thenReturn(describedDevice("RF", "\"unresponsive\": %s,".formatted(flag)));
+
+        handler.initializeDevice(handler.currentInitializationGeneration());
+
+        verify(callback, atLeastOnce()).statusUpdated(thing, UNRESPONSIVE);
+        verify(callback, never()).statusUpdated(thing, ONLINE);
+    }
+
+    @Test
+    public void unreadableFlagAfterTheDisposalSetsTheDeviceOnline() throws FreeAtHomeHttpCommunicationException {
+        initialize(true);
+        handler.dispose();
+        clearInvocations(callback);
+        when(bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID))
+                .thenReturn(describedDevice("RF", "\"unresponsive\": null,"));
+
+        handler.initialize();
+
+        verify(callback, timeout(TIMEOUT_MS).atLeastOnce()).statusUpdated(thing, ONLINE);
     }
 
     @Test

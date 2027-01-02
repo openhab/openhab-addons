@@ -212,6 +212,22 @@ public class FreeAtHomeBridgeHandlerLifecycleTest {
     }
 
     @Test
+    public void nameWithByeDoesNotCloseTheSession() throws Exception {
+        try (MockedConstruction<WebSocketClient> clients = mockConstruction(WebSocketClient.class)) {
+            Object endpoint = connect(clients);
+            Session session = openSession();
+            fire(endpoint, OnWebSocketOpen.class, session);
+
+            fire(endpoint, OnWebSocketMessage.class, """
+                    { "00000000-0000-0000-0000-000000000000": { "datapoints": {}, "devicesRemoved": [],
+                        "devices": { "ABB700000001": { "displayName": "Goodbye lamp" } } } }
+                    """);
+
+            verify(session, never()).close(anyInt(), any(), any());
+        }
+    }
+
+    @Test
     public void disposeDuringSessionErrorDoesNotDeadlock() throws Exception {
         try (MockedConstruction<WebSocketClient> clients = mockConstruction(WebSocketClient.class)) {
             Object endpoint = connect(clients);
