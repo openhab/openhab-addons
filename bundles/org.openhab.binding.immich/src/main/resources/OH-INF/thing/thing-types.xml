@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="immich"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<bridge-type id="server">
+		<label>Immich Server</label>
+		<description>Connection to an Immich photo server</description>
+		<semantic-equipment-tag>NetworkAppliance</semantic-equipment-tag>
+
+		<channels>
+			<channel id="diskSize" typeId="diskSize"/>
+			<channel id="diskAvailable" typeId="diskAvailable"/>
+			<channel id="diskUsed" typeId="diskUsed"/>
+			<channel id="diskUsage" typeId="diskUsage"/>
+			<channel id="photosCount" typeId="photosCount"/>
+			<channel id="videosCount" typeId="videosCount"/>
+			<channel id="photosDiskUsed" typeId="photosDiskUsed"/>
+			<channel id="videosDiskUsed" typeId="videosDiskUsed"/>
+			<channel id="latestVersion" typeId="latestVersion"/>
+			<channel id="updateAvailable" typeId="updateAvailable"/>
+		</channels>
+
+		<properties>
+			<property name="thingTypeVersion">1</property>
+		</properties>
+
+		<representation-property>host</representation-property>
+
+		<config-description>
+			<parameter name="host" type="text" required="true">
+				<context>network-address</context>
+				<label>Host</label>
+				<description>Hostname or IP address of the Immich server, without a port</description>
+			</parameter>
+			<parameter name="port" type="integer" min="1" max="65535">
+				<label>Port</label>
+				<description>HTTP port of the Immich server</description>
+				<default>2283</default>
+			</parameter>
+			<parameter name="useHttps" type="boolean">
+				<label>HTTPS</label>
+				<description>Use HTTPS instead of HTTP</description>
+				<default>false</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="apiKey" type="text" required="true">
+				<context>password</context>
+				<label>API Key</label>
+				<description>Immich API key. Memories need server.about, memory.read, and asset.view. Albums need album.read,
+					asset.read, and asset.view. Disk and version channels need server.storage and server.versionCheck. Photo and video
+					counts need
+					admin server.statistics.</description>
+			</parameter>
+			<parameter name="refreshInterval" type="integer" unit="s" min="10">
+				<label>Refresh Interval</label>
+				<description>How often to poll server diagnostics and check that Immich is reachable</description>
+				<default>60</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="diskUnit" type="text">
+				<label>Disk Unit</label>
+				<description>Unit used when publishing disk size, free space, and library disk-use channels. Default is
+					gigabytes.</description>
+				<default>GB</default>
+				<options>
+					<option value="B">Bytes</option>
+					<option value="MB">Megabytes</option>
+					<option value="GB">Gigabytes</option>
+					<option value="TB">Terabytes</option>
+				</options>
+				<limitToOptions>true</limitToOptions>
+			</parameter>
+		</config-description>
+	</bridge-type>
+
+	<thing-type id="memories">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="server"/>
+		</supported-bridge-type-refs>
+
+		<label>Immich Memories</label>
+		<description>On-this-day memories slideshow from Immich</description>
+
+		<channels>
+			<channel id="image" typeId="image"/>
+			<channel id="assetId" typeId="assetId"/>
+			<channel id="yearsAgo" typeId="yearsAgo"/>
+			<channel id="poolSize" typeId="poolSize"/>
+			<channel id="control" typeId="control"/>
+		</channels>
+
+		<config-description>
+			<parameter name="slideshowInterval" type="integer" unit="s" min="0">
+				<label>Slideshow Interval</label>
+				<description>Seconds between photos. Set to 0 to advance only with the control channel.</description>
+				<default>20</default>
+			</parameter>
+			<parameter name="shuffle" type="boolean">
+				<label>Shuffle</label>
+				<description>Pick a random photo from today's pool instead of advancing in order</description>
+				<default>false</default>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<thing-type id="album">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="server"/>
+		</supported-bridge-type-refs>
+
+		<label>Immich Album</label>
+		<description>Slideshow of photos from an Immich album</description>
+
+		<channels>
+			<channel id="image" typeId="image"/>
+			<channel id="assetId" typeId="assetId"/>
+			<channel id="poolSize" typeId="poolSize"/>
+			<channel id="control" typeId="control"/>
+		</channels>
+
+		<representation-property>albumId</representation-property>
+
+		<config-description>
+			<parameter name="albumId" type="text" required="true">
+				<label>Album ID</label>
+				<description>Immich album UUID</description>
+			</parameter>
+			<parameter name="slideshowInterval" type="integer" unit="s" min="0">
+				<label>Slideshow Interval</label>
+				<description>Seconds between photos. Set to 0 to advance only with the control channel.</description>
+				<default>20</default>
+			</parameter>
+			<parameter name="shuffle" type="boolean">
+				<label>Shuffle</label>
+				<description>Pick a random photo from the album instead of advancing in order</description>
+				<default>false</default>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<channel-type id="diskSize">
+		<item-type>Number:DataAmount</item-type>
+		<label>Disk Size</label>
+		<description>Total disk size reported by Immich</description>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="diskAvailable">
+		<item-type>Number:DataAmount</item-type>
+		<label>Disk Available</label>
+		<description>Free disk space reported by Immich</description>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="diskUsed" advanced="true">
+		<item-type>Number:DataAmount</item-type>
+		<label>Disk Used</label>
+		<description>Used disk space reported by Immich</description>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="diskUsage" advanced="true">
+		<item-type>Number</item-type>
+		<label>Disk Usage</label>
+		<description>Percentage of disk space used</description>
+		<state readOnly="true" pattern="%.1f %%"/>
+	</channel-type>
+
+	<channel-type id="photosCount">
+		<item-type>Number</item-type>
+		<label>Photos</label>
+		<description>Number of photos on the Immich server</description>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="videosCount">
+		<item-type>Number</item-type>
+		<label>Videos</label>
+		<description>Number of videos on the Immich server</description>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="photosDiskUsed" advanced="true">
+		<item-type>Number:DataAmount</item-type>
+		<label>Photos Disk Used</label>
+		<description>Disk space used by photos</description>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="videosDiskUsed" advanced="true">
+		<item-type>Number:DataAmount</item-type>
+		<label>Videos Disk Used</label>
+		<description>Disk space used by videos</description>
+		<state readOnly="true" pattern="%.1f %unit%"/>
+	</channel-type>
+
+	<channel-type id="latestVersion">
+		<item-type>String</item-type>
+		<label>Latest Version</label>
+		<description>Newest Immich release reported by version-check</description>
+		<state readOnly="true" pattern="%s"/>
+	</channel-type>
+
+	<channel-type id="updateAvailable">
+		<item-type>Switch</item-type>
+		<label>Update Available</label>
+		<description>ON when Immich reports a newer release than the connected server</description>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="image">
+		<item-type>Image</item-type>
+		<label>Image</label>
+		<description>Thumbnail of the current slideshow photo</description>
+		<category>Image</category>
+		<state readOnly="true"/>
+	</channel-type>
+
+	<channel-type id="assetId">
+		<item-type>String</item-type>
+		<label>Asset ID</label>
+		<description>Immich asset ID of the current photo</description>
+		<state readOnly="true" pattern="%s"/>
+	</channel-type>
+
+	<channel-type id="yearsAgo">
+		<item-type>Number</item-type>
+		<label>Years Ago</label>
+		<description>How many years ago the current photo was taken</description>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="poolSize">
+		<item-type>Number</item-type>
+		<label>Pool Size</label>
+		<description>Number of photos in the slideshow pool</description>
+		<state readOnly="true" pattern="%d"/>
+	</channel-type>
+
+	<channel-type id="control">
+		<item-type>String</item-type>
+		<label>Control</label>
+		<description>Send NEXT, PREVIOUS, or REFRESH</description>
+		<state>
+			<options>
+				<option value="NEXT">Next</option>
+				<option value="PREVIOUS">Previous</option>
+				<option value="REFRESH">Refresh</option>
+			</options>
+		</state>
+		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+</thing:thing-descriptions>
