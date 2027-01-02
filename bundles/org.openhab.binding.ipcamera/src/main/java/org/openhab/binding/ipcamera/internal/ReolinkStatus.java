@@ -50,6 +50,8 @@ public class ReolinkStatus {
     public static final int POLL_CYCLE_SECONDS = 8;
     /** Battery, storage and volume are polled roughly every 5 minutes. */
     public static final int POLL_EVERY_CYCLES = 38;
+    /** Poll cycles to wait for the reply of a repeated GetAbility request before it is sent again. */
+    static final int RECHECK_TIMEOUT_CYCLES = POLL_EVERY_CYCLES;
 
     private static final Map<String, ChannelTypeUID> CHANNEL_TYPES = Map.of( //
             CHANNEL_CAMERA_ONLINE, new ChannelTypeUID(BINDING_ID, CHANNEL_CAMERA_ONLINE), //
@@ -64,6 +66,11 @@ public class ReolinkStatus {
     private final IpCameraHandler handler;
     private volatile boolean batterySupported = false;
     private volatile boolean initialized = false;
+    /** GetAbility reported no abilities for the channel, e.g. because the camera was offline. */
+    private volatile boolean abilitiesPending = false;
+    /** Poll cycle in which GetAbility was requested again because the camera was reported online, or -1. */
+    private volatile int recheckCycle = -1;
+    private int pollCycles = 0;
     private int cycle = 0;
     private int statusCycle = 0;
 
@@ -74,6 +81,9 @@ public class ReolinkStatus {
     public void dispose() {
         initialized = false;
         batterySupported = false;
+        abilitiesPending = false;
+        recheckCycle = -1;
+        pollCycles = 0;
         cycle = 0;
         statusCycle = 0;
     }
@@ -89,15 +99,21 @@ public class ReolinkStatus {
     /**
      * Called after GetAbility was evaluated. Adds the supported channels to things that were created before these
      * channels existed and reads all values once.
+     *
+     * @param battery the camera channel reports a battery
+     * @param abilitiesKnown false if the Home Hub / NVR reported no abilities for the channel, e.g. because the camera
+     *            is offline. The battery channels are then kept unchanged and GetAbility is requested again once the
+     *            camera is reported online.
      */
-    public void initialize(boolean battery) {
+    public void initialize(boolean battery, boolean abilitiesKnown) {
         batterySupported = battery;
+        abilitiesPending = !abilitiesKnown;
         initialized = true;
         List<String> add = new ArrayList<>(List.of(CHANNEL_CAMERA_ONLINE, CHANNEL_CAMERA_SLEEPING,
                 CHANNEL_STORAGE_USAGE, CHANNEL_STORAGE_ERROR, CHANNEL_SPEAKER_VOLUME));
         if (battery) {
             add.addAll(List.of(CHANNEL_BATTERY_LEVEL, CHANNEL_BATTERY_LOW, CHANNEL_BATTERY_CHARGING));
-        } else {
+        } else if (abilitiesKnown) {
             removeChannels(List.of(CHANNEL_BATTERY_LEVEL, CHANNEL_BATTERY_LOW, CHANNEL_BATTERY_CHARGING));
         }
         for (String id : add) {
@@ -118,6 +134,7 @@ public class ReolinkStatus {
         if (!initialized) {
             return;
         }
+        pollCycles++;
         if (++cycle >= POLL_EVERY_CYCLES) {
             cycle = 0;
             statusCycle = 0;
@@ -127,7 +144,8 @@ public class ReolinkStatus {
         int statusCycles = statusPollCycles(handler.cameraConfig.getChannelStatusInterval());
         if (statusCycles > 0 && ++statusCycle >= statusCycles) {
             statusCycle = 0;
-            if (handler.isChannelLinked(CHANNEL_CAMERA_ONLINE) || handler.isChannelLinked(CHANNEL_CAMERA_SLEEPING)) {
+            if (abilitiesPending || handler.isChannelLinked(CHANNEL_CAMERA_ONLINE)
+                    || handler.isChannelLinked(CHANNEL_CAMERA_SLEEPING)) {
                 requestChannelStatus();
             }
         }
@@ -144,7 +162,8 @@ public class ReolinkStatus {
     }
 
     private void poll(boolean all) {
-        if (all || handler.isChannelLinked(CHANNEL_CAMERA_ONLINE) || handler.isChannelLinked(CHANNEL_CAMERA_SLEEPING)) {
+        if (all || abilitiesPending || handler.isChannelLinked(CHANNEL_CAMERA_ONLINE)
+                || handler.isChannelLinked(CHANNEL_CAMERA_SLEEPING)) {
             requestChannelStatus();
         }
         if (batterySupported && (all || handler.isChannelLinked(CHANNEL_BATTERY_LEVEL)
@@ -241,6 +260,8 @@ public class ReolinkStatus {
             handler.logger.debug("Reolink GetChannelstatus failed: {}", content);
             if (isNotSupported(content)) {
                 removeChannels(List.of(CHANNEL_CAMERA_ONLINE, CHANNEL_CAMERA_SLEEPING));
+                // the online state can not be read, so the abilities are checked again only at the next login
+                abilitiesPending = false;
             }
             return;
         }
@@ -250,6 +271,42 @@ public class ReolinkStatus {
         }
         handler.setChannelState(CHANNEL_CAMERA_ONLINE, OnOffType.from(status[0] == 1));
         handler.setChannelState(CHANNEL_CAMERA_SLEEPING, OnOffType.from(status[1] == 1));
+        if (abilitiesRecheckNeeded(status[0] == 1)) {
+            handler.logger.debug("Channel {} is online again, requesting its abilities.", channel());
+            handler.requestReolinkAbility();
+        }
+    }
+
+    /**
+     * Checks if GetAbility has to be requested again, because it reported no abilities and the camera is now online.
+     * The reply to this request is final, so that a camera that is online but really has none of the abilities is
+     * not asked in an endless loop. If no usable reply arrives, the request is sent again after
+     * {@link #RECHECK_TIMEOUT_CYCLES}.
+     *
+     * @param online the camera channel is reported online
+     * @return true if GetAbility has to be requested again
+     */
+    boolean abilitiesRecheckNeeded(boolean online) {
+        if (!abilitiesPending || !online || recheckWaiting()) {
+            return false;
+        }
+        recheckCycle = pollCycles;
+        return true;
+    }
+
+    private boolean recheckWaiting() {
+        int sent = recheckCycle;
+        return sent >= 0 && pollCycles - sent < RECHECK_TIMEOUT_CYCLES;
+    }
+
+    /**
+     * Called for each usable GetAbility reply. Returns true if it answers a repeated request that was sent because the
+     * camera was reported online. Such a reply is final even if it reports no abilities.
+     */
+    public boolean takeAbilitiesRecheck() {
+        boolean rechecked = recheckWaiting();
+        recheckCycle = -1;
+        return rechecked;
     }
 
     public void handleBatteryResponse(String content) {

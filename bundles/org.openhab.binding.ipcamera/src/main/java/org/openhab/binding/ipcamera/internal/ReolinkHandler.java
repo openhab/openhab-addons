@@ -16,6 +16,7 @@ import static org.openhab.binding.ipcamera.internal.IpCameraBindingConstants.*;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -81,6 +82,17 @@ public class ReolinkHandler extends ChannelDuplexHandler {
     }
 
     /**
+     * A Home Hub or NVR reports an entry without any ability for a camera that is offline, e.g. because its battery is
+     * empty. Such an entry must not be used to remove channels, as the camera supports them again once it is online.
+     */
+    static boolean hasChannelAbilities(AbilityChn chn) {
+        return Stream
+                .of(chn.supportAiFace, chn.supportAiPeople, chn.supportAiVehicle, chn.supportAiDogCat,
+                        chn.supportAiTrackClassify, chn.ptzType, chn.ptzPreset, chn.supportAudioAlarm, chn.battery)
+                .anyMatch(ReolinkHandler::isSupported);
+    }
+
+    /**
      * Removes the channel if this camera channel does not report the ability, or adds it again if an earlier reply or
      * version of the binding removed it.
      */
@@ -142,11 +154,7 @@ public class ReolinkHandler extends ChannelDuplexHandler {
                         ipCameraHandler.snapshotUri = "/cgi-bin/api.cgi?cmd=Snap&channel="
                                 + ipCameraHandler.cameraConfig.getNvrChannel() + "&rs=openHAB"
                                 + ipCameraHandler.reolinkAuth;
-                        // admin user in case username in config is a restricted user account. This may cause channels
-                        // to be removed due to restricted user, causing missing channels to be falsely reported as a
-                        // bug.
-                        ipCameraHandler.sendHttpPOST("/api.cgi?cmd=GetAbility" + ipCameraHandler.reolinkAuth,
-                                "[{ \"cmd\":\"GetAbility\", \"param\":{ \"User\":{ \"userName\":\"admin\" }}}]");
+                        ipCameraHandler.requestReolinkAbility();
                     } else {
                         ipCameraHandler.cameraConfigError(
                                 "Check your user and password are correct as the Reolink camera gave a bad login response");
@@ -190,14 +198,6 @@ public class ReolinkHandler extends ChannelDuplexHandler {
                                 removeChannels.add(channel);
                             }
                         }
-                        checkChannelAbility(chnAbility.supportAiDogCat, CHANNEL_ANIMAL_ALARM, "AiDogCat",
-                                removeChannels);
-                        checkChannelAbility(chnAbility.supportAiTrackClassify, CHANNEL_AUTO_TRACKING, "AiTrackClassify",
-                                removeChannels);
-                        checkChannelAbility(chnAbility.supportAiPeople, CHANNEL_HUMAN_ALARM, "AiPeople",
-                                removeChannels);
-                        checkChannelAbility(chnAbility.supportAiVehicle, CHANNEL_CAR_ALARM, "AiVehicle",
-                                removeChannels);
                         if (getAbilityResponse[0].value.ability.supportEmailEnable == null
                                 || getAbilityResponse[0].value.ability.supportEmailEnable.permit == 0) {
                             ipCameraHandler.logger.debug("Camera has no EmailEnable support.");
@@ -231,44 +231,62 @@ public class ReolinkHandler extends ChannelDuplexHandler {
                                 removeChannels.add(channel);
                             }
                         }
-                        // NVRs and hubs report the siren (AudioAlarmV20) per channel only.
-                        if (!audioAlarmEnable && !isSupported(chnAbility.supportAudioAlarm)) {
-                            ipCameraHandler.logger.debug("Camera has no siren that can be enabled.");
-                            channel = ipCameraHandler.getThing().getChannel(CHANNEL_ENABLE_AUDIO_ALARM);
-                            if (channel != null) {
-                                removeChannels.add(channel);
-                            }
-                        } else {
-                            ipCameraHandler.logger.debug("Camera supports enabling the siren (enableAudioAlarm).");
-                            // re-add the channel if an earlier version removed it based on the global ability only
-                            ipCameraHandler.addMissingChannels(List.of(CHANNEL_ENABLE_AUDIO_ALARM));
-                        }
-                        if (chnAbility.ptzType != null && chnAbility.ptzType.ver > 0) {
-                            ipCameraHandler.logger.debug("Camera supports PTZ via the Reolink API (ptzType {}).",
-                                    chnAbility.ptzType.ver);
-                            ipCameraHandler.reolinkPtz.setSupported(true);
-                            ipCameraHandler.addMissingChannels(List.of(CHANNEL_PAN, CHANNEL_TILT));
-                            ipCameraHandler.reolinkPtz.requestPresets();
-                            ipCameraHandler.reolinkPtz.requestPosition();
-                        } else {
-                            ipCameraHandler.logger.debug("Camera has no PTZ support via the Reolink API.");
-                            ipCameraHandler.reolinkPtz.setSupported(false);
-                            if (!ipCameraHandler.onvifCamera.supportsPTZ()
-                                    || !ipCameraHandler.onvifCamera.isConnected()) {
-                                List<org.openhab.core.thing.Channel> ptzChannels = new ArrayList<>();
-                                for (String id : List.of(CHANNEL_PAN, CHANNEL_TILT)) {
-                                    org.openhab.core.thing.Channel ptzChannel = ipCameraHandler.getThing()
-                                            .getChannel(id);
-                                    if (ptzChannel != null) {
-                                        ptzChannels.add(ptzChannel);
-                                    }
+                        // always taken, so that the flag only applies to the reply of the repeated request
+                        boolean rechecked = ipCameraHandler.reolinkStatus.takeAbilitiesRecheck();
+                        boolean channelAbilitiesKnown = hasChannelAbilities(chnAbility) || rechecked;
+                        if (channelAbilitiesKnown) {
+                            checkChannelAbility(chnAbility.supportAiDogCat, CHANNEL_ANIMAL_ALARM, "AiDogCat",
+                                    removeChannels);
+                            checkChannelAbility(chnAbility.supportAiTrackClassify, CHANNEL_AUTO_TRACKING,
+                                    "AiTrackClassify", removeChannels);
+                            checkChannelAbility(chnAbility.supportAiPeople, CHANNEL_HUMAN_ALARM, "AiPeople",
+                                    removeChannels);
+                            checkChannelAbility(chnAbility.supportAiVehicle, CHANNEL_CAR_ALARM, "AiVehicle",
+                                    removeChannels);
+                            // NVRs and hubs report the siren (AudioAlarmV20) per channel only.
+                            if (!audioAlarmEnable && !isSupported(chnAbility.supportAudioAlarm)) {
+                                ipCameraHandler.logger.debug("Camera has no siren that can be enabled.");
+                                channel = ipCameraHandler.getThing().getChannel(CHANNEL_ENABLE_AUDIO_ALARM);
+                                if (channel != null) {
+                                    removeChannels.add(channel);
                                 }
-                                ipCameraHandler.removeChannels(ptzChannels);
+                            } else {
+                                ipCameraHandler.logger.debug("Camera supports enabling the siren (enableAudioAlarm).");
+                                // re-add the channel if an earlier version removed it based on the global ability only
+                                ipCameraHandler.addMissingChannels(List.of(CHANNEL_ENABLE_AUDIO_ALARM));
                             }
+                            if (chnAbility.ptzType != null && chnAbility.ptzType.ver > 0) {
+                                ipCameraHandler.logger.debug("Camera supports PTZ via the Reolink API (ptzType {}).",
+                                        chnAbility.ptzType.ver);
+                                ipCameraHandler.reolinkPtz.setSupported(true);
+                                ipCameraHandler.addMissingChannels(List.of(CHANNEL_PAN, CHANNEL_TILT));
+                                ipCameraHandler.reolinkPtz.requestPresets();
+                                ipCameraHandler.reolinkPtz.requestPosition();
+                            } else {
+                                ipCameraHandler.logger.debug("Camera has no PTZ support via the Reolink API.");
+                                ipCameraHandler.reolinkPtz.setSupported(false);
+                                if (!ipCameraHandler.onvifCamera.supportsPTZ()
+                                        || !ipCameraHandler.onvifCamera.isConnected()) {
+                                    List<org.openhab.core.thing.Channel> ptzChannels = new ArrayList<>();
+                                    for (String id : List.of(CHANNEL_PAN, CHANNEL_TILT)) {
+                                        org.openhab.core.thing.Channel ptzChannel = ipCameraHandler.getThing()
+                                                .getChannel(id);
+                                        if (ptzChannel != null) {
+                                            ptzChannels.add(ptzChannel);
+                                        }
+                                    }
+                                    ipCameraHandler.removeChannels(ptzChannels);
+                                }
+                            }
+                            checkChannelAbility(chnAbility.supportAiFace, CHANNEL_FACE_DETECTED, "AiFace",
+                                    removeChannels);
+                        } else {
+                            ipCameraHandler.logger.info(
+                                    "Channel {} reports no abilities, the camera is probably offline. Channels are kept and checked again when it is online.",
+                                    ipCameraHandler.cameraConfig.getNvrChannel());
                         }
-                        checkChannelAbility(chnAbility.supportAiFace, CHANNEL_FACE_DETECTED, "AiFace", removeChannels);
-                        ipCameraHandler.reolinkStatus
-                                .initialize(chnAbility.battery != null && chnAbility.battery.ver > 0);
+                        ipCameraHandler.reolinkStatus.initialize(
+                                chnAbility.battery != null && chnAbility.battery.ver > 0, channelAbilitiesKnown);
                     } catch (JsonParseException e) {
                         ipCameraHandler.logger.warn("API command GetAbility may not be supported by the camera");
                     }

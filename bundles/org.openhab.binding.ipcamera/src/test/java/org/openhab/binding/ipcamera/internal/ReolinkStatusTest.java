@@ -13,12 +13,14 @@
 package org.openhab.binding.ipcamera.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.ipcamera.internal.ReolinkState.GetAbilityResponse;
 import org.openhab.binding.ipcamera.internal.ReolinkState.GetAbilityResponse.Value.Ability;
 import org.openhab.binding.ipcamera.internal.ReolinkState.GetAbilityResponse.Value.Ability.AbilityChn;
+import org.openhab.binding.ipcamera.internal.handler.IpCameraHandler;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
@@ -178,5 +180,73 @@ public class ReolinkStatusTest {
         assertEquals(0, ch2.ptzType.ver);
         assertEquals(3, ch2.supportAudioAlarm.ver);
         assertEquals(3, outOfRange.ptzType.ver);
+    }
+
+    @Test
+    public void offlineChannelReportsNoAbilities() {
+        // Home Hub with a camera on channel 1 that is offline because of an empty battery
+        String reply = "[{\"cmd\":\"GetAbility\",\"code\":0,\"value\":{\"Ability\":{\"abilityChn\":["
+                + "{\"supportAiPeople\":{\"permit\":6,\"ver\":1},\"battery\":{\"permit\":6,\"ver\":2}},"
+                + "{\"supportAiPeople\":{\"permit\":0,\"ver\":0},\"battery\":{\"permit\":0,\"ver\":0},"
+                + "\"ptzType\":{\"permit\":0,\"ver\":0}},{\"supportAudioAlarm\":{\"permit\":0,\"ver\":1}}]}}}]";
+        GetAbilityResponse[] response = new Gson().fromJson(reply, GetAbilityResponse[].class);
+        assertNotNull(response);
+        Ability ability = response[0].value.ability;
+        assertTrue(ReolinkHandler.hasChannelAbilities(ReolinkHandler.channelAbility(ability, 0)));
+        assertFalse(ReolinkHandler.hasChannelAbilities(ReolinkHandler.channelAbility(ability, 1)));
+        assertTrue(ReolinkHandler.hasChannelAbilities(ReolinkHandler.channelAbility(ability, 2)));
+        assertFalse(ReolinkHandler.hasChannelAbilities(ability.new AbilityChn()));
+    }
+
+    @Test
+    public void abilitiesAreRequestedAgainOnlyOnce() {
+        ReolinkStatus status = newStatus();
+        // GetAbility reported no abilities for the channel
+        status.initialize(false, false);
+        assertFalse(status.takeAbilitiesRecheck());
+        assertFalse(status.abilitiesRecheckNeeded(false));
+        assertTrue(status.abilitiesRecheckNeeded(true));
+        // waiting for the reply
+        assertFalse(status.abilitiesRecheckNeeded(true));
+        // the reply to the repeated request is final, even if it again reports no abilities
+        assertTrue(status.takeAbilitiesRecheck());
+        status.initialize(true, true);
+        assertFalse(status.takeAbilitiesRecheck());
+        assertFalse(status.abilitiesRecheckNeeded(true));
+    }
+
+    @Test
+    public void missingRecheckReplyIsRetried() {
+        ReolinkStatus status = newStatus();
+        status.initialize(false, false);
+        assertTrue(status.abilitiesRecheckNeeded(true));
+        waitForRecheckTimeout(status);
+        // no usable reply arrived, so the request is sent again
+        assertTrue(status.abilitiesRecheckNeeded(true));
+        assertTrue(status.takeAbilitiesRecheck());
+    }
+
+    @Test
+    public void expiredRecheckReplyIsNotFinal() {
+        ReolinkStatus status = newStatus();
+        status.initialize(false, false);
+        assertTrue(status.abilitiesRecheckNeeded(true));
+        waitForRecheckTimeout(status);
+        // a later reply, e.g. after a new login, must not use the expired marker
+        assertFalse(status.takeAbilitiesRecheck());
+    }
+
+    private static void waitForRecheckTimeout(ReolinkStatus status) {
+        for (int i = 1; i < ReolinkStatus.RECHECK_TIMEOUT_CYCLES; i++) {
+            status.onPollCycle();
+            assertFalse(status.abilitiesRecheckNeeded(true));
+        }
+        status.onPollCycle();
+    }
+
+    private static ReolinkStatus newStatus() {
+        IpCameraHandler handler = mock(IpCameraHandler.class);
+        handler.cameraConfig = new CameraConfig();
+        return new ReolinkStatus(handler);
     }
 }
