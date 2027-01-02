@@ -14,6 +14,7 @@ package org.openhab.binding.homeassistant.internal;
 
 import java.util.HexFormat;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -33,17 +34,19 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Supports Home Assistant command filters and binary command templates.
+ * Supports Home Assistant command filtering, routing, and binary command templates.
  *
  * @author Anton Kharuzhy - Initial contribution
  * @author Cody Cutrer - Publish raw MQTT command bytes
  * @author Cody Cutrer - Publish byte payloads rendered during command conversion
+ * @author Cody Cutrer - Route commands to component-specific publishers
  */
 @NonNullByDefault
 public class HomeAssistantChannelState extends ChannelState {
     private final Logger logger = LoggerFactory.getLogger(HomeAssistantChannelState.class);
     private final @Nullable Predicate<Command> commandFilter;
     private final boolean raw;
+    private final @Nullable Function<Command, CompletableFuture<Boolean>> commandRouter;
 
     /**
      * Creates a new channel state.
@@ -55,18 +58,26 @@ public class HomeAssistantChannelState extends ChannelState {
      * @param channelStateUpdateListener A channel state update listener
      * @param commandFilter A filter for commands, on <code>true</code> command will be published, on
      *            <code>false</code> ignored. Can be <code>null</code> to publish all commands.
+     * @param commandRouter routes commands to component-specific publishers
      * @param incomingTransformation template applied after decoding channel text
      * @param outgoingTransformation template applied before encoding channel text
      * @param payloadCodec encoding configured by the Home Assistant component
      */
     public HomeAssistantChannelState(ChannelConfig config, ChannelUID channelUID, Value cachedValue,
             @Nullable ChannelStateUpdateListener channelStateUpdateListener, @Nullable Predicate<Command> commandFilter,
+            @Nullable Function<Command, CompletableFuture<Boolean>> commandRouter,
             @Nullable ChannelTransformation incomingTransformation,
             @Nullable ChannelTransformation outgoingTransformation, HomeAssistantPayloadCodec payloadCodec) {
         super(config, channelUID, cachedValue, channelStateUpdateListener, incomingTransformation,
                 outgoingTransformation, payloadCodec);
         this.commandFilter = commandFilter;
         this.raw = payloadCodec.isRaw();
+        this.commandRouter = commandRouter;
+    }
+
+    @Override
+    public boolean isReadOnly() {
+        return commandRouter == null && super.isReadOnly();
     }
 
     @Override
@@ -84,6 +95,10 @@ public class HomeAssistantChannelState extends ChannelState {
                 f.completeExceptionally(e);
                 return f;
             }
+        }
+        var router = commandRouter;
+        if (router != null) {
+            return router.apply(command);
         }
         if (!raw) {
             return super.publishValue(command);

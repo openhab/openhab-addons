@@ -215,6 +215,16 @@ Both forms support these shorter calls:
 | effect          | String  | R/W | Inspect the state description to see possible effects.          |
 | json-attributes | String  | RO  | Additional attributes, as a serialized JSON string.             |
 
+### [Lawn Mower](https://www.home-assistant.io/integrations/lawn_mower.mqtt/)
+
+| Channel ID | Type   | R/W | Description                                                                                           |
+|------------|--------|-----|-------------------------------------------------------------------------------------------------------|
+| state      | String | R/W | Current activity. Possible states are `mowing`, `paused`, `docked`, `returning`, `idle`, and `error`. |
+
+The channel's command description lists the commands supported by your device.
+Possible commands are `start_mowing`, `pause`, `dock`, and `stop`.
+The channel is read-only when the device advertises no command topics.
+
 ### [Lock](https://www.home-assistant.io/integrations/lock.mqtt/)
 
 | Channel ID      | Type   | R/W | Description                                                                                                                                                                                                                                                                    |
