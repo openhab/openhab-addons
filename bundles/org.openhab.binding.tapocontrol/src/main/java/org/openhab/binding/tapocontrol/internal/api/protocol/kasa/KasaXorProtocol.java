@@ -44,11 +44,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
-/**
+/*
  * Implements the legacy TP-Link/Kasa XOR protocol used by devices such as early HS200 and HS220 switches.
  *
  * @author Lee Ballard - Initial contribution
  * @author Christopher Smith - Add child outlet support for Kasa power strips
+ * @author Manfred Kraemer - add childId as a reference for child logs request/response
  */
 @NonNullByDefault
 public class KasaXorProtocol implements TapoProtocolInterface {
@@ -119,7 +120,7 @@ public class KasaXorProtocol implements TapoProtocolInterface {
         long requestSession = requireActiveSession();
         TapoResponse response = execute(request, requestSession);
         if (isSessionActive(requestSession)) {
-            connector.handleResponse(response, request.method());
+            connector.handleResponse(response, request.method(), request.childId());
         }
     }
 
@@ -134,7 +135,7 @@ public class KasaXorProtocol implements TapoProtocolInterface {
             try {
                 TapoResponse response = execute(request, requestSession);
                 if (isSessionActive(requestSession)) {
-                    connector.handleResponse(response, request.method());
+                    connector.handleResponse(response, request.method(), request.childId());
                 }
             } catch (TapoErrorHandler e) {
                 if (isSessionActive(requestSession)) {
@@ -492,12 +493,14 @@ public class KasaXorProtocol implements TapoProtocolInterface {
     }
 
     @Override
-    public void responseReceived(ContentResponse response, String command) throws TapoErrorHandler {
+    public void responseReceived(ContentResponse response, String command, @Nullable String childId)
+            throws TapoErrorHandler {
         throw new TapoErrorHandler(ERR_BINDING_NOT_IMPLEMENTED, command);
     }
 
     @Override
-    public void asyncResponseReceived(String content, String command) throws TapoErrorHandler {
+    public void asyncResponseReceived(String content, String command, @Nullable String childId)
+            throws TapoErrorHandler {
         throw new TapoErrorHandler(ERR_BINDING_NOT_IMPLEMENTED, command);
     }
 }

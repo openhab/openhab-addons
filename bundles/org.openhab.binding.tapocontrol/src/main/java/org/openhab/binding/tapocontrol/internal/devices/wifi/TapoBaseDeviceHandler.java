@@ -356,7 +356,7 @@ public abstract class TapoBaseDeviceHandler extends BaseThingHandler {
     /**
      * query default device properties
      * query baseDeviceData, energyData (if available for device)
-     * 
+     *
      * @param ignoreGap ignore gap to last query. query anyway (force)
      */
     public void queryDeviceData(boolean ignoreGap) {
@@ -376,7 +376,7 @@ public abstract class TapoBaseDeviceHandler extends BaseThingHandler {
     /**
      * Function called by {@link org.openhab.binding.tapocontrol.internal.api.TapoDeviceConnector} if new data were
      * received
-     * 
+     *
      * @param queryCommand command where new data belong to
      */
     public void newDataResult(String queryCommand) {
@@ -400,6 +400,17 @@ public abstract class TapoBaseDeviceHandler extends BaseThingHandler {
     }
 
     /**
+     * Function called by {@link org.openhab.binding.tapocontrol.internal.api.TapoDeviceConnector} if new data were
+     * received
+     *
+     * @param queryCommand command where new data belong to
+     * @param childId Id of child device for extended request
+     */
+    public void newDataResult(String queryCommand, String childId) {
+        newDataResult(queryCommand);
+    }
+
+    /**
      * handle baseDeviceData
      */
     private void updateBaseDeviceData() {
@@ -417,7 +428,7 @@ public abstract class TapoBaseDeviceHandler extends BaseThingHandler {
 
     /**
      * Handle full responsebody received from connector
-     * 
+     *
      * @param fullResponse complete TapoResponse
      */
     public void responsePasstrough(TapoResponse fullResponse) {
@@ -461,7 +472,7 @@ public abstract class TapoBaseDeviceHandler extends BaseThingHandler {
 
     /**
      * check if is device is loged in.
-     * 
+     *
      * @param totalRetries times to retry login
      */
     public boolean isLoggedIn(int totalRetries) {
@@ -553,7 +564,7 @@ public abstract class TapoBaseDeviceHandler extends BaseThingHandler {
 
     /**
      * Update custom channels of device
-     * 
+     *
      * @param baseDeviceData extended devicebelonging dataclass
      */
     protected void updateChannels(final Class<? extends TapoBaseDeviceData> baseDeviceData) {

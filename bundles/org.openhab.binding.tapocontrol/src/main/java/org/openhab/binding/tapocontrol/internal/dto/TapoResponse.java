@@ -13,7 +13,7 @@
 package org.openhab.binding.tapocontrol.internal.dto;
 
 import static org.openhab.binding.tapocontrol.internal.TapoControlHandlerFactory.GSON;
-import static org.openhab.binding.tapocontrol.internal.constants.TapoErrorCode.*;
+import static org.openhab.binding.tapocontrol.internal.constants.TapoErrorCode.ERR_API_CLOUD_FAILED;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
@@ -33,6 +33,7 @@ import com.google.gson.reflect.TypeToken;
  * Tapo-Response Structure Class
  *
  * @author Christian Wild - Initial contribution
+ * @author Manfred Kraemer - handle child logs response
  */
 @NonNullByDefault
 public record TapoResponse(@Expose @SerializedName(value = "errorcode", alternate = "error_code") int errorCode,
@@ -83,7 +84,15 @@ public record TapoResponse(@Expose @SerializedName(value = "errorcode", alternat
     }
 
     public List<TapoResponse> responses() {
-        JsonArray responses = result.getAsJsonArray(MULTI_RESPONSE_KEY);
+        JsonObject responseData = result.getAsJsonObject("responseData");
+        JsonArray responses;
+        if (responseData == null) {
+            responses = result.getAsJsonArray(MULTI_RESPONSE_KEY);
+        }
+        // child log response has different structure
+        else {
+            responses = responseData.getAsJsonObject("result").getAsJsonArray(MULTI_RESPONSE_KEY);
+        }
         Type repsonseListType = new TypeToken<List<TapoResponse>>() {
         }.getType();
         return Objects.requireNonNullElse(GSON.fromJson(responses.toString(), repsonseListType),

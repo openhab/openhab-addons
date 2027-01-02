@@ -15,14 +15,15 @@ package org.openhab.binding.tapocontrol.internal.api.protocol.aes;
 import static org.openhab.binding.tapocontrol.internal.TapoControlHandlerFactory.GSON;
 import static org.openhab.binding.tapocontrol.internal.constants.TapoBindingSettings.*;
 import static org.openhab.binding.tapocontrol.internal.constants.TapoErrorCode.*;
-import static org.openhab.binding.tapocontrol.internal.helpers.utils.JsonUtils.*;
-import static org.openhab.binding.tapocontrol.internal.helpers.utils.TapoUtils.*;
+import static org.openhab.binding.tapocontrol.internal.helpers.utils.JsonUtils.isValidJson;
+import static org.openhab.binding.tapocontrol.internal.helpers.utils.TapoUtils.getValueOrDefault;
 
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 import org.eclipse.jetty.client.BufferingResponseListener;
 import org.eclipse.jetty.client.ContentResponse;
 import org.eclipse.jetty.client.Request;
@@ -44,6 +45,7 @@ import org.slf4j.LoggerFactory;
  * Handler class for TAPO-SECUREPASSTHROUGH-Protocol
  *
  * @author Christian Wild - Initial contribution
+ * @author Manfred Kraemer - add childId as a reference for child logs request/response
  */
 @NonNullByDefault
 public class SecurePassthrough implements TapoProtocolInterface {
@@ -100,12 +102,13 @@ public class SecurePassthrough implements TapoProtocolInterface {
 
     /*
      * send synchron request - response will be handled in [responseReceived()] funktion
-     * 
+     *
      * @param encrypt - if false response will be sent unsecured
      */
     private void sendRequest(TapoRequest tapoRequest, boolean encrypt) throws TapoErrorHandler {
         String url = getUrl();
         String command = tapoRequest.method();
+        String childId = tapoRequest.childId();
         logger.trace("({}) sending unencrypted request: '{}' to '{}' ", uid, tapoRequest, url);
         if (encrypt) {
             tapoRequest = session.encryptRequest(tapoRequest);
@@ -122,7 +125,7 @@ public class SecurePassthrough implements TapoProtocolInterface {
         httpRequest.body(new StringRequestContent(CONTENT_TYPE_JSON, tapoRequest.toString()));
 
         try {
-            responseReceived(httpRequest.send(), command);
+            responseReceived(httpRequest.send(), command, childId);
         } catch (Exception e) {
             throw new TapoErrorHandler(e, "error sending request");
         }
@@ -136,6 +139,7 @@ public class SecurePassthrough implements TapoProtocolInterface {
     public void sendAsyncRequest(TapoBaseRequestInterface tapoRequest) throws TapoErrorHandler {
         String url = getUrl();
         String command = tapoRequest.method();
+        String childId = tapoRequest.childId();
         logger.trace("({}) sendAsync unencrypted request: '{}' to '{}' ", uid, tapoRequest, url);
 
         TapoRequest encryptedRequest = session.encryptRequest(tapoRequest);
@@ -173,7 +177,7 @@ public class SecurePassthrough implements TapoProtocolInterface {
                     /* request successful */
                     String rBody = Objects.requireNonNull(getContentAsString());
                     try {
-                        asyncResponseReceived(rBody, command);
+                        asyncResponseReceived(rBody, command, childId);
                     } catch (TapoErrorHandler tapoError) {
                         httpDelegator.handleError(tapoError);
                     }
@@ -191,10 +195,11 @@ public class SecurePassthrough implements TapoProtocolInterface {
      * pushes (decrypted) TapoResponse to [httpDelegator.handleResponse()]-function
      */
     @Override
-    public void responseReceived(ContentResponse response, String command) throws TapoErrorHandler {
+    public void responseReceived(ContentResponse response, String command, @Nullable String childId)
+            throws TapoErrorHandler {
         logger.trace("({}) received response: {}", uid, response.getContentAsString());
         TapoResponse tapoResponse = getTapoResponse(response);
-        httpDelegator.handleResponse(tapoResponse, command);
+        httpDelegator.handleResponse(tapoResponse, command, childId);
         httpDelegator.responsePasstrough(response.getContentAsString(), command);
     }
 
@@ -203,11 +208,12 @@ public class SecurePassthrough implements TapoProtocolInterface {
      * pushes (decrypted) TapoResponse to [httpDelegator.handleResponse()]-function
      */
     @Override
-    public void asyncResponseReceived(String content, String command) throws TapoErrorHandler {
+    public void asyncResponseReceived(String content, String command, @Nullable String childId)
+            throws TapoErrorHandler {
         logger.trace("({}) asyncResponseReceived '{}'", uid, content);
         try {
             TapoResponse tapoResponse = getTapoResponse(content);
-            httpDelegator.handleResponse(tapoResponse, command);
+            httpDelegator.handleResponse(tapoResponse, command, childId);
         } catch (TapoErrorHandler tapoError) {
             httpDelegator.handleError(tapoError);
         }
