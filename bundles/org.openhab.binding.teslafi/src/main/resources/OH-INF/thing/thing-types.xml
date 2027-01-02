@@ -1,0 +1,446 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="teslafi"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<thing-type id="vehicle">
+		<label>Vehicle</label>
+		<description>A Tesla vehicle monitored by TeslaFi</description>
+		<semantic-equipment-tag>Vehicle</semantic-equipment-tag>
+		<channels>
+			<channel id="vin" typeId="vin"/>
+			<channel id="vehicle-name" typeId="vehicle-name"/>
+			<channel id="vehicle-state" typeId="vehicle-state"/>
+			<channel id="odometer" typeId="odometer"/>
+			<channel id="speed" typeId="speed"/>
+			<channel id="shift-state" typeId="shift-state"/>
+			<channel id="heading" typeId="heading"/>
+			<channel id="location" typeId="location"/>
+			<channel id="homelink" typeId="homelink"/>
+			<channel id="user-present" typeId="user-present"/>
+			<channel id="door-lock" typeId="door-lock"/>
+			<channel id="driver-front-door" typeId="driver-front-door"/>
+			<channel id="driver-rear-door" typeId="driver-rear-door"/>
+			<channel id="passenger-front-door" typeId="passenger-front-door"/>
+			<channel id="passenger-rear-door" typeId="passenger-rear-door"/>
+			<channel id="front-trunk" typeId="front-trunk"/>
+			<channel id="rear-trunk" typeId="rear-trunk"/>
+			<channel id="front-driver-window" typeId="front-driver-window"/>
+			<channel id="front-passenger-window" typeId="front-passenger-window"/>
+			<channel id="rear-driver-window" typeId="rear-driver-window"/>
+			<channel id="rear-passenger-window" typeId="rear-passenger-window"/>
+			<channel id="battery-level" typeId="battery-level"/>
+			<channel id="usable-battery-level" typeId="usable-battery-level"/>
+			<channel id="battery-range" typeId="battery-range"/>
+			<channel id="charging-state" typeId="charging-state"/>
+			<channel id="charge-limit-soc" typeId="charge-limit-soc"/>
+			<channel id="charge-energy-added" typeId="charge-energy-added"/>
+			<channel id="charger-power" typeId="charger-power"/>
+			<channel id="charge-amps" typeId="charge-amps"/>
+			<channel id="charger-voltage" typeId="charger-voltage"/>
+			<channel id="time-to-full-charge" typeId="time-to-full-charge"/>
+			<channel id="charge-rate" typeId="charge-rate"/>
+			<channel id="inside-temp" typeId="inside-temp"/>
+			<channel id="outside-temp" typeId="outside-temp"/>
+			<channel id="driver-temp" typeId="driver-temp"/>
+			<channel id="passenger-temp" typeId="passenger-temp"/>
+			<channel id="climate" typeId="climate"/>
+			<channel id="auto-conditioning" typeId="auto-conditioning"/>
+			<channel id="preconditioning" typeId="preconditioning"/>
+			<channel id="sentry-mode" typeId="sentry-mode"/>
+			<channel id="valet-mode" typeId="valet-mode"/>
+			<channel id="tpms-pressure-fl" typeId="tpms-pressure-fl"/>
+			<channel id="tpms-pressure-fr" typeId="tpms-pressure-fr"/>
+			<channel id="tpms-pressure-rl" typeId="tpms-pressure-rl"/>
+			<channel id="tpms-pressure-rr" typeId="tpms-pressure-rr"/>
+			<channel id="destination" typeId="destination"/>
+			<channel id="minutes-to-arrival" typeId="minutes-to-arrival"/>
+			<channel id="car-version" typeId="car-version"/>
+			<channel id="software-update-available" typeId="software-update-available"/>
+			<channel id="software-update-status" typeId="software-update-status"/>
+			<channel id="software-update-version" typeId="software-update-version"/>
+			<channel id="last-update" typeId="last-update"/>
+			<channel id="data-age" typeId="data-age"/>
+			<channel id="data-stale" typeId="data-stale"/>
+			<channel id="last-success" typeId="last-success"/>
+			<channel id="data-source" typeId="data-source"/>
+		</channels>
+
+		<config-description>
+			<parameter name="personalAccessToken" type="text" required="true">
+				<context>password</context>
+				<label>API Token</label>
+				<description>API token from the TeslaFi website (teslafi.com/api.php, after logging in)</description>
+			</parameter>
+			<parameter name="refreshInterval" type="integer" unit="s" min="60">
+				<label>Refresh Interval</label>
+				<description>Seconds between polls while the car is active (driving, charging or with a navigation target)</description>
+				<default>60</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="idleRefreshInterval" type="integer" unit="s" min="60">
+				<label>Idle Refresh Interval</label>
+				<description>Seconds between polls while the car is awake and parked</description>
+				<default>120</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="sleepRefreshInterval" type="integer" unit="s" min="60">
+				<label>Sleep Refresh Interval</label>
+				<description>Seconds between polls while the car is sleeping</description>
+				<default>600</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="cooldown" type="integer" unit="min" min="1">
+				<label>Cooldown</label>
+				<description>Minutes without any change before the polling slows down</description>
+				<default>15</default>
+				<advanced>true</advanced>
+			</parameter>
+			<parameter name="staleAfter" type="integer" unit="min" min="1">
+				<label>Stale After</label>
+				<description>Minutes after which the data of the car counts as old</description>
+				<default>15</default>
+				<advanced>true</advanced>
+			</parameter>
+		</config-description>
+	</thing-type>
+
+	<channel-type id="vin">
+		<item-type>String</item-type>
+		<label>VIN</label>
+		<description>Vehicle Identification Number</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="vehicle-name">
+		<item-type>String</item-type>
+		<label>Name</label>
+		<description>Vehicle name as set in the car</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="vehicle-state">
+		<item-type>String</item-type>
+		<label>Vehicle State</label>
+		<description>State of the car as reported by TeslaFi, e.g. Sleeping, Idling, Driving, Charging</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="odometer">
+		<item-type>Number:Length</item-type>
+		<label>Odometer</label>
+		<description>Odometer of the vehicle</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="speed">
+		<item-type>Number:Speed</item-type>
+		<label>Speed</label>
+		<description>Vehicle speed</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="shift-state" advanced="true">
+		<item-type>String</item-type>
+		<label>Shift State</label>
+		<description>State of the transmission, P, D, R or N</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="heading" advanced="true">
+		<item-type>Number:Angle</item-type>
+		<label>Heading</label>
+		<description>Compass heading of the car in degrees</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="location" advanced="true">
+		<item-type>Location</item-type>
+		<label>Location</label>
+		<description>Position of the vehicle (private data, link only when needed)</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="homelink" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Homelink Nearby</label>
+		<description>Indicates if the HomeLink device is nearby</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="user-present" advanced="true">
+		<item-type>Switch</item-type>
+		<label>User Present</label>
+		<description>Indicates if a user is present in the car</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="door-lock">
+		<item-type>Switch</item-type>
+		<label>Door Lock</label>
+		<description>ON if the car is locked</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="driver-front-door" advanced="true">
+		<item-type>Contact</item-type>
+		<label>Driver Front Door</label>
+		<description>Front door at the driver's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="driver-rear-door" advanced="true">
+		<item-type>Contact</item-type>
+		<label>Driver Rear Door</label>
+		<description>Rear door at the driver's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="passenger-front-door" advanced="true">
+		<item-type>Contact</item-type>
+		<label>Passenger Front Door</label>
+		<description>Front door at the passenger's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="passenger-rear-door" advanced="true">
+		<item-type>Contact</item-type>
+		<label>Passenger Rear Door</label>
+		<description>Rear door at the passenger's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="front-trunk" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Front Trunk</label>
+		<description>ON if the front trunk is open</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="rear-trunk" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Rear Trunk</label>
+		<description>ON if the rear trunk is open</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="front-driver-window" advanced="true">
+		<item-type>Contact</item-type>
+		<label>Front Driver Window</label>
+		<description>Front window at the driver's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="front-passenger-window" advanced="true">
+		<item-type>Contact</item-type>
+		<label>Front Passenger Window</label>
+		<description>Front window at the passenger's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="rear-driver-window" advanced="true">
+		<item-type>Contact</item-type>
+		<label>Rear Driver Window</label>
+		<description>Rear window at the driver's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="rear-passenger-window" advanced="true">
+		<item-type>Contact</item-type>
+		<label>Rear Passenger Window</label>
+		<description>Rear window at the passenger's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="battery-level">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Battery Level</label>
+		<description>State of the battery in %</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="usable-battery-level" advanced="true">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Usable Battery Level</label>
+		<description>Percentage of the battery that can be used for driving</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="battery-range" advanced="true">
+		<item-type>Number:Length</item-type>
+		<label>Battery Range</label>
+		<description>Range of the battery</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="charging-state">
+		<item-type>String</item-type>
+		<label>Charging State</label>
+		<description>Charging, Complete, Disconnected, Stopped, NoPower, Starting</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="charge-limit-soc" advanced="true">
+		<item-type>Number:Dimensionless</item-type>
+		<label>Charge Limit SOC</label>
+		<description>Charging limit of the vehicle in %</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="charge-energy-added" advanced="true">
+		<item-type>Number:Energy</item-type>
+		<label>Charge Energy Added</label>
+		<description>Energy added during the last charging session</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="charger-power" advanced="true">
+		<item-type>Number:Power</item-type>
+		<label>Charger Power</label>
+		<description>Power delivered by the charger</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="charge-amps" advanced="true">
+		<item-type>Number:ElectricCurrent</item-type>
+		<label>Charger Current</label>
+		<description>Current delivered by the charger</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="charger-voltage" advanced="true">
+		<item-type>Number:ElectricPotential</item-type>
+		<label>Charger Voltage</label>
+		<description>Voltage presented by the charger</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="time-to-full-charge" advanced="true">
+		<item-type>Number:Time</item-type>
+		<label>Time To Full Charge</label>
+		<description>Time until the battery is fully charged</description>
+		<state readOnly="true" pattern="%.2f h"></state>
+	</channel-type>
+	<channel-type id="charge-rate" advanced="true">
+		<item-type>Number:Speed</item-type>
+		<label>Charge Rate</label>
+		<description>Range added per hour of charging</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="inside-temp">
+		<item-type>Number:Temperature</item-type>
+		<label>Inside Temperature</label>
+		<description>Temperature inside the vehicle</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="outside-temp">
+		<item-type>Number:Temperature</item-type>
+		<label>Outside Temperature</label>
+		<description>Temperature outside the vehicle</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="driver-temp" advanced="true">
+		<item-type>Number:Temperature</item-type>
+		<label>Driver Temperature</label>
+		<description>Climate temperature set at the driver's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="passenger-temp" advanced="true">
+		<item-type>Number:Temperature</item-type>
+		<label>Passenger Temperature</label>
+		<description>Climate temperature set at the passenger's side</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="climate">
+		<item-type>Switch</item-type>
+		<label>Climate</label>
+		<description>Climate status indicator</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="auto-conditioning" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Auto Conditioning</label>
+		<description>Indicates if auto-conditioning (a/c or heating) is on</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="preconditioning" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Preconditioning</label>
+		<description>Indicates if preconditioning is active</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="sentry-mode" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Sentry Mode</label>
+		<description>Indicates if sentry mode is on</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="valet-mode" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Valet Mode</label>
+		<description>Indicates if valet mode is on</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="tpms-pressure-fl" advanced="true">
+		<item-type>Number:Pressure</item-type>
+		<label>Tyre Pressure FL</label>
+		<description>Tyre pressure front left</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="tpms-pressure-fr" advanced="true">
+		<item-type>Number:Pressure</item-type>
+		<label>Tyre Pressure FR</label>
+		<description>Tyre pressure front right</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="tpms-pressure-rl" advanced="true">
+		<item-type>Number:Pressure</item-type>
+		<label>Tyre Pressure RL</label>
+		<description>Tyre pressure rear left</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="tpms-pressure-rr" advanced="true">
+		<item-type>Number:Pressure</item-type>
+		<label>Tyre Pressure RR</label>
+		<description>Tyre pressure rear right</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="destination">
+		<item-type>String</item-type>
+		<label>Destination</label>
+		<description>Name of the navigation target, undefined without a route</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="minutes-to-arrival">
+		<item-type>Number:Time</item-type>
+		<label>Minutes To Arrival</label>
+		<description>Time until arrival at the navigation target</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="car-version" advanced="true">
+		<item-type>String</item-type>
+		<label>Car Version</label>
+		<description>Installed software version of the car</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="software-update-available" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Update Available</label>
+		<description>ON if a software version other than the installed one is on offer</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="software-update-status" advanced="true">
+		<item-type>String</item-type>
+		<label>Update Status</label>
+		<description>Status of the software update, e.g. available, installing</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="software-update-version" advanced="true">
+		<item-type>String</item-type>
+		<label>Update Version</label>
+		<description>Software version on offer</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="last-update" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Last Update</label>
+		<description>Time of the data in the TeslaFi answer; old data means the car has not reported</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="data-age" advanced="true">
+		<item-type>Number:Time</item-type>
+		<label>Data Age</label>
+		<description>Age of the data in the TeslaFi answer, computed at every poll</description>
+		<state readOnly="true" pattern="%.1f %unit%"></state>
+	</channel-type>
+	<channel-type id="data-stale" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Data Stale</label>
+		<description>ON while the data in the TeslaFi answer is older than the configured limit</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="last-success" advanced="true">
+		<item-type>DateTime</item-type>
+		<label>Last Success</label>
+		<description>Time of the last successful poll</description>
+		<state readOnly="true"></state>
+	</channel-type>
+	<channel-type id="data-source" advanced="true">
+		<item-type>String</item-type>
+		<label>Data Source</label>
+		<description>Whether TeslaFi answered from live data or from its cache</description>
+		<state readOnly="true"></state>
+	</channel-type>
+
+</thing:thing-descriptions>
