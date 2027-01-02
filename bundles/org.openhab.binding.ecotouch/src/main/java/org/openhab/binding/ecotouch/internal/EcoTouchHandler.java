@@ -62,6 +62,46 @@ public class EcoTouchHandler extends BaseThingHandler {
         super(thing);
     }
 
+    protected EcoTouchConnector createConnector(String ip, String username, String password) {
+        return new EcoTouchConnector(ip, username, password);
+    }
+
+    private boolean isValidDisinfectionValue(EcoTouchTags tag, BigDecimal value) {
+        int min;
+        int max;
+        switch (tag) {
+            case DISINFECTION_START_HOUR:
+                min = 0;
+                max = 23;
+                break;
+            case DISINFECTION_START_MINUTE:
+                min = 0;
+                max = 59;
+                break;
+            case DISINFECTION_MAX_DURATION:
+                min = 1;
+                max = 12;
+                break;
+            case DISINFECTION_PROGRAM:
+                min = 0;
+                max = 2;
+                break;
+            default:
+                return true;
+        }
+        try {
+            int intValue = value.intValueExact();
+            if (intValue < min || intValue > max) {
+                logger.debug("Value {} out of range [{}, {}] for {}", value, min, max, tag.getCommand());
+                return false;
+            }
+            return true;
+        } catch (ArithmeticException e) {
+            logger.debug("Non-integer value {} rejected for {}", value, tag.getCommand());
+            return false;
+        }
+    }
+
     private void updateChannel(String tag, String value_str) {
         try {
             List<EcoTouchTags> ecoTouchTags = EcoTouchTags.fromTag(tag);
@@ -125,7 +165,12 @@ public class EcoTouchHandler extends BaseThingHandler {
                         if (command instanceof QuantityType quantityCommand) {
                             QuantityType<?> rawUnit = quantityCommand.toUnit(ecoTouchTag.getUnit());
                             if (rawUnit != null) {
-                                int raw = (int) (rawUnit.doubleValue() * ecoTouchTag.getDivisor());
+                                BigDecimal scaled = rawUnit.toBigDecimal()
+                                        .multiply(new BigDecimal(ecoTouchTag.getDivisor()));
+                                if (!isValidDisinfectionValue(ecoTouchTag, scaled)) {
+                                    return;
+                                }
+                                int raw = scaled.intValue();
                                 localConnector.setValue(ecoTouchTag.getTagName(), raw);
                             }
                         } else {
@@ -137,6 +182,9 @@ public class EcoTouchHandler extends BaseThingHandler {
                         if (decimalType != null) {
                             BigDecimal decimal = decimalType.toBigDecimal();
                             decimal = decimal.multiply(new BigDecimal(ecoTouchTag.getDivisor()));
+                            if (!isValidDisinfectionValue(ecoTouchTag, decimal)) {
+                                return;
+                            }
                             int raw = decimal.intValue();
                             localConnector.setValue(ecoTouchTag.getTagName(), raw);
                         } else {
@@ -160,7 +208,7 @@ public class EcoTouchHandler extends BaseThingHandler {
             return;
         }
 
-        connector = new EcoTouchConnector(localConfig.ip, localConfig.username, localConfig.password);
+        connector = createConnector(localConfig.ip, localConfig.username, localConfig.password);
 
         scheduler.execute(() -> {
             try {

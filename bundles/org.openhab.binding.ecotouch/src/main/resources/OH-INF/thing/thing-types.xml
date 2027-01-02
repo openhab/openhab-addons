@@ -124,10 +124,22 @@
 			<channel id="ecovent_moisture_value" typeId="ecovent_moisture_value"/>
 			<channel id="ecovent_output_y1" typeId="ecovent_output_y1"/>
 			<channel id="ecovent_mode" typeId="ecovent_mode"/>
+			<channel id="disinfection_temp_set" typeId="disinfection_temp_set"/>
+			<channel id="disinfection_start_hour" typeId="disinfection_start_hour"/>
+			<channel id="disinfection_start_minute" typeId="disinfection_start_minute"/>
+			<channel id="disinfection_max_duration" typeId="disinfection_max_duration"/>
+			<channel id="disinfection_program" typeId="disinfection_program"/>
+			<channel id="disinfection_monday" typeId="disinfection_monday"/>
+			<channel id="disinfection_tuesday" typeId="disinfection_tuesday"/>
+			<channel id="disinfection_wednesday" typeId="disinfection_wednesday"/>
+			<channel id="disinfection_thursday" typeId="disinfection_thursday"/>
+			<channel id="disinfection_friday" typeId="disinfection_friday"/>
+			<channel id="disinfection_saturday" typeId="disinfection_saturday"/>
+			<channel id="disinfection_sunday" typeId="disinfection_sunday"/>
 		</channels>
 
 		<properties>
-			<property name="thingTypeVersion">2</property>
+			<property name="thingTypeVersion">3</property>
 		</properties>
 
 		<config-description>
@@ -281,10 +293,22 @@
 			<channel id="ecovent_moisture_value" typeId="ecovent_moisture_value"/>
 			<channel id="ecovent_output_y1" typeId="ecovent_output_y1"/>
 			<channel id="ecovent_mode" typeId="ecovent_mode"/>
+			<channel id="disinfection_temp_set" typeId="disinfection_temp_set"/>
+			<channel id="disinfection_start_hour" typeId="disinfection_start_hour"/>
+			<channel id="disinfection_start_minute" typeId="disinfection_start_minute"/>
+			<channel id="disinfection_max_duration" typeId="disinfection_max_duration"/>
+			<channel id="disinfection_program" typeId="disinfection_program"/>
+			<channel id="disinfection_monday" typeId="disinfection_monday"/>
+			<channel id="disinfection_tuesday" typeId="disinfection_tuesday"/>
+			<channel id="disinfection_wednesday" typeId="disinfection_wednesday"/>
+			<channel id="disinfection_thursday" typeId="disinfection_thursday"/>
+			<channel id="disinfection_friday" typeId="disinfection_friday"/>
+			<channel id="disinfection_saturday" typeId="disinfection_saturday"/>
+			<channel id="disinfection_sunday" typeId="disinfection_sunday"/>
 		</channels>
 
 		<properties>
-			<property name="thingTypeVersion">2</property>
+			<property name="thingTypeVersion">3</property>
 		</properties>
 
 		<config-description>
@@ -984,6 +1008,88 @@
 		<item-type>Number:Dimensionless</item-type>
 		<label>Enable Multi Ouput</label>
 		<description>Operating Mode Multi Ouput Ext</description>
+		<state readOnly="false"/>
+	</channel-type>
+
+
+	<!-- Thermal disinfection channels -->
+	<channel-type id="disinfection_temp_set" advanced="true">
+		<item-type>Number:Temperature</item-type>
+		<label>Disinfection Target Temperature</label>
+		<description>Target temperature for thermal disinfection (A168)</description>
+		<state pattern="%.1f %unit%" readOnly="false"/>
+	</channel-type>
+
+	<channel-type id="disinfection_start_hour" advanced="true">
+		<item-type>Number</item-type>
+		<label>Disinfection Start Hour</label>
+		<description>Start hour for thermal disinfection (I505)</description>
+		<state min="0" max="23" step="1" pattern="%d" readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_start_minute" advanced="true">
+		<item-type>Number</item-type>
+		<label>Disinfection Start Minute</label>
+		<description>Start minute for thermal disinfection (I506)</description>
+		<state min="0" max="59" step="1" pattern="%d" readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_max_duration" advanced="true">
+		<item-type>Number:Time</item-type>
+		<label>Disinfection Max Duration</label>
+		<description>Maximum runtime in hours for thermal disinfection (I507)</description>
+		<state min="1" max="12" step="1" pattern="%d %unit%" readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_program" advanced="true">
+		<item-type>Number</item-type>
+		<label>Disinfection Program</label>
+		<description>Weekly schedule mode for thermal disinfection (I508)</description>
+		<state readOnly="false">
+			<options>
+				<option value="0">None</option>
+				<option value="1">Day</option>
+				<option value="2">All</option>
+			</options>
+		</state>
+	</channel-type>
+	<channel-type id="disinfection_monday" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Disinfection Monday</label>
+		<description>Enable disinfection on Monday (D153)</description>
+		<state readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_tuesday" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Disinfection Tuesday</label>
+		<description>Enable disinfection on Tuesday (D154)</description>
+		<state readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_wednesday" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Disinfection Wednesday</label>
+		<description>Enable disinfection on Wednesday (D155)</description>
+		<state readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_thursday" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Disinfection Thursday</label>
+		<description>Enable disinfection on Thursday (D156)</description>
+		<state readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_friday" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Disinfection Friday</label>
+		<description>Enable disinfection on Friday (D157)</description>
+		<state readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_saturday" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Disinfection Saturday</label>
+		<description>Enable disinfection on Saturday (D158)</description>
+		<state readOnly="false"/>
+	</channel-type>
+	<channel-type id="disinfection_sunday" advanced="true">
+		<item-type>Switch</item-type>
+		<label>Disinfection Sunday</label>
+		<description>Enable disinfection on Sunday (D159)</description>
 		<state readOnly="false"/>
 	</channel-type>
 
