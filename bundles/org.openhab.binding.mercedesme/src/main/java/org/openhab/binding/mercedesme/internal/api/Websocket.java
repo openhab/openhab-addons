@@ -18,6 +18,7 @@ import java.net.URI;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -55,12 +56,15 @@ import org.slf4j.LoggerFactory;
 import com.daimler.mbcarkit.proto.Client.ClientMessage;
 import com.daimler.mbcarkit.proto.VehicleEvents;
 import com.daimler.mbcarkit.proto.VehicleEvents.PushMessage;
+import com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus;
 
 /**
  * {@link Websocket} as socket endpoint to communicate with Mercedes
  *
  * @author Bernd Weymann - Initial contribution
  * @author Bernd Weymann - Remove loop cpaturing scheduler thread
+ * @author Simon Spielmann - Added force update by refresh request
+ * @author Simon Spielmann - Bound idle closes and scoped refresh requests to their session
  */
 @WebSocket
 @NonNullByDefault
@@ -82,6 +86,7 @@ public class Websocket extends RestApi {
     private static final int PING_INTERVAL_MS = 6 * 1000;
     // missed-pong watchdog: no pong within this window after a ping means the connection is dead
     static final long PONG_TIMEOUT_MS = 6 * 1000L;
+    private static final long IDLE_CLOSE_TIMEOUT_MS = 6 * 1000L;
     // additional 5 minutes after keep alive
     private static final int KEEP_ALIVE_ADDON = 5 * 60 * 1000;
     // max reconnect attempts before falling back to full re-authorization
@@ -101,6 +106,7 @@ public class Websocket extends RestApi {
             .getPoolBasedSequentialScheduledExecutorService("mercedesme-websocket", null);
 
     private @Nullable ScheduledFuture<?> refresher;
+    private @Nullable ScheduledFuture<?> idleCloseDeadline;
     // package-private for WebsocketTest, which seeds the connection attempt state directly
     volatile @Nullable WebSocketClient webSocketClient;
     // written by Jetty's session/frame callbacks, read by the scheduler thread
@@ -113,15 +119,40 @@ public class Websocket extends RestApi {
     volatile WebsocketState state = WebsocketState.STOPPED;
     private volatile boolean keepAlive = false;
     private volatile boolean disposed = true;
-    // set right before a deliberate (idle-timeout) close so onClosedSession doesn't try to reconnect
+    // remains set through idle-close cleanup so refreshes can request a restart in either state
     private volatile boolean intentionalClose = false;
+    // set by a refresh while the idle close is underway, the cleanup of the closed session then starts the next one
+    private boolean startAfterClose = false;
     private volatile int reconnectAttempts = 0;
     // relogin attempts for the current 429 episode, reset on a successful connect
     private volatile int reloginAttempts = 0;
     // consecutive 429 reconnect attempts, reset once vehicle data is received again
     private volatile int rateLimitRetryCounter = 0;
 
-    private record QueuedCommand(ClientMessage message, CommandWriteListener listener) {
+    // Refresh requests share the command queue but have no command lifecycle to track.
+    private static final CommandWriteListener REFRESH_LISTENER = new CommandWriteListener() {
+        @Override
+        public boolean beforeWrite() {
+            return true;
+        }
+
+        @Override
+        public boolean isDiscarded() {
+            return false;
+        }
+
+        @Override
+        public void onWritten() {
+        }
+
+        @Override
+        public void onNotWritten() {
+        }
+    };
+
+    @NonNullByDefault
+    private record QueuedCommand(ClientMessage message, CommandWriteListener listener,
+            @Nullable Session refreshSession) {
     }
 
     public enum WebsocketState {
@@ -142,6 +173,32 @@ public class Websocket extends RestApi {
      */
     public void websocketUpdate() {
         scheduler.execute(this::doRefresh);
+    }
+
+    /**
+     * Force update call from AccountHandler. On an open connection the service is asked for the full vehicle data of
+     * the VIN, in any other state, including an idle close underway, this is the regular refresh. The decision whether
+     * the connection is open runs as a task on the sequential scheduler, so it is ordered with start, stop and the
+     * refresh cycles.
+     *
+     * @param vin vehicle to request the full update for
+     */
+    public void websocketForceUpdate(String vin) {
+        scheduler.execute(() -> doForceUpdate(vin));
+    }
+
+    // package-private for WebsocketTest
+    void doForceUpdate(String vin) {
+        Session localSession = session;
+        if (!disposed && state == WebsocketState.CONNECTED && !intentionalClose && localSession != null) {
+            enqueueCommand(
+                    ClientMessage.newBuilder()
+                            .setRefreshVehicleStatus(RefreshVehicleStatus.newBuilder().setFinOrVin(vin)).build(),
+                    REFRESH_LISTENER, localSession);
+        } else {
+            // not open: the full data arrives with the connection, so this is exactly the regular refresh
+            doRefresh();
+        }
     }
 
     /**
@@ -174,7 +231,12 @@ public class Websocket extends RestApi {
      * @param listener informed once the command was written or dropped
      */
     public void websocketAddCommand(ClientMessage command, CommandWriteListener listener) {
-        commandQueue.add(new QueuedCommand(command, listener));
+        enqueueCommand(command, listener, null);
+    }
+
+    // Package-private for WebsocketTest.
+    void enqueueCommand(ClientMessage command, CommandWriteListener listener, @Nullable Session refreshSession) {
+        commandQueue.add(new QueuedCommand(command, listener, refreshSession));
         // add time to execute command and websocket can cover updates
         runTill = Instant.now().plusMillis(ADDON_MESSAGE_TIME_MS);
         scheduler.execute(this::doRefresh);
@@ -225,7 +287,8 @@ public class Websocket extends RestApi {
      * @return true if command is successfully submitted, false otherwise
      */
     boolean sendMessage() {
-        QueuedCommand queued = pollWritable();
+        Session localSession = session;
+        QueuedCommand queued = pollWritable(localSession);
         if (queued != null) {
             ClientMessage message = queued.message();
             CommandWriteListener listener = queued.listener();
@@ -235,7 +298,6 @@ public class Websocket extends RestApi {
             try {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 message.writeTo(baos);
-                Session localSession = session;
                 if (localSession != null) {
                     localSession.sendBinary(ByteBuffer.wrap(baos.toByteArray()),
                             Callback.from(listener::onWritten, e -> {
@@ -265,13 +327,16 @@ public class Websocket extends RestApi {
      * queued listener cannot keep a disposed vehicle handler.
      */
     public void websocketDropDiscardedCommands() {
-        commandQueue.removeIf(queued -> queued.listener().isDiscarded());
+        commandQueue.removeIf(
+                queued -> (queued.refreshSession() != null && !Objects.equals(queued.refreshSession(), session))
+                        || queued.listener().isDiscarded());
     }
 
-    private @Nullable QueuedCommand pollWritable() {
+    private @Nullable QueuedCommand pollWritable(@Nullable Session localSession) {
         QueuedCommand queued;
         while ((queued = commandQueue.poll()) != null) {
-            if (queued.listener().beforeWrite()) {
+            if ((queued.refreshSession() == null || Objects.equals(queued.refreshSession(), localSession))
+                    && queued.listener().beforeWrite()) {
                 return queued;
             }
         }
@@ -368,14 +433,14 @@ public class Websocket extends RestApi {
             return;
         }
 
-        switch (state) {
-            case CONNECTED:
-                handleConnectedState();
-                break;
-            default:
-                logger.trace("Refresh: Websocket needs to be started - state {}", state);
-                scheduler.execute(this::start);
-                break;
+        if (intentionalClose) {
+            logger.trace("Refresh: Websocket is closing - connect again after the close");
+            startAfterClose = true;
+        } else if (state == WebsocketState.CONNECTED) {
+            handleConnectedState();
+        } else {
+            logger.trace("Refresh: Websocket needs to be started - state {}", state);
+            scheduler.execute(this::start);
         }
     }
 
@@ -402,9 +467,22 @@ public class Websocket extends RestApi {
             refresher = scheduler.schedule(this::doRefresh, PING_INTERVAL_MS, TimeUnit.MILLISECONDS);
         } else {
             logger.debug("Websocket run time is over - disconnect");
-            // this is a deliberate close (idle timeout reached) - don't let onClosedSession reconnect
-            intentionalClose = true;
-            scheduler.execute(this::stop);
+            Session localSession = session;
+            if (localSession != null) {
+                intentionalClose = true;
+                ScheduledFuture<?> localRefresher = refresher;
+                if (localRefresher != null) {
+                    localRefresher.cancel(false);
+                    refresher = null;
+                }
+                idleCloseDeadline = scheduler.schedule(() -> {
+                    if (localSession.equals(session)) {
+                        logger.debug("Websocket idle close timed out - disconnecting session");
+                        localSession.disconnect();
+                    }
+                }, IDLE_CLOSE_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                localSession.close(StatusCode.NORMAL, "Client shutdown", Callback.NOOP);
+            }
         }
     }
 
@@ -426,7 +504,9 @@ public class Websocket extends RestApi {
         Session localSession = session;
         if (localSession != null) {
             logger.trace("Websocket stop - disconnect session first - state {}", state);
-            scheduler.execute(this::disconnect);
+            if (!intentionalClose) {
+                scheduler.execute(this::disconnect);
+            }
         } else {
             logger.trace("Websocket stop - state {}", state);
             WebSocketClient localWebsocketClient = webSocketClient;
@@ -439,7 +519,18 @@ public class Websocket extends RestApi {
                 localWebsocketClient.destroy();
                 webSocketClient = null;
             }
+            ScheduledFuture<?> deadline = idleCloseDeadline;
+            if (deadline != null) {
+                deadline.cancel(false);
+                idleCloseDeadline = null;
+            }
+            intentionalClose = false;
             state = WebsocketState.STOPPED;
+            if (startAfterClose) {
+                startAfterClose = false;
+                logger.trace("Websocket start after the idle close");
+                start();
+            }
         }
     }
 
@@ -546,6 +637,8 @@ public class Websocket extends RestApi {
     public void onConnect(Session session) {
         session.setIdleTimeout(Duration.ofMillis(WS_IDLE_TIMEOUT_MS));
         this.session = session;
+        // a close flag left over from the previous session would make this one look closing
+        intentionalClose = false;
         state = WebsocketState.CONNECTED;
         pingSentAt.set(null);
         reconnectAttempts = 0;
@@ -579,14 +672,13 @@ public class Websocket extends RestApi {
             logger.trace("Websocket onClosedSession - already handled, ignoring duplicate close/error callback");
             return;
         }
+        boolean skipReconnect = disposed || intentionalClose;
         session = null;
         state = WebsocketState.DISCONNECTED;
         pingSentAt.set(null);
         // stop web socket client for closed session
         scheduler.execute(this::stop);
 
-        boolean skipReconnect = disposed || intentionalClose;
-        intentionalClose = false;
         if (skipReconnect) {
             return;
         }

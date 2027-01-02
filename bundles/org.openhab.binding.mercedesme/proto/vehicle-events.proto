@@ -1289,6 +1289,7 @@ message PushMessage {
     AssignedVehicles assigned_vehicles = 19;
     DataChangeEvent data_change_event = 21;
     VehicleStatusUpdates vehicle_status_updates = 24;
+    RefreshVehicleStatusUpdate refresh_vehicle_status_update = 26;
   }
 }
 
@@ -1409,6 +1410,30 @@ message VehicleStatusUpdates {
 
 // Acknowledge receipt of vehicle status updates (ClientMessage field 28)
 message AcknowledgeVehicleStatusUpdates {
+  int64 sequence_number = 1;
+}
+
+// Request a refresh of the vehicle status (ClientMessage field 29)
+message RefreshVehicleStatus {
+  string fin_or_vin = 2;
+}
+
+// Progress of a requested vehicle status refresh (PushMessage field 26)
+message RefreshVehicleStatusUpdate {
+  int64 sequence_number = 1;
+  int64 sequence_number_of_vep_update = 2;
+  RefreshVehicleStatusUpdateState state = 3;
+}
+
+enum RefreshVehicleStatusUpdateState {
+  REFRESH_VEHICLE_STATUS_UPDATE_STATE_UNKNOWN = 0;
+  REFRESH_VEHICLE_STATUS_UPDATE_STATE_ACKED = 1;
+  REFRESH_VEHICLE_STATUS_UPDATE_STATE_SUCCESS = 2;
+  REFRESH_VEHICLE_STATUS_UPDATE_STATE_FAILURE = 3;
+}
+
+// Acknowledge receipt of refresh vehicle status updates (ClientMessage field 31)
+message AcknowledgeRefreshVehicleStatusUpdates {
   int64 sequence_number = 1;
 }
 

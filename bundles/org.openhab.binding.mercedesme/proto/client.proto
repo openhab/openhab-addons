@@ -38,6 +38,8 @@ message ClientMessage {
     AcknowledgeAssignedVehicles acknowledge_assigned_vehicles = 23;
     AcknowledgeDataChangeEvent acknowledge_data_change_event = 26;
     AcknowledgeVehicleStatusUpdates acknowledge_vehicle_status_updates = 28;
+    RefreshVehicleStatus refresh_vehicle_status = 29;
+    AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;
   }
 }
 

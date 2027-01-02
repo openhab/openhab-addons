@@ -372,6 +372,36 @@ public final class Client extends com.google.protobuf.GeneratedFile {
      */
     com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeVehicleStatusUpdatesOrBuilder getAcknowledgeVehicleStatusUpdatesOrBuilder();
 
+    /**
+     * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+     * @return Whether the refreshVehicleStatus field is set.
+     */
+    boolean hasRefreshVehicleStatus();
+    /**
+     * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+     * @return The refreshVehicleStatus.
+     */
+    com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus getRefreshVehicleStatus();
+    /**
+     * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+     */
+    com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusOrBuilder getRefreshVehicleStatusOrBuilder();
+
+    /**
+     * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+     * @return Whether the acknowledgeRefreshVehicleStatusUpdates field is set.
+     */
+    boolean hasAcknowledgeRefreshVehicleStatusUpdates();
+    /**
+     * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+     * @return The acknowledgeRefreshVehicleStatusUpdates.
+     */
+    com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates getAcknowledgeRefreshVehicleStatusUpdates();
+    /**
+     * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+     */
+    com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdatesOrBuilder getAcknowledgeRefreshVehicleStatusUpdatesOrBuilder();
+
     com.daimler.mbcarkit.proto.Client.ClientMessage.MsgCase getMsgCase();
   }
   /**
@@ -450,6 +480,8 @@ public final class Client extends com.google.protobuf.GeneratedFile {
       ACKNOWLEDGE_ASSIGNED_VEHICLES(23),
       ACKNOWLEDGE_DATA_CHANGE_EVENT(26),
       ACKNOWLEDGE_VEHICLE_STATUS_UPDATES(28),
+      REFRESH_VEHICLE_STATUS(29),
+      ACKNOWLEDGE_REFRESH_VEHICLE_STATUS_UPDATES(31),
       MSG_NOT_SET(0);
       private final int value;
       private MsgCase(int value) {
@@ -489,6 +521,8 @@ public final class Client extends com.google.protobuf.GeneratedFile {
           case 23: return ACKNOWLEDGE_ASSIGNED_VEHICLES;
           case 26: return ACKNOWLEDGE_DATA_CHANGE_EVENT;
           case 28: return ACKNOWLEDGE_VEHICLE_STATUS_UPDATES;
+          case 29: return REFRESH_VEHICLE_STATUS;
+          case 31: return ACKNOWLEDGE_REFRESH_VEHICLE_STATUS_UPDATES;
           case 0: return MSG_NOT_SET;
           default: return null;
         }
@@ -1225,6 +1259,68 @@ public final class Client extends com.google.protobuf.GeneratedFile {
       return com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeVehicleStatusUpdates.getDefaultInstance();
     }
 
+    public static final int REFRESH_VEHICLE_STATUS_FIELD_NUMBER = 29;
+    /**
+     * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+     * @return Whether the refreshVehicleStatus field is set.
+     */
+    @java.lang.Override
+    public boolean hasRefreshVehicleStatus() {
+      return msgCase_ == 29;
+    }
+    /**
+     * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+     * @return The refreshVehicleStatus.
+     */
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus getRefreshVehicleStatus() {
+      if (msgCase_ == 29) {
+         return (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) msg_;
+      }
+      return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance();
+    }
+    /**
+     * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+     */
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusOrBuilder getRefreshVehicleStatusOrBuilder() {
+      if (msgCase_ == 29) {
+         return (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) msg_;
+      }
+      return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance();
+    }
+
+    public static final int ACKNOWLEDGE_REFRESH_VEHICLE_STATUS_UPDATES_FIELD_NUMBER = 31;
+    /**
+     * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+     * @return Whether the acknowledgeRefreshVehicleStatusUpdates field is set.
+     */
+    @java.lang.Override
+    public boolean hasAcknowledgeRefreshVehicleStatusUpdates() {
+      return msgCase_ == 31;
+    }
+    /**
+     * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+     * @return The acknowledgeRefreshVehicleStatusUpdates.
+     */
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates getAcknowledgeRefreshVehicleStatusUpdates() {
+      if (msgCase_ == 31) {
+         return (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) msg_;
+      }
+      return com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance();
+    }
+    /**
+     * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+     */
+    @java.lang.Override
+    public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdatesOrBuilder getAcknowledgeRefreshVehicleStatusUpdatesOrBuilder() {
+      if (msgCase_ == 31) {
+         return (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) msg_;
+      }
+      return com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance();
+    }
+
     private byte memoizedIsInitialized = -1;
     @java.lang.Override
     public final boolean isInitialized() {
@@ -1307,6 +1403,12 @@ public final class Client extends com.google.protobuf.GeneratedFile {
       }
       if (msgCase_ == 28) {
         output.writeMessage(28, (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeVehicleStatusUpdates) msg_);
+      }
+      if (msgCase_ == 29) {
+        output.writeMessage(29, (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) msg_);
+      }
+      if (msgCase_ == 31) {
+        output.writeMessage(31, (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) msg_);
       }
       getUnknownFields().writeTo(output);
     }
@@ -1402,6 +1504,14 @@ public final class Client extends com.google.protobuf.GeneratedFile {
       if (msgCase_ == 28) {
         size += com.google.protobuf.CodedOutputStream
           .computeMessageSize(28, (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeVehicleStatusUpdates) msg_);
+      }
+      if (msgCase_ == 29) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeMessageSize(29, (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) msg_);
+      }
+      if (msgCase_ == 31) {
+        size += com.google.protobuf.CodedOutputStream
+          .computeMessageSize(31, (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) msg_);
       }
       return size;
     }
@@ -1519,6 +1629,14 @@ public final class Client extends com.google.protobuf.GeneratedFile {
           if (!getAcknowledgeVehicleStatusUpdates()
               .equals(other.getAcknowledgeVehicleStatusUpdates())) return false;
           break;
+        case 29:
+          if (!getRefreshVehicleStatus()
+              .equals(other.getRefreshVehicleStatus())) return false;
+          break;
+        case 31:
+          if (!getAcknowledgeRefreshVehicleStatusUpdates()
+              .equals(other.getAcknowledgeRefreshVehicleStatusUpdates())) return false;
+          break;
         case 0:
         default:
       }
@@ -1623,6 +1741,14 @@ public final class Client extends com.google.protobuf.GeneratedFile {
         case 28:
           hash = (37 * hash) + ACKNOWLEDGE_VEHICLE_STATUS_UPDATES_FIELD_NUMBER;
           hash = (53 * hash) + getAcknowledgeVehicleStatusUpdates().hashCode();
+          break;
+        case 29:
+          hash = (37 * hash) + REFRESH_VEHICLE_STATUS_FIELD_NUMBER;
+          hash = (53 * hash) + getRefreshVehicleStatus().hashCode();
+          break;
+        case 31:
+          hash = (37 * hash) + ACKNOWLEDGE_REFRESH_VEHICLE_STATUS_UPDATES_FIELD_NUMBER;
+          hash = (53 * hash) + getAcknowledgeRefreshVehicleStatusUpdates().hashCode();
           break;
         case 0:
         default:
@@ -1830,6 +1956,12 @@ public final class Client extends com.google.protobuf.GeneratedFile {
         if (acknowledgeVehicleStatusUpdatesBuilder_ != null) {
           acknowledgeVehicleStatusUpdatesBuilder_.clear();
         }
+        if (refreshVehicleStatusBuilder_ != null) {
+          refreshVehicleStatusBuilder_.clear();
+        }
+        if (acknowledgeRefreshVehicleStatusUpdatesBuilder_ != null) {
+          acknowledgeRefreshVehicleStatusUpdatesBuilder_.clear();
+        }
         msgCase_ = 0;
         msg_ = null;
         return this;
@@ -1962,6 +2094,14 @@ public final class Client extends com.google.protobuf.GeneratedFile {
             acknowledgeVehicleStatusUpdatesBuilder_ != null) {
           result.msg_ = acknowledgeVehicleStatusUpdatesBuilder_.build();
         }
+        if (msgCase_ == 29 &&
+            refreshVehicleStatusBuilder_ != null) {
+          result.msg_ = refreshVehicleStatusBuilder_.build();
+        }
+        if (msgCase_ == 31 &&
+            acknowledgeRefreshVehicleStatusUpdatesBuilder_ != null) {
+          result.msg_ = acknowledgeRefreshVehicleStatusUpdatesBuilder_.build();
+        }
       }
 
       @java.lang.Override
@@ -2068,6 +2208,14 @@ public final class Client extends com.google.protobuf.GeneratedFile {
           }
           case ACKNOWLEDGE_VEHICLE_STATUS_UPDATES: {
             mergeAcknowledgeVehicleStatusUpdates(other.getAcknowledgeVehicleStatusUpdates());
+            break;
+          }
+          case REFRESH_VEHICLE_STATUS: {
+            mergeRefreshVehicleStatus(other.getRefreshVehicleStatus());
+            break;
+          }
+          case ACKNOWLEDGE_REFRESH_VEHICLE_STATUS_UPDATES: {
+            mergeAcknowledgeRefreshVehicleStatusUpdates(other.getAcknowledgeRefreshVehicleStatusUpdates());
             break;
           }
           case MSG_NOT_SET: {
@@ -2259,6 +2407,20 @@ public final class Client extends com.google.protobuf.GeneratedFile {
                 msgCase_ = 28;
                 break;
               } // case 226
+              case 234: {
+                input.readMessage(
+                    internalGetRefreshVehicleStatusFieldBuilder().getBuilder(),
+                    extensionRegistry);
+                msgCase_ = 29;
+                break;
+              } // case 234
+              case 250: {
+                input.readMessage(
+                    internalGetAcknowledgeRefreshVehicleStatusUpdatesFieldBuilder().getBuilder(),
+                    extensionRegistry);
+                msgCase_ = 31;
+                break;
+              } // case 250
               default: {
                 if (!super.parseUnknownField(input, extensionRegistry, tag)) {
                   done = true; // was an endgroup tag
@@ -5487,6 +5649,290 @@ public final class Client extends com.google.protobuf.GeneratedFile {
         return acknowledgeVehicleStatusUpdatesBuilder_;
       }
 
+      private com.google.protobuf.SingleFieldBuilder<
+          com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.Builder, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusOrBuilder> refreshVehicleStatusBuilder_;
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       * @return Whether the refreshVehicleStatus field is set.
+       */
+      @java.lang.Override
+      public boolean hasRefreshVehicleStatus() {
+        return msgCase_ == 29;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       * @return The refreshVehicleStatus.
+       */
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus getRefreshVehicleStatus() {
+        if (refreshVehicleStatusBuilder_ == null) {
+          if (msgCase_ == 29) {
+            return (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) msg_;
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance();
+        } else {
+          if (msgCase_ == 29) {
+            return refreshVehicleStatusBuilder_.getMessage();
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance();
+        }
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       */
+      public Builder setRefreshVehicleStatus(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus value) {
+        if (refreshVehicleStatusBuilder_ == null) {
+          if (value == null) {
+            throw new NullPointerException();
+          }
+          msg_ = value;
+          onChanged();
+        } else {
+          refreshVehicleStatusBuilder_.setMessage(value);
+        }
+        msgCase_ = 29;
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       */
+      public Builder setRefreshVehicleStatus(
+          com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.Builder builderForValue) {
+        if (refreshVehicleStatusBuilder_ == null) {
+          msg_ = builderForValue.build();
+          onChanged();
+        } else {
+          refreshVehicleStatusBuilder_.setMessage(builderForValue.build());
+        }
+        msgCase_ = 29;
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       */
+      public Builder mergeRefreshVehicleStatus(com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus value) {
+        if (refreshVehicleStatusBuilder_ == null) {
+          if (msgCase_ == 29 &&
+              msg_ != com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance()) {
+            msg_ = com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.newBuilder((com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) msg_)
+                .mergeFrom(value).buildPartial();
+          } else {
+            msg_ = value;
+          }
+          onChanged();
+        } else {
+          if (msgCase_ == 29) {
+            refreshVehicleStatusBuilder_.mergeFrom(value);
+          } else {
+            refreshVehicleStatusBuilder_.setMessage(value);
+          }
+        }
+        msgCase_ = 29;
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       */
+      public Builder clearRefreshVehicleStatus() {
+        if (refreshVehicleStatusBuilder_ == null) {
+          if (msgCase_ == 29) {
+            msgCase_ = 0;
+            msg_ = null;
+            onChanged();
+          }
+        } else {
+          if (msgCase_ == 29) {
+            msgCase_ = 0;
+            msg_ = null;
+          }
+          refreshVehicleStatusBuilder_.clear();
+        }
+        return this;
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       */
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.Builder getRefreshVehicleStatusBuilder() {
+        return internalGetRefreshVehicleStatusFieldBuilder().getBuilder();
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       */
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusOrBuilder getRefreshVehicleStatusOrBuilder() {
+        if ((msgCase_ == 29) && (refreshVehicleStatusBuilder_ != null)) {
+          return refreshVehicleStatusBuilder_.getMessageOrBuilder();
+        } else {
+          if (msgCase_ == 29) {
+            return (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) msg_;
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance();
+        }
+      }
+      /**
+       * <code>.proto.RefreshVehicleStatus refresh_vehicle_status = 29;</code>
+       */
+      private com.google.protobuf.SingleFieldBuilder<
+          com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.Builder, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusOrBuilder> 
+          internalGetRefreshVehicleStatusFieldBuilder() {
+        if (refreshVehicleStatusBuilder_ == null) {
+          if (!(msgCase_ == 29)) {
+            msg_ = com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.getDefaultInstance();
+          }
+          refreshVehicleStatusBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+              com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus.Builder, com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatusOrBuilder>(
+                  (com.daimler.mbcarkit.proto.VehicleEvents.RefreshVehicleStatus) msg_,
+                  getParentForChildren(),
+                  isClean());
+          msg_ = null;
+        }
+        msgCase_ = 29;
+        onChanged();
+        return refreshVehicleStatusBuilder_;
+      }
+
+      private com.google.protobuf.SingleFieldBuilder<
+          com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates, com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.Builder, com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdatesOrBuilder> acknowledgeRefreshVehicleStatusUpdatesBuilder_;
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       * @return Whether the acknowledgeRefreshVehicleStatusUpdates field is set.
+       */
+      @java.lang.Override
+      public boolean hasAcknowledgeRefreshVehicleStatusUpdates() {
+        return msgCase_ == 31;
+      }
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       * @return The acknowledgeRefreshVehicleStatusUpdates.
+       */
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates getAcknowledgeRefreshVehicleStatusUpdates() {
+        if (acknowledgeRefreshVehicleStatusUpdatesBuilder_ == null) {
+          if (msgCase_ == 31) {
+            return (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) msg_;
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance();
+        } else {
+          if (msgCase_ == 31) {
+            return acknowledgeRefreshVehicleStatusUpdatesBuilder_.getMessage();
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance();
+        }
+      }
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       */
+      public Builder setAcknowledgeRefreshVehicleStatusUpdates(com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates value) {
+        if (acknowledgeRefreshVehicleStatusUpdatesBuilder_ == null) {
+          if (value == null) {
+            throw new NullPointerException();
+          }
+          msg_ = value;
+          onChanged();
+        } else {
+          acknowledgeRefreshVehicleStatusUpdatesBuilder_.setMessage(value);
+        }
+        msgCase_ = 31;
+        return this;
+      }
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       */
+      public Builder setAcknowledgeRefreshVehicleStatusUpdates(
+          com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.Builder builderForValue) {
+        if (acknowledgeRefreshVehicleStatusUpdatesBuilder_ == null) {
+          msg_ = builderForValue.build();
+          onChanged();
+        } else {
+          acknowledgeRefreshVehicleStatusUpdatesBuilder_.setMessage(builderForValue.build());
+        }
+        msgCase_ = 31;
+        return this;
+      }
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       */
+      public Builder mergeAcknowledgeRefreshVehicleStatusUpdates(com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates value) {
+        if (acknowledgeRefreshVehicleStatusUpdatesBuilder_ == null) {
+          if (msgCase_ == 31 &&
+              msg_ != com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance()) {
+            msg_ = com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.newBuilder((com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) msg_)
+                .mergeFrom(value).buildPartial();
+          } else {
+            msg_ = value;
+          }
+          onChanged();
+        } else {
+          if (msgCase_ == 31) {
+            acknowledgeRefreshVehicleStatusUpdatesBuilder_.mergeFrom(value);
+          } else {
+            acknowledgeRefreshVehicleStatusUpdatesBuilder_.setMessage(value);
+          }
+        }
+        msgCase_ = 31;
+        return this;
+      }
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       */
+      public Builder clearAcknowledgeRefreshVehicleStatusUpdates() {
+        if (acknowledgeRefreshVehicleStatusUpdatesBuilder_ == null) {
+          if (msgCase_ == 31) {
+            msgCase_ = 0;
+            msg_ = null;
+            onChanged();
+          }
+        } else {
+          if (msgCase_ == 31) {
+            msgCase_ = 0;
+            msg_ = null;
+          }
+          acknowledgeRefreshVehicleStatusUpdatesBuilder_.clear();
+        }
+        return this;
+      }
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       */
+      public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.Builder getAcknowledgeRefreshVehicleStatusUpdatesBuilder() {
+        return internalGetAcknowledgeRefreshVehicleStatusUpdatesFieldBuilder().getBuilder();
+      }
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       */
+      @java.lang.Override
+      public com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdatesOrBuilder getAcknowledgeRefreshVehicleStatusUpdatesOrBuilder() {
+        if ((msgCase_ == 31) && (acknowledgeRefreshVehicleStatusUpdatesBuilder_ != null)) {
+          return acknowledgeRefreshVehicleStatusUpdatesBuilder_.getMessageOrBuilder();
+        } else {
+          if (msgCase_ == 31) {
+            return (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) msg_;
+          }
+          return com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance();
+        }
+      }
+      /**
+       * <code>.proto.AcknowledgeRefreshVehicleStatusUpdates acknowledge_refresh_vehicle_status_updates = 31;</code>
+       */
+      private com.google.protobuf.SingleFieldBuilder<
+          com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates, com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.Builder, com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdatesOrBuilder> 
+          internalGetAcknowledgeRefreshVehicleStatusUpdatesFieldBuilder() {
+        if (acknowledgeRefreshVehicleStatusUpdatesBuilder_ == null) {
+          if (!(msgCase_ == 31)) {
+            msg_ = com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.getDefaultInstance();
+          }
+          acknowledgeRefreshVehicleStatusUpdatesBuilder_ = new com.google.protobuf.SingleFieldBuilder<
+              com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates, com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates.Builder, com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdatesOrBuilder>(
+                  (com.daimler.mbcarkit.proto.VehicleEvents.AcknowledgeRefreshVehicleStatusUpdates) msg_,
+                  getParentForChildren(),
+                  isClean());
+          msg_ = null;
+        }
+        msgCase_ = 31;
+        onChanged();
+        return acknowledgeRefreshVehicleStatusUpdatesBuilder_;
+      }
+
       // @@protoc_insertion_point(builder_scope:proto.ClientMessage)
     }
 
@@ -5931,7 +6377,7 @@ public final class Client extends com.google.protobuf.GeneratedFile {
       "\n\014client.proto\022\005proto\032\014protos.proto\032\030ser" +
       "vice-activation.proto\032\021user-events.proto" +
       "\032\026vehicle-commands.proto\032\024vehicle-events" +
-      ".proto\032\020vehicleapi.proto\"\312\r\n\rClientMessa" +
+      ".proto\032\020vehicleapi.proto\"\356\016\n\rClientMessa" +
       "ge\022\023\n\013tracking_id\030\005 \001(\t\0227\n\022unsubscribeRe" +
       "quest\030\002 \001(\0132\031.proto.UnsubscribeRequestH\000" +
       "\022/\n\016commandRequest\030\003 \001(\0132\025.proto.Command" +
@@ -5974,9 +6420,13 @@ public final class Client extends com.google.protobuf.GeneratedFile {
       "ledge_data_change_event\030\032 \001(\0132!.proto.Ac" +
       "knowledgeDataChangeEventH\000\022T\n\"acknowledg" +
       "e_vehicle_status_updates\030\034 \001(\0132&.proto.A" +
-      "cknowledgeVehicleStatusUpdatesH\000B\005\n\003msgJ" +
-      "\004\010\010\020\t\"\010\n\006LogoutB\034\n\032com.daimler.mbcarkit." +
-      "protob\006proto3"
+      "cknowledgeVehicleStatusUpdatesH\000\022=\n\026refr" +
+      "esh_vehicle_status\030\035 \001(\0132\033.proto.Refresh" +
+      "VehicleStatusH\000\022c\n*acknowledge_refresh_v" +
+      "ehicle_status_updates\030\037 \001(\0132-.proto.Ackn" +
+      "owledgeRefreshVehicleStatusUpdatesH\000B\005\n\003" +
+      "msgJ\004\010\010\020\t\"\010\n\006LogoutB\034\n\032com.daimler.mbcar" +
+      "kit.protob\006proto3"
     };
     descriptor = com.google.protobuf.Descriptors.FileDescriptor
       .internalBuildGeneratedFileFrom(descriptorData,
@@ -5993,7 +6443,7 @@ public final class Client extends com.google.protobuf.GeneratedFile {
     internal_static_proto_ClientMessage_fieldAccessorTable = new
       com.google.protobuf.GeneratedMessage.FieldAccessorTable(
         internal_static_proto_ClientMessage_descriptor,
-        new java.lang.String[] { "TrackingId", "UnsubscribeRequest", "CommandRequest", "TrackingEvent", "PingInterval", "AcknowledgeVepRequest", "AcknowledgeServiceStatusUpdatesByVin", "AcknowledgeServiceStatusUpdate", "AcknowledgeUserDataUpdate", "AcknowledgeUserPictureUpdate", "AcknowledgeUserPinUpdate", "UpdateUserJwtRequest", "AcknowledgeUserVehicleAuthChangedUpdate", "AcknowledgeAbilityToGetVehicleMasterDataFromRestApi", "AcknowledgeVehicleUpdated", "AcknowledgePreferredDealerChange", "AcknowledgeApptwinCommandStatusUpdateByVin", "Logout", "ApptwinPendingCommandsResponse", "AcknowledgeVepUpdatesByVin", "AcknowledgeAssignedVehicles", "AcknowledgeDataChangeEvent", "AcknowledgeVehicleStatusUpdates", "Msg", });
+        new java.lang.String[] { "TrackingId", "UnsubscribeRequest", "CommandRequest", "TrackingEvent", "PingInterval", "AcknowledgeVepRequest", "AcknowledgeServiceStatusUpdatesByVin", "AcknowledgeServiceStatusUpdate", "AcknowledgeUserDataUpdate", "AcknowledgeUserPictureUpdate", "AcknowledgeUserPinUpdate", "UpdateUserJwtRequest", "AcknowledgeUserVehicleAuthChangedUpdate", "AcknowledgeAbilityToGetVehicleMasterDataFromRestApi", "AcknowledgeVehicleUpdated", "AcknowledgePreferredDealerChange", "AcknowledgeApptwinCommandStatusUpdateByVin", "Logout", "ApptwinPendingCommandsResponse", "AcknowledgeVepUpdatesByVin", "AcknowledgeAssignedVehicles", "AcknowledgeDataChangeEvent", "AcknowledgeVehicleStatusUpdates", "RefreshVehicleStatus", "AcknowledgeRefreshVehicleStatusUpdates", "Msg", });
     internal_static_proto_Logout_descriptor =
       getDescriptor().getMessageType(1);
     internal_static_proto_Logout_fieldAccessorTable = new
