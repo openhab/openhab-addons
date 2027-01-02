@@ -128,8 +128,8 @@ public class OpenAITTSService extends AbstractCachedTTSService {
         }
         this.config = newConfig;
 
+        Set<Voice> voices = new HashSet();
         if (this.config.availableVoices.trim().length() > 0) {
-            Set<Voice> voices = new HashSet();
             String[] couples = this.config.availableVoices.split(",");
             for (String couple : couples) {
                 String[] parts = couple.trim().split(":", 2);
@@ -139,6 +139,11 @@ public class OpenAITTSService extends AbstractCachedTTSService {
                 }
 
                 String name = parts[0].trim();
+                if (name.isEmpty()) {
+                    logger.warn("Ignoring voice entry without a name: '{}'", couple);
+                    continue;
+                }
+
                 Locale locale = parts.length == 2 ? Locale.forLanguageTag(parts[1].trim()) : Locale.ROOT;
                 if (locale.equals(Locale.ROOT) || locale.getLanguage().isEmpty()) {
                     logger.warn("Unknown locale '{}'. Fallback to english", couple);
@@ -146,10 +151,10 @@ public class OpenAITTSService extends AbstractCachedTTSService {
                 }
                 voices.add(new OpenAITTSVoice(name, locale));
             }
-            VOICES = voices;
         } else {
             logger.warn("Missing voice configuration");
         }
+        VOICES = voices;
     }
 
     @Override
