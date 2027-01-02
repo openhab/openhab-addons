@@ -16,6 +16,7 @@ import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_ID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_TYPE_UID;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -27,6 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Future;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -46,6 +48,7 @@ import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
@@ -87,6 +90,30 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     private static final int INITIALIZATION_RETRY_DELAY_SECONDS = 30;
     private static final int MAX_INITIALIZATION_RETRIES = 120;
+    private static final long MOVEMENT_REPORT_DELAY_NANOS = TimeUnit.SECONDS.toNanos(3);
+
+    private enum Movement {
+        NONE,
+        UP,
+        DOWN,
+        UNKNOWN;
+
+        static Movement ofReport(String value) {
+            try {
+                return switch (new BigDecimal(value).intValueExact()) {
+                    case 0, 1 -> NONE;
+                    case 2 -> UP;
+                    case 3 -> DOWN;
+                    default -> UNKNOWN;
+                };
+            } catch (ArithmeticException | NumberFormatException e) {
+                return UNKNOWN;
+            }
+        }
+    }
+
+    private record ExpectedMovement(Movement movement, long commandedAt, boolean standstillOwed) {
+    }
 
     private final Logger logger = LoggerFactory.getLogger(FreeAtHomeDeviceHandler.class);
     private volatile FreeAtHomeDeviceDescription device = new FreeAtHomeDeviceDescription();
@@ -98,6 +125,9 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     private final Map<ChannelUID, FreeAtHomeDatapointGroup> mapChannelUID = new ConcurrentHashMap<>();
     private final Map<String, Set<ChannelUID>> mapEventToChannelUIDs = new ConcurrentHashMap<>();
     private final Map<String, ChannelUID> mapEventToSceneChannelUID = new ConcurrentHashMap<>();
+    private final Map<String, ExpectedMovement> expectedMovements = new ConcurrentHashMap<>();
+    private final Map<String, Movement> reportedMovements = new ConcurrentHashMap<>();
+    private final LongSupplier nanoClock;
 
     private volatile boolean disposed = false;
     private boolean deviceRead = false;
@@ -110,12 +140,18 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     public FreeAtHomeDeviceHandler(Thing thing, FreeAtHomeChannelTypeProvider channelTypeProvider,
             TranslationProvider i18nProvider, LocaleProvider localeProvider) {
+        this(thing, channelTypeProvider, i18nProvider, localeProvider, System::nanoTime);
+    }
+
+    FreeAtHomeDeviceHandler(Thing thing, FreeAtHomeChannelTypeProvider channelTypeProvider,
+            TranslationProvider i18nProvider, LocaleProvider localeProvider, LongSupplier nanoClock) {
         super(thing);
 
         this.channelTypeProvider = channelTypeProvider;
         this.i18nProvider = i18nProvider;
         this.bundle = FrameworkUtil.getBundle(getClass());
         this.locale = localeProvider.getLocale();
+        this.nanoClock = nanoClock;
     }
 
     @Override
@@ -231,6 +267,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                     return;
                 }
                 device = description;
+                reportedMovements.clear();
                 updateChannels();
                 addSceneChannels();
                 bridgeHandler.registerDeviceStateListener(description.getDeviceId(), this);
@@ -264,6 +301,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                 initializeAgainIfNeeded();
             } else {
                 outdateInitialization();
+                reportedMovements.clear();
                 updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             }
         }
@@ -296,6 +334,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         mapEventToChannelUIDs.clear();
 
         mapEventToSceneChannelUID.clear();
+        forgetMovements();
 
         logger.debug("Device removed - device id: {}", registeredDeviceId);
     }
@@ -334,19 +373,25 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         String valueString = "0";
 
         // initial error handling. look for the data point group validity
-        FreeAtHomeDatapoint datapoint = dpg.getInputDatapoint();
+        boolean stopsBlind = command == StopMoveType.STOP && !isThingHandlesVirtualDevice();
+        FreeAtHomeDatapoint datapoint = stopsBlind ? dpg.getStopDatapoint() : dpg.getInputDatapoint();
 
         if (datapoint == null) {
-            logger.debug("Invalid parameter in handleSetCommand - DeviceId - {} - at channel {}", device.getDeviceId(),
-                    channelUID.getAsString());
-
+            logger.debug("Command {} is not supported by channel {}", command, channelUID);
             return;
         }
 
         try {
             ValueStateConverter vsc = dpg.getValueStateConverter();
 
-            if (command instanceof StopMoveType) {
+            if (stopsBlind) {
+                Movement movement = getMovement(freeAtHomeBridge, dpg, datapoint.channelId);
+                if (movement != Movement.UP && movement != Movement.DOWN) {
+                    logger.debug("STOP is not sent, channel {} has the movement {}", channelUID, movement);
+                    return;
+                }
+                valueString = movement == Movement.DOWN ? "1" : "0";
+            } else if (command == StopMoveType.STOP) {
                 valueString = "0";
             } else if (command instanceof State requestedState) {
                 state = requestedState;
@@ -358,6 +403,9 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
             freeAtHomeBridge.setDatapoint(device.getDeviceId(), datapoint.channelId, datapoint.getDatapointId(),
                     valueString);
+            if (dpg.getStopDatapoint() != null || expectedMovements.containsKey(datapoint.channelId)) {
+                expectMovement(dpg, datapoint.channelId, command);
+            }
 
             if (!device.isScene()) {
                 if (state != null) {
@@ -377,6 +425,93 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                     device.getDeviceId(), channelUID.getAsString(), e.getMessage());
 
             updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/conf-error.general-binding-error");
+        }
+    }
+
+    /** The actuator reports a movement late, so a command counts more than the report until it is confirmed. */
+    private Movement getMovement(FreeAtHomeBridgeHandler freeAtHomeBridge, FreeAtHomeDatapointGroup dpg,
+            String channelId) throws FreeAtHomeHttpCommunicationException {
+        ExpectedMovement expected = getExpectedMovement(channelId);
+        if (expected != null) {
+            return expected.movement();
+        }
+        FreeAtHomeDatapoint report = dpg.getOutputDatapoint();
+        if (report == null) {
+            // without a report the blind counts as moving
+            return Movement.UP;
+        }
+        // a failed read can take the bridge offline, which clears the reports
+        Movement reportedBefore = reportedMovements.get(channelId);
+        long requestedAt = nanoClock.getAsLong();
+        try {
+            return Movement
+                    .ofReport(freeAtHomeBridge.getDatapoint(device.getDeviceId(), channelId, report.getDatapointId()));
+        } catch (FreeAtHomeHttpCommunicationException e) {
+            Movement reportedMeanwhile = reportedMovements.get(channelId);
+            Movement reported = reportedMeanwhile != null ? reportedMeanwhile : reportedBefore;
+            // a late STOP could start a blind that has stopped in the meantime
+            if (reported == null || nanoClock.getAsLong() - requestedAt >= MOVEMENT_REPORT_DELAY_NANOS) {
+                throw e;
+            }
+            return reported;
+        }
+    }
+
+    private @Nullable ExpectedMovement getExpectedMovement(String channelId) {
+        ExpectedMovement expected = expectedMovements.get(channelId);
+        return expected != null && nanoClock.getAsLong() - expected.commandedAt() < MOVEMENT_REPORT_DELAY_NANOS
+                ? expected
+                : null;
+    }
+
+    private void expectMovement(FreeAtHomeDatapointGroup dpg, String channelId, Command command) {
+        ExpectedMovement previous = getExpectedMovement(channelId);
+        Movement current = previous != null ? previous.movement() : reportedMovements.get(channelId);
+        boolean standstillOwed = previous != null
+                && (previous.movement() == Movement.NONE || previous.standstillOwed());
+
+        if (command == StopMoveType.STOP) {
+            expectMovement(channelId, Movement.NONE, standstillOwed);
+        } else if (dpg.isStopAndStepGroup()) {
+            // the same value stops a moving blind and starts a resting one
+            boolean stops = previous != null && (current == Movement.UP || current == Movement.DOWN);
+            boolean repeated = previous != null && current == Movement.UNKNOWN;
+            expectMovement(channelId, stops ? Movement.NONE : Movement.UNKNOWN, standstillOwed || repeated);
+        } else if (command instanceof UpDownType direction) {
+            Movement next = direction == UpDownType.DOWN ? Movement.DOWN : Movement.UP;
+            // the motor pauses before it turns around
+            boolean turns = current == (next == Movement.DOWN ? Movement.UP : Movement.DOWN);
+            expectMovement(channelId, next, standstillOwed || turns);
+        } else if (current != Movement.NONE) {
+            expectedMovements.remove(channelId);
+        }
+    }
+
+    private void expectMovement(String channelId, Movement movement, boolean standstillOwed) {
+        expectedMovements.put(channelId, new ExpectedMovement(movement, nanoClock.getAsLong(), standstillOwed));
+    }
+
+    private void forgetMovements() {
+        expectedMovements.clear();
+        reportedMovements.clear();
+    }
+
+    private void confirmMovement(FreeAtHomeDatapointGroup dpg, String report) {
+        FreeAtHomeDatapoint stopDatapoint = dpg.getStopDatapoint();
+        // both channels of the blind get the report, it counts once
+        if (stopDatapoint != null && dpg.isStopAndStepGroup()) {
+            Movement reported = Movement.ofReport(report);
+            reportedMovements.put(stopDatapoint.channelId, reported);
+            expectedMovements.computeIfPresent(stopDatapoint.channelId, (channelId, expected) -> {
+                if (expected.standstillOwed()) {
+                    return reported == Movement.NONE
+                            ? new ExpectedMovement(expected.movement(), expected.commandedAt(), false)
+                            : expected;
+                }
+                boolean confirmed = reported == Movement.NONE || expected.movement() == Movement.UNKNOWN
+                        || expected.movement() == reported;
+                return confirmed ? null : expected;
+            });
         }
     }
 
@@ -467,6 +602,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
                     FreeAtHomeDatapointGroup dpg = mapChannelUID.get(channelUID);
 
                     if (dpg != null) {
+                        confirmMovement(dpg, valueString);
                         applyValue(channelUID, dpg, valueString);
                     }
                 }
@@ -810,6 +946,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         mapEventToChannelUIDs.clear();
 
         mapEventToSceneChannelUID.clear();
+        forgetMovements();
     }
 
     private boolean isThingHandlesVirtualDevice() {

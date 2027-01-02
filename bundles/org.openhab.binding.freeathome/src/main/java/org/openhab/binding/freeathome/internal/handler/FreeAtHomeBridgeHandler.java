@@ -346,7 +346,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                         "Invalid request object in getDatapoint with the URL [ " + url + " ]");
             }
 
-            ContentResponse response = req.send();
+            ContentResponse response = req.timeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS).send();
 
             if (response.getStatus() != HttpStatus.OK_200) {
                 logger.warn("HTTP request failed in getDatapoint with status [{}] and reason [{}]",
@@ -410,7 +410,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
             logger.debug("Set datapoint by url: {} value: {}", url, valueString);
 
-            ContentResponse response = req.send();
+            ContentResponse response = req.timeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS).send();
 
             if (response.getStatus() != HttpStatus.OK_200) {
                 throw new FreeAtHomeHttpCommunicationException(response.getStatus(), response.getReason());

@@ -50,10 +50,12 @@ public class FreeAtHomeDatapointGroup {
     private int pairingId;
     private boolean eventOutput;
     private boolean virtualDevice;
+    private boolean stopAndStepGroup;
 
     private String functionString = "";
     private @Nullable FreeAtHomeDatapoint inputDatapoint;
     private @Nullable FreeAtHomeDatapoint outputDatapoint;
+    private @Nullable FreeAtHomeDatapoint stopDatapoint;
     private @Nullable ValueStateConverter maskedOutputConverter;
 
     FreeAtHomeDatapointGroup() {
@@ -127,6 +129,20 @@ public class FreeAtHomeDatapointGroup {
         return found;
     }
 
+    void addStopInputToGroup(int neededPairingId, String channelId, JsonObject jsonObjectOfChannel) {
+        FreeAtHomeDatapoint newDatapoint = new FreeAtHomeDatapoint();
+
+        if (inputDatapoint != null && newDatapoint.searchForDatapoint(DatapointDirection.INPUT, neededPairingId,
+                channelId, jsonObjectOfChannel) != DatapointDirection.UNKNOWN) {
+            stopDatapoint = newDatapoint;
+        }
+    }
+
+    void useInputAsStopInput() {
+        stopDatapoint = inputDatapoint;
+        stopAndStepGroup = true;
+    }
+
     public void applyChangesForVirtualDevice() {
         virtualDevice = true;
 
@@ -143,6 +159,7 @@ public class FreeAtHomeDatapointGroup {
 
         inputDatapoint = outputDatapoint;
         outputDatapoint = localDatapoint;
+        stopDatapoint = null;
 
         if (inputDatapoint != null && outputDatapoint != null) {
             datapointGroupDirection = DatapointGroupDirection.INPUTOUTPUT;
@@ -167,6 +184,15 @@ public class FreeAtHomeDatapointGroup {
 
     public @Nullable FreeAtHomeDatapoint getOutputDatapoint() {
         return outputDatapoint;
+    }
+
+    /** Returns the datapoint that stops the blind, if there is one. */
+    public @Nullable FreeAtHomeDatapoint getStopDatapoint() {
+        return stopDatapoint;
+    }
+
+    public boolean isStopAndStepGroup() {
+        return stopAndStepGroup;
     }
 
     public @Nullable FreeAtHomeDatapoint getRefreshDatapoint() {

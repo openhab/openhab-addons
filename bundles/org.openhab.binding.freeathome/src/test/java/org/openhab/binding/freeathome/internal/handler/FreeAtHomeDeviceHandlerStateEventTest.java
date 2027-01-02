@@ -14,14 +14,17 @@ package org.openhab.binding.freeathome.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BRIDGE_TYPE_UID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.DEVICE_TYPE_UID;
@@ -30,6 +33,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jetty.client.ContentResponse;
@@ -52,6 +56,7 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.IncreaseDecreaseType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.PercentType;
+import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
 import org.openhab.core.thing.Bridge;
@@ -60,6 +65,8 @@ import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.DefaultSystemChannelTypeProvider;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingStatusDetail;
+import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
@@ -85,6 +92,14 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
             "status-indication");
     private static final ChannelUID ECO_MODE_CHANNEL = new ChannelUID(DEVICE_UID, "ch0000", "eco-mode-on-off-request");
     private static final String MOVEMENT_EVENT = DEVICE_ID + "/ch0000/odp0001";
+    private static final ChannelUID POSITION_CHANNEL = new ChannelUID(DEVICE_UID, "ch0000",
+            "set-absolute-position-blinds");
+    private static final String POSITION_ACTUATOR = """
+            "functionID": "9", "displayName": "Shutter",
+            "inputs": { "idp0000": { "pairingID": 32 }, "idp0001": { "pairingID": 33 },
+                        "idp0002": { "pairingID": 35 } },
+            "outputs": { "odp0001": { "pairingID": 288 }, "odp0002": { "pairingID": 289 } }
+            """;
     private static final ChannelUID MOVE_CHANNEL = new ChannelUID(DEVICE_UID, "ch0000", "move-up-down");
     private static final ChannelUID ADJUST_CHANNEL = new ChannelUID(DEVICE_UID, "ch0000", "adjust-up-down");
     private static final String SWITCH_EVENT = DEVICE_ID + "/ch0000/odp0000";
@@ -121,6 +136,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     private @NonNullByDefault({}) FreeAtHomeChannelTypeProvider channelTypeProvider;
     private @NonNullByDefault({}) TranslationProvider i18nProvider;
     private @NonNullByDefault({}) FreeAtHomeDeviceHandler handler;
+    private long nanoTime;
 
     @BeforeEach
     public void setUp() {
@@ -148,7 +164,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
         channelTypeProvider = mock(FreeAtHomeChannelTypeProvider.class);
         i18nProvider = mock(TranslationProvider.class);
 
-        handler = new FreeAtHomeDeviceHandler(thing, channelTypeProvider, i18nProvider, localeProvider);
+        handler = new FreeAtHomeDeviceHandler(thing, channelTypeProvider, i18nProvider, localeProvider, () -> nanoTime);
         handler.setCallback(callback);
     }
 
@@ -282,6 +298,480 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
+    @CsvSource({ "move-up-down, 2, 0", "move-up-down, 3, 1", "move-up-down, 2.0, 0", "move-up-down, 3.0, 1",
+            "adjust-up-down, 2, 0", "adjust-up-down, 3, 1" })
+    public void stopCommandKeepsTheReportedDirection(String channel, String movement, String value)
+            throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        reportMovement(movement);
+
+        handler.handleCommand(new ChannelUID(DEVICE_UID, "ch0000", channel), StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", value);
+    }
+
+    @Test
+    public void existingThingSendsStopCommandToTheStopInput() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of(ChannelBuilder.create(MOVE_CHANNEL).build()));
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "move-up-down, 0", "move-up-down, 1", "move-up-down, 4", "move-up-down, invalid",
+            "move-up-down, '0,2'", "move-up-down, 4294967298", "adjust-up-down, 0", "adjust-up-down, 1" })
+    public void stopCommandIsNotSentUnlessAMovementIsReported(String channel, String movement)
+            throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        reportMovement(movement);
+
+        handler.handleCommand(new ChannelUID(DEVICE_UID, "ch0000", channel), StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "UP, 0", "DOWN, 1" })
+    public void stopCommandIsSentBeforeTheMovementIsReported(UpDownType direction, String value)
+            throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        reportMovement("0");
+
+        handler.handleCommand(MOVE_CHANNEL, direction);
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", value);
+    }
+
+    @Test
+    public void reportDecidesAfterAPositionCommand() throws FreeAtHomeHttpCommunicationException {
+        initialize(POSITION_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.handleCommand(POSITION_CHANNEL, new PercentType(80));
+        reportMovement("1");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void repeatedStopCommandDoesNotRestartTheBlind() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        handler.handleCommand(ADJUST_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void standstillOfAnEarlierStopDoesNotHoldBackTheNextOne() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "1");
+        reportMovement("1");
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2999, 1", "3000, 0" })
+    public void commandCountsMoreThanTheReportForThreeSeconds(long milliseconds, int stops)
+            throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        reportMovement("1");
+        nanoTime = TimeUnit.MILLISECONDS.toNanos(milliseconds);
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler, times(stops)).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void reportOfAnEarlierDirectionDoesNotConfirmTheOppositeCommand()
+            throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.UP);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "0");
+    }
+
+    @Test
+    public void confirmedMovementHandsOverToTheReport() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        reportMovement("1");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void confirmedStopHandsOverToTheReport() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        reportMovement("3");
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "1");
+        reportMovement("2");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "0");
+    }
+
+    @Test
+    public void stopCommandWaitsForTheReportAfterAStepCommand() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(ADJUST_CHANNEL, UpDownType.DOWN);
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        verifyNoStopSent();
+
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void reportOwedBeforeAStepCommandDoesNotConfirmIt() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.handleCommand(ADJUST_CHANNEL, UpDownType.DOWN);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void reportOfAnEarlierCommandDoesNotConfirmItsRepetition() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "1");
+        reportMovement("1");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void stopAtTheWallEndsTheExpectedMovement() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "1");
+        reportMovement("1");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void pauseBeforeTurningAroundDoesNotHoldBackStop() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.UP);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "1");
+        reportMovement("1");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "0");
+    }
+
+    @Test
+    public void lastReportDecidesWhenTheReadFails() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001"))
+                .thenThrow(new FreeAtHomeHttpCommunicationException(0, "timeout"));
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void positionCommandKeepsTheExpectedStandstill() throws FreeAtHomeHttpCommunicationException {
+        initialize(POSITION_ACTUATOR, List.of());
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        handler.handleCommand(POSITION_CHANNEL, new PercentType(80));
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void reportOfAStepCommandDoesNotConfirmItsRepetition() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(ADJUST_CHANNEL, UpDownType.DOWN);
+        handler.handleCommand(ADJUST_CHANNEL, UpDownType.DOWN);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void standstillOfAnEarlierStopDoesNotConfirmTheNextStop() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        reportMovement("3");
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "1");
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        reportMovement("3");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void reinitializationForgetsTheLastReport() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        initialize(SHUTTER_ACTUATOR, List.of());
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001"))
+                .thenThrow(new FreeAtHomeHttpCommunicationException(0, "timeout"));
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void reinitializationKeepsTheExpectedMovement() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        initialize(SHUTTER_ACTUATOR, List.of());
+        reportMovement("1");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void bridgeOutageForgetsTheLastReport() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001"))
+                .thenThrow(new FreeAtHomeHttpCommunicationException(0, "timeout"));
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void lastReportDecidesWhenTheFailedReadTakesTheBridgeOffline() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001")).thenAnswer(invocation -> {
+            handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+            throw new FreeAtHomeHttpCommunicationException(0, "timeout");
+        });
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void stopCommandIsSentAfterAShortWaitForTheMovement() throws FreeAtHomeHttpCommunicationException {
+        sendStopWhenTheMovementReadFailsAfter(2999);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void stopCommandIsNotSentAfterALongWaitForTheMovement() throws FreeAtHomeHttpCommunicationException {
+        sendStopWhenTheMovementReadFailsAfter(3000);
+
+        verifyNoStopSent();
+        verify(callback).statusUpdated(handler.getThing(), new ThingStatusInfo(ThingStatus.OFFLINE,
+                ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.error-in-sysap-com"));
+    }
+
+    private void sendStopWhenTheMovementReadFailsAfter(long milliseconds) throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001")).thenAnswer(invocation -> {
+            nanoTime += TimeUnit.MILLISECONDS.toNanos(milliseconds);
+            throw new FreeAtHomeHttpCommunicationException(0, "timeout");
+        });
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+    }
+
+    @Test
+    public void reportDuringTheFailedReadDecides() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001")).thenAnswer(invocation -> {
+            handler.onDeviceStateChanged(MOVEMENT_EVENT, "1");
+            throw new FreeAtHomeHttpCommunicationException(0, "timeout");
+        });
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+    }
+
+    @Test
+    public void firstReportDuringTheFailedReadDecides() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001")).thenAnswer(invocation -> {
+            handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+            throw new FreeAtHomeHttpCommunicationException(0, "timeout");
+        });
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void bridgeOutageKeepsTheExpectedMovement() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.handleCommand(MOVE_CHANNEL, UpDownType.DOWN);
+        handler.bridgeStatusChanged(new ThingStatusInfo(ThingStatus.OFFLINE, ThingStatusDetail.NONE, null));
+        reportMovement("1");
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void stopCommandToASwitchIsIgnored() throws FreeAtHomeHttpCommunicationException {
+        initialize(SWITCH_ACTUATOR, List.of());
+        forgetInitialization();
+
+        handler.handleCommand(SWITCH_CHANNEL, StopMoveType.STOP);
+
+        verifyNoInteractions(bridgeHandler);
+    }
+
+    @Test
+    public void actuatorWithoutMovementReportCountsAsMoving() throws FreeAtHomeHttpCommunicationException {
+        initialize("""
+                "functionID": "9", "displayName": "Shutter",
+                "inputs": { "idp0000": { "pairingID": 32 }, "idp0001": { "pairingID": 33 } }, "outputs": {}
+                """, List.of());
+        forgetInitialization();
+
+        handler.handleCommand(ADJUST_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "0");
+    }
+
+    @Test
+    public void failedReportReadTakesTheThingOffline() throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001"))
+                .thenThrow(new FreeAtHomeHttpCommunicationException(0, "timeout"));
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoStopSent();
+        verify(callback).statusUpdated(handler.getThing(), new ThingStatusInfo(ThingStatus.OFFLINE,
+                ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.error-in-sysap-com"));
+    }
+
+    @Test
+    public void stopCommandWithoutStopInputIsIgnored() throws FreeAtHomeHttpCommunicationException {
+        initialize("""
+                "functionID": "9", "displayName": "Shutter",
+                "inputs": { "idp0000": { "pairingID": 32 } }, "outputs": { "odp0001": { "pairingID": 288 } }
+                """, List.of());
+        forgetInitialization();
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verifyNoInteractions(bridgeHandler);
+        verify(callback, never()).stateUpdated(MOVE_CHANNEL, new StringType("STOP"));
+    }
+
+    @Test
+    public void stopCommandToReadOnlyChannelIsIgnored() throws FreeAtHomeHttpCommunicationException {
+        ChannelUID infoChannel = new ChannelUID(DEVICE_UID, "ch0000", "info-move-up-down");
+        initialize("""
+                "functionID": "9", "displayName": "Shutter",
+                "inputs": { "idp0001": { "pairingID": 33 } }, "outputs": { "odp0001": { "pairingID": 288 } }
+                """, List.of());
+        forgetInitialization();
+
+        handler.handleCommand(infoChannel, StopMoveType.STOP);
+
+        verifyNoInteractions(bridgeHandler);
+        verify(callback, never()).stateUpdated(infoChannel, new StringType("STOP"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "move-up-down", "adjust-up-down" })
+    public void moveCommandWithoutDirectionIsIgnored(String channel) throws FreeAtHomeHttpCommunicationException {
+        ChannelUID channelUID = new ChannelUID(DEVICE_UID, "ch0000", channel);
+        initialize(SHUTTER_ACTUATOR, List.of());
+        forgetInitialization();
+
+        handler.handleCommand(channelUID, StopMoveType.MOVE);
+
+        verifyNoInteractions(bridgeHandler);
+        verify(callback, never()).stateUpdated(channelUID, new StringType("STOP"));
+    }
+
+    @Test
+    public void stopCommandReportsStandstillOfAVirtualShutter() throws FreeAtHomeHttpCommunicationException {
+        initialize("vdev:installer@example.org", SHUTTER_ACTUATOR, List.of());
+        forgetInitialization();
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "odp0001", "0");
+        verifyNoMoreInteractions(bridgeHandler);
+    }
+
+    @ParameterizedTest
     @CsvSource({ "1, ON", "0, OFF" })
     public void sceneIsConfirmedBeforeTheVirtualSwitchChanges(String value, OnOffType state)
             throws FreeAtHomeHttpCommunicationException {
@@ -341,6 +831,18 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
         handler.onSceneTriggered(JsonParser.parseString(channels).getAsJsonObject());
 
         verifyNoInteractions(callback, bridgeHandler);
+    }
+
+    private void reportMovement(String movement) throws FreeAtHomeHttpCommunicationException {
+        clearInvocations(bridgeHandler);
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001")).thenReturn(movement);
+    }
+
+    private void verifyNoStopSent() throws FreeAtHomeHttpCommunicationException {
+        for (String input : List.of("idp0000", "idp0001")) {
+            verify(bridgeHandler, never()).setDatapoint(DEVICE_ID, "ch0000", input, "0");
+            verify(bridgeHandler, never()).setDatapoint(DEVICE_ID, "ch0000", input, "1");
+        }
     }
 
     private void forgetInitialization() {
@@ -437,6 +939,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
                 { "00000000-0000-0000-0000-000000000000": { "values": %s } }
                 """.formatted(values));
         Request request = mock(Request.class);
+        when(request.timeout(anyLong(), any())).thenReturn(request);
         when(request.send()).thenReturn(response);
         HttpClient httpClient = mock(HttpClient.class);
         when(httpClient.newRequest(anyString())).thenReturn(request);

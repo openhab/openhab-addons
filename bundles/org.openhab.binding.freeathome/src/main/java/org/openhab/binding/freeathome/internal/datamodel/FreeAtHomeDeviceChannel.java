@@ -38,6 +38,7 @@ public class FreeAtHomeDeviceChannel {
 
     private static final int STATE_INDICATION_ECO_MODE_BIT = 0x04;
     private static final int PAIRING_ID_SCENE_CONTROL = 4;
+    private static final int PAIRING_ID_STOP_STEP_UP_DOWN = 33;
 
     private final Logger logger = LoggerFactory.getLogger(FreeAtHomeDeviceChannel.class);
 
@@ -354,11 +355,14 @@ public class FreeAtHomeDeviceChannel {
                 FreeAtHomeDatapointGroup newDatapointGroup = new FreeAtHomeDatapointGroup();
                 newDatapointGroup.addDatapointToGroup(DatapointDirection.INPUT, 32, channelId, channelObject);
                 newDatapointGroup.addDatapointToGroup(DatapointDirection.OUTPUT, 288, channelId, channelObject);
+                newDatapointGroup.addStopInputToGroup(PAIRING_ID_STOP_STEP_UP_DOWN, channelId, channelObject);
                 addDatapointGroup(newDatapointGroup);
 
                 newDatapointGroup = new FreeAtHomeDatapointGroup();
-                newDatapointGroup.addDatapointToGroup(DatapointDirection.INPUT, 33, channelId, channelObject);
+                newDatapointGroup.addDatapointToGroup(DatapointDirection.INPUT, PAIRING_ID_STOP_STEP_UP_DOWN, channelId,
+                        channelObject);
                 newDatapointGroup.addDatapointToGroup(DatapointDirection.OUTPUT, 288, channelId, channelObject);
+                newDatapointGroup.useInputAsStopInput();
                 addDatapointGroup(newDatapointGroup);
 
                 newDatapointGroup = new FreeAtHomeDatapointGroup();
