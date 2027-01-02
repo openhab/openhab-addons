@@ -30,7 +30,7 @@ public class ZoneStatus extends AbstractMessageBody {
     @SerializedName("href")
     public String href = "";
     @SerializedName("Level")
-    public int level; // 0-100
+    public Integer level; // 0-100, or null if the status does not report a level
     @SerializedName("SwitchedLevel")
     public String switchedLevel = ""; // "On" or "Off"
     @SerializedName("FanSpeed")

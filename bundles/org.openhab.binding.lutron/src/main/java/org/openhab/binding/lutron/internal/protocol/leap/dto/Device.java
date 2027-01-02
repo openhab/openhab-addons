@@ -12,7 +12,10 @@
  */
 package org.openhab.binding.lutron.internal.protocol.leap.dto;
 
+import java.util.Arrays;
+import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.openhab.binding.lutron.internal.protocol.leap.AbstractMessageBody;
 
@@ -102,7 +105,7 @@ public class Device extends AbstractMessageBody {
      * Currently devices should only have one zone listed.
      */
     public int getZone() {
-        if (localZones != null && localZones.length > 0) {
+        if (localZones != null && localZones.length > 0 && localZones[0] != null) {
             return hrefNumber(ZONE_HREF_PATTERN, localZones[0].href);
         } else {
             return 0;
@@ -110,7 +113,7 @@ public class Device extends AbstractMessageBody {
     }
 
     public int getArea() {
-        if (associatedArea != null && !associatedArea.href.isEmpty()) {
+        if (associatedArea != null && associatedArea.href != null && !associatedArea.href.isEmpty()) {
             return hrefNumber(AREA_HREF_PATTERN, associatedArea.href);
         } else {
             return 0;
@@ -118,8 +121,8 @@ public class Device extends AbstractMessageBody {
     }
 
     public String getFullyQualifiedName() {
-        if (fullyQualifiedName != null && fullyQualifiedName.length > 0) {
-            return String.join(" ", fullyQualifiedName);
+        if (fullyQualifiedName != null) {
+            return Arrays.stream(fullyQualifiedName).filter(Objects::nonNull).collect(Collectors.joining(" "));
         } else {
             return "";
         }

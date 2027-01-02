@@ -28,9 +28,11 @@ import com.google.gson.JsonObject;
  */
 @NonNullByDefault
 public class Request {
+    public static final String AREA_URL = "/area";
     public static final String BUTTON_GROUP_URL = "/buttongroup";
     public static final String DEVICE_STATUS_TAG_PREFIX = "openhab-device-status-";
     public static final String DEVICE_URL = "/device";
+    public static final String PROJECT_URL = "/project";
     public static final String THIS_DEVICE_URL = "/device?where=IsThisDevice:true";
     public static final String OTHER_DEVICES_URL = "/device?where=IsThisDevice:false";
 
@@ -163,11 +165,11 @@ public class Request {
     }
 
     public static String getProject() {
-        return request(CommuniqueType.READREQUEST, "/project");
+        return request(CommuniqueType.READREQUEST, PROJECT_URL);
     }
 
     public static String getAreas() {
-        return request(CommuniqueType.READREQUEST, "/area");
+        return request(CommuniqueType.READREQUEST, AREA_URL);
     }
 
     public static String getOccupancyGroups() {
