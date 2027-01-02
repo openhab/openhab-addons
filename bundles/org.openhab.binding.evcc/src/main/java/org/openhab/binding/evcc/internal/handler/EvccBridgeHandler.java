@@ -14,6 +14,8 @@ package org.openhab.binding.evcc.internal.handler;
 
 import static org.openhab.binding.evcc.internal.EvccBindingConstants.API_PATH_STATE;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
@@ -64,6 +66,9 @@ import com.google.gson.JsonObject;
 @NonNullByDefault
 public class EvccBridgeHandler extends BaseBridgeHandler {
     private static final long PERIODIC_STATE_REFRESH_INTERVAL_MINUTES = 5;
+    // Every root key read by an EvccPeriodicRefreshable handler must be retained by this filter.
+    // Periodic handlers may silently miss updates if their required keys are omitted here.
+    private static final String PERIODIC_STATE_FILTER = "with_entries(select(.key == \"vehicles\" or .key == \"statistics\"))";
     // "<root>.<index>.<field>", e.g. "loadpoints.0.chargePower": group 1 is the element key, group 2 the field
     private static final Pattern INDEXED_KEY_PATTERN = Pattern.compile("([^.]+\\.\\d+)\\.(.+)");
 
@@ -255,17 +260,37 @@ public class EvccBridgeHandler extends BaseBridgeHandler {
         if (disposed) {
             return;
         }
+        @Nullable
+        String solarChangedSegment = null;
         for (Map.Entry<String, JsonElement> entry : delta.entrySet()) {
             logger.trace("Received partial update: {}", entry.getKey());
             cachedState.updatePartial(entry.getKey(), entry.getValue());
+            if (entry.getKey().equals("forecast.solar") || (entry.getKey().startsWith("forecast.solar.")
+                    && !entry.getKey().startsWith("forecast.solarDetails"))) {
+                solarChangedSegment = "solar";
+            } else if (entry.getKey().equals("forecast.solarDetails")
+                    || entry.getKey().startsWith("forecast.solarDetails.")) {
+                solarChangedSegment = "solarDetails";
+            }
         }
         processPendingHandlers();
+
+        if (solarChangedSegment != null) {
+            JsonElement forecast = cachedState.get("forecast");
+            if (forecast != null) {
+                messageRouter.route("forecast", forecast, solarChangedSegment);
+            }
+        }
 
         // evcc reports every changed field of an array element as its own key (e.g. "loadpoints.0.chargePower").
         // Collect them per element so each affected handler receives one update containing only the changed fields.
         Map<String, JsonObject> elementDeltas = new LinkedHashMap<>();
         for (Map.Entry<String, JsonElement> entry : delta.entrySet()) {
             String key = entry.getKey();
+            if ("forecast.solar".equals(key) || key.startsWith("forecast.solar.") || "forecast.solarDetails".equals(key)
+                    || key.startsWith("forecast.solarDetails.")) {
+                continue;
+            }
             Matcher matcher = INDEXED_KEY_PATTERN.matcher(key);
             if (matcher.matches()) {
                 String elementKey = matcher.group(1);
@@ -517,8 +542,9 @@ public class EvccBridgeHandler extends BaseBridgeHandler {
         }
     }
 
-    private JsonObject fetchStateSnapshot() {
-        String stateEndpoint = String.join("/", endpoint, API_PATH_STATE);
+    JsonObject fetchStateSnapshot() {
+        String stateEndpoint = String.join("/", endpoint, API_PATH_STATE) + "?jq="
+                + URLEncoder.encode(PERIODIC_STATE_FILTER, StandardCharsets.UTF_8);
         try {
             final JsonObject[] responseHolder = new JsonObject[1];
             final Exception[] errorHolder = new Exception[1];
@@ -526,9 +552,14 @@ public class EvccBridgeHandler extends BaseBridgeHandler {
             requestQueue.enqueueRequest(stateEndpoint, org.eclipse.jetty.http.HttpMethod.GET, JsonNull.INSTANCE,
                     response -> {
                         try {
-                            JsonElement parsed = com.google.gson.JsonParser.parseString(response.getContentAsString());
-                            if (parsed.isJsonObject()) {
-                                responseHolder[0] = parsed.getAsJsonObject();
+                            if (response.getStatus() >= 200 && response.getStatus() < 300) {
+                                JsonElement parsed = com.google.gson.JsonParser
+                                        .parseString(response.getContentAsString());
+                                if (parsed.isJsonObject()) {
+                                    responseHolder[0] = parsed.getAsJsonObject();
+                                }
+                            } else {
+                                logger.debug("Failed to fetch filtered evcc state: HTTP {}", response.getStatus());
                             }
                         } catch (Exception e) {
                             errorHolder[0] = e;

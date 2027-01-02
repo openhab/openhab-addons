@@ -78,6 +78,8 @@ The index 0 is always the One-time plan, higher indices (1...N) are repeating pl
 The `forecast` Thing represents the forecast data configured in your evcc instance.
 To use this Thing you need to set up a persistence service in openHAB, as the forecast data will be stored via TimeSeries.
 Therefore, you need to configure the persistence service with the strategy "forecast" for the items linked to the forecast channel of this Thing.
+For solar forecasts, the today channel represents the remaining expected energy for the current day.
+Daily channels become undefined when evcc does not provide a complete forecast for the corresponding future day.
 
 ## Channels
 
