@@ -153,11 +153,16 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
     }
 
     private ContentResponse send(Request request) throws InterruptedException, ExecutionException, TimeoutException {
+        return send(request, BRIDGE_HTTP_TOTAL_TIMEOUT);
+    }
+
+    private ContentResponse send(Request request, int totalTimeout)
+            throws InterruptedException, ExecutionException, TimeoutException {
         Object initialization = currentInitialization();
         try {
             // The total timeout includes the time that a request waits for the only connection
             ContentResponse response = request.idleTimeout(BRIDGE_HTTP_TIMEOUT, TimeUnit.SECONDS)
-                    .timeout(BRIDGE_HTTP_TOTAL_TIMEOUT, TimeUnit.SECONDS).send();
+                    .timeout(totalTimeout, TimeUnit.SECONDS).send();
             if (HttpStatus.isServerError(response.getStatus())) {
                 checkConnection();
             }
@@ -417,6 +422,11 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      */
     public String getDatapoint(String deviceId, String channel, String datapoint)
             throws FreeAtHomeHttpCommunicationException {
+        return getDatapoint(deviceId, channel, datapoint, BRIDGE_HTTP_TOTAL_TIMEOUT);
+    }
+
+    String getDatapoint(String deviceId, String channel, String datapoint, int totalTimeout)
+            throws FreeAtHomeHttpCommunicationException {
         String url = baseUrl + "/rest/datapoint/" + sysApUID + "/" + deviceId + "." + channel + "." + datapoint;
 
         try {
@@ -429,7 +439,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
                         "Invalid request object in getDatapoint with the URL [ " + url + " ]");
             }
 
-            ContentResponse response = send(req);
+            ContentResponse response = send(req, totalTimeout);
 
             if (response.getStatus() != HttpStatus.OK_200) {
                 throw new FreeAtHomeHttpCommunicationException(response.getStatus(),
@@ -473,6 +483,11 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
      */
     public boolean setDatapoint(String deviceId, String channel, String datapoint, String valueString)
             throws FreeAtHomeHttpCommunicationException {
+        return setDatapoint(deviceId, channel, datapoint, valueString, BRIDGE_HTTP_TOTAL_TIMEOUT);
+    }
+
+    boolean setDatapoint(String deviceId, String channel, String datapoint, String valueString, int totalTimeout)
+            throws FreeAtHomeHttpCommunicationException {
         String url = baseUrl + "/rest/datapoint/" + sysApUID + "/" + deviceId + "." + channel + "." + datapoint;
 
         try {
@@ -488,7 +503,7 @@ public class FreeAtHomeBridgeHandler extends BaseBridgeHandler {
 
             logger.debug("Set datapoint by url: {} value: {}", url, valueString);
 
-            ContentResponse response = send(req);
+            ContentResponse response = send(req, totalTimeout);
 
             if (response.getStatus() != HttpStatus.OK_200) {
                 throw new FreeAtHomeHttpCommunicationException(response.getStatus(),

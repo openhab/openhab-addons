@@ -20,8 +20,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.openhab.binding.freeathome.internal.handler.FreeAtHomeDeviceHandler.BLIND_TOTAL_TIMEOUT;
 
 import java.net.ConnectException;
 import java.util.List;
@@ -148,6 +150,19 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
         verify(request).idleTimeout(15, TimeUnit.SECONDS);
         verify(request).timeout(60, TimeUnit.SECONDS);
         verify(callback, never()).statusUpdated(any(), any());
+    }
+
+    @Test
+    public void commandToABlindWaitsLessLongThanOtherRequests() throws Exception {
+        when(request.send()).thenThrow(new TimeoutException());
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001", BLIND_TOTAL_TIMEOUT));
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> bridgeHandler.setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1", BLIND_TOTAL_TIMEOUT));
+
+        verify(request, times(2)).timeout(15, TimeUnit.SECONDS);
+        verify(request, never()).timeout(60, TimeUnit.SECONDS);
     }
 
     @ParameterizedTest

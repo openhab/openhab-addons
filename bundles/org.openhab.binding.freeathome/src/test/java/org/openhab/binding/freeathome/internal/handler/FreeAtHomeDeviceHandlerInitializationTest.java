@@ -35,6 +35,7 @@ import static org.mockito.Mockito.when;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BINDING_ID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BRIDGE_TYPE_UID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.DEVICE_TYPE_UID;
+import static org.openhab.binding.freeathome.internal.handler.FreeAtHomeDeviceHandler.BLIND_TOTAL_TIMEOUT;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -72,6 +73,7 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.i18n.LocaleProvider;
 import org.openhab.core.i18n.TranslationProvider;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -503,6 +505,24 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         verify(bridgeHandler, times(2)).setDatapoint(any(), any(), any(), any());
         assertEquals(1, retries.size(), "The value was read");
         verifyStatus(0, ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR);
+    }
+
+    @Test
+    public void stopWithoutAReadableMovementReadsTheValueBack() throws FreeAtHomeHttpCommunicationException {
+        FreeAtHomeDeviceDescription shutter = new FreeAtHomeDeviceDescription(JsonParser.parseString("""
+                { "%s": { "interface": "TP", "displayName": "device", "channels": { "ch0000": {
+                    "functionID": "9", "displayName": "Shutter",
+                    "inputs": { "idp0000": { "pairingID": 32 }, "idp0001": { "pairingID": 33 } },
+                    "outputs": { "odp0001": { "pairingID": 288 } } } } } }
+                """.formatted(DEVICE_ID)).getAsJsonObject(), DEVICE_ID);
+        when(bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID)).thenReturn(shutter);
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001", BLIND_TOTAL_TIMEOUT)).thenThrow(UNANSWERED);
+        handler.initialize();
+        runSubmittedJob();
+
+        handler.handleCommand(new ChannelUID(DEVICE_UID, "ch0000", "move-up-down"), StopMoveType.STOP);
+
+        assertEquals(1, retries.size());
     }
 
     @Test

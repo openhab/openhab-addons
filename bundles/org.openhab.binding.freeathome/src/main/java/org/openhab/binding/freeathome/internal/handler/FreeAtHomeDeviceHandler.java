@@ -42,6 +42,7 @@ import org.openhab.binding.freeathome.internal.type.FreeAtHomeChannelTypeFactory
 import org.openhab.binding.freeathome.internal.type.FreeAtHomeChannelTypeProvider;
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeGeneralException;
 import org.openhab.binding.freeathome.internal.util.FreeAtHomeHttpCommunicationException;
+import org.openhab.binding.freeathome.internal.util.PidTranslationUtils;
 import org.openhab.binding.freeathome.internal.util.UidUtils;
 import org.openhab.binding.freeathome.internal.valuestateconverter.ValueStateConverter;
 import org.openhab.core.common.ThreadPoolManager;
@@ -94,6 +95,8 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
     private static final int READ_RETRY_DELAY_SECONDS = 30;
     private static final int MAX_READ_RETRIES = 120;
     private static final long MOVEMENT_REPORT_DELAY_NANOS = TimeUnit.SECONDS.toNanos(3);
+    // Less than for other requests, a late command could start a blind that has stopped in the meantime
+    static final int BLIND_TOTAL_TIMEOUT = 15; // Seconds
 
     private enum Movement {
         NONE,
@@ -485,8 +488,15 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             if (isThingHandlesVirtualDevice()) {
                 endReadRetry(channelUID);
             }
-            freeAtHomeBridge.setDatapoint(device.getDeviceId(), datapoint.channelId, datapoint.getDatapointId(),
-                    valueString);
+            boolean movesBlind = !isThingHandlesVirtualDevice()
+                    && PidTranslationUtils.CATEGORY_BLINDS.equals(dpg.getOpenHabCategory());
+            if (movesBlind) {
+                freeAtHomeBridge.setDatapoint(device.getDeviceId(), datapoint.channelId, datapoint.getDatapointId(),
+                        valueString, BLIND_TOTAL_TIMEOUT);
+            } else {
+                freeAtHomeBridge.setDatapoint(device.getDeviceId(), datapoint.channelId, datapoint.getDatapointId(),
+                        valueString);
+            }
             if (dpg.getStopDatapoint() != null || expectedMovements.containsKey(datapoint.channelId)) {
                 expectMovement(dpg, datapoint.channelId, command);
             }
@@ -531,8 +541,8 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         Movement reportedBefore = reportedMovements.get(channelId);
         long requestedAt = nanoClock.getAsLong();
         try {
-            return Movement
-                    .ofReport(freeAtHomeBridge.getDatapoint(device.getDeviceId(), channelId, report.getDatapointId()));
+            return Movement.ofReport(freeAtHomeBridge.getDatapoint(device.getDeviceId(), channelId,
+                    report.getDatapointId(), BLIND_TOTAL_TIMEOUT));
         } catch (FreeAtHomeHttpCommunicationException e) {
             Movement reportedMeanwhile = reportedMovements.get(channelId);
             Movement reported = reportedMeanwhile != null ? reportedMeanwhile : reportedBefore;
