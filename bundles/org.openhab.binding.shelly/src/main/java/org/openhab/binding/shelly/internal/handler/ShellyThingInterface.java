@@ -105,6 +105,30 @@ public interface ShellyThingInterface {
 
     void postEvent(String event, boolean force);
 
+    /**
+     * Ways a device reports the same alarm. A battery device may report it as event, as wakeup reason and with its
+     * status, in any order.
+     */
+    enum AlarmSource {
+        EVENT,
+        WAKEUP,
+        STATUS
+    }
+
+    /**
+     * Post an alarm which the device may report from several sources. Only the first report of an
+     * alarm triggers the alarm channel.
+     *
+     * @param event Alarm message
+     * @param source How the device reported the alarm
+     */
+    void reportAlarm(String event, AlarmSource source);
+
+    /**
+     * The device cleared its alarm, so the next report counts as a new alarm.
+     */
+    void clearAlarm();
+
     void triggerChannel(String group, String channelID, String event);
 
     void triggerButton(String group, int idx, String value);

@@ -88,6 +88,7 @@ class ShellyBaseHandlerCacheWarmupTest {
         setField("stats", new ShellyDeviceStats());
         setField("cache", cache);
         setField("lastWakeupReason", new AtomicReference<>(""));
+        setField("lastAlarmReport", new AtomicReference<>());
         setField("vibrationFilter", new AtomicInteger());
         setField("statusRefreshRunning", new AtomicBoolean());
         setField("skipCount", Integer.MAX_VALUE); // only count the cycles, never poll the device

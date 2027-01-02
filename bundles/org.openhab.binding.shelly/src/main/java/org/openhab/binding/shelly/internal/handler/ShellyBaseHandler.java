@@ -21,6 +21,7 @@ import static org.openhab.core.thing.Thing.*;
 
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -32,6 +33,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -75,6 +78,7 @@ import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.OpenClosedType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.types.StringType;
 import org.openhab.core.thing.Channel;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
@@ -101,6 +105,20 @@ import org.slf4j.LoggerFactory;
 @NonNullByDefault
 public abstract class ShellyBaseHandler extends BaseThingHandler
         implements ShellyThingInterface, ShellyDeviceListener, ShellyManagerInterface {
+
+    private static final Set<String> NON_ALARM_EVENTS = Stream
+            .of("", SHELLY_WAKEUPT_NONE, SHELLY_WAKEUPT_SENSOR, SHELLY_WAKEUPT_PERIODIC, SHELLY_WAKEUPT_BUTTON,
+                    SHELLY_WAKEUPT_POWERON, SHELLY_WAKEUPT_EXT_POWER, SHELLY_WAKEUPT_UNKNOWN,
+                    Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_USB, Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_UPDATE,
+                    Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_UNDEFINED, Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_BUTTON,
+                    Shelly2ApiJsonDTO.SHELLY2_WAKEUPOCAUSE_PERIODIC, Shelly2ApiJsonDTO.SHELLY2_EVENT_OTASTART,
+                    Shelly2ApiJsonDTO.SHELLY2_EVENT_OTAPROGRESS, Shelly2ApiJsonDTO.SHELLY2_EVENT_OTADONE,
+                    SHELLY_EVENT_ROLLER_CALIB, ALARM_TYPE_NONE)
+            .map(e -> e.toUpperCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
+
+    private static final String FLOOD_CHANNEL_ID = mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_FLOOD);
+    private static final String SMOKE_CHANNEL_ID = mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_SMOKE);
+    private static final String SENSOR_ERROR_CHANNEL_ID = mkChannelId(CHANNEL_GROUP_SENSOR, CHANNEL_SENSOR_ERROR);
 
     protected final Logger logger = LoggerFactory.getLogger(ShellyBaseHandler.class);
     protected final ShellyChannelDefinitions channelDefinitions;
@@ -137,6 +155,9 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
     private volatile boolean stopping = false;
     private final AtomicInteger vibrationFilter = new AtomicInteger();
     private final AtomicReference<String> lastWakeupReason = new AtomicReference<>("");
+    static final int ALARM_REPORT_WINDOW_SEC = 30; // max. delay between event and wakeup reason of the same alarm
+    private final AtomicReference<@Nullable AlarmReport> lastAlarmReport = new AtomicReference<>();
+    private final Map<String, Boolean> alarmStates = new ConcurrentHashMap<>(); // channel id -> alarm is active
     private volatile boolean updateMarkerSet;
 
     // Scheduler
@@ -1169,32 +1190,105 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
 
         if (force || !lastAlarmMsg.equals(event) || (lastAlarmMsg.equals(event)
                 && (lastAlarm == null || now() > lastAlarm.timeStamp() + HEALTH_CHECK_INTERVAL_SEC))) {
-            switch (event.toUpperCase(Locale.ROOT)) {
-                case "":
-                case "0": // DW2 1.8
-                case SHELLY_WAKEUPT_SENSOR:
-                case SHELLY_WAKEUPT_PERIODIC:
-                case SHELLY_WAKEUPT_BUTTON:
-                case SHELLY_WAKEUPT_POWERON:
-                case SHELLY_WAKEUPT_EXT_POWER:
-                case SHELLY_WAKEUPT_UNKNOWN:
-                case Shelly2ApiJsonDTO.SHELLY2_EVENT_OTASTART:
-                case Shelly2ApiJsonDTO.SHELLY2_EVENT_OTAPROGRESS:
-                case Shelly2ApiJsonDTO.SHELLY2_EVENT_OTADONE:
-                case SHELLY_EVENT_ROLLER_CALIB:
-                    logger.debug("{}: {}", thingName, messages.get("event.filtered", event));
-                    break;
-                case ALARM_TYPE_NONE:
-                    break;
-                default:
-                    logger.debug("{}: {}", thingName, messages.get("event.triggered", event));
-                    triggerChannel(channelId, event);
-                    cache.updateChannel(channelId, getStringType(event.toUpperCase(Locale.ROOT)));
-                    lastAlarm = new ShellyDeviceAlarm(event, (long) now());
-                    stats.lastAlarm.set(lastAlarm);
-                    stats.alarms.incrementAndGet();
+            if (isAlarmEvent(event)) {
+                logger.debug("{}: {}", thingName, messages.get("event.triggered", event));
+                triggerChannel(channelId, event);
+                cache.updateChannel(channelId, getStringType(event.toUpperCase(Locale.ROOT)));
+                lastAlarm = new ShellyDeviceAlarm(event, (long) now());
+                stats.lastAlarm.set(lastAlarm);
+                stats.alarms.incrementAndGet();
+            } else if (!ALARM_TYPE_NONE.equalsIgnoreCase(event)) {
+                logger.debug("{}: {}", thingName, messages.get("event.filtered", event));
             }
         }
+    }
+
+    @Override
+    public void reportAlarm(String event, AlarmSource source) {
+        double now = now();
+        AlarmReport previous = lastAlarmReport
+                .getAndUpdate(last -> last != null && last.isSameAlarm(event, source, now) ? last.withSource(source)
+                        : new AlarmReport(event, EnumSet.of(source), now));
+        if (previous != null && previous.isSameAlarm(event, source, now)) {
+            logger.debug("{}: {} was already reported, ignore", thingName, event);
+            return;
+        }
+        postEvent(event, true);
+    }
+
+    @Override
+    public void clearAlarm() {
+        lastAlarmReport.set(null);
+        postEvent(ALARM_TYPE_NONE, true);
+    }
+
+    record AlarmReport(String event, Set<AlarmSource> sources, double timestamp) {
+        /**
+         * Two reports from the same source are always separate alarms. A Flood may report its alarm as FLOOD and as
+         * wakeup reason ALARM.
+         */
+        boolean isSameAlarm(String otherEvent, AlarmSource source, double otherTimestamp) {
+            return isAlarm(otherEvent) && !sources.contains(source)
+                    && Math.abs(otherTimestamp - timestamp) <= ALARM_REPORT_WINDOW_SEC;
+        }
+
+        boolean isAlarm(String otherEvent) {
+            return alarmId(event).equals(alarmId(otherEvent));
+        }
+
+        private static String alarmId(String event) {
+            return ALARM_TYPE_FLOOD.equals(event) ? ALARM_TYPE_ALARM : event;
+        }
+
+        AlarmReport withSource(AlarmSource source) {
+            EnumSet<AlarmSource> all = EnumSet.copyOf(sources);
+            all.add(source);
+            return new AlarmReport(event, all, timestamp);
+        }
+    }
+
+    /**
+     * Battery devices may report an alarm only with their status, e.g. Flood Gen4 or a second alarm on the Flood.
+     * The last state is kept separately, because a re-initialization clears the channel cache.
+     */
+    private void checkAlarmState(String channelId, State value) {
+        String event = getStatusAlarm(channelId);
+        if (event == null) {
+            return;
+        }
+        boolean active = SENSOR_ERROR_CHANNEL_ID.equals(channelId)
+                ? value instanceof StringType error && !StringType.EMPTY.equals(error)
+                : OnOffType.ON.equals(value);
+        boolean wasActive = Boolean.TRUE.equals(alarmStates.put(channelId, active));
+        if (active && !wasActive) {
+            if (!FLOOD_CHANNEL_ID.equals(channelId) || !isRainMode()) {
+                reportAlarm(event, AlarmSource.STATUS);
+            }
+        } else if (!active && wasActive) {
+            lastAlarmReport.updateAndGet(last -> last != null && last.isAlarm(event) ? null : last);
+        }
+    }
+
+    private @Nullable String getStatusAlarm(String channelId) {
+        if (FLOOD_CHANNEL_ID.equals(channelId)) {
+            return profile.isGen2 ? ALARM_TYPE_FLOOD : ALARM_TYPE_ALARM;
+        }
+        if (SMOKE_CHANNEL_ID.equals(channelId)) {
+            return ALARM_TYPE_ALARM;
+        }
+        // Flood Gen4 reports an unplugged cable only with its status, not as event
+        return SENSOR_ERROR_CHANNEL_ID.equals(channelId) && profile.isFlood && profile.isGen2 ? ALARM_TYPE_SENSOR_ERROR
+                : null;
+    }
+
+    /** In Rain Mode the Flood reports water without an alarm. */
+    private boolean isRainMode() {
+        return profile.isGen2 ? Shelly2ApiJsonDTO.SHELLY2_FLOOD_ALARMMODE_RAIN.equals(profile.floodAlarmMode)
+                : getBool(profile.settings.rainSensor);
+    }
+
+    static boolean isAlarmEvent(String event) {
+        return !NON_ALARM_EVENTS.contains(event.toUpperCase(Locale.ROOT));
     }
 
     public boolean isUpdateScheduled() {
@@ -1652,7 +1746,13 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             String previous = getString(lastWakeupReason.getAndSet(newVal));
             changed |= !previous.isEmpty() && !previous.equals(newVal);
             if (changed) {
-                postEvent(reason.toUpperCase(Locale.ROOT), true);
+                String event = reason.toUpperCase(Locale.ROOT);
+                if (ALARM_TYPE_ALARM.equals(event) || ALARM_TYPE_ALARM_TEST.equals(event)) {
+                    // the Plus Smoke also sends these as NotifyEvent, the Flood reports them with its status
+                    reportAlarm(event, AlarmSource.WAKEUP);
+                } else {
+                    postEvent(event, true);
+                }
             }
             updated |= changed;
         }
@@ -1697,6 +1797,7 @@ public abstract class ShellyBaseHandler extends BaseThingHandler
             return false;
         }
         boolean updated = cache.updateChannel(channelId, value, force);
+        checkAlarmState(channelId, value);
 
         String replacementChannelId = ShellyChannelDefinitions.getReplacementChannelId(channelId);
         if (replacementChannelId != null) {

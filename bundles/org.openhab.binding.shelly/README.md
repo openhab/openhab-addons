@@ -642,6 +642,7 @@ A new alarm will be triggered on a new condition or every 5 minutes if the condi
 | BUTTON     | Button was pressed, e.g. to wake up the device.                                                  |
 | SENSOR     | Wake-up due to updated sensor data.                                                              |
 | ALARM      | Alarm condition was detected, check status, could be OPENED for the DW, flood alarm, smoke alarm |
+| ALARM_TEST | The alarm test was started on the device (Plus Smoke).                                           |
 | BATTERY    | Device reported an update to the battery status.                                                 |
 | TEMP_UNDER | Below "temperature under" threshold                                                              |
 | TEMP_OVER  | Above "temperature over" threshold                                                               |
@@ -1890,6 +1891,7 @@ Channels lastEvent and eventCount are only available if input type is set to mom
 |         | lastError    | String   | yes       | Last device error.                                      |
 | battery | batteryLevel | Number   | yes       | Battery Level in %                                      |
 |         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                               |
+| device  | alarm        | Trigger  | yes       | Trigger: `ALARM` on smoke alarm, `ALARM_TEST` on test   |
 
 ### Shelly Flood Gen4 (thing-type: shellyplusflood)
 

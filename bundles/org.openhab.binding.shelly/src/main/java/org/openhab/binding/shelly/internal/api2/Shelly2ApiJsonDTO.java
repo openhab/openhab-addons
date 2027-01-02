@@ -192,9 +192,16 @@ public class Shelly2ApiJsonDTO {
     public static final String SHELLY2_EVENT_RESTART = "scheduled_restart";
     public static final String SHELLY2_EVENT_WIFICONNFAILED = "sta_connect_fail";
     public static final String SHELLY2_EVENT_WIFIDISCONNECTED = "sta_disconnected";
+    public static final String SHELLY2_FLOOD_ALARMMODE_RAIN = "rain"; // rain detection only, no alarm
     public static final String SHELLY2_EVENT_FLOOD_ALARM = "flood.alarm";
     public static final String SHELLY2_EVENT_FLOOD_ALARM_OFF = "flood.alarm_off";
     public static final String SHELLY2_EVENT_FLOOD_CABLE_UNPLUGGED = "flood.cable_unplugged";
+    public static final String SHELLY2_EVENT_SMOKE_ALARM = "smoke.alarm";
+    public static final String SHELLY2_EVENT_SMOKE_ALARM_OFF = "smoke.alarm_off";
+    public static final String SHELLY2_EVENT_SMOKE_ALARM_TEST = "smoke.alarm_test";
+    // components whose NotifyEvent may carry the bare event name, e.g. "alarm_test" from "smoke:0"
+    public static final String SHELLY2_COMPONENT_FLOOD = "flood";
+    public static final String SHELLY2_COMPONENT_SMOKE = "smoke";
 
     public static final String SHELLY2_EVENT_BLE_SCAN_RESULT = "ble.scan_result";
 
@@ -218,6 +225,8 @@ public class Shelly2ApiJsonDTO {
     public static final String SHELLY2_WAKEUPOCAUSE_USB = "usb";
     public static final String SHELLY2_WAKEUPOCAUSE_PERIODIC = "periodic";
     public static final String SHELLY2_WAKEUPOCAUSE_UPDATE = "status_update";
+    public static final String SHELLY2_WAKEUPOCAUSE_ALARM = "alarm";
+    public static final String SHELLY2_WAKEUPOCAUSE_ALARM_TEST = "alarm_test";
     public static final String SHELLY2_WAKEUPOCAUSE_UNDEFINED = "undefined";
 
     // Dimmer US: LED power modes

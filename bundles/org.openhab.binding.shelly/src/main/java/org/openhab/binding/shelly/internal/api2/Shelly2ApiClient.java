@@ -668,6 +668,14 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
 
     protected boolean fillDeviceStatus(ShellySettingsStatus status, Shelly2DeviceStatusResult result,
             boolean channelUpdate) throws ShellyApiException {
+        return fillDeviceStatus(status, result, channelUpdate, !channelUpdate);
+    }
+
+    /**
+     * @param fullStatus false for a NotifyStatus delta, which only contains the changed fields
+     */
+    protected boolean fillDeviceStatus(ShellySettingsStatus status, Shelly2DeviceStatusResult result,
+            boolean channelUpdate, boolean fullStatus) throws ShellyApiException {
         boolean updated = false;
 
         // Reset per-cycle fields so they are non-null only when the corresponding component is present
@@ -736,10 +744,10 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         updateIlluminanceStatus(sensorData, result.illuminance0);
         // presence/objectCount are not part of the aggregate status; they're polled separately via
         // PresenceZone.GetStatus (see Shelly2ApiRpc#getStatus) and pushed live via NotifyEvent.
-        updateSmokeStatus(sensorData, result.smoke0);
+        updateSmokeStatus(sensorData, result.smoke0, fullStatus);
         Shelly2DeviceStatusFlood flood0 = result.flood0;
         if (flood0 != null) {
-            updateFloodStatus(sensorData, flood0);
+            updateFloodStatus(sensorData, flood0, fullStatus);
         }
         updateBatteryStatus(sensorData, result.devicepower0);
         ShellyComponentBattery.fillExtStatus(sensorData, result.devicepower1, !channelUpdate);
@@ -1825,18 +1833,30 @@ public class Shelly2ApiClient extends ShellyHttpClient implements ShellyDiscover
         return null;
     }
 
-    protected void updateSmokeStatus(ShellyStatusSensor sdata, @Nullable Shelly2DeviceStatusSmoke value) {
+    protected void updateSmokeStatus(ShellyStatusSensor sdata, @Nullable Shelly2DeviceStatusSmoke value,
+            boolean fullStatus) {
         if (value == null) {
             return;
         }
-        sdata.smoke = getBool(value.alarm);
-        sdata.mute = getBool(value.mute);
+        if (fullStatus || value.alarm != null) {
+            sdata.smoke = getBool(value.alarm);
+        }
+        if (fullStatus || value.mute != null) {
+            sdata.mute = getBool(value.mute);
+        }
     }
 
-    protected void updateFloodStatus(ShellyStatusSensor sdata, Shelly2DeviceStatusFlood value) {
-        sdata.flood = getBool(value.alarm);
-        sdata.mute = getBool(value.mute);
-        sdata.sensorError = (value.errors != null && value.errors.length > 0) ? String.join(",", value.errors) : null;
+    protected void updateFloodStatus(ShellyStatusSensor sdata, Shelly2DeviceStatusFlood value, boolean fullStatus) {
+        if (fullStatus || value.alarm != null) {
+            sdata.flood = getBool(value.alarm);
+        }
+        if (fullStatus || value.mute != null) {
+            sdata.mute = getBool(value.mute);
+        }
+        String[] errors = value.errors;
+        if (fullStatus || errors != null) {
+            sdata.sensorError = errors != null && errors.length > 0 ? String.join(",", errors) : null;
+        }
     }
 
     public void setFloodConfig(int id, @Nullable String alarmMode, int reportHoldoff) throws ShellyApiException {
