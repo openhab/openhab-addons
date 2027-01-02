@@ -22,6 +22,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -99,7 +100,7 @@ public class OpenAITTSServiceTest {
     public void wavRequestAsksForWavAndReturnsActualFormat() throws Exception {
         responseBody = wav(24000, 100);
 
-        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), WAV_44K);
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), WAV_44K);
 
         assertEquals("wav", requestedFormat());
         assertEquals(AudioFormat.CONTAINER_WAVE, stream.getFormat().getContainer());
@@ -111,7 +112,7 @@ public class OpenAITTSServiceTest {
         responseBody = wav(24000, 50_000);
         assertTrue(responseBody.length > 2 * 1024 * 1024);
 
-        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), WAV_44K);
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), WAV_44K);
 
         assertEquals(responseBody.length, stream.readAllBytes().length);
     }
@@ -120,7 +121,7 @@ public class OpenAITTSServiceTest {
     public void wavRequestWithNonWavResponseReturnsMp3() throws Exception {
         responseBody = new byte[] { 'I', 'D', '3', 4, 0 };
 
-        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), WAV_44K);
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), WAV_44K);
 
         assertEquals(MP3, stream.getFormat());
     }
@@ -129,7 +130,7 @@ public class OpenAITTSServiceTest {
     public void mp3RequestAsksForMp3() throws Exception {
         responseBody = new byte[] { 1, 2, 3 };
 
-        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3);
 
         assertEquals("mp3", requestedFormat());
         assertEquals(MP3, stream.getFormat());
@@ -140,7 +141,7 @@ public class OpenAITTSServiceTest {
         responseBody = new byte[] { 1, 2, 3 };
         service.modified(Map.of("apiUrl", serverUrl("/v1/audio/speech"), "model", "tts-1", "speed", 1.5));
 
-        service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
+        service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3);
 
         assertEquals("/v1/audio/speech", requestPath);
         JsonObject request = JsonParser.parseString(requestBody).getAsJsonObject();
@@ -155,7 +156,8 @@ public class OpenAITTSServiceTest {
         responseBody = chatResponse(new byte[] { 1, 2, 3 });
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions"), "instructions", "Whisper."));
 
-        AudioStream stream = service.synthesizeForCache("What time is it?", new OpenAITTSVoice("nova"), MP3);
+        AudioStream stream = service.synthesizeForCache("What time is it?", new OpenAITTSVoice("nova", Locale.ENGLISH),
+                MP3);
 
         assertEquals(MP3, stream.getFormat());
         assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
@@ -180,7 +182,7 @@ public class OpenAITTSServiceTest {
     public void speechServerWithoutModelGetsSpeechModel() throws Exception {
         responseBody = new byte[] { 1, 2, 3 };
 
-        service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
+        service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3);
 
         assertEquals("/v1/audio/speech", requestPath);
         assertEquals("tts-1", JsonParser.parseString(requestBody).getAsJsonObject().get("model").getAsString());
@@ -192,7 +194,7 @@ public class OpenAITTSServiceTest {
         responseBody = chatResponse(wav);
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
 
-        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), WAV_44K);
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), WAV_44K);
 
         assertEquals("wav", JsonParser.parseString(requestBody).getAsJsonObject().getAsJsonObject("audio").get("format")
                 .getAsString());
@@ -211,7 +213,8 @@ public class OpenAITTSServiceTest {
         responseBody = response.getBytes(StandardCharsets.UTF_8);
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
 
-        assertThrows(TTSException.class, () -> service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3));
+        assertThrows(TTSException.class,
+                () -> service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3));
     }
 
     @ParameterizedTest
@@ -225,7 +228,7 @@ public class OpenAITTSServiceTest {
         service = new OpenAITTSService(httpClientFactory, mock(TTSCache.class), Map.of());
         service.activate(savedConfig);
 
-        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3);
 
         assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
         JsonObject request = JsonParser.parseString(requestBody).getAsJsonObject();
@@ -250,7 +253,7 @@ public class OpenAITTSServiceTest {
         responseBody = chatResponse(new byte[] { 1, 2, 3 });
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions?api-version=2025-01-01")));
 
-        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3);
 
         assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
         assertEquals("/v1/chat/completions", requestPath);
@@ -269,7 +272,7 @@ public class OpenAITTSServiceTest {
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
 
         assertThrows(TTSException.class,
-                () -> service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), WAV_44K));
+                () -> service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), WAV_44K));
     }
 
     @Test
@@ -279,7 +282,7 @@ public class OpenAITTSServiceTest {
                 """.getBytes(StandardCharsets.UTF_8);
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
 
-        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3);
+        AudioStream stream = service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3);
 
         assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
     }
@@ -292,7 +295,8 @@ public class OpenAITTSServiceTest {
                 """.getBytes(StandardCharsets.UTF_8);
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
 
-        assertThrows(TTSException.class, () -> service.synthesizeForCache("hello", new OpenAITTSVoice("nova"), MP3));
+        assertThrows(TTSException.class,
+                () -> service.synthesizeForCache("hello", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3));
     }
 
     @Test
@@ -301,7 +305,7 @@ public class OpenAITTSServiceTest {
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
 
         assertThrows(TTSException.class,
-                () -> service.synthesizeForCache("What time is it?", new OpenAITTSVoice("nova"), MP3));
+                () -> service.synthesizeForCache("What time is it?", new OpenAITTSVoice("nova", Locale.ENGLISH), MP3));
     }
 
     @Test
@@ -309,7 +313,8 @@ public class OpenAITTSServiceTest {
         responseBody = chatResponse(new byte[] { 1, 2, 3 }, "what time is it");
         service.modified(Map.of("apiUrl", serverUrl("/v1/chat/completions")));
 
-        AudioStream stream = service.synthesizeForCache("What time is it?", new OpenAITTSVoice("nova"), MP3);
+        AudioStream stream = service.synthesizeForCache("What time is it?", new OpenAITTSVoice("nova", Locale.ENGLISH),
+                MP3);
 
         assertArrayEquals(new byte[] { 1, 2, 3 }, stream.readAllBytes());
     }

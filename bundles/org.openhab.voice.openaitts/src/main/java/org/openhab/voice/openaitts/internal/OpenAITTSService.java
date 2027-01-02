@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -28,8 +29,6 @@ import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
@@ -98,15 +97,15 @@ public class OpenAITTSService extends AbstractCachedTTSService {
     private OpenAITTSConfiguration config = new OpenAITTSConfiguration();
     private final HttpClient httpClient;
     private final Gson gson = new Gson();
-    private static final Set<Voice> VOICES = Stream
-            .of("nova", "alloy", "ash", "ballad", "coral", "sage", "echo", "fable", "onyx", "shimmer", "verse")
-            .map(OpenAITTSVoice::new).collect(Collectors.toSet());
+    private Set<Voice> VOICES = new HashSet();
 
     @Activate
     public OpenAITTSService(@Reference HttpClientFactory httpClientFactory, @Reference TTSCache ttsCache,
             Map<String, Object> config) {
         super(ttsCache);
         this.httpClient = httpClientFactory.getCommonHttpClient();
+
+        updateConfiguration(config);
     }
 
     @Activate
@@ -128,6 +127,34 @@ public class OpenAITTSService extends AbstractCachedTTSService {
                     newConfig.model, newConfig.apiUrl);
         }
         this.config = newConfig;
+
+        Set<Voice> voices = new HashSet();
+        if (this.config.availableVoices.trim().length() > 0) {
+            String[] couples = this.config.availableVoices.split(",");
+            for (String couple : couples) {
+                String[] parts = couple.trim().split(":", 2);
+                if (parts.length < 1 || parts.length > 2) {
+                    logger.warn("Unknown availableVoices parameter '{}'", couple);
+                    continue;
+                }
+
+                String name = parts[0].trim();
+                if (name.isEmpty()) {
+                    logger.warn("Ignoring voice entry without a name: '{}'", couple);
+                    continue;
+                }
+
+                Locale locale = parts.length == 2 ? Locale.forLanguageTag(parts[1].trim()) : Locale.ROOT;
+                if (locale.equals(Locale.ROOT) || locale.getLanguage().isEmpty()) {
+                    logger.warn("Unknown locale '{}'. Fallback to english", couple);
+                    locale = Locale.ENGLISH;
+                }
+                voices.add(new OpenAITTSVoice(name, locale));
+            }
+        } else {
+            logger.warn("Missing voice configuration");
+        }
+        VOICES = voices;
     }
 
     @Override
@@ -171,6 +198,7 @@ public class OpenAITTSService extends AbstractCachedTTSService {
         String queryJson = gson.toJson(chat ? createChatRequest(config, text, voiceName, format)
                 : createSpeechRequest(config, text, voiceName, format));
 
+        logger.debug("Convert text to speech");
         logger.trace("Send query: {}", queryJson);
 
         try {
@@ -181,6 +209,8 @@ public class OpenAITTSService extends AbstractCachedTTSService {
                     }).body(new StringRequestContent(queryJson));
             ContentResponse response = new CompletableResponseListener(request, MAX_RESPONSE_BYTES).send().get(timeout,
                     TimeUnit.MILLISECONDS);
+
+            logger.debug("Conversion complete");
 
             if (response.getStatus() == HttpStatus.OK_200) {
                 byte[] audio = chat ? getChatAudio(response.getContentAsString(), text) : response.getContent();
