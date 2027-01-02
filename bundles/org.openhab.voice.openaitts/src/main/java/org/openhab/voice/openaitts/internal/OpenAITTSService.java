@@ -97,7 +97,7 @@ public class OpenAITTSService extends AbstractCachedTTSService {
     private OpenAITTSConfiguration config = new OpenAITTSConfiguration();
     private final HttpClient httpClient;
     private final Gson gson = new Gson();
-    private static Set<Voice> VOICES = new HashSet();
+    private Set<Voice> VOICES = new HashSet();
 
     @Activate
     public OpenAITTSService(@Reference HttpClientFactory httpClientFactory, @Reference TTSCache ttsCache,
