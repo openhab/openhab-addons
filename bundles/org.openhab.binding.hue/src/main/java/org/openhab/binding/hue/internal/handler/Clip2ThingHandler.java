@@ -254,6 +254,7 @@ public class Clip2ThingHandler extends BaseThingHandler {
     private boolean updateLightCacheRequiredFieldsDone;
     private boolean updatePropertiesDone;
     private boolean updateDependenciesDone;
+    private volatile boolean resourceDeleted;
 
     private @Nullable LegacyLightState legacyLightState;
 
@@ -261,6 +262,7 @@ public class Clip2ThingHandler extends BaseThingHandler {
     private final Map<ChannelUID, Future<?>> dynamicsResetTasks = new ConcurrentHashMap<>();
     private @Nullable Future<?> updateDependenciesTask;
     private @Nullable Future<?> updateServiceContributorsTask;
+    private final Object statusLock = new Object();
 
     public Clip2ThingHandler(Thing thing, Clip2StateDescriptionProvider stateDescriptionProvider,
             ThingRegistry thingRegistry, ItemChannelLinkRegistry itemChannelLinkRegistry) {
@@ -872,6 +874,7 @@ public class Clip2ThingHandler extends BaseThingHandler {
 
     @Override
     public void initialize() {
+        resourceDeleted = false;
         Clip2ThingConfig config = getConfigAs(Clip2ThingConfig.class);
 
         String resourceId = config.resourceId;
@@ -942,11 +945,20 @@ public class Clip2ThingHandler extends BaseThingHandler {
      * @param updateChannels update channels (otherwise only update cache/properties).
      */
     private void onResource(Resource resource, boolean updateChannels) {
-        if (disposing) {
+        if (disposing || resourceDeleted) {
             return;
         }
         int resourceConsumedFlags = 0;
         if (resourceId.equals(resource.getId())) {
+            if (resource.getContentType() == ContentType.DELETE) {
+                logger.debug("{} -> onResource() resource deleted", resourceId);
+                cancelTask(updateDependenciesTask, false);
+                synchronized (statusLock) {
+                    resourceDeleted = true;
+                    super.updateStatus(ThingStatusDetail.GONE, "@text/offline.api2.gone.resource-id-unknown");
+                }
+                return;
+            }
             if (resource.hasFullState()) {
                 thisResource = resource;
                 if (!updatePropertiesDone) {
@@ -2171,8 +2183,11 @@ public class Clip2ThingHandler extends BaseThingHandler {
      */
     @Override
     protected void updateStatus(ThingStatus thingStatus) {
-        if (thingStatus != ThingStatus.ONLINE || !updateFirmwareStatus()) {
-            super.updateStatus(thingStatus);
+        synchronized (statusLock) {
+            if ((!resourceDeleted || thingStatus == ThingStatus.REMOVED)
+                    && (thingStatus != ThingStatus.ONLINE || !updateFirmwareStatus())) {
+                super.updateStatus(thingStatus);
+            }
         }
     }
 
@@ -2182,8 +2197,11 @@ public class Clip2ThingHandler extends BaseThingHandler {
      */
     @Override
     protected void updateStatus(ThingStatus thingStatus, @Nullable String description) {
-        if (thingStatus != ThingStatus.ONLINE || !updateFirmwareStatus()) {
-            super.updateStatus(thingStatus, description);
+        synchronized (statusLock) {
+            if ((!resourceDeleted || thingStatus == ThingStatus.REMOVED)
+                    && (thingStatus != ThingStatus.ONLINE || !updateFirmwareStatus())) {
+                super.updateStatus(thingStatus, description);
+            }
         }
     }
 
@@ -2193,8 +2211,10 @@ public class Clip2ThingHandler extends BaseThingHandler {
      */
     @Override
     protected void updateStatus(ThingStatusDetail detail, @Nullable String description) {
-        if (detail != ThingStatusDetail.FIRMWARE_UPDATING || !updateFirmwareStatus()) {
-            super.updateStatus(detail, description);
+        synchronized (statusLock) {
+            if (!resourceDeleted && (detail != ThingStatusDetail.FIRMWARE_UPDATING || !updateFirmwareStatus())) {
+                super.updateStatus(detail, description);
+            }
         }
     }
 
