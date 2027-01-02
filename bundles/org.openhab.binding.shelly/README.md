@@ -536,7 +536,7 @@ The setting is stored on the device, so streaming resumes after a device restart
 The channel is available for mains-powered Gen2+ devices (not BLU).
 
 Mains-powered devices with an attached battery-operated sensor (e.g. the Wall Display with an external H&T sensor) also report the battery of that sensor.
-In this case the binding adds the channels `batteryLevel` (Number, battery level in percent) and `lowBattery` (Switch, ON when the battery is low) to the `sensors` group.
+In this case the binding adds the channels `batteryLevel` (Number:Dimensionless, battery level in percent) and `lowBattery` (Switch, ON when the battery is low) to the `sensors` group.
 Those channels only appear while the device actually reports a battery for the attached sensor.
 
 ## Events
@@ -1394,41 +1394,41 @@ It has power metering hardware and reports current power and energy consumption 
 
 ### Shelly H&T (thing-type: shellyht)
 
-| Group   | Channel      | Type     | read-only | Description                                             |
-| ------- | ------------ | -------- | --------- | ------------------------------------------------------- |
-| sensors | temperature  | Number   | yes       | Temperature, unit is reported by tempUnit               |
-|         | humidity     | Number   | yes       | Relative humidity in %                                  |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any sensor value changed) |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                      |
-|         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                               |
+| Group   | Channel      | Type                 | read-only | Description                                             |
+| ------- | ------------ | -------------------- | --------- | ------------------------------------------------------- |
+| sensors | temperature  | Number               | yes       | Temperature, unit is reported by tempUnit               |
+|         | humidity     | Number               | yes       | Relative humidity in %                                  |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any sensor value changed) |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                      |
+|         | lowBattery   | Switch               | yes       | Low battery alert (< 20%)                               |
 
 `Note:`
 If you have connected an USB cable to the H&T, but channel charger is off make sure that "Use external power supply" settings is activated in the Shelly App's device settings.
 
 ### Shelly Flood (thing-type: shellyflood)
 
-| Group   | Channel      | Type     | read-only | Description                                             |
-| ------- | ------------ | -------- | --------- | ------------------------------------------------------- |
-| sensors | temperature  | Number   | yes       | Temperature, unit is reported by tempUnit               |
-|         | flood        | Switch   | yes       | ON: Flooding condition detected, OFF: no flooding       |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any sensor value changed) |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                      |
-|         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                               |
+| Group   | Channel      | Type                 | read-only | Description                                             |
+| ------- | ------------ | -------------------- | --------- | ------------------------------------------------------- |
+| sensors | temperature  | Number               | yes       | Temperature, unit is reported by tempUnit               |
+|         | flood        | Switch               | yes       | ON: Flooding condition detected, OFF: no flooding       |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any sensor value changed) |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                      |
+|         | lowBattery   | Switch               | yes       | Low battery alert (< 20%)                               |
 
 ### Shelly Door/Window (thing-type: shellydw, shellydw2)
 
-| Group   | Channel      | Type     | read-only | Description                                                       |
-| ------- | ------------ | -------- | --------- | ----------------------------------------------------------------- |
-| sensors | state        | Contact  | yes       | OPEN: Contact is open, CLOSED: Contact is closed                  |
-|         | lux          | Number   | yes       | Brightness in Lux                                                 |
-|         | illumination | String   | yes       | Current illumination: dark/twilight/bright                        |
-|         | tilt         | Number   | yes       | Tilt in ° (angle), -1 indicates that the sensor is not calibrated |
-|         | vibration    | Switch   | yes       | ON: Vibration detected                                            |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any sensor value changed)           |
-|         | lastError    | String   | yes       | Last device error.                                                |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                                |
-|         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                                         |
-| device  | alarm        | Trigger  | yes       | Will receive trigger VIBRATION if DW2 detects vibration           |
+| Group   | Channel      | Type                 | read-only | Description                                                       |
+| ------- | ------------ | -------------------- | --------- | ----------------------------------------------------------------- |
+| sensors | state        | Contact              | yes       | OPEN: Contact is open, CLOSED: Contact is closed                  |
+|         | lux          | Number               | yes       | Brightness in Lux                                                 |
+|         | illumination | String               | yes       | Current illumination: dark/twilight/bright                        |
+|         | tilt         | Number               | yes       | Tilt in ° (angle), -1 indicates that the sensor is not calibrated |
+|         | vibration    | Switch               | yes       | ON: Vibration detected                                            |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any sensor value changed)           |
+|         | lastError    | String               | yes       | Last device error.                                                |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                                |
+|         | lowBattery   | Switch               | yes       | Low battery alert (< 20%)                                         |
+| device  | alarm        | Trigger              | yes       | Will receive trigger VIBRATION if DW2 detects vibration           |
 
 ### Shelly Motion (thing-type: shellymotion)
 
@@ -1437,19 +1437,19 @@ You might need to restart the device to enable the discovery mode for 3 minutes(
 As an alternativ you could press the reset button shortly (refer to the manual to locate the reset button).
 While the device is in low power mode (usual operation) it will not respond to discovery requests
 
-| Group   | Channel         | Type     | read-only | Description                                                            |
-| ------- | --------------- | -------- | --------- | ---------------------------------------------------------------------- |
-| sensors | motion          | Switch   | yes       | ON: Motion was detected                                                |
-|         | motionTimestamp | DateTime | yes       | Time when motion started/was detected                                  |
-|         | lux             | Number   | yes       | Brightness in Lux                                                      |
-|         | illumination    | String   | yes       | Current illumination: dark/twilight/bright                             |
-|         | vibration       | Switch   | yes       | ON: Vibration detected                                                 |
-|         | charger         | Switch   | yes       | ON: USB charging cable is connected external power supply activated.   |
-|         | motionActive    | Switch   | yes       | ON: Motion detection is currently active                               |
-|         | sensorSleepTime | Number   | no        | Specifies the number of sec the sensor should not report events        |
-|         | lastUpdate      | DateTime | yes       | Timestamp of the last update (any sensor value changed)                |
-| battery | batteryLevel    | Number   | yes       | Battery Level in %                                                     |
-|         | lowBattery      | Switch   | yes       | Low battery alert (< 20%)                                              |
+| Group   | Channel         | Type                 | read-only | Description                                                            |
+| ------- | --------------- | -------------------- | --------- | ---------------------------------------------------------------------- |
+| sensors | motion          | Switch               | yes       | ON: Motion was detected                                                |
+|         | motionTimestamp | DateTime             | yes       | Time when motion started/was detected                                  |
+|         | lux             | Number               | yes       | Brightness in Lux                                                      |
+|         | illumination    | String               | yes       | Current illumination: dark/twilight/bright                             |
+|         | vibration       | Switch               | yes       | ON: Vibration detected                                                 |
+|         | charger         | Switch               | yes       | ON: USB charging cable is connected external power supply activated.   |
+|         | motionActive    | Switch               | yes       | ON: Motion detection is currently active                               |
+|         | sensorSleepTime | Number               | no        | Specifies the number of sec the sensor should not report events        |
+|         | lastUpdate      | DateTime             | yes       | Timestamp of the last update (any sensor value changed)                |
+| battery | batteryLevel    | Number:Dimensionless | yes       | Battery Level in %                                                     |
+|         | lowBattery      | Switch               | yes       | Low battery alert (< 20%)                                              |
 
 Use case for the 'sensorSleepTime':
 You have a Motion controlling your light.
@@ -1458,20 +1458,20 @@ Using 'sensorSleepTime' you can suppress motion events while leaving the room (e
 
 ### Shelly Motion 2 (thing-type: shellymotion)
 
-| Group   | Channel         | Type     | read-only | Description                                                            |
-| ------- | --------------- | -------- | --------- | ---------------------------------------------------------------------- |
-| sensors | motion          | Switch   | yes       | ON: Motion was detected                                                |
-|         | motionTimestamp | DateTime | yes       | Time when motion started/was detected                                  |
-|         | lux             | Number   | yes       | Brightness in Lux                                                      |
-|         | illumination    | String   | yes       | Current illumination: dark/twilight/bright                             |
-|         | temperature     | Number   | yes       | Temperature measured by the sensor                                     |
-|         | vibration       | Switch   | yes       | ON: Vibration detected                                                 |
-|         | charger         | Switch   | yes       | ON: USB charging cable is connected external power supply activated.   |
-|         | motionActive    | Switch   | yes       | ON: Motion detection is currently active                               |
-|         | sensorSleepTime | Number   | no        | Specifies the number of sec the sensor should not report events        |
-|         | lastUpdate      | DateTime | yes       | Timestamp of the last update (any sensor value changed)                |
-| battery | batteryLevel    | Number   | yes       | Battery Level in %                                                     |
-|         | lowBattery      | Switch   | yes       | Low battery alert (< 20%)                                              |
+| Group   | Channel         | Type                 | read-only | Description                                                            |
+| ------- | --------------- | -------------------- | --------- | ---------------------------------------------------------------------- |
+| sensors | motion          | Switch               | yes       | ON: Motion was detected                                                |
+|         | motionTimestamp | DateTime             | yes       | Time when motion started/was detected                                  |
+|         | lux             | Number               | yes       | Brightness in Lux                                                      |
+|         | illumination    | String               | yes       | Current illumination: dark/twilight/bright                             |
+|         | temperature     | Number               | yes       | Temperature measured by the sensor                                     |
+|         | vibration       | Switch               | yes       | ON: Vibration detected                                                 |
+|         | charger         | Switch               | yes       | ON: USB charging cable is connected external power supply activated.   |
+|         | motionActive    | Switch               | yes       | ON: Motion detection is currently active                               |
+|         | sensorSleepTime | Number               | no        | Specifies the number of sec the sensor should not report events        |
+|         | lastUpdate      | DateTime             | yes       | Timestamp of the last update (any sensor value changed)                |
+| battery | batteryLevel    | Number:Dimensionless | yes       | Battery Level in %                                                     |
+|         | lowBattery      | Switch               | yes       | Low battery alert (< 20%)                                              |
 
 ### Shelly TRV (thing-type: shellytrv)
 
@@ -1482,43 +1482,43 @@ While the device is in low power mode (usual operation) it will not respond to d
 
 You should calibrate the valve using the device Web UI or Shelly App before starting to control it using openHAB.
 
-| Group   | Channel         | Type     | read-only | Description                                                         |
-| ------- | --------------- | -------- | --------- | ------------------------------------------------------------------- |
-| sensors | temperature     | Number   | yes       | Current Temperature in °C                                           |
-|         | state           | Contact  | yes       | Valve status: OPEN or CLOSED (position = 0)                         |
-|         | lastUpdate      | DateTime | yes       | Timestamp of the last update (any sensor value changed)             |
-| control | targetTemp      | Number   | no        | Temperature in °C: 4=Low/Min; 5..30=target temperature;31=Hi/Max    |
-|         | position        | Dimmer   | no        | Set valve to manual mode (0..100%) disables auto-temp               |
-|         | mode            | String   | no        | Switch between manual and automatic mode                            |
-|         | selectedProfile | String   | no        | Select profile Id: "0"=disable, "1"-"n": profile index              |
-|         | boost           | Number   | no        | Enable/disable boost mode (full heating power)                      |
-|         | boostTimer      | Number   | no        | Number of minutes to heat at full power while boost mode is enabled |
-|         | schedule        | Switch   | yes       | ON: Schedule is active                                              |
-| battery | batteryLevel    | Number   | yes       | Battery Level in %                                                  |
-|         | batteryAlert    | Switch   | yes       | Low battery alert                                                   |
+| Group   | Channel         | Type                 | read-only | Description                                                         |
+| ------- | --------------- | -------------------- | --------- | ------------------------------------------------------------------- |
+| sensors | temperature     | Number               | yes       | Current Temperature in °C                                           |
+|         | state           | Contact              | yes       | Valve status: OPEN or CLOSED (position = 0)                         |
+|         | lastUpdate      | DateTime             | yes       | Timestamp of the last update (any sensor value changed)             |
+| control | targetTemp      | Number               | no        | Temperature in °C: 4=Low/Min; 5..30=target temperature;31=Hi/Max    |
+|         | position        | Dimmer               | no        | Set valve to manual mode (0..100%) disables auto-temp               |
+|         | mode            | String               | no        | Switch between manual and automatic mode                            |
+|         | selectedProfile | String               | no        | Select profile Id: "0"=disable, "1"-"n": profile index              |
+|         | boost           | Number               | no        | Enable/disable boost mode (full heating power)                      |
+|         | boostTimer      | Number               | no        | Number of minutes to heat at full power while boost mode is enabled |
+|         | schedule        | Switch               | yes       | ON: Schedule is active                                              |
+| battery | batteryLevel    | Number:Dimensionless | yes       | Battery Level in %                                                  |
+|         | batteryAlert    | Switch               | yes       | Low battery alert                                                   |
 
 ### Shelly Button 1 or 2 (thing-type: shellybutton1 / shellybutton2)
 
-| Group   | Channel      | Type     | read-only | Description                                                           |
-| ------- | ------------ | -------- | --------- | --------------------------------------------------------------------- |
-| status  | lastEvent    | String   | yes       | S/SS/SSS for 1/2/3x Shortpush or L for Longpush                       |
-|         | eventCount   | Number   | yes       | Counter gets incremented every time the device issues a button event. |
-|         | input        | Switch   | yes       | ON: Input/Button is powered, see General Notes on Channels            |
-|         | button       | Trigger  | yes       | Event trigger with payload SHORT_PRESSED, DOUBLE_PRESSED...           |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any value changed)                      |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                                    |
-|         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                                             |
+| Group   | Channel      | Type                 | read-only | Description                                                           |
+| ------- | ------------ | -------------------- | --------- | --------------------------------------------------------------------- |
+| status  | lastEvent    | String               | yes       | S/SS/SSS for 1/2/3x Shortpush or L for Longpush                       |
+|         | eventCount   | Number               | yes       | Counter gets incremented every time the device issues a button event. |
+|         | input        | Switch               | yes       | ON: Input/Button is powered, see General Notes on Channels            |
+|         | button       | Trigger              | yes       | Event trigger with payload SHORT_PRESSED, DOUBLE_PRESSED...           |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any value changed)                      |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                                    |
+|         | lowBattery   | Switch               | yes       | Low battery alert (< 20%)                                             |
 
 ### Shelly Smoke (thing-type: shellysmoke)
 
-| Group   | Channel      | Type     | read-only | Description                                             |
-| ------- | ------------ | -------- | --------- | ------------------------------------------------------- |
-| sensors | temperature  | Number   | yes       | Temperature, unit is reported by tempUnit               |
-|         | smoke        | Number   | yes       | ON: Smoke detected                                      |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any sensor value changed) |
-|         | lastError    | String   | yes       | Last device error.                                      |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                      |
-|         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                               |
+| Group   | Channel      | Type                 | read-only | Description                                             |
+| ------- | ------------ | -------------------- | --------- | ------------------------------------------------------- |
+| sensors | temperature  | Number               | yes       | Temperature, unit is reported by tempUnit               |
+|         | smoke        | Number               | yes       | ON: Smoke detected                                      |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any sensor value changed) |
+|         | lastError    | String               | yes       | Last device error.                                      |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                      |
+|         | lowBattery   | Switch               | yes       | Low battery alert (< 20%)                               |
 
 ### Shelly Gas (thing-type: shellygas)
 
@@ -1531,22 +1531,22 @@ You should calibrate the valve using the device Web UI or Shelly App before star
 
 ### Shelly Sense (thing-type: shellysense)
 
-| Group   | Channel      | Type     | read-only | Description                                                           |
-| ------- | ------------ | -------- | --------- | --------------------------------------------------------------------- |
-| control | key          | String   | r/w       | Send an IR key to the sense. There a 3 different types supported      |
-|         |              |          |           | Stored key: send the key code defined by the App , e.g. 123_1_up      |
-|         |              |          |           | Pronto hex: send a Pronto Code in hex format, e.g. 0000 006C 0022 ... |
-|         |              |          |           | Pronto base64: in base64 format, will be send 1:1 to the Sense        |
-|         | motionTime   | Number   | r/w       | Define the number of seconds when the Sense should report motion      |
-|         | motionLED    | Switch   | r/w       | Control the motion LED: ON when motion is detected or OFF             |
-|         | charger      | Switch   | yes       | ON: charger connected, OFF: charger not connected.                    |
-| sensors | temperature  | Number   | yes       | Temperature in °C                                                     |
-|         | humidity     | Number   | yes       | Relative humidity in %                                                |
-|         | lux          | Number   | yes       | Brightness in Lux                                                     |
-|         | motion       | Switch   | yes       | ON: Motion detected, OFF: No motion (check also motionTime)           |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any sensor value changed)               |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                                    |
-|         | batteryAlert | Switch   | yes       | Low battery alert                                                     |
+| Group   | Channel      | Type                 | read-only | Description                                                           |
+| ------- | ------------ | -------------------- | --------- | --------------------------------------------------------------------- |
+| control | key          | String               | r/w       | Send an IR key to the sense. There a 3 different types supported      |
+|         |              |                      |           | Stored key: send the key code defined by the App , e.g. 123_1_up      |
+|         |              |                      |           | Pronto hex: send a Pronto Code in hex format, e.g. 0000 006C 0022 ... |
+|         |              |                      |           | Pronto base64: in base64 format, will be send 1:1 to the Sense        |
+|         | motionTime   | Number               | r/w       | Define the number of seconds when the Sense should report motion      |
+|         | motionLED    | Switch               | r/w       | Control the motion LED: ON when motion is detected or OFF             |
+|         | charger      | Switch               | yes       | ON: charger connected, OFF: charger not connected.                    |
+| sensors | temperature  | Number               | yes       | Temperature in °C                                                     |
+|         | humidity     | Number               | yes       | Relative humidity in %                                                |
+|         | lux          | Number               | yes       | Brightness in Lux                                                     |
+|         | motion       | Switch               | yes       | ON: Motion detected, OFF: No motion (check also motionTime)           |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any sensor value changed)               |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                                    |
+|         | batteryAlert | Switch               | yes       | Low battery alert                                                     |
 
 ## Shelly Plus Series
 
@@ -1872,24 +1872,24 @@ Channels lastEvent and eventCount are only available if input type is set to mom
 
 ### Shelly Plus HT (thing-type: shellyplusht)
 
-| Group   | Channel      | Type     | read-only | Description                                             |
-| ------- | ------------ | -------- | --------- | ------------------------------------------------------- |
-| sensors | temperature  | Number   | yes       | Temperature, unit is reported by tempUnit               |
-|         | humidity     | Number   | yes       | Relative humidity in %                                  |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any sensor value changed) |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                      |
-|         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                               |
+| Group   | Channel      | Type                 | read-only | Description                                             |
+| ------- | ------------ | -------------------- | --------- | ------------------------------------------------------- |
+| sensors | temperature  | Number               | yes       | Temperature, unit is reported by tempUnit               |
+|         | humidity     | Number               | yes       | Relative humidity in %                                  |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any sensor value changed) |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                      |
+|         | lowBattery   | Switch               | yes       | Low battery alert (< 20%)                               |
 
 ### Shelly Plus Smoke (thing-type: shellyplussmoke)
 
-| Group   | Channel      | Type     | read-only | Description                                             |
-| ------- | ------------ | -------- | --------- | ------------------------------------------------------- |
-| sensors | smoke        | Switch   | yes       | ON: Smoke detected                                      |
-|         | mute         | Switch   | no        | ON: Alarm muted                                         |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any sensor value changed) |
-|         | lastError    | String   | yes       | Last device error.                                      |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                      |
-|         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                               |
+| Group   | Channel      | Type                 | read-only | Description                                             |
+| ------- | ------------ | -------------------- | --------- | ------------------------------------------------------- |
+| sensors | smoke        | Switch               | yes       | ON: Smoke detected                                      |
+|         | mute         | Switch               | no        | ON: Alarm muted                                         |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any sensor value changed) |
+|         | lastError    | String               | yes       | Last device error.                                      |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                      |
+|         | lowBattery   | Switch               | yes       | Low battery alert (< 20%)                               |
 
 ### Shelly Flood Gen4 (thing-type: shellyplusflood)
 
@@ -1908,16 +1908,16 @@ The `alarmMode` channel reflects the Shelly app's Alarm Mode screen:
 - **Flood mode, Normal** (`normal`): acoustic alarm triggered by flooding (mute via physical button on device).
 - **Flood mode, Silent** (`disabled`): flood detection only, no acoustic alarm.
 
-| Group   | Channel       | Type        | read-only | Description                                                                                                      |
-| ------- | ------------- | ----------- | --------- | ---------------------------------------------------------------------------------------------------------------- |
-| sensors | flood         | Switch      | yes       | ON: Water/flooding detected, OFF: dry                                                                            |
-|         | lastUpdate    | DateTime    | yes       | Timestamp of the last update (any sensor value changed)                                                          |
-|         | lastError     | String      | yes       | Last device error (e.g. `cable_unplugged`)                                                                       |
-| control | alarmMode     | String      | no        | Alarm mode: `rain`, `intense`, `normal`, `disabled` (see note above)                                             |
-|         | reportHoldoff | Number:Time | no        | Minimum time (s) between consecutive flood reports                                                               |
-| battery | batteryLevel  | Number      | yes       | Battery level in %                                                                                               |
-|         | lowBattery    | Switch      | yes       | ON: Low battery alert (< 20%)                                                                                    |
-| device  | alarm         | Trigger     | yes       | Trigger: `FLOOD` on flood alarm, `SENSOR_ERROR` on cable fault, `ALARM_MUTED` when muted via the physical button |
+| Group   | Channel       | Type                 | read-only | Description                                                                                                      |
+| ------- | ------------- | -------------------- | --------- | ---------------------------------------------------------------------------------------------------------------- |
+| sensors | flood         | Switch               | yes       | ON: Water/flooding detected, OFF: dry                                                                            |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last update (any sensor value changed)                                                          |
+|         | lastError     | String               | yes       | Last device error (e.g. `cable_unplugged`)                                                                       |
+| control | alarmMode     | String               | no        | Alarm mode: `rain`, `intense`, `normal`, `disabled` (see note above)                                             |
+|         | reportHoldoff | Number:Time          | no        | Minimum time (s) between consecutive flood reports                                                               |
+| battery | batteryLevel  | Number:Dimensionless | yes       | Battery level in %                                                                                               |
+|         | lowBattery    | Switch               | yes       | ON: Low battery alert (< 20%)                                                                                    |
+| device  | alarm         | Trigger              | yes       | Trigger: `FLOOD` on flood alarm, `SENSOR_ERROR` on cable fault, `ALARM_MUTED` when muted via the physical button |
 
 ### Shelly Presence Gen4 (thing-type: shellypluspresence)
 
@@ -2523,144 +2523,144 @@ totalEnergy might reset on restart depending on device type and firmware version
 
 See notes on discovery of Shelly BLU devices above.
 
-| Group   | Channel       | Type     | read-only | Description                                                                         |
-| ------- | ------------- | -------- | --------- | ----------------------------------------------------------------------------------- |
-| status  | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L)                                                        |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| battery | batteryLevel  | Number   | yes       | Battery Level in %                                                                  |
-|         | lowBattery    | Switch   | yes       | Low battery alert (< 20%)                                                           |
-| device  | gatewayDevice | String   | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
+| Group   | Channel       | Type                 | read-only | Description                                                                         |
+| ------- | ------------- | -------------------- | --------- | ----------------------------------------------------------------------------------- |
+| status  | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L)                                                        |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| battery | batteryLevel  | Number:Dimensionless | yes       | Battery Level in %                                                                  |
+|         | lowBattery    | Switch               | yes       | Low battery alert (< 20%)                                                           |
+| device  | gatewayDevice | String               | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
 
 ### Shelly BLU Wall Switch 4 (thing-type: shellybluwallswitch4)
 
 See notes on discovery of Shelly BLU devices above.
 
-| Group   | Channel       | Type     | read-only | Description                                                                         |
-| ------- | ------------- | -------- | --------- | ----------------------------------------------------------------------------------- |
-| status1 | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| status2 | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 2                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| status3 | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 3                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| status4 | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 4                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| battery | batteryLevel  | Number   | yes       | Battery Level in %                                                                  |
-|         | lowBattery    | Switch   | yes       | Low battery alert (< 20%)                                                           |
-| device  | gatewayDevice | String   | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
+| Group   | Channel       | Type                 | read-only | Description                                                                         |
+| ------- | ------------- | -------------------- | --------- | ----------------------------------------------------------------------------------- |
+| status1 | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| status2 | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 2                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| status3 | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 3                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| status4 | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 4                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| battery | batteryLevel  | Number:Dimensionless | yes       | Battery Level in %                                                                  |
+|         | lowBattery    | Switch               | yes       | Low battery alert (< 20%)                                                           |
+| device  | gatewayDevice | String               | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
 
 ### Shelly BLU RC Button 4 (thing-type: shellyblurcbutton4)
 
 See notes on discovery of Shelly BLU devices above.
 
-| Group   | Channel       | Type     | read-only | Description                                                                         |
-| ------- | ------------- | -------- | --------- | ----------------------------------------------------------------------------------- |
-| status1 | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| status2 | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 2                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| status3 | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 3                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| status4 | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 4                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last measurement                                                   |
-| battery | batteryLevel  | Number   | yes       | Battery Level in %                                                                  |
-|         | lowBattery    | Switch   | yes       | Low battery alert (< 20%)                                                           |
-| device  | gatewayDevice | String   | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
+| Group   | Channel       | Type                 | read-only | Description                                                                         |
+| ------- | ------------- | -------------------- | --------- | ----------------------------------------------------------------------------------- |
+| status1 | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| status2 | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 2                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| status3 | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 3                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| status4 | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 4                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last measurement                                                   |
+| battery | batteryLevel  | Number:Dimensionless | yes       | Battery Level in %                                                                  |
+|         | lowBattery    | Switch               | yes       | Low battery alert (< 20%)                                                           |
+| device  | gatewayDevice | String               | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
 
 ### Shelly BLU Door/Window Sensor (thing-type: shellybludw)
 
 See notes on discovery of Shelly BLU devices above.
 
-| Group   | Channel       | Type     | read-only | Description                                                                         |
-| ------- | ------------- | -------- | --------- | ----------------------------------------------------------------------------------- |
-| sensors | state         | Contact  | yes       | OPEN: Contact is open, CLOSED: Contact is closed                                    |
-|         | lux           | Number   | yes       | Brightness in Lux                                                                   |
-|         | tilt          | Number   | yes       | Tilt in ° (angle), -1 indicates that the sensor is not calibrated                   |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-|         | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last update (any sensor value changed)                             |
-| battery | batteryLevel  | Number   | yes       | Battery Level in %                                                                  |
-|         | lowBattery    | Switch   | yes       | Low battery alert (< 20%)                                                           |
-| device  | gatewayDevice | String   | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
+| Group   | Channel       | Type                 | read-only | Description                                                                         |
+| ------- | ------------- | -------------------- | --------- | ----------------------------------------------------------------------------------- |
+| sensors | state         | Contact              | yes       | OPEN: Contact is open, CLOSED: Contact is closed                                    |
+|         | lux           | Number               | yes       | Brightness in Lux                                                                   |
+|         | tilt          | Number               | yes       | Tilt in ° (angle), -1 indicates that the sensor is not calibrated                   |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+|         | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last update (any sensor value changed)                             |
+| battery | batteryLevel  | Number:Dimensionless | yes       | Battery Level in %                                                                  |
+|         | lowBattery    | Switch               | yes       | Low battery alert (< 20%)                                                           |
+| device  | gatewayDevice | String               | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
 
 ### Shelly BLU Motion Sensor (thing-type: shellyblumotion)
 
 See notes on discovery of Shelly BLU devices above.
 
-| Group   | Channel       | Type   | read-only | Description                                                                         |
-| ------- | ------------- | ------ | --------- | ----------------------------------------------------------------------------------- |
-| sensors | motion        | Switch | yes       | ON: Motion detected                                                                 |
-|         | lux           | Number | yes       | Brightness in Lux                                                                   |
-| battery | batteryLevel  | Number | yes       | Battery Level in %                                                                  |
-|         | lowBattery    | Switch | yes       | Low battery alert (< 20%)                                                           |
-| device  | gatewayDevice | String | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
+| Group   | Channel       | Type                 | read-only | Description                                                                         |
+| ------- | ------------- | -------------------- | --------- | ----------------------------------------------------------------------------------- |
+| sensors | motion        | Switch               | yes       | ON: Motion detected                                                                 |
+|         | lux           | Number               | yes       | Brightness in Lux                                                                   |
+| battery | batteryLevel  | Number:Dimensionless | yes       | Battery Level in %                                                                  |
+|         | lowBattery    | Switch               | yes       | Low battery alert (< 20%)                                                           |
+| device  | gatewayDevice | String               | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
 
 ### Shelly BLU H&T (thing-type: shellybluht)
 
 See notes on discovery of Shelly BLU devices above.
 
-| Group   | Channel      | Type     | read-only | Description                                                           |
-| ------- | ------------ | -------- | --------- | --------------------------------------------------------------------- |
-| sensors | temperature  | Number   | yes       | Temperature, unit is reported by tempUnit                             |
-|         | humidity     | Number   | yes       | Relative humidity in %                                                |
-|         | eventCount   | Number   | yes       | Counter gets incremented every time the device issues a button event. |
-|         | button       | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED         |
-|         | lastUpdate   | DateTime | yes       | Timestamp of the last update (any sensor value changed)               |
-| battery | batteryLevel | Number   | yes       | Battery Level in %                                                    |
-|         | lowBattery   | Switch   | yes       | Low battery alert (< 20%)                                             |
+| Group   | Channel      | Type                 | read-only | Description                                                           |
+| ------- | ------------ | -------------------- | --------- | --------------------------------------------------------------------- |
+| sensors | temperature  | Number               | yes       | Temperature, unit is reported by tempUnit                             |
+|         | humidity     | Number               | yes       | Relative humidity in %                                                |
+|         | eventCount   | Number               | yes       | Counter gets incremented every time the device issues a button event. |
+|         | button       | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED         |
+|         | lastUpdate   | DateTime             | yes       | Timestamp of the last update (any sensor value changed)               |
+| battery | batteryLevel | Number:Dimensionless | yes       | Battery Level in %                                                    |
+|         | lowBattery   | Switch               | yes       | Low battery alert (< 20%)                                             |
 
 ### Shelly BLU Distance (thing-type: shellybludistance)
 
 See notes on discovery of Shelly BLU devices above.
 
-| Group   | Channel       | Type   | read-only | Description                                                                         |
-| ------- | ------------- | ------ | --------- | ----------------------------------------------------------------------------------- |
-| sensors | distance      | Number | yes       | Distance in mm                                                                      |
-|         | vibration     | Switch | yes       | ON: Vibration detected                                                              |
-| battery | batteryLevel  | Number | yes       | Battery Level in %                                                                  |
-|         | lowBattery    | Switch | yes       | Low battery alert (< 20%)                                                           |
-| device  | gatewayDevice | String | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
+| Group   | Channel       | Type                 | read-only | Description                                                                         |
+| ------- | ------------- | -------------------- | --------- | ----------------------------------------------------------------------------------- |
+| sensors | distance      | Number               | yes       | Distance in mm                                                                      |
+|         | vibration     | Switch               | yes       | ON: Vibration detected                                                              |
+| battery | batteryLevel  | Number:Dimensionless | yes       | Battery Level in %                                                                  |
+|         | lowBattery    | Switch               | yes       | Low battery alert (< 20%)                                                           |
+| device  | gatewayDevice | String               | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
 
 ### Shelly BLU Remote (thing-type: shellybluremote)
 
 See notes on discovery of Shelly BLU devices above.
 
-| Group   | Channel       | Type     | read-only | Description                                                                         |
-| ------- | ------------- | -------- | --------- | ----------------------------------------------------------------------------------- |
-| sensors | channel       | Number   | yes       | Selected channel                                                                    |
-|         | steps         | Number   | yes       | Number of steps the wheel was moved                                                 |
-|         | rotationX     | Number   | yes       | Rotation X axis                                                                     |
-|         | rotationY     | Number   | yes       | Rotation Y axis                                                                     |
-|         | rotationZ     | Number   | yes       | Rotation Z axis                                                                     |
-|         | direction     | Number   | yes       | up / down                                                                           |
-|         | lastUpdate    | DateTime | yes       | Timestamp of the last update (any sensor value changed)                             |
-| status1 | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-| status2 | button        | Trigger  | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
-|         | lastEvent     | String   | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
-|         | eventCount    | Number   | yes       | Counter gets incremented every time the device issues a button event.               |
-| battery | batteryLevel  | Number   | yes       | Battery Level in %                                                                  |
-|         | lowBattery    | Switch   | yes       | Low battery alert (< 20%)                                                           |
-| device  | gatewayDevice | String   | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
+| Group   | Channel       | Type                 | read-only | Description                                                                         |
+| ------- | ------------- | -------------------- | --------- | ----------------------------------------------------------------------------------- |
+| sensors | channel       | Number               | yes       | Selected channel                                                                    |
+|         | steps         | Number               | yes       | Number of steps the wheel was moved                                                 |
+|         | rotationX     | Number               | yes       | Rotation X axis                                                                     |
+|         | rotationY     | Number               | yes       | Rotation Y axis                                                                     |
+|         | rotationZ     | Number               | yes       | Rotation Z axis                                                                     |
+|         | direction     | Number               | yes       | up / down                                                                           |
+|         | lastUpdate    | DateTime             | yes       | Timestamp of the last update (any sensor value changed)                             |
+| status1 | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 1                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+| status2 | button        | Trigger              | yes       | Event trigger with payload, see SHORT_PRESSED or LONG_PRESSED                       |
+|         | lastEvent     | String               | yes       | Last event type (S/SS/SSS/L/H) for button 2                                         |
+|         | eventCount    | Number               | yes       | Counter gets incremented every time the device issues a button event.               |
+| battery | batteryLevel  | Number:Dimensionless | yes       | Battery Level in %                                                                  |
+|         | lowBattery    | Switch               | yes       | Low battery alert (< 20%)                                                           |
+| device  | gatewayDevice | String               | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
 
 ### Ecowitt WS90 Weather Station (Shelly BLU) (thing-type: shellybluws90)
 
@@ -2683,7 +2683,7 @@ See notes on discovery of Shelly BLU devices above.
 |         | rainStatus       | Switch                   | yes       | ON: It's raining, OFF: It's not raining                                             |
 |         | precipitation    | Number:Length            | yes       | Accumulated rainfall in mm (monotonic total since sensor reset)                     |
 |         | lastUpdate       | DateTime                 | yes       | Timestamp of the last update (any sensor value changed)                             |
-| battery | batteryLevel     | Number                   | yes       | Battery Level in %                                                                  |
+| battery | batteryLevel     | Number:Dimensionless     | yes       | Battery Level in %                                                                  |
 |         | lowBattery       | Switch                   | yes       | Low battery alert (< 20%)                                                           |
 |         | capacitorVoltage | Number:ElectricPotential | yes       | Voltage of the internal energy storage capacitor charged by the solar panel in V    |
 | device  | gatewayDevice    | String                   | yes       | Shelly forwarded last status update (BLU gateway), could vary from packet to packet |
@@ -2713,36 +2713,36 @@ end
 
 ## Shelly Wall Displays
 
-| Group   | Channel            | Type     | read-only | Description                                                                       |
-| ------- | ------------------ | -------- | --------- | --------------------------------------------------------------------------------- |
-| relay   | output             | Switch   | r/w       | Controls the relay's output channel (on/off)                                      |
-|         | outputName         | String   | yes       | Logical name of this relay output as configured in the Shelly App                 |
-|         | input              | Switch   | yes       | ON: Input/Button is powered, see General Notes on Channels                        |
-|         | autoOn             | Number   | r/w       | Relay #1: Sets a timer to turn the device ON after every OFF command; in seconds  |
-|         | autoOff            | Number   | r/w       | Relay #1: Sets a timer to turn the device OFF after every ON command; in seconds  |
-|         | timerActive        | Switch   | yes       | Relay #1: ON: An auto-on/off timer is active                                      |
-|         | button             | Trigger  | yes       | Event trigger, see section Button Events                                          |
-| sensors | temperature        | Number   | yes       | Temperature reported by the integrated sensor                                     |
-|         | humidity           | Number   | yes       | Relative Humidity in percent reported by the integrated sensor                    |
-|         | lux                | Number   | yes       | Brightness in Lux reported by the integrated sensor                               |
-|         | lastUpdate         | DateTime | yes       | Timestamp of the last update (any sensor value changed)                           |
-|         | batteryLevel       | Number   | yes       | Battery level of an attached battery-operated sensor in percent                   |
-|         | lowBattery         | Switch   | yes       | ON: Battery of the attached sensor is low                                         |
-| device  | relayInThermostat  | Switch   | yes       | ON: The relay output is used by a thermostat/climate profile                      |
-|         | sensorInThermostat | Switch   | yes       | ON: The temperature sensor input is used by a thermostat/climate profile          |
-|         | screen             | Switch   | r/w       | Turns the screen on or off, the device stays powered and reachable                |
-| media   | mediaControl       | Player   | r/w       | Control media playback (PLAY/PAUSE/NEXT/PREVIOUS)                                 |
-|         | volume             | Dimmer   | r/w       | Media player volume in percent (0-100%)                                           |
-|         | title              | String   | yes       | Title of the currently playing media                                              |
-|         | artist             | String   | yes       | Artist of the currently playing media                                             |
-|         | album              | String   | yes       | Album of the currently playing media                                              |
-|         | mediaType          | String   | yes       | Type of the currently playing media, e.g. AUDIO, RADIO                            |
-|         | playMediaId        | Number   | r/w       | Start playback of a media library item by its id                                  |
-|         | playRadioFavId     | Number   | r/w       | Start playback of a radio favorite by its id                                      |
-| control | thermostatEnable   | Switch   | r/w       | Enable or disable the Wall Display thermostat                                     |
-|         | targetTemp         | Number   | r/w       | Thermostat target temperature in °C                                               |
-|         | schedule           | Switch   | r/w       | ON: The thermostat follows its schedule                                           |
-|         | selectedProfile    | String   | r/w       | Id of the active schedule profile, the profile names are offered as options       |
+| Group   | Channel            | Type                 | read-only | Description                                                                       |
+| ------- | ------------------ | -------------------- | --------- | --------------------------------------------------------------------------------- |
+| relay   | output             | Switch               | r/w       | Controls the relay's output channel (on/off)                                      |
+|         | outputName         | String               | yes       | Logical name of this relay output as configured in the Shelly App                 |
+|         | input              | Switch               | yes       | ON: Input/Button is powered, see General Notes on Channels                        |
+|         | autoOn             | Number               | r/w       | Relay #1: Sets a timer to turn the device ON after every OFF command; in seconds  |
+|         | autoOff            | Number               | r/w       | Relay #1: Sets a timer to turn the device OFF after every ON command; in seconds  |
+|         | timerActive        | Switch               | yes       | Relay #1: ON: An auto-on/off timer is active                                      |
+|         | button             | Trigger              | yes       | Event trigger, see section Button Events                                          |
+| sensors | temperature        | Number               | yes       | Temperature reported by the integrated sensor                                     |
+|         | humidity           | Number               | yes       | Relative Humidity in percent reported by the integrated sensor                    |
+|         | lux                | Number               | yes       | Brightness in Lux reported by the integrated sensor                               |
+|         | lastUpdate         | DateTime             | yes       | Timestamp of the last update (any sensor value changed)                           |
+|         | batteryLevel       | Number:Dimensionless | yes       | Battery level of an attached battery-operated sensor in percent                   |
+|         | lowBattery         | Switch               | yes       | ON: Battery of the attached sensor is low                                         |
+| device  | relayInThermostat  | Switch               | yes       | ON: The relay output is used by a thermostat/climate profile                      |
+|         | sensorInThermostat | Switch               | yes       | ON: The temperature sensor input is used by a thermostat/climate profile          |
+|         | screen             | Switch               | r/w       | Turns the screen on or off, the device stays powered and reachable                |
+| media   | mediaControl       | Player               | r/w       | Control media playback (PLAY/PAUSE/NEXT/PREVIOUS)                                 |
+|         | volume             | Dimmer               | r/w       | Media player volume in percent (0-100%)                                           |
+|         | title              | String               | yes       | Title of the currently playing media                                              |
+|         | artist             | String               | yes       | Artist of the currently playing media                                             |
+|         | album              | String               | yes       | Album of the currently playing media                                              |
+|         | mediaType          | String               | yes       | Type of the currently playing media, e.g. AUDIO, RADIO                            |
+|         | playMediaId        | Number               | r/w       | Start playback of a media library item by its id                                  |
+|         | playRadioFavId     | Number               | r/w       | Start playback of a radio favorite by its id                                      |
+| control | thermostatEnable   | Switch               | r/w       | Enable or disable the Wall Display thermostat                                     |
+|         | targetTemp         | Number               | r/w       | Thermostat target temperature in °C                                               |
+|         | schedule           | Switch               | r/w       | ON: The thermostat follows its schedule                                           |
+|         | selectedProfile    | String               | r/w       | Id of the active schedule profile, the profile names are offered as options       |
 
 The `media` group is only available while the media player is configured on the Wall Display.
 Media library and radio favorite ids can be looked up in the Shelly app; there is no channel to browse them.
@@ -2801,15 +2801,15 @@ Switch Shelly_XXXXX3_Relay        "Garage Light"                  {channel="shel
 Switch Shelly_XXXXX3_Input        "Garage Switch (Input)"         {channel="shelly:shelly1:XXXXX3:relay#input"}
 
 /* Sensors */
-Number ShellyHT_Dormitorio_Temp  "Dormitorio Temperature" <temperature> {channel="shelly:shellyht:e01681:sensors#temperature"}
-Number ShellyHT_Dormitorio_Humid "Dormitorio Humidity"    <humidity>    {channel="shelly:shellyht:e01681:sensors#humidity"}
-Number ShellyHT_Dormitorio_Batt  "Dormitorio Battery"     <battery>     {channel="shelly:shellyht:e01681:battery#batteryLevel"}
-Number ShellyHT_Chimenea_Temp    "Chimenea Temperature"   <temperature> {channel="shelly:shellyht:e01691:sensors#temperature"}
-Number ShellyHT_Chimenea_Humid   "Chimenea Humidity"      <humidity>    {channel="shelly:shellyht:e01691:sensors#humidity"}
-Number ShellyHT_Chimenea_Batt    "Chimenea Battery"       <battery>     {channel="shelly:shellyht:e01691:battery#batteryLevel"}
-Number ShellyF_Sotano_Temp       "Sotano Temperature"     <temperature> {channel="shelly:shellyflood:764fe0:sensors#temperature"}
-Number ShellyF_Sotano_Batt       "Sotano Battery"         <battery>     {channel="shelly:shellyflood:764fe0:battery#batteryLevel"}
-Switch ShellyF_Sotano_Flood      "Sotano Flood Alarm"     <alarm>       {channel="shelly:shellyflood:764fe0:sensors#flood"}
+Number               ShellyHT_Dormitorio_Temp  "Dormitorio Temperature" <temperature> {channel="shelly:shellyht:e01681:sensors#temperature"}
+Number               ShellyHT_Dormitorio_Humid "Dormitorio Humidity"    <humidity>    {channel="shelly:shellyht:e01681:sensors#humidity"}
+Number:Dimensionless ShellyHT_Dormitorio_Batt  "Dormitorio Battery"     <battery>     {channel="shelly:shellyht:e01681:battery#batteryLevel", unit="%"}
+Number               ShellyHT_Chimenea_Temp    "Chimenea Temperature"   <temperature> {channel="shelly:shellyht:e01691:sensors#temperature"}
+Number               ShellyHT_Chimenea_Humid   "Chimenea Humidity"      <humidity>    {channel="shelly:shellyht:e01691:sensors#humidity"}
+Number:Dimensionless ShellyHT_Chimenea_Batt    "Chimenea Battery"       <battery>     {channel="shelly:shellyht:e01691:battery#batteryLevel", unit="%"}
+Number               ShellyF_Sotano_Temp       "Sotano Temperature"     <temperature> {channel="shelly:shellyflood:764fe0:sensors#temperature"}
+Number:Dimensionless ShellyF_Sotano_Batt       "Sotano Battery"         <battery>     {channel="shelly:shellyflood:764fe0:battery#batteryLevel", unit="%"}
+Switch               ShellyF_Sotano_Flood      "Sotano Flood Alarm"     <alarm>       {channel="shelly:shellyflood:764fe0:sensors#flood"}
 
 /* Dimmer */
 Switch DimmerSwitch     "Light on/off"                       {channel="shelly:shellydimmer:XXX:relay#brightness"}
@@ -2871,6 +2871,8 @@ pre-requisites:
 ```java
 val String mailTo     = "alarm@openhab.me"
 
+val lowBatteryThreshold = 20|"%"
+
 /* ------------- Battery Monitor ----------- */
 
 rule "Battery Monitor"
@@ -2883,13 +2885,15 @@ then
     if (! gBattery.allMembers.filter([state < lowBatteryThreshold]).empty) {
         message = "Battery levels:\n"
 
-        var report = gBattery.allMembers.filter([ state instanceof DecimalType ]).sortBy([ state instanceof DecimalType ]).map[
-        name + ": " + state.format("%d%%\n") ]
+        var report = gBattery.allMembers.filter([ state instanceof QuantityType ]).sortBy([ state instanceof QuantityType ]).map[
+        name + ": " + (state as QuantityType<?>).toUnit("%").format("%.0f%%\n") ]
         message = message + report
 
         message = message + "\nBattery Level:\n"
         gBattery?.allMembers.forEach([sw|
-            message = message + sw.name + ": " + state.format("%d%%\n")
+            if (sw.state instanceof QuantityType) {
+                message = message + sw.name + ": " + (sw.state as QuantityType<?>).toUnit("%").format("%.0f%%\n")
+            }
         ])
 
         sendMail(mailTo, "Home: LOW Battery Alert!", message)
