@@ -16,6 +16,7 @@ import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_ID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.SCENE_CHANNEL_TYPE_UID;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -98,12 +99,16 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         UNKNOWN;
 
         static Movement ofReport(String value) {
-            return switch (value) {
-                case "0", "1" -> NONE;
-                case "2" -> UP;
-                case "3" -> DOWN;
-                default -> UNKNOWN;
-            };
+            try {
+                return switch (new BigDecimal(value).intValueExact()) {
+                    case 0, 1 -> NONE;
+                    case 2 -> UP;
+                    case 3 -> DOWN;
+                    default -> UNKNOWN;
+                };
+            } catch (ArithmeticException | NumberFormatException e) {
+                return UNKNOWN;
+            }
         }
     }
 
@@ -437,13 +442,15 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         }
         // a failed read can take the bridge offline, which clears the reports
         Movement reportedBefore = reportedMovements.get(channelId);
+        long requestedAt = nanoClock.getAsLong();
         try {
             return Movement
                     .ofReport(freeAtHomeBridge.getDatapoint(device.getDeviceId(), channelId, report.getDatapointId()));
         } catch (FreeAtHomeHttpCommunicationException e) {
             Movement reportedMeanwhile = reportedMovements.get(channelId);
             Movement reported = reportedMeanwhile != null ? reportedMeanwhile : reportedBefore;
-            if (reported == null) {
+            // a late STOP could start a blind that has stopped in the meantime
+            if (reported == null || nanoClock.getAsLong() - requestedAt >= MOVEMENT_REPORT_DELAY_NANOS) {
                 throw e;
             }
             return reported;

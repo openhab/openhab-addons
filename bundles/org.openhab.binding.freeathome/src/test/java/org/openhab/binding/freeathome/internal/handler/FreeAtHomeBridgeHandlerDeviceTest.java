@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -116,6 +117,18 @@ public class FreeAtHomeBridgeHandlerDeviceTest {
 
         assertThrows(FreeAtHomeHttpCommunicationException.class,
                 () -> bridgeHandler.getFreeatHomeDeviceDescription(DEVICE_ID));
+    }
+
+    @Test
+    public void unansweredReadOrWriteEndsWithATimeout() throws Exception {
+        when(request.send()).thenThrow(new TimeoutException());
+
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0000"));
+        verify(request).timeout(15, TimeUnit.SECONDS);
+        assertThrows(FreeAtHomeHttpCommunicationException.class,
+                () -> bridgeHandler.setDatapoint(DEVICE_ID, "ch0000", "idp0000", "1"));
+        verify(request, times(2)).timeout(15, TimeUnit.SECONDS);
     }
 
     @Test

@@ -14,6 +14,7 @@ package org.openhab.binding.freeathome.internal.handler;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
@@ -297,7 +298,8 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "move-up-down, 2, 0", "move-up-down, 3, 1", "adjust-up-down, 2, 0", "adjust-up-down, 3, 1" })
+    @CsvSource({ "move-up-down, 2, 0", "move-up-down, 3, 1", "move-up-down, 2.0, 0", "move-up-down, 3.0, 1",
+            "adjust-up-down, 2, 0", "adjust-up-down, 3, 1" })
     public void stopCommandKeepsTheReportedDirection(String channel, String movement, String value)
             throws FreeAtHomeHttpCommunicationException {
         initialize(SHUTTER_ACTUATOR, List.of());
@@ -319,7 +321,8 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "move-up-down, 0", "move-up-down, 1", "move-up-down, 4", "adjust-up-down, 0", "adjust-up-down, 1" })
+    @CsvSource({ "move-up-down, 0", "move-up-down, 1", "move-up-down, 4", "move-up-down, invalid",
+            "move-up-down, '0,2'", "move-up-down, 4294967298", "adjust-up-down, 0", "adjust-up-down, 1" })
     public void stopCommandIsNotSentUnlessAMovementIsReported(String channel, String movement)
             throws FreeAtHomeHttpCommunicationException {
         initialize(SHUTTER_ACTUATOR, List.of());
@@ -607,6 +610,34 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
         handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
 
         verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void stopCommandIsSentAfterAShortWaitForTheMovement() throws FreeAtHomeHttpCommunicationException {
+        sendStopWhenTheMovementReadFailsAfter(2999);
+
+        verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "idp0001", "1");
+    }
+
+    @Test
+    public void stopCommandIsNotSentAfterALongWaitForTheMovement() throws FreeAtHomeHttpCommunicationException {
+        sendStopWhenTheMovementReadFailsAfter(3000);
+
+        verifyNoStopSent();
+        verify(callback).statusUpdated(handler.getThing(), new ThingStatusInfo(ThingStatus.OFFLINE,
+                ThingStatusDetail.COMMUNICATION_ERROR, "@text/comm-error.error-in-sysap-com"));
+    }
+
+    private void sendStopWhenTheMovementReadFailsAfter(long milliseconds) throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, "3");
+        forgetInitialization();
+        when(bridgeHandler.getDatapoint(DEVICE_ID, "ch0000", "odp0001")).thenAnswer(invocation -> {
+            nanoTime += TimeUnit.MILLISECONDS.toNanos(milliseconds);
+            throw new FreeAtHomeHttpCommunicationException(0, "timeout");
+        });
+
+        handler.handleCommand(MOVE_CHANNEL, StopMoveType.STOP);
     }
 
     @Test
@@ -908,6 +939,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
                 { "00000000-0000-0000-0000-000000000000": { "values": %s } }
                 """.formatted(values));
         Request request = mock(Request.class);
+        when(request.timeout(anyLong(), any())).thenReturn(request);
         when(request.send()).thenReturn(response);
         HttpClient httpClient = mock(HttpClient.class);
         when(httpClient.newRequest(anyString())).thenReturn(request);
