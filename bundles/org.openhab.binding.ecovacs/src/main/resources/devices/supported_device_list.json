@@ -8,7 +8,8 @@
             "mopping_system",
             "main_brush",
             "clean_speed_control"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT OZMO 601",
@@ -30,7 +31,8 @@
             "mopping_system",
             "main_brush",
             "single_room_cleaning"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
 
     {
@@ -41,7 +43,8 @@
         "capabilities": [
             "main_brush",
             "clean_speed_control"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT 711",
@@ -70,7 +73,8 @@
             "custom_area_cleaning",
             "clean_speed_control",
             "mapping"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
 
     {
@@ -85,7 +89,8 @@
             "custom_area_cleaning",
             "clean_speed_control",
             "mapping"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT OZMO 905",
@@ -104,7 +109,8 @@
             "spot_area_cleaning",
             "custom_area_cleaning",
             "mapping"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
 
     {
@@ -112,8 +118,8 @@
         "deviceClass": "123",
         "protoVersion": "xml",
         "usesMqtt": false,
-        "capabilities": [
-        ]
+        "capabilities": [],
+        "deviceType": "vacuum"
     },
 
     {
@@ -124,7 +130,8 @@
         "capabilities": [
             "mopping_system",
             "clean_speed_control"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
 
     {
@@ -141,7 +148,8 @@
             "voice_reporting",
             "read_network_info",
             "mapping"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT OZMO 920",
@@ -169,7 +177,8 @@
             "read_network_info",
             "unit_care_lifespan",
             "mapping"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT N3 MAX",
@@ -218,7 +227,8 @@
             "unit_care_lifespan",
             "auto_empty_station",
             "mapping"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT N8+",
@@ -242,7 +252,8 @@
             "unit_care_lifespan",
             "true_detect_3d",
             "mapping"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT OZMO T8",
@@ -327,7 +338,8 @@
             "true_detect_3d",
             "mapping",
             "auto_empty_station"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT OZMO T8+",
@@ -383,7 +395,8 @@
             "mapping",
             "auto_empty_station",
             "uses_clean_results_log_api"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT T9+",
@@ -438,7 +451,8 @@
             "true_detect_3d",
             "mapping",
             "uses_clean_results_log_api"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT N10",
@@ -464,7 +478,8 @@
             "mapping",
             "auto_empty_station",
             "uses_clean_results_log_api"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT T10 PLUS",
@@ -500,7 +515,8 @@
             "true_detect_3d",
             "mapping",
             "uses_clean_results_log_api"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT T10 TURBO",
@@ -548,7 +564,8 @@
             "auto_empty_station",
             "air_drying",
             "uses_clean_results_log_api"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT X1 OMNI",
@@ -589,7 +606,8 @@
             "mapping",
             "auto_empty_station",
             "uses_clean_results_log_api"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
 
     {
@@ -611,7 +629,8 @@
             "air_drying",
             "true_detect_3d",
             "mapping"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT T20 OMNI",
@@ -685,7 +704,8 @@
             "clean_speed_control",
             "voice_reporting",
             "read_network_info"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT U2",
@@ -779,7 +799,8 @@
             "auto_empty_station",
             "air_drying",
             "uses_clean_results_log_api"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT X2 OMNI",
@@ -818,7 +839,8 @@
             "auto_empty_station",
             "air_drying",
             "uses_clean_results_log_api"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT T30 OMNI",
@@ -973,7 +995,8 @@
             "air_drying",
             "uses_clean_results_log_api",
             "custom_water_amount"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
 
     {
@@ -999,7 +1022,8 @@
             "air_drying",
             "uses_clean_results_log_api",
             "custom_water_amount"
-        ]
+        ],
+        "deviceType": "vacuum"
     },
     {
         "modelName": "DEEBOT X8 OMNI",
@@ -1031,6 +1055,114 @@
             "custom_water_amount",
             "uses_work_state_query",
             "map_outlines"
+        ],
+        "deviceType": "vacuum"
+    },
+
+    {
+        "modelName": "GOAT O500 Panorama",
+        "deviceClass": "300lc5",
+        "deviceType": "mower",
+        "protoVersion": "json_v2",
+        "usesMqtt": true,
+        "capabilities": [
+            "edge_mowing",
+            "zone_mowing",
+            "mowing",
+            "cutting_height",
+            "voice_reporting",
+            "safe_protect",
+            "rain_detection",
+            "moveup_warning",
+            "read_network_info"
         ]
+    },
+
+    {
+        "modelName": "GOAT G1-800",
+        "deviceClass": "guzput",
+        "deviceType": "mower",
+        "protoVersion": "json_v2",
+        "usesMqtt": true,
+        "capabilities": [
+            "edge_mowing",
+            "zone_mowing",
+            "mowing",
+            "cutting_height",
+            "voice_reporting",
+            "true_detect_3d",
+            "safe_protect",
+            "child_lock",
+            "read_network_info"
+        ]
+    },
+    {
+        "modelName": "GOAT G1",
+        "deviceClass": "77atlz",
+        "deviceClassLink": "guzput"
+    },
+    {
+        "modelName": "GOAT G1",
+        "deviceClass": "5xu9h3",
+        "deviceClassLink": "guzput"
+    },
+    {
+        "modelName": "GOAT G1",
+        "deviceClass": "itk04l",
+        "deviceClassLink": "guzput"
+    },
+    {
+        "modelName": "GOAT G1",
+        "deviceClass": "s69g6z",
+        "deviceClassLink": "guzput"
+    },
+    {
+        "modelName": "GOAT G1",
+        "deviceClass": "2ap5uq",
+        "deviceClassLink": "guzput"
+    },
+
+    {
+        "modelName": "GOAT O800 RTK",
+        "deviceClass": "2px96q",
+        "deviceType": "mower",
+        "protoVersion": "json_v2",
+        "usesMqtt": true,
+        "capabilities": [
+            "edge_mowing",
+            "zone_mowing",
+            "mowing",
+            "cutting_height",
+            "voice_reporting",
+            "true_detect_3d",
+            "safe_protect",
+            "moveup_warning",
+            "read_network_info"
+        ]
+    },
+    {
+        "modelName": "GOAT O600 RTK",
+        "deviceClass": "6n9pcz",
+        "deviceClassLink": "2px96q"
+    },
+    {
+        "modelName": "GOAT O1200 LiDAR Pro",
+        "deviceClass": "2i0fns",
+        "deviceClassLink": "2px96q"
+    },
+    {
+        "modelName": "GOAT A1600 RTK",
+        "deviceClass": "xmp9ds",
+        "deviceClassLink": "2px96q"
+    },
+    {
+        "modelName": "GOAT A3000 LiDAR Pro",
+        "deviceClass": "51rcxt",
+        "deviceClassLink": "2px96q"
+    },
+    {
+        "modelName": "GOAT A3000 LiDAR",
+        "deviceClass": "cr0e4u",
+        "deviceClassLink": "2px96q"
     }
 ]

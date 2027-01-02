@@ -372,7 +372,7 @@
 	<channel-type id="wifi-rssi" advanced="true">
 		<item-type unitHint="dBm">Number:Power</item-type>
 		<label>Wi-Fi Signal Strength</label>
-		<description>Received signal strength indicator for Wi-Fi</description>
+		<description>Received signal strength for Wi-Fi (RSSI)</description>
 		<category>QualityOfService</category>
 		<tags>
 			<point>Status</point>

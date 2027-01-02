@@ -82,6 +82,7 @@ import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalI
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalIotCommandXmlResponse;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalIotProductResponse;
 import org.openhab.binding.ecovacs.internal.api.impl.dto.response.portal.PortalLoginResponse;
+import org.openhab.binding.ecovacs.internal.api.model.DeviceType;
 import org.openhab.binding.ecovacs.internal.api.util.HashUtil;
 import org.openhab.core.OpenHAB;
 import org.slf4j.Logger;
@@ -236,7 +237,7 @@ public final class EcovacsApiImpl implements EcovacsApi {
 
         mqttConnection.connectIfNeeded(configuration, creds);
         mqttConnection.subscribeDevice(device, receiver);
-        return new MqttSubscriptionHandle(mqttConnection, device);
+        return new MqttSubscriptionHandle(mqttConnection, device, receiver);
     }
 
     private Map<String, String> getBaseLoginRequestParameters() {
@@ -487,6 +488,9 @@ public final class EcovacsApiImpl implements EcovacsApi {
             throw new EcovacsApiException(msg, commandResponse.failedDueToAuthProblem());
         }
         try {
+            if (desc.deviceType == DeviceType.MOWER && commandResponse instanceof PortalIotCommandJsonResponse json) {
+                json.validateDeviceResult();
+            }
             return command.convertResponse(commandResponse, desc.protoVersion, gson);
         } catch (Exception e) {
             logger.debug("Converting response for command {} failed", command, e);
@@ -671,13 +675,16 @@ public final class EcovacsApiImpl implements EcovacsApi {
         private final MqttConnection mqttConnection;
         private final Device device;
 
-        private MqttSubscriptionHandle(MqttConnection mqttConnection, Device device) {
+        private final MqttEventReceiver receiver;
+
+        private MqttSubscriptionHandle(MqttConnection mqttConnection, Device device, MqttEventReceiver receiver) {
             this.mqttConnection = mqttConnection;
             this.device = device;
+            this.receiver = receiver;
         }
 
         public void unsubscribe() throws EcovacsApiException, InterruptedException {
-            mqttConnection.unsubscribe(device);
+            mqttConnection.unsubscribe(device, receiver);
         }
     }
 }

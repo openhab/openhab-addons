@@ -1,12 +1,15 @@
 # Ecovacs Binding
 
-This binding provides integration for vacuum cleaning / mopping robots made by Ecovacs (<https://www.ecovacs.com/>).
+This binding provides integration for vacuum cleaning / mopping robots and robotic lawn mowers made by Ecovacs (<https://www.ecovacs.com/>).
 It discovers devices and communicates to them by using Ecovacs' cloud services.
 
 ## Supported Things
 
 - Ecovacs cloud API (`ecovacsapi`)
 - Vacuum cleaner (`vacuum`)
+- Robotic lawn mower (`mower`)
+
+### Vacuum Cleaners
 
 At this point, the following devices are fully supported and verified to be working:
 
@@ -38,6 +41,19 @@ The following devices will likely work because they are using similar protocols 
 - Deebot X1 series
 - Deebot X2 series
 
+### Robotic Lawn Mowers (GOAT Series)
+
+The following GOAT mowers are supported.
+The ones marked with a (*) have been already tested:
+
+- GOAT O500 Panorama (*)
+- GOAT G1 / G1-800
+- GOAT O600 RTK
+- GOAT O800 RTK
+- GOAT O1200 LiDAR Pro
+- GOAT A1600 RTK
+- GOAT A3000 LiDAR / LiDAR Pro
+
 ## Discovery
 
 At first, you need to manually create the bridge thing for the cloud API.
@@ -68,6 +84,13 @@ For the vacuum things, there is no required configuration (when using discovery)
 | serialNumber | Required: The device's serial number as printed on the barcode below the dust bin. Filled automatically when using discovery. |
 | refresh      | Refresh interval for polled data (see below), in minutes. By default set to 5 minutes.                                        |
 
+For the mower things, the same configuration parameters apply:
+
+| Config       | Description                                                                                                                   |
+|--------------|-------------------------------------------------------------------------------------------------------------------------------|
+| serialNumber | Required: The device's serial number. Filled automatically when using discovery.                                              |
+| refresh      | Refresh interval for polled data (see below), in minutes. By default set to 5 minutes.                                        |
+
 ## Channels
 
 The list below lists all channels supported by the binding.
@@ -86,19 +109,19 @@ In case a particular channel is not supported by a given device (see remarks), i
 | status#current-map-rooms                | String               | Rooms of the current map as JSON                          | Yes       | Polling    | [18]     |
 | status#water-system-present             | Switch               | Whether the device is currently ready for mopping         | Yes       | Event      | [6]      |
 | status#wifi-rssi                        | Number:Power         | The current Wi-Fi signal strength of the device           | Yes       | Polling    | [7]      |
-| consumables#main-brush-lifetime         | Number:Dimensionless | The remaining life time of the main brush in percent      | Yes       | Polling    | [8]      |
-| consumables#side-brush-lifetime         | Number:Dimensionless | The remaining life time of the side brush in percent      | Yes       | Polling    |          |
-| consumables#dust-filter-lifetime        | Number:Dimensionless | The remaining life time of the dust bin filter in percent | Yes       | Polling    |          |
+| consumables#main-brush-lifetime         | Number:Dimensionless | The remaining lifetime of the main brush in percent       | Yes       | Polling    | [8]      |
+| consumables#side-brush-lifetime         | Number:Dimensionless | The remaining lifetime of the side brush in percent       | Yes       | Polling    |          |
+| consumables#dust-filter-lifetime        | Number:Dimensionless | The remaining lifetime of the dust bin filter in percent  | Yes       | Polling    |          |
 | consumables#other-component-lifetime    | Number:Dimensionless | The remaining time until device maintenance in percent    | Yes       | Polling    | [9]      |
-| consumables#round-mop-lifetime          | Number:Dimensionless | The remaining life time of the mops in percent            | Yes       | Polling    | [10]     |
+| consumables#round-mop-lifetime          | Number:Dimensionless | The remaining lifetime of the mops in percent             | Yes       | Polling    | [10]     |
 | last-clean#last-clean-start             | DateTime             | The start time of the last completed cleaning run         | Yes       | Polling    |          |
 | last-clean#last-clean-duration          | Number:Time          | The duration of the last completed cleaning run           | Yes       | Polling    |          |
 | last-clean#last-clean-area              | Number:Area          | The area cleaned in the last completed cleaning run       | Yes       | Polling    |          |
 | last-clean#last-clean-mode              | String               | The mode used for the last completed cleaning run         | Yes       | Polling    | [3]      |
 | last-clean#last-clean-map               | Image                | The map image of the last completed cleaning run          | Yes       | Polling    |          |
-| total-stats#total-cleaning-time         | Number:Time          | The total time spent cleaning during the device life time | Yes       | Polling    |          |
-| total-stats#total-cleaned-area          | Number:Area          | The total area cleaned during the device life time        | Yes       | Polling    |          |
-| total-stats#total-clean-runs            | Number               | The total number of clean runs in the device life time    | Yes       | Polling    |          |
+| total-stats#total-cleaning-time         | Number:Time          | The total time spent cleaning during the device lifetime  | Yes       | Polling    |          |
+| total-stats#total-cleaned-area          | Number:Area          | The total area cleaned during the device lifetime         | Yes       | Polling    |          |
+| total-stats#total-clean-runs            | Number               | The total number of clean runs in the device lifetime     | Yes       | Polling    |          |
 | settings#auto-empty                     | Switch               | Whether dust bin auto empty to station is enabled         | No        | Polling    | [11]     |
 | settings#cleaning-passes                | Number               | Number of cleaning passes to be used (1 or 2)             | No        | Polling    | [9]      |
 | settings#continuous-cleaning            | Switch               | Whether unfinished cleaning resumes after charging        | No        | Polling    |          |
@@ -128,6 +151,86 @@ Remarks:
 - [16] Only present on Deebot X8 or newer. The value is given in the scale of the device, which may end below 100; e.g. the Deebot X12S uses values up to 50, like its app.
 - [17] Only present on devices which report their map as outlines (e.g. Deebot X12S). Rooms are updated by polling, position and path of the robot as reported by the device.
 - [18] Only present on devices which report their map as outlines. Contains a JSON array with the ID, name, center and outline of each room. The ID is the letter to be used with the `spotArea` command, center and outline are given as `[x, y]` in percent of the width and height of the `current-map` image, e.g. `[{"id":"A","name":"Kitchen","center":[40.2,55.0],"outline":[[30.0,40.1],[50.5,40.1],[50.5,70.0],[30.0,70.0]]}]`.
+
+## Mower Channels
+
+The following channels are available for GOAT mower devices.
+The binding removes optional channels when the mower's device profile does not list the corresponding capability.
+
+| Channel                       | Type                 | Description                                              | Read Only | Updated By | Remarks |
+|-------------------------------|----------------------|----------------------------------------------------------|-----------|------------|---------|
+| actions#command               | String               | Command to execute                                       | No        | Event      | [M1]    |
+| status#state                  | String               | Current operational state                                | Yes       | Event      | [M2]    |
+| status#panel-locked           | Switch               | Whether the mower is locked and ignores commands         | Yes       | Event      | [M4]    |
+| status#rain-delay             | Switch               | Whether the mower waits after rain before mowing again   | Yes       | Event      | [M5]    |
+| status#battery                | Number               | Battery level (percentage)                               | Yes       | Event      |         |
+| status#current-mowing-time    | Number:Time          | Time spent in current mowing session                     | Yes       | Event      |         |
+| status#current-mowed-area     | Number:Area          | Area mowed in current session                            | Yes       | Event      |         |
+| status#wifi-rssi              | Number:Power         | The current Wi-Fi signal strength of the device          | Yes       | Polling    |         |
+| status#error-code             | Number               | The numerical value of the last error (0 = none)         | Yes       | Event      |         |
+| status#error-description      | String               | Text describing the last error                           | Yes       | Event      |         |
+| consumables#blade-lifetime    | Number:Dimensionless | The remaining lifetime of the cutting blades in percent  | Yes       | Polling    |         |
+| last-mow#last-mow-start       | DateTime             | Start time of the last completed mowing run              | Yes       | Event      |         |
+| last-mow#last-mow-duration    | Number:Time          | Duration of the last completed mowing run                | Yes       | Event      |         |
+| last-mow#last-mow-area        | Number:Area          | Area mowed in the last completed mowing run              | Yes       | Event      |         |
+| total-stats#total-mowing-time | Number:Time          | Total mowing time in device lifetime                     | Yes       | Polling    |         |
+| total-stats#total-mowed-area  | Number:Area          | Total area mowed in device lifetime                      | Yes       | Polling    |         |
+| total-stats#total-mow-runs    | Number               | Total number of mowing runs in device lifetime           | Yes       | Polling    |         |
+| settings#cutting-height       | Number:Length        | Cutting height (30-75mm in 5mm steps)                    | [M3]      | Polling    | [M3]    |
+| settings#voice-volume         | Dimmer               | Voice volume level in percent                            | No        | Polling    |         |
+| settings#true-detect-3d       | Switch               | Whether TrueDetect 3D obstacle avoidance is enabled      | No        | Polling    |         |
+| settings#safe-protect         | Switch               | Stop mower on obstacle or unsafe condition               | No        | Polling    |         |
+| settings#child-lock           | Switch               | Lock mower to prevent unintended operation               | No        | Polling    |         |
+| settings#moveup-warning       | Switch               | Alarm when mower is lifted off the ground                | No        | Polling    |         |
+
+Support for `settings#child-lock` varies by mower model and firmware.
+The binding exposes this channel only for the GOAT G1 family.
+
+Remarks:
+
+- [M1] See [Mower Command Channel Actions](#mower-command-channel-actions)
+- [M2] Possible states: `mowing`, `paused`, `returning`, `charging`, `idle`, `error`, `edgeCutting`
+- [M3] Only present if device supports cutting height reporting. Currently read-only.
+- [M4] See [Mower Protection State](#mower-protection-state).
+  While the channel is `ON`, the mower ignores commands from openHAB without reporting an error.
+- [M5] See [Mower Protection State](#mower-protection-state).
+  Currently only available for the GOAT O500 Panorama.
+
+### Mower Protection State
+
+The mower reports its protection state as a set of flags.
+The binding reads them when it connects to the mower and then follows the mower's protection-state events.
+The following flags were observed on a GOAT O500 Panorama with firmware 1.11.23:
+
+| Flag            | Meaning                                                                                                       | Channel               |
+|-----------------|---------------------------------------------------------------------------------------------------------------|-----------------------|
+| `isPinCode`     | The mower waits for its PIN, for example after it was switched on or reset, or when it is off the map         | `status#panel-locked` |
+| `isLocked`      | The STOP button was pressed. The lock is released by pressing start and then OK on the mower                  | `status#panel-locked` |
+| `isRainProtect` | The rain sensor detects rain. The mower stops mowing and returns to the charging station                      | —                     |
+| `isRainDelay`   | The rain sensor is dry again and the mower waits for the delay configured in the app (3 hours by default)     | `status#rain-delay`   |
+| `isEStop`       | Set when the STOP button is pressed. It stays set after the lock is released, so its exact meaning is unclear | —                     |
+| `isAnimProtect` | Animal protection pauses mowing at night                                                                      | —                     |
+
+`status#panel-locked` is `ON` while either `isPinCode` or `isLocked` is set.
+It reports `OFF` once the mower has reported both flags clear.
+The binding remembers each flag across partial reports.
+The rain sensor needs some time to report that it is dry; in one test it took about 50 minutes after the sensor was wiped.
+
+## Mower Command Channel Actions
+
+The following actions are supported by the mower `command` channel:
+
+| Name         | Action                                      | Remarks                                                                                       |
+|--------------|---------------------------------------------|-----------------------------------------------------------------------------------------------|
+| `mow`        | Start mowing in automatic mode.             | If currently paused, sends resume instead of start.                                           |
+| `edgeCut`    | Start edge cutting.                         | Only if device supports edge mowing.                                                          |
+| `zone:<ids>` | Start mowing specific zones.                | Only if device supports zone mowing. Format: `zone:<zone IDs>` (as shown in Ecovacs' app).    |
+| `pause`      | Pause mowing if currently active.           | If the mower is idle, the command is ignored.                                                 |
+| `resume`     | Resume mowing if currently paused.          | If the mower is not paused, the command is ignored.                                           |
+| `stop`       | Stop mowing immediately.                    |                                                                                               |
+| `dock`       | Send mower back to the charging station.    |                                                                                               |
+
+On a G1 using the V2 protocol, `edgeCut` requires a built, active map in the mower's saved map list.
 
 ## Command Channel Actions
 
@@ -195,6 +298,41 @@ Bridge ecovacs:ecovacsapi:ecovacsapi [ email="your.email@provider.com", password
 {
     Thing vacuum myDeebot "Deebot Vacuum" [ serialNumber="serial as printed on label below dust bin" ]
 }
+```
+
+For mowers:
+
+```java
+Bridge ecovacs:ecovacsapi:ecovacsapi [ email="your.email@provider.com", password="yourpassword", continent="eu" ]
+{
+    Thing mower myGoat "GOAT O500 Panorama" [ serialNumber="your mower serial number" ]
+}
+```
+
+### Mower Items Example
+
+```java
+String       GoatState              "Mower State [%s]"                    { channel="ecovacs:mower:myapi:myGoat:status#state" }
+Number       GoatBattery            "Mower Battery [%d %%]"               { channel="ecovacs:mower:myapi:myGoat:status#battery" }
+Number:Time  GoatMowingTime         "Current Mowing Time [%d %unit%]"     { channel="ecovacs:mower:myapi:myGoat:status#current-mowing-time" }
+Number:Area  GoatMowedArea          "Current Mowed Area [%d %unit%]"      { channel="ecovacs:mower:myapi:myGoat:status#current-mowed-area" }
+Number:Length GoatCuttingHeight     "Cutting Height [%d %unit%]"          { channel="ecovacs:mower:myapi:myGoat:settings#cutting-height" }
+Dimmer       GoatVolume             "Voice Volume [%d %%]"                { channel="ecovacs:mower:myapi:myGoat:settings#voice-volume" }
+Switch       GoatSafeProtect        "SafeProtect"                         { channel="ecovacs:mower:myapi:myGoat:settings#safe-protect" }
+Switch       GoatChildLock          "Child Lock"                          { channel="ecovacs:mower:myapi:myGoat:settings#child-lock" }
+Number:Dimensionless GoatBladeLife  "Blade Lifetime [%d %%]"              { channel="ecovacs:mower:myapi:myGoat:consumables#blade-lifetime" }
+Number:Time  GoatTotalTime          "Total Mowing Time [%d %unit%]"       { channel="ecovacs:mower:myapi:myGoat:total-stats#total-mowing-time" }
+Number:Area  GoatTotalArea          "Total Mowed Area [%d %unit%]"        { channel="ecovacs:mower:myapi:myGoat:total-stats#total-mowed-area" }
+Number       GoatTotalRuns          "Total Mow Runs [%d]"                 { channel="ecovacs:mower:myapi:myGoat:total-stats#total-mow-runs" }
+Number       GoatErrorCode          "Error Code [%d]"                     { channel="ecovacs:mower:myapi:myGoat:status#error-code" }
+String       GoatErrorDesc          "Error [%s]"                          { channel="ecovacs:mower:myapi:myGoat:status#error-description" }
+Number:Power GoatWifiRssi           "WiFi RSSI [%d %unit%]"               { channel="ecovacs:mower:myapi:myGoat:status#wifi-rssi" }
+DateTime     GoatLastMowStart       "Last Mow Start [%1$tF %1$tR]"       { channel="ecovacs:mower:myapi:myGoat:last-mow#last-mow-start" }
+Number:Time  GoatLastMowDuration    "Last Mow Duration [%d %unit%]"       { channel="ecovacs:mower:myapi:myGoat:last-mow#last-mow-duration" }
+Number:Area  GoatLastMowArea        "Last Mowed Area [%d %unit%]"         { channel="ecovacs:mower:myapi:myGoat:last-mow#last-mow-area" }
+Switch       GoatTrueDetect         "TrueDetect 3D"                       { channel="ecovacs:mower:myapi:myGoat:settings#true-detect-3d" }
+Switch       GoatMoveUpWarning      "Move-Up Warning"                     { channel="ecovacs:mower:myapi:myGoat:settings#moveup-warning" }
+String       GoatCommand            "Mower Command"                       { channel="ecovacs:mower:myapi:myGoat:actions#command" }
 ```
 
 ## Adding support for unsupported models

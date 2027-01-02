@@ -5,7 +5,7 @@
 
 	<type>binding</type>
 	<name>Ecovacs Binding</name>
-	<description>This is the binding for Ecovacs Deebot vacuum cleaners.</description>
+	<description>This is the binding for Ecovacs Deebot vacuum cleaners and GOAT robotic lawn mowers.</description>
 	<connection>cloud</connection>
 
 </addon:addon>
