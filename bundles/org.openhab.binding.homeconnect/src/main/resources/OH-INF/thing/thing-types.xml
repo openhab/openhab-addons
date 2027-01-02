@@ -256,6 +256,7 @@
 			<channel id="local_control_active_state" typeId="local_control_active_state"/>
 			<channel id="active_program_state" typeId="active_program_state"/>
 			<channel id="selected_program_state" typeId="selected_program_state"/>
+			<channel id="base_program_state" typeId="base_program_state"/>
 			<channel id="basic_actions_state" typeId="basic_actions_state"/>
 			<channel id="program_progress_state" typeId="program_progress_state"/>
 			<channel id="coffeemaker_drip_tray_full_state" typeId="coffeemaker_drip_tray_full_state"/>
@@ -483,6 +484,17 @@
 			<property>Mode</property>
 		</tags>
 		<autoUpdatePolicy>veto</autoUpdatePolicy>
+	</channel-type>
+	<channel-type id="base_program_state">
+		<item-type>String</item-type>
+		<label>Base Program</label>
+		<description>This status describes the program which the active program is based on. A program started from a
+			favourite reports only the favourite as its active program, while this channel reports the program actually running.</description>
+		<tags>
+			<point>Status</point>
+			<property>Mode</property>
+		</tags>
+		<state readOnly="true"/>
 	</channel-type>
 	<channel-type id="remaining_program_time_state">
 		<item-type>Number:Time</item-type>
