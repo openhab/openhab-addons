@@ -72,13 +72,17 @@ public class OpenSprinklerHttpBridgeHandler extends BaseBridgeHandler {
         if (localApi != null) {
             try {
                 localApi.refresh();
-                updateStatus(ThingStatus.ONLINE);
-                this.getThing().getThings().forEach(thing -> {
-                    OpenSprinklerBaseHandler handler = (OpenSprinklerBaseHandler) thing.getHandler();
-                    if (handler != null) {
-                        handler.updateChannels();
-                    }
-                });
+                if (localApi.waterLevel() < 0) {
+                    updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Check the configured password is correct");
+                } else {
+                    updateStatus(ThingStatus.ONLINE);
+                    this.getThing().getThings().forEach(thing -> {
+                        OpenSprinklerBaseHandler handler = (OpenSprinklerBaseHandler) thing.getHandler();
+                        if (handler != null) {
+                            handler.updateChannels();
+                        }
+                    });
+                }
             } catch (CommunicationApiException e) {
                 updateStatus(ThingStatusDetail.OFFLINE.COMMUNICATION_ERROR,
                         "Could not sync status with the OpenSprinkler. " + e.getMessage());
