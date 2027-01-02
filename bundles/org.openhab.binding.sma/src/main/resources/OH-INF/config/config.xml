@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<config-description:config-descriptions
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:config-description="https://openhab.org/schemas/config-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/config-description/v1.0.0 https://openhab.org/schemas/config-description-1.0.0.xsd">
+
+	<config-description uri="thing-type:sma:inverter">
+		<parameter name="refresh" type="integer" min="10" unit="s">
+			<label>Refresh Interval</label>
+			<description>Poll interval for power, current, voltage and status values. SMA recommends at least 10 s.</description>
+			<default>15</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="slowRefresh" type="integer" min="10" unit="s">
+			<label>Slow Refresh Interval</label>
+			<description>Poll interval for counters, temperatures and diagnostic values.</description>
+			<default>60</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="maxTries" type="integer" min="1">
+			<label>Maximum Tries When Reading</label>
+			<description>Maximum number of tries per Modbus read request.</description>
+			<default>3</default>
+			<advanced>true</advanced>
+		</parameter>
+		<parameter name="mppTrackers" type="integer" min="0" max="6">
+			<label>Number of DC Inputs</label>
+			<description>Number of MPP trackers (DC input groups). 0 detects them automatically.</description>
+			<default>0</default>
+			<advanced>true</advanced>
+		</parameter>
+	</config-description>
+</config-description:config-descriptions>
