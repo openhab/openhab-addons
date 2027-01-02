@@ -227,7 +227,7 @@ public class StiebelEltronBindingConstants {
     public static final String CHANNEL_HP_CP12_HEATING_RUNTIME_FORMAT = "hp%d-cp12-heating-runtime";
     public static final String CHANNEL_HP_CP1_HOTWATER_RUNTIME_FORMAT = "hp%d-cp1-hotwater-runtime";
     public static final String CHANNEL_HP_CP2_HOTWATER_RUNTIME_FORMAT = "hp%d-cp2-hotwater-runtime";
-    public static final String CHANNEL_HP_CP12_HOTWATER_RUNTIME_FORMAT = "hp%d-cp-12-hotwater-runtime";
+    public static final String CHANNEL_HP_CP12_HOTWATER_RUNTIME_FORMAT = "hp%d-cp12-hotwater-runtime";
     public static final String CHANNEL_HP_COOLING_RUNTIME_FORMAT = "hp%d-cooling-runtime";
     public static final String CHANNEL_HP_NHZ1_RUNTIME_FORMAT = "hp%d-nhz1-runtime";
     public static final String CHANNEL_HP_NHZ2_RUNTIME_FORMAT = "hp%d-nhz2-runtime";
