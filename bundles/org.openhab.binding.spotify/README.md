@@ -202,6 +202,50 @@ play(String context_uri, String device_id)
 play(String context_uri, String device_id, int offset, int position_ms)
 ```
 
+The `search` action searches the Spotify catalog for tracks, albums, artists and/or playlists.
+It returns a list of results, each a map with the keys `type`, `name`, `uri` and `artists` (comma separated, empty for artists and playlists).
+The `uri` of a result can be passed to the `play` action or sent to the `trackPlay` channel.
+
+```java
+search(String query)
+search(String query, String types, int limit)
+search(String query, String types, int limit, String market)
+```
+
+| Parameter | Description                                                                                                  |
+|-----------|--------------------------------------------------------------------------------------------------------------|
+| `query`   | The search query, e.g. an album or artist name.                                                              |
+| `types`   | Comma separated list of types to search for: `track`, `album`, `artist`, `playlist`. Results are returned in this order. Default: all types. |
+| `limit`   | Maximum number of results per type (1-50). Default: 5.                                                       |
+| `market`  | Country whose catalog is searched, as ISO 3166-1 alpha-2 code, e.g. `DE`. Only content that is playable in that country is returned. If not set, the region of the openHAB regional settings is used. If no region is configured there either, the parameter is omitted and Spotify's default applies, which may give less relevant results. |
+
+Example (JavaScript):
+
+```javascript
+const spotify = actions.thingActions('spotify', 'spotify:player:user1');
+const results = spotify.search('Abbey Road', 'album', 1);
+if (results.size() > 0) {
+  items.getItem('spotifyTrackPlay').sendCommand(results.get(0).get('uri'));
+}
+```
+
+The device Thing supports the `searchAndPlay` action, which searches the Spotify catalog and plays the best match on that device.
+The first result of the first type (in the given order) with a result is played.
+It returns the played result (same keys as `search`) or an empty map if nothing was found.
+
+```java
+searchAndPlay(String query)
+searchAndPlay(String query, String types)
+searchAndPlay(String query, String types, String market)
+```
+
+Example (JavaScript):
+
+```javascript
+const device = actions.thingActions('spotify', 'spotify:device:user1:device1');
+const played = device.searchAndPlay('Abbey Road', 'album');
+```
+
 ## Full Example
 
 In this example there is a bridge configured with Thing ID **user1**, illustrating that the bridge is authorized to play in the context of the Spotify user account **user1**.

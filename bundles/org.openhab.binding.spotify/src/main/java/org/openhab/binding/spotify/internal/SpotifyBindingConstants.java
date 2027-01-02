@@ -36,6 +36,7 @@ public class SpotifyBindingConstants {
             "playlist-read-private", "playlist-read-collaborative").collect(Collectors.joining(" "));
     public static final String SPOTIFY_API_URL = "https://api.spotify.com/v1/me";
     public static final String SPOTIFY_API_PLAYER_URL = SPOTIFY_API_URL + "/player";
+    public static final String SPOTIFY_API_SEARCH_URL = "https://api.spotify.com/v1/search";
 
     // Authorization related Servlet and resources aliases.
     public static final String SPOTIFY_ALIAS = "/connectspotify";
