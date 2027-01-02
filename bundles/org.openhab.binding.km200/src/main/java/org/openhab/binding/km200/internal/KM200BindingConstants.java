@@ -42,6 +42,7 @@ public class KM200BindingConstants {
     public static final ThingTypeUID THING_TYPE_NOTIFICATION = new ThingTypeUID(BINDING_ID, "notification");
     public static final ThingTypeUID THING_TYPE_SWITCH_PROGRAM = new ThingTypeUID(BINDING_ID, "switchProgram");
     public static final ThingTypeUID THING_TYPE_SYSTEMSTATES = new ThingTypeUID(BINDING_ID, "systemStates");
+    public static final ThingTypeUID THING_TYPE_VENTILATION = new ThingTypeUID(BINDING_ID, "ventilation");
 
     public static final String CONFIG_ROOT_SERVICE = "rootService";
 

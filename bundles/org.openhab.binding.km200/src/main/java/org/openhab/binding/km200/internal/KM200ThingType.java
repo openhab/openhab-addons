@@ -107,7 +107,9 @@ public enum KM200ThingType {
 
     SWITCHPROGRAM("", KM200BindingConstants.THING_TYPE_SWITCH_PROGRAM),
 
-    SYSTEMSTATES("/systemStates", KM200BindingConstants.THING_TYPE_SYSTEMSTATES);
+    SYSTEMSTATES("/systemStates", KM200BindingConstants.THING_TYPE_SYSTEMSTATES),
+
+    VENTILATION("/ventilation", KM200BindingConstants.THING_TYPE_VENTILATION);
 
     public final String rootPath;
 
