@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<thing:thing-descriptions bindingId="modbus"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xmlns:thing="https://openhab.org/schemas/thing-description/v1.0.0"
+	xsi:schemaLocation="https://openhab.org/schemas/thing-description/v1.0.0 https://openhab.org/schemas/thing-description-1.0.0.xsd">
+
+	<thing-type id="generic" extensible="number,switch,contact,dimmer,rollershutter,string">
+		<supported-bridge-type-refs>
+			<bridge-type-ref id="tcp"/>
+			<bridge-type-ref id="serial"/>
+		</supported-bridge-type-refs>
+
+		<label>Modbus Generic Device</label>
+		<description>Any Modbus device. Each channel describes one value; read requests are planned automatically.</description>
+
+		<config-description-ref uri="thing-type:modbus:generic"/>
+	</thing-type>
+
+	<channel-type id="number">
+		<item-type>Number</item-type>
+		<label>Number Value</label>
+		<config-description-ref uri="channel-type:modbus:generic-register"/>
+	</channel-type>
+
+	<channel-type id="switch">
+		<item-type>Switch</item-type>
+		<label>Switch Value</label>
+		<config-description-ref uri="channel-type:modbus:generic-register"/>
+	</channel-type>
+
+	<channel-type id="contact">
+		<item-type>Contact</item-type>
+		<label>Contact Value</label>
+		<config-description-ref uri="channel-type:modbus:generic-register"/>
+	</channel-type>
+
+	<channel-type id="dimmer">
+		<item-type>Dimmer</item-type>
+		<label>Dimmer Value</label>
+		<config-description-ref uri="channel-type:modbus:generic-register"/>
+	</channel-type>
+
+	<channel-type id="rollershutter">
+		<item-type>Rollershutter</item-type>
+		<label>Rollershutter Value</label>
+		<config-description-ref uri="channel-type:modbus:generic-register"/>
+	</channel-type>
+
+	<channel-type id="string">
+		<item-type>String</item-type>
+		<label>Text Value</label>
+		<config-description-ref uri="channel-type:modbus:generic-register"/>
+	</channel-type>
+</thing:thing-descriptions>
