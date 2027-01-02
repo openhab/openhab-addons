@@ -24,6 +24,7 @@ Here is an overview of some OpenAI API-compatible services:
 
 | Service                                                         | Country     | Type  | API Key                                          |
 |-----------------------------------------------------------------|-------------|-------|--------------------------------------------------|
+| [AI API](https://aiapi.network/)                                | US          | Cloud | <https://aiapi.network/keys>                     |
 | [Anthropic](https://www.anthropic.com/)                         | US          | Cloud | <https://platform.claude.com/settings/keys>      |
 | [DeepSeek](https://www.deepseek.com/en/)                        | China       | Cloud | <https://platform.deepseek.com/api_keys>         |
 | [Infomaniak](https://www.infomaniak.com/en/hosting/ai-services) | Switzerland | Cloud | <https://shop.infomaniak.com/order2/ai-tools>    |
