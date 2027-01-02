@@ -12,16 +12,24 @@
  */
 package org.openhab.binding.huesync.internal.api.dto.execution;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
 /**
  * 
  * @author Patrik Gfeller - Initial Contribution
+ * @author Rouven Weiler - Added video intensity and background lighting support
  * 
  */
 @NonNullByDefault
 public class HueSyncExecutionVideo {
+    public static final List<String> KNOWN_INTENSITIES = Collections
+            .unmodifiableList(Arrays.asList("subtle", "moderate", "high", "intense"));
+
     public @Nullable String intensity;
 
     public boolean backgroundLighting;
