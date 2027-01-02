@@ -195,7 +195,8 @@ public class DenonMarantzTelnetConnector extends DenonMarantzConnector implement
             String value;
 
             int spaceIndex = line.indexOf(' ');
-            if (spaceIndex > 0) {
+            if (spaceIndex > 0
+                    && (line.startsWith("CV") || line.startsWith("MNZST ") || line.startsWith("SPPR "))) {
                 command = line.substring(0, spaceIndex);
                 value = line.substring(spaceIndex + 1).trim();
             } else {
