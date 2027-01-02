@@ -471,8 +471,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         State state;
         try {
             state = converter.convertToState(value);
-        } catch (IllegalArgumentException | ClassCastException e) {
-            // DecimalType casts the infinity sign
+        } catch (IllegalArgumentException | ArithmeticException e) {
             state = UnDefType.UNDEF;
         }
 

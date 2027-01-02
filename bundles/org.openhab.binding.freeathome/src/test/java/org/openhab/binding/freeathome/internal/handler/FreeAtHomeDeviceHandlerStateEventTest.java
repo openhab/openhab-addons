@@ -26,6 +26,7 @@ import static org.mockito.Mockito.when;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.BRIDGE_TYPE_UID;
 import static org.openhab.binding.freeathome.internal.FreeAtHomeBindingConstants.DEVICE_TYPE_UID;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -354,7 +355,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "invalid", "NaN", "\u221e", "" })
+    @ValueSource(strings = { "invalid", "NaN", "\u221e", "", "0,68", " 68" })
     public void unreadableNumberEventMakesItsChannelsUndefined(String value)
             throws FreeAtHomeHttpCommunicationException {
         initialize(ROOM_TEMPERATURE_CONTROLLER, List.of());
@@ -366,7 +367,18 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @CsvSource({ "1, ON", "1.0, ON", "0, OFF" })
+    @ValueSource(strings = { "21.5", "-5.5", "4294967300" })
+    public void numberThatIsNoBitMaskHasNoEcoMode(String value) throws FreeAtHomeHttpCommunicationException {
+        initialize(ROOM_TEMPERATURE_CONTROLLER, List.of());
+
+        handler.onDeviceStateChanged(STATUS_INDICATION_EVENT, value);
+
+        verify(callback).stateUpdated(STATUS_INDICATION_CHANNEL, new DecimalType(new BigDecimal(value)));
+        verify(callback).stateUpdated(ECO_MODE_CHANNEL, UnDefType.UNDEF);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "1, ON", "1.0, ON", "0, OFF", "0.0, OFF" })
     public void switchEventIsOnOrOff(String value, OnOffType expectedState)
             throws FreeAtHomeHttpCommunicationException {
         initialize(SWITCH_ACTUATOR, List.of());
@@ -386,7 +398,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "invalid", "", "true", "2", "1.5", "-1" })
+    @ValueSource(strings = { "invalid", "", "true", "2", "1.5", "-1", "0,1", " 1", "0x1p0", "4294967297" })
     public void unknownSwitchEventIsUndefined(String value) throws FreeAtHomeHttpCommunicationException {
         initialize(SWITCH_ACTUATOR, List.of());
 
@@ -435,7 +447,7 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "invalid", "", "2.5", "4", "-1" })
+    @ValueSource(strings = { "invalid", "", "2.5", "4", "-1", "0,2", " 2", "4294967298" })
     public void unknownMovementEventIsUndefined(String value) throws FreeAtHomeHttpCommunicationException {
         initialize(SHUTTER_ACTUATOR, List.of());
 
@@ -446,7 +458,18 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "0", "1" })
+    @CsvSource({ "2, UP", "2.0, UP", "3, DOWN", "3.0, DOWN" })
+    public void movingBlindIsUpOrDown(String value, UpDownType expectedState)
+            throws FreeAtHomeHttpCommunicationException {
+        initialize(SHUTTER_ACTUATOR, List.of());
+
+        handler.onDeviceStateChanged(MOVEMENT_EVENT, value);
+
+        verify(callback).stateUpdated(MOVE_CHANNEL, expectedState);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "1", "0.0" })
     public void restingBlindIsStop(String value) throws FreeAtHomeHttpCommunicationException {
         initialize(SHUTTER_ACTUATOR, List.of());
 
@@ -471,9 +494,11 @@ public class FreeAtHomeDeviceHandlerStateEventTest {
     @Test
     public void unreadableCommandOfVirtualSwitchIsNotConfirmed() throws FreeAtHomeHttpCommunicationException {
         initialize("vdev:test", SWITCH_ACTUATOR, List.of());
+        forgetInitialization();
 
         handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/idp0000", "invalid");
-        verify(bridgeHandler, never()).setDatapoint(DEVICE_ID, "ch0000", "odp0000", "invalid");
+        handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/idp0000", "0,1");
+        verifyNoInteractions(bridgeHandler);
 
         handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/idp0000", "1");
         verify(bridgeHandler).setDatapoint(DEVICE_ID, "ch0000", "odp0000", "1");

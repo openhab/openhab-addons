@@ -12,8 +12,9 @@
  */
 package org.openhab.binding.freeathome.internal.valuestateconverter;
 
+import java.math.BigDecimal;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
-import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.StopMoveType;
 import org.openhab.core.library.types.StringType;
 import org.openhab.core.library.types.UpDownType;
@@ -32,10 +33,10 @@ public class ShuttercontrolValueStateConverter implements ValueStateConverter {
 
     @Override
     public State convertToState(String value) {
-        return switch (new DecimalType(value).toString()) {
-            case "0", "1" -> new StringType("STOP");
-            case "2" -> UpDownType.UP;
-            case "3" -> UpDownType.DOWN;
+        return switch (new BigDecimal(value).intValueExact()) {
+            case 0, 1 -> new StringType("STOP");
+            case 2 -> UpDownType.UP;
+            case 3 -> UpDownType.DOWN;
             default -> UnDefType.UNDEF;
         };
     }
