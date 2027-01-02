@@ -672,6 +672,55 @@ public class FreeAtHomeDeviceHandlerInitializationTest {
         assertEquals(ThingStatus.OFFLINE, lastStatus());
     }
 
+    @ParameterizedTest
+    @MethodSource("eventsThatOutdateACommand")
+    @SuppressWarnings("null")
+    public void lateAnswerToACommandDoesNotChangeTheItem(Consumer<FreeAtHomeDeviceHandler> event)
+            throws FreeAtHomeHttpCommunicationException {
+        readTheDeviceWithValue("0", "TP");
+        when(bridgeHandler.setDatapoint(eq(DEVICE_ID), any(), any(), any())).thenAnswer(invocation -> {
+            event.accept(handler);
+            return true;
+        });
+
+        handler.handleCommand(FIRST_SWITCH, OnOffType.ON);
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("eventsThatOutdateACommand")
+    @SuppressWarnings("null")
+    public void lateValueDoesNotChangeTheItem(Consumer<FreeAtHomeDeviceHandler> event)
+            throws FreeAtHomeHttpCommunicationException {
+        readTheDeviceWithValue("0", "TP");
+        when(bridgeHandler.getDatapoint(eq(DEVICE_ID), any(), any())).thenAnswer(invocation -> {
+            event.accept(handler);
+            return "1";
+        });
+
+        handler.handleCommand(FIRST_SWITCH, RefreshType.REFRESH);
+
+        verify(callback, never()).stateUpdated(any(), any());
+    }
+
+    @ParameterizedTest
+    @MethodSource("eventsThatEndTheReading")
+    @SuppressWarnings("null")
+    public void lateConfirmationLeavesAVirtualDeviceOffline(Consumer<FreeAtHomeDeviceHandler> event)
+            throws FreeAtHomeHttpCommunicationException {
+        readTheDeviceWithValue("0", "vdev:installer@example.org");
+        when(bridgeHandler.setDatapoint(eq(DEVICE_ID), any(), any(), any())).thenAnswer(invocation -> {
+            event.accept(handler);
+            return true;
+        });
+
+        handler.onDeviceStateChanged(DEVICE_ID + "/ch0000/idp0000", "1");
+
+        assertEquals(ThingStatus.OFFLINE, lastStatus());
+        verify(callback).stateUpdated(FIRST_SWITCH, OnOffType.ON);
+    }
+
     static List<Consumer<FreeAtHomeDeviceHandler>> eventsThatOutdateACommand() {
         return List.of(FreeAtHomeDeviceHandler::dispose, FreeAtHomeDeviceHandler::onDeviceRemoved,
                 FreeAtHomeDeviceHandler::initialize);

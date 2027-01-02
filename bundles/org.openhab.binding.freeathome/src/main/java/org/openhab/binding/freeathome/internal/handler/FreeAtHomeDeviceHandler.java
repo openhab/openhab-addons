@@ -297,6 +297,14 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         }
     }
 
+    private void publishState(long generation, ChannelUID channelUID, State state) {
+        synchronized (initializeLock) {
+            if (isCurrentRun(generation)) {
+                updateState(channelUID, state);
+            }
+        }
+    }
+
     void initializeDevice(long generation) {
         FreeAtHomeDeviceHandlerConfiguration config = getConfigAs(FreeAtHomeDeviceHandlerConfiguration.class);
 
@@ -422,7 +430,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
             State state = toState(channelUID, dpg, valueStr);
             synchronized (initializeLock) {
-                if (!isSuperseded(retry, channelUID)) {
+                if (isCurrentRun(generation) && !isSuperseded(retry, channelUID)) {
                     endReadRetry(channelUID);
                     updateState(channelUID, state);
                 }
@@ -503,11 +511,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             publishStatus(generation, ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
 
             if (!device.isScene()) {
-                if (state != null) {
-                    updateState(channelUID, state);
-                } else {
-                    updateState(channelUID, new StringType("STOP"));
-                }
+                publishState(generation, channelUID, state != null ? state : new StringType("STOP"));
             }
         } catch (FreeAtHomeHttpCommunicationException e) {
             logger.debug(
@@ -747,15 +751,16 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
 
     private void applyValue(ChannelUID channelUID, FreeAtHomeDatapointGroup dpg, String valueString)
             throws FreeAtHomeGeneralException {
+        long generation = currentInitializationGeneration();
         State state = toState(channelUID, dpg, valueString);
         endReadRetry(channelUID);
 
         // if it is virtual device, give a feedback to free@home also
         if (isThingHandlesVirtualDevice() && state != UnDefType.UNDEF) {
-            feedbackForVirtualDevice(channelUID, valueString);
+            feedbackForVirtualDevice(generation, channelUID, valueString);
         }
 
-        handleEventBasedUpdate(channelUID, state);
+        updateState(channelUID, state);
     }
 
     private State toState(ChannelUID channelUID, FreeAtHomeDatapointGroup dpg, String value)
@@ -774,11 +779,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
         return state;
     }
 
-    private void handleEventBasedUpdate(ChannelUID channelUID, State state) {
-        this.updateState(channelUID, state);
-    }
-
-    private void feedbackForVirtualDevice(ChannelUID channelUID, String valueString) {
+    private void feedbackForVirtualDevice(long generation, ChannelUID channelUID, String valueString) {
         FreeAtHomeBridgeHandler freeAtHomeBridge = null;
 
         FreeAtHomeDatapointGroup dpg = mapChannelUID.get(channelUID);
@@ -814,7 +815,7 @@ public class FreeAtHomeDeviceHandler extends BaseThingHandler implements FreeAtH
             freeAtHomeBridge.setDatapoint(device.getDeviceId(), inputDatapoint.channelId,
                     inputDatapoint.getDatapointId(), valueString);
 
-            updateStatus(ThingStatus.ONLINE);
+            publishStatus(generation, ThingStatus.ONLINE, ThingStatusDetail.NONE, null);
 
             logger.debug("Handle feedback for virtual device {} - at channel {} - value {}", device.getDeviceId(),
                     channelUID.getAsString(), valueString);
