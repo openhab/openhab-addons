@@ -67,7 +67,6 @@ public class LocalDirectTransport implements RoborockCommandTransport {
     private static final int READ_EOF_SENTINEL = -2;
     private static final int MAX_PREFIXED_FRAME_LENGTH = 1024 * 1024;
     private static final int MAX_NON_PREFIXED_PAYLOAD_LENGTH = 0xFFFF;
-    private static final byte[] EMPTY_NONCE = new byte[16];
 
     private final Logger logger = LoggerFactory.getLogger(LocalDirectTransport.class);
     private LocalDirectProtocolSession protocolSession = new LocalDirectProtocolSession();
@@ -562,16 +561,10 @@ public class LocalDirectTransport implements RoborockCommandTransport {
 
     private @Nullable Integer extractResponseRequestId(byte[] responseFrame) {
         try {
+            // V1 map requests use the cloud transport. The direct socket correlates JSON replies.
             ProtocolUtils.DecodedMessage decodedMessage = ProtocolUtils.decodeMessage(responseFrame, localKey,
-                    EMPTY_NONCE, endpointPrefix, protocolSession.getConnectNonce(), protocolSession.getAckNonce(),
-                    protocolSession.hasHandshakeContext());
-            if (decodedMessage instanceof ProtocolUtils.MapPayloadResponse mapPayloadResponse) {
-                if (logger.isTraceEnabled()) {
-                    logger.trace("Correlated direct map payload to requestId={} (protocol={}).",
-                            mapPayloadResponse.requestId(), readFrameProtocol(responseFrame));
-                }
-                return Integer.valueOf(mapPayloadResponse.requestId());
-            }
+                    endpointPrefix, protocolSession.getConnectNonce(), protocolSession.getAckNonce(),
+                    protocolSession.hasHandshakeContext(), ignored -> null);
 
             if (decodedMessage instanceof ProtocolUtils.JsonPayloadResponse jsonPayloadResponse) {
                 @Nullable
