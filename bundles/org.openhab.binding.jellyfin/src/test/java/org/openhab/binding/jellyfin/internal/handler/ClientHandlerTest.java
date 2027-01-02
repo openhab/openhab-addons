@@ -15,9 +15,19 @@ package org.openhab.binding.jellyfin.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import java.util.UUID;
+
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.jellyfin.internal.Constants;
 import org.openhab.binding.jellyfin.internal.gen.current.model.SessionInfoDto;
+import org.openhab.core.library.types.StringType;
+import org.openhab.core.thing.ChannelUID;
+import org.openhab.core.thing.Thing;
+import org.openhab.core.thing.ThingStatus;
+import org.openhab.core.thing.ThingUID;
+import org.openhab.core.thing.binding.ThingHandlerCallback;
+import org.openhab.core.types.UnDefType;
 
 /**
  * Unit tests for {@link ClientHandler} session timeout logic.
@@ -26,9 +36,36 @@ import org.openhab.binding.jellyfin.internal.gen.current.model.SessionInfoDto;
  * without requiring full openHAB framework integration.
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Test active session user channels
  */
 @NonNullByDefault
 class ClientHandlerTest {
+
+    @Test
+    void testEndedSessionClearsUserChannelsWhenOffline() {
+        Thing thing = mock(Thing.class);
+        ThingUID uid = new ThingUID("jellyfin:client:server:device");
+        when(thing.getUID()).thenReturn(uid);
+        when(thing.getStatus()).thenReturn(ThingStatus.ONLINE);
+        ThingHandlerCallback callback = mock(ThingHandlerCallback.class);
+        when(callback.isChannelLinked(any(ChannelUID.class))).thenReturn(true);
+        ClientHandler handler = new ClientHandler(thing);
+        handler.setCallback(callback);
+
+        UUID userId = UUID.fromString("11111111-2222-3333-4444-555555555555");
+        SessionInfoDto session = new SessionInfoDto();
+        session.setUserName("John");
+        session.setUserId(userId);
+        handler.onSessionUpdate(session);
+        verify(callback).stateUpdated(new ChannelUID(uid, Constants.USER_CHANNEL), new StringType("John"));
+        verify(callback).stateUpdated(new ChannelUID(uid, Constants.USER_ID_CHANNEL), new StringType(userId.toString()));
+
+        when(thing.getStatus()).thenReturn(ThingStatus.OFFLINE);
+        handler.onSessionUpdate(null);
+
+        verify(callback).stateUpdated(new ChannelUID(uid, Constants.USER_CHANNEL), UnDefType.NULL);
+        verify(callback).stateUpdated(new ChannelUID(uid, Constants.USER_ID_CHANNEL), UnDefType.NULL);
+    }
 
     @Test
     void testGetCurrentSessionInitiallyNull() {

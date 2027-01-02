@@ -57,6 +57,8 @@ public class Constants {
     // List of all Channel ids
     public static final String SEND_NOTIFICATION_CHANNEL = "send-notification";
     public static final String MEDIA_CONTROL_CHANNEL = "media-control";
+    public static final String USER_CHANNEL = "user";
+    public static final String USER_ID_CHANNEL = "user-id";
     public static final String PLAYING_ITEM_PERCENTAGE_CHANNEL = "playing-item-percentage";
     public static final String PLAYING_ITEM_ID_CHANNEL = "playing-item-id";
     public static final String PLAYING_ITEM_NAME_CHANNEL = "playing-item-name";

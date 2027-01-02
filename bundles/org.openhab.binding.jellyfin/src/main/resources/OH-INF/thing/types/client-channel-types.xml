@@ -13,6 +13,26 @@
 			<property>MediaControl</property>
 		</tags>
 	</channel-type>
+	<channel-type id="user-channel">
+		<item-type>String</item-type>
+		<label>Active User</label>
+		<description>Name of the user associated with the client session.</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
+	<channel-type id="user-id-channel">
+		<item-type>String</item-type>
+		<label>Active User ID</label>
+		<description>Jellyfin ID of the user associated with the client session.</description>
+		<tags>
+			<point>Status</point>
+			<property>Info</property>
+		</tags>
+		<state readOnly="true"/>
+	</channel-type>
 	<channel-type id="playing-item-id-channel">
 		<item-type>String</item-type>
 		<label>Playing Item ID</label>

@@ -38,6 +38,7 @@ import org.openhab.core.types.UnDefType;
  * Pure utility: callers apply the returned states to their channels.
  *
  * @author Patrik Gfeller - Initial contribution
+ * @author Patrik Gfeller - Expose active session user channels
  */
 @NonNullByDefault
 public final class ClientStateUpdater {
@@ -52,6 +53,9 @@ public final class ClientStateUpdater {
             addNullStates(states);
             return states;
         }
+
+        addStringState(states, Constants.USER_CHANNEL, session.getUserName());
+        addStringState(states, Constants.USER_ID_CHANNEL, session.getUserId());
 
         BaseItemDto playingItem = session.getNowPlayingItem();
         PlayerStateInfo playState = session.getPlayState();
@@ -163,6 +167,8 @@ public final class ClientStateUpdater {
     }
 
     private static void addNullStates(Map<String, State> states) {
+        states.put(Constants.USER_CHANNEL, UnDefType.NULL);
+        states.put(Constants.USER_ID_CHANNEL, UnDefType.NULL);
         states.put(Constants.MEDIA_CONTROL_CHANNEL, UnDefType.NULL);
         states.put(Constants.PLAYING_ITEM_PERCENTAGE_CHANNEL, UnDefType.NULL);
         states.put(Constants.PLAYING_ITEM_SECOND_CHANNEL, UnDefType.NULL);

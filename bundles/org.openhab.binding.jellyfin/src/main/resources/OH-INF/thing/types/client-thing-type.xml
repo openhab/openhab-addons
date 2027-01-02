@@ -16,6 +16,8 @@
 		<channels>
 			<channel id="send-notification" typeId="send-notification-channel"/>
 			<channel id="media-control" typeId="system.media-control"/>
+			<channel id="user" typeId="user-channel"/>
+			<channel id="user-id" typeId="user-id-channel"/>
 			<channel id="playing-item-id" typeId="playing-item-id-channel"/>
 			<channel id="playing-item-name" typeId="playing-item-name-channel"/>
 			<channel id="playing-item-series-name" typeId="playing-item-series-name-channel"/>
