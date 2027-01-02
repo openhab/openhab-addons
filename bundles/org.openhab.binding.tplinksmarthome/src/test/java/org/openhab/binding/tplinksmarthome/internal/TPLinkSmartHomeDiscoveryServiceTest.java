@@ -122,6 +122,17 @@ public class TPLinkSmartHomeDiscoveryServiceTest {
                 "Check if expected number of properties found");
     }
 
+    @Test
+    public void testDiscoversMotionSwitchWithItsOwnThingType() throws IOException {
+        setUp("ks200m_get_sysinfo_response");
+
+        discoveryService.startScan();
+
+        ArgumentCaptor<DiscoveryResult> captor = ArgumentCaptor.forClass(DiscoveryResult.class);
+        verify(discoveryListener).thingDiscovered(any(), captor.capture());
+        assertEquals(new ThingTypeUID("tplinksmarthome:ks200m"), captor.getValue().getThingTypeUID());
+    }
+
     private void setUpKlapReply(String deviceType) throws IOException {
         setUpKlapReply(deviceType, "KLAP", "EP10(US)");
     }

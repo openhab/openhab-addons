@@ -1,0 +1,45 @@
+{
+  "system": {
+    "get_sysinfo": {
+      "err_code": 0,
+      "sw_ver": "1.0.12 Build 240507 Rel.143458",
+      "hw_ver": "1.0",
+      "mic_type": "IOT.SMARTPLUGSWITCH",
+      "model": "KS200M(US)",
+      "dev_name": "Smart Light Switch with PIR",
+      "mac": "00:11:22:33:44:55",
+      "deviceId": "8006000000000000000000000000000000000CDE",
+      "hwId": "HWID",
+      "oemId": "OEMID",
+      "alias": "Hallway Light",
+      "relay_state": 1,
+      "on_time": 60,
+      "led_off": 1,
+      "feature": "TIM",
+      "rssi": -55,
+      "updating": 0
+    }
+  },
+  "smartlife.iot.PIR": {
+    "get_config": {
+      "enable": 1,
+      "version": "1.0",
+      "trigger_index": 0,
+      "cold_time": 600000,
+      "min_adc": 0,
+      "max_adc": 4095,
+      "array": [80, 50, 20, 0],
+      "err_code": 0
+    },
+    "get_adc_value": {
+      "value": 2028,
+      "err_code": 0
+    }
+  },
+  "smartlife.iot.LAS": {
+    "get_current_brt": {
+      "value": 13,
+      "err_code": 0
+    }
+  }
+}

@@ -29,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.openhab.binding.tplinksmarthome.internal.device.BulbDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.DimmerDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.EnergySwitchDevice;
+import org.openhab.binding.tplinksmarthome.internal.device.MotionSwitchDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.PowerStripDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.RangeExtenderDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.SwitchDevice;
@@ -64,6 +65,7 @@ public class TPLinkSmartHomeHandlerFactoryTest {
             { "hs200", SwitchDevice.class },
             { "hs220", DimmerDevice.class },
             { "hs300", PowerStripDevice.class },
+            { "ks200m", MotionSwitchDevice.class },
             { "lb100", BulbDevice.class },
             { "lb120", BulbDevice.class },
             { "lb130", BulbDevice.class },

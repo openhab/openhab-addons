@@ -15,6 +15,8 @@ package org.openhab.binding.tplinksmarthome.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import static org.openhab.binding.tplinksmarthome.internal.ChannelUIDConstants.CHANNEL_UID_MOTION;
+import static org.openhab.binding.tplinksmarthome.internal.ChannelUIDConstants.CHANNEL_UID_MOTION_ENABLED;
 import static org.openhab.binding.tplinksmarthome.internal.ChannelUIDConstants.CHANNEL_UID_SWITCH;
 import static org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeBindingConstants.*;
 
@@ -45,6 +47,7 @@ import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeDiscoveryServ
 import org.openhab.binding.tplinksmarthome.internal.TPLinkSmartHomeThingType;
 import org.openhab.binding.tplinksmarthome.internal.TPLinkStateDescriptionProvider;
 import org.openhab.binding.tplinksmarthome.internal.UnsupportedProtocolException;
+import org.openhab.binding.tplinksmarthome.internal.device.MotionSwitchDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.SmartHomeDevice;
 import org.openhab.binding.tplinksmarthome.internal.klap.KlapAuthenticationException;
 import org.openhab.binding.tplinksmarthome.internal.klap.TPLinkCredentials;
@@ -63,6 +66,7 @@ import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ChannelBuilder;
 import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
+import org.openhab.core.types.UnDefType;
 
 /**
  * Tests cases for {@link SmartHomeHandler} class.
@@ -99,16 +103,9 @@ public class SmartHomeHandlerTest {
         lenient().when(smartHomeDevice.getUpdateCommand()).thenReturn(Commands.getSysinfo());
         lenient().when(connection.sendCommand(Commands.getSysinfo()))
                 .thenReturn(ModelTestUtil.readJson("plug_get_sysinfo_response"));
-        handler = new SmartHomeHandler(thing, smartHomeDevice, TPLinkSmartHomeThingType.HS100, discoveryService,
-                stateDescriptionProvider, httpClient, thingRegistry) {
-            @Override
-            Connection createConnection(TPLinkSmartHomeConfiguration config) {
-                return connection;
-            }
-        };
+        handler = newHandler(TPLinkSmartHomeThingType.HS100, smartHomeDevice);
         lenient().when(smartHomeDevice.handleCommand(eq(CHANNEL_UID_SWITCH), any())).thenReturn(true);
         lenient().when(callback.isChannelLinked(any())).thenReturn(true);
-        handler.setCallback(callback);
     }
 
     @AfterEach
@@ -403,6 +400,27 @@ public class SmartHomeHandlerTest {
         assertLastStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR);
     }
 
+    @Test
+    public void testDisablingTheMotionSensorAlsoUpdatesMotion() throws IOException {
+        final String motion = ModelTestUtil.readJson("ks200m_get_sensors_response").replace("2028", "2497");
+        final String disabled = motion.replaceFirst("\"enable\":\\s*1", "\"enable\":0");
+        configuration.put(CONFIG_REFRESH, 60);
+        when(thing.getUID()).thenReturn(CHANNEL_UID_MOTION.getThingUID());
+        when(connection.sendCommand(anyString()))
+                .thenReturn(ModelTestUtil.readJson("ks200m_set_motion_enabled_response"));
+        when(connection.sendCommand(Commands.getSensorsAndSysinfo())).thenReturn(motion, disabled);
+        handler = newHandler(TPLinkSmartHomeThingType.KS200M, new MotionSwitchDevice());
+        handler.initialize();
+        handler.handleCommand(CHANNEL_UID_MOTION, RefreshType.REFRESH);
+        verify(callback).stateUpdated(CHANNEL_UID_MOTION, OnOffType.ON);
+
+        handler.handleCommand(CHANNEL_UID_MOTION_ENABLED, OnOffType.OFF);
+
+        verify(callback).stateUpdated(CHANNEL_UID_MOTION_ENABLED, OnOffType.OFF);
+        verify(callback).stateUpdated(CHANNEL_UID_MOTION, UnDefType.UNDEF);
+        verify(connection, times(2)).sendCommand(Commands.getSensorsAndSysinfo());
+    }
+
     private void useAccount(ThingStatus status) {
         configuration.put(CONFIG_ACCOUNT, ACCOUNT_UID.getAsString());
         TPLinkAccountHandler accountHandler = mock(TPLinkAccountHandler.class);
@@ -410,6 +428,21 @@ public class SmartHomeHandlerTest {
         lenient().when(accountThing.getHandler()).thenReturn(accountHandler);
         lenient().when(accountThing.getStatus()).thenReturn(status);
         lenient().when(thingRegistry.get(ACCOUNT_UID)).thenReturn(accountThing);
+    }
+
+    /**
+     * Returns a handler that uses the mocked connection.
+     */
+    private SmartHomeHandler newHandler(TPLinkSmartHomeThingType type, SmartHomeDevice device) {
+        SmartHomeHandler mockedHandler = new SmartHomeHandler(thing, device, type, discoveryService,
+                stateDescriptionProvider, httpClient, thingRegistry) {
+            @Override
+            Connection createConnection(TPLinkSmartHomeConfiguration config) {
+                return connection;
+            }
+        };
+        mockedHandler.setCallback(callback);
+        return mockedHandler;
     }
 
     private SmartHomeHandler newHandler() {

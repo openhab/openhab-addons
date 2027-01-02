@@ -21,6 +21,7 @@ import org.openhab.binding.tplinksmarthome.internal.device.BulbDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.DimmerDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.EnergySwitchDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.LightStripDevice;
+import org.openhab.binding.tplinksmarthome.internal.device.MotionSwitchDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.PowerStripDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.RangeExtenderDevice;
 import org.openhab.binding.tplinksmarthome.internal.device.SmartHomeDevice;
@@ -103,6 +104,9 @@ public class TPLinkSmartHomeHandlerFactory extends BaseThingHandlerFactory {
                 break;
             case SWITCH:
                 device = new SwitchDevice();
+                break;
+            case SWITCH_WITH_MOTION:
+                device = new MotionSwitchDevice();
                 break;
             case RANGE_EXTENDER:
                 device = new RangeExtenderDevice();
